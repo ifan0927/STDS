@@ -27,6 +27,7 @@ type modulePackage struct {
 	ImportPath string
 	Dir        string
 	GoFiles    []string
+	Deps       []string // every package it depends on, directly or not
 }
 
 // program is the loaded module.
@@ -48,7 +49,7 @@ type checkedPackage struct {
 var loadProgram = sync.OnceValues(func() (*program, error) {
 	// The test runs in internal/catalog; the module root is two levels up.
 	cmd := exec.Command("go", "list", "-export", "-deps", "-tags="+buildTags,
-		"-json=ImportPath,Dir,GoFiles,Export,DepOnly", "./...")
+		"-json=ImportPath,Dir,GoFiles,Deps,Export,DepOnly", "./...")
 	cmd.Dir = filepath.Join("..", "..")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
