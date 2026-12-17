@@ -1,6 +1,6 @@
 # 0009 登入與 session
 
-狀態：**完成**（以真實 Google 帳號手動登入待使用者確認）
+狀態：**完成**（以真實 Google 帳號手動登入、本文列出的整合測試待使用者以 `make test` 確認）
 
 ## 背景
 
@@ -11,22 +11,32 @@
 - 後端處理 OpenID Connect 授權碼流程（`/auth/login`、`/auth/callback`、`/auth/logout`），使用 go-oidc 與 golang.org/x/oauth2，帶 state、nonce、PKCE。
 - 允許的網域以 `GOOGLE_ALLOWED_DOMAINS` 設定（可多個）；ID token 的 `hd` 與 email 網域都要在清單內，且 `email_verified` 為真。
 - 任何允許網域的帳號第一次登入時自動建立使用者，**沒有任何角色**；由管理員指派角色。
-- 第一個管理員：`BOOTSTRAP_ADMIN_EMAILS` 列出的人登入時，若系統沒有任何管理員，給予 `admin` 並寫稽核紀錄。已有管理員後此設定不再生效。
+- 第一個管理員：`BOOTSTRAP_ADMIN_EMAILS` 列出的人登入時，若資料庫中沒有完成紀錄（`platform_admin_bootstrap`，最多一列），在同一個交易寫入完成紀錄、給予 `admin` 並寫稽核紀錄。此機制只生效一次：同時登入時只有一人取得；之後即使所有管理員都被停用或移除，也不再自動授權。判斷只看完成紀錄，不看目前有沒有管理員。恢復方式日後另做管理指令。
 - Session 存在資料庫，cookie 只放隨機 token（資料庫存雜湊），HttpOnly、SameSite=Lax、HTTPS 時加 Secure。
-- 有效期：登入後最長 8 小時、閒置 1 小時失效；每 15 分鐘以 Google refresh token 確認帳號仍有效，Google 回覆帳號無效時撤銷該使用者所有 session。Google 暫時無法連線時 session 繼續使用，下一個請求再確認。
+- 有效期：登入後最長 8 小時（資料庫 CHECK 與 domain 都強制）、閒置 1 小時失效。每 15 分鐘以 Google refresh token 確認帳號仍有效：
+  - 只有暫時性錯誤（網路錯誤、逾時、5xx）視為暫時無法確認，session 繼續使用、下一個請求再確認，但最多到上次成功確認後 1 小時，超過就結束該 session。
+  - 其他回覆（`invalid_grant`、`admin_policy_enforced` 等明確拒絕，或無法判讀的回應）一律視為帳號無效，撤銷該使用者所有 session。
+- 更新最後使用時間時一併確認 session 仍未撤銷、未到期；已被撤銷（例如等待 Google 期間被登出）的請求不取得登入身分。時間只會往後更新。
+- 對 Google 的每個請求（discovery、金鑰、token 交換、refresh）逾時 10 秒。
+- 日誌：登入與 Google 相關錯誤只記錄錯誤種類、狀態碼與請求識別碼，不記錄錯誤訊息或 Google 的回應內容。
 - Refresh token 以 AES-256-GCM 加密後存放，金鑰 `TOKEN_ENCRYPTION_KEY` 不進資料庫。
-- 測試用登入替身 `POST /auth/test-login`：只在帶 `testlogin` build tag 的執行檔中存在，且 `APP_ENV` 必須是 development 或 test。替身建立的 session 標記為 `test`，不含替身的執行檔一律拒絕這類 session。
+- 測試用登入替身 `POST /auth/test-login`：只在帶 `testlogin` build tag 的執行檔中存在，且 `APP_ENV` 必須是 development 或 test（由 `server.New` 檢查，啟動流程一定經過）。部署用映像檔（測試與正式環境）一律不含 `testlogin` tag；帶 tag 的 build 只用於 CI 端對端測試。替身建立的 session 標記為 `test`；不含替身的執行檔，或含替身但執行時未啟用替身的伺服器，一律拒絕並撤銷這類 session。
 
 ## 理由
 
 - 用成熟的 OIDC 函式庫驗證 ID token，不自行實作 JWT 驗證。查證（2026-12-17）：go-oidc v3.22.0（主線最後推送 2026-12-03）、golang.org/x/oauth2 v0.38.0（2026-11-09）。
 - 伺服器端 session 可以立即撤銷（登出、停用、Google 帳號失效）；放棄純 JWT cookie（無法撤銷）。
 - 替身用 build tag 隔離：正式執行檔裡根本沒有這段程式，設定錯誤也打不開。
+- 初始管理員以單列完成紀錄判斷：主鍵讓同時登入自然排隊，只有一筆寫入成功；也避免第一位管理員被停用後，名單上的人自動取得權限。
+- Google 暫時故障不應讓所有人被登出，但無法確認的帳號不能無限期使用，因此寬限以上次成功確認起算 1 小時。
 - 代價：每個請求更新一次 session 的最後使用時間；refresh token 需要使用者第一次登入時同意離線存取。
 
 ## 如何由機器強制
 
-- `internal/platform/domain` 測試：網域與 email 驗證規則、初始管理員條件、session 時效判斷。
-- `internal/platform/api` 測試：登入流程（state 不符、網域不符、帳號停用、缺 refresh token）、閒置失效、Google 帳號失效時撤銷所有 session、Google 無法連線時保留 session、登出、不含替身的執行檔拒絕 `test` session。
-- `internal/server` 測試，兩種 build 都在 `make check` 執行：不含替身的執行檔在任何環境都無法啟用替身；含替身的執行檔在 production 無法啟用。驗證紀錄（2026-12-17）：分別移除兩道檢查，對應測試皆失敗。
-- 整合測試：使用者建立與綁定、其他 Google 帳號無法接管同一個 email、refresh token 不以明文存放、經替身登入後呼叫 API。
+- `internal/platform/domain` 測試：網域與 email 驗證規則、初始管理員名單比對、session 時效判斷（含 `ExpiresAt` 超過 8 小時仍以 8 小時為限）、Google 無法確認時的 1 小時上限。
+- `internal/platform/api` 測試：登入流程（state 不符、他次登入的授權碼、網域不符、帳號停用、同 email 的其他 Google 帳號、缺 refresh token 時交易回復不留資料）、初始管理員只生效一次、閒置失效、Google 明確拒絕時撤銷該使用者所有 session、Google 暫時無法連線時保留 session 但最多 1 小時、等待 Google 期間被登出的請求不取得身分、日誌不含錯誤訊息、替身未啟用時拒絕 `test` session。
+- `internal/platform/infrastructure/google` 測試：Google 錯誤分類、錯誤不含回應內容、discovery／token 交換／refresh 逾時。
+- `internal/platform/infrastructure/postgres` 測試：panic 時交易回復；巢狀交易以 savepoint 執行，內層失敗不會被外層 commit。
+- `internal/server` 測試，兩種 build 都在 `make check` 執行：`server.New` 在不含替身的執行檔任何環境都拒絕啟用替身、在含替身的執行檔只允許 development 與 test；以 production 設定啟動時拒絕並撤銷既有的 `test` session。
+- 整合測試（`make test`）：使用者建立與綁定、其他 Google 帳號無法接管同一個 email、refresh token 不以明文存放、撤銷只影響該使用者的所有 session、session 更新不倒退且撤銷或到期後失敗、資料庫拒絕超過 8 小時的 session、多位初始管理員同時第一次登入只產生一位管理員且停用後不再授權、production 設定拒絕資料庫中既有的 `test` session、panic 與巢狀交易回復、稽核表的修改由 trigger 擋下。
+- 驗證紀錄（2026-12-17）：單元測試的每道檢查都故意違反一次（移除 panic 回復、巢狀改回直接執行、忽略完成紀錄、忽略替身開關、`server.New` 不呼叫 `CheckTestLogin`、非 `invalid_grant` 視為暫時錯誤、未知錯誤保留 session、移除 1 小時上限、記錄錯誤訊息、錯誤保留 oauth2 原始錯誤、移除逾時、忽略更新筆數、移除 8 小時判斷、交換 nonce 與 verifier、替身不回復交易、只撤銷目前 session），對應測試皆失敗。整合測試尚未在本機資料庫執行。
