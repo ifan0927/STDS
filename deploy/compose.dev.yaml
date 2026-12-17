@@ -1,0 +1,23 @@
+# Local development database only. Credentials here are fixed dev values,
+# not secrets; the port binds to localhost only.
+name: stds-dev
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: stds
+      POSTGRES_PASSWORD: stds
+      POSTGRES_DB: stds
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "stds", "-d", "stds"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

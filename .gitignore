@@ -37,3 +37,6 @@ pgdata/
 # Test artefacts
 playwright-report/
 test-results/
+
+# Angular
+.angular/

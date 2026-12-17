@@ -1,0 +1,57 @@
+# Single entry point for developers, agents, and CI.
+# Run `make help` to list targets.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+COMPOSE      := docker compose -f deploy/compose.dev.yaml
+DB_USER      := stds
+DB_NAME      := stds
+DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds?sslmode=disable
+GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
+
+.PHONY: help dev dev-down db-up migrate db-reset check test generate
+
+help: ## List targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+dev: db-up migrate ## Start local DB, backend, and frontend (Ctrl-C stops apps)
+	@trap 'kill 0' EXIT; \
+	(cd backend && go run ./cmd/server) & \
+	(cd frontend && npm start) & \
+	wait
+
+dev-down: ## Stop the local DB container (data is kept)
+	$(COMPOSE) down
+
+db-up:
+	$(COMPOSE) up -d --wait
+
+migrate: ## Apply pending migrations to the local DB
+	$(GOOSE) up
+
+db-reset: db-up ## Recreate the local DB, run migrations, load seed data
+	$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
+		-c 'DROP DATABASE IF EXISTS $(DB_NAME) WITH (FORCE)' \
+		-c 'CREATE DATABASE $(DB_NAME) OWNER $(DB_USER)'
+	$(MAKE) migrate
+	@for f in $(sort $(wildcard backend/seed/*.sql)); do \
+		echo "seed: $$f"; \
+		$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d $(DB_NAME) < $$f || exit 1; \
+	done
+
+check: ## Types, lint, format, fast tests (must stay within a few minutes)
+	@unformatted=$$(cd backend && gofmt -l .); \
+	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
+	cd backend && go vet ./...
+	cd backend && go test -short ./...
+	cd frontend && npm run lint
+	cd frontend && npm run typecheck
+	cd frontend && npm test
+
+test: ## All tests
+	cd backend && go test ./...
+	cd frontend && npm test
+
+generate: ## Regenerate all derived files
+	cd backend && go generate ./...
