@@ -265,7 +265,10 @@ func (a *Auth) resolve(ctx context.Context, token string) (usecase.Actor, bool, 
 			verified = now
 		}
 	}
-	if err := a.Store.TouchSession(ctx, s.ID, now, verified); err != nil {
+	// The session may have been revoked (e.g. by a logout) while this
+	// request was waiting for Google; then it no longer authenticates.
+	touched, err := a.Store.TouchSession(ctx, s.ID, now, verified)
+	if err != nil || !touched {
 		return usecase.Actor{}, false, err
 	}
 	return usecase.Actor{UserID: u.ID, Roles: u.Roles}, true, nil

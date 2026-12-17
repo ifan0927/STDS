@@ -35,8 +35,8 @@ func (s *testSessionStore) RevokeSession(context.Context, string, time.Time) err
 	return nil
 }
 
-func (s *testSessionStore) TouchSession(context.Context, string, time.Time, time.Time) error {
-	return nil
+func (s *testSessionStore) TouchSession(context.Context, string, time.Time, time.Time) (bool, error) {
+	return true, nil
 }
 
 // authConfig returns a server configuration whose Auth reads sessions from

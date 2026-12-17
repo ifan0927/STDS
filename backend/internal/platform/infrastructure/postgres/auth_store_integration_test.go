@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"testing"
 	"time"
@@ -104,6 +105,65 @@ func TestRolesTokensAndSessions(t *testing.T) {
 	}
 	if sess, _, _, _ = s.SessionByTokenHash(ctx, hash); !sess.Times.Revoked {
 		t.Error("session not revoked")
+	}
+}
+
+// newHash returns a random 32-byte session token hash.
+func newHash(t *testing.T) []byte {
+	t.Helper()
+	h := make([]byte, 32)
+	if _, err := rand.Read(h); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestTouchSession(t *testing.T) {
+	s := newAuthStore(t)
+	ctx, now := context.Background(), time.Now().UTC().Truncate(time.Microsecond)
+	email := uniqueID("touch") + "@estate.tw"
+	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := newHash(t)
+	if err := s.CreateSession(ctx, hash, application.Session{UserID: u.ID, Provider: application.SessionProviderGoogle, Times: domain.NewSessionTimes(now)}); err != nil {
+		t.Fatal(err)
+	}
+	sess, _, _, err := s.SessionByTokenHash(ctx, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	touch := func(seen, verified time.Time) bool {
+		t.Helper()
+		ok, err := s.TouchSession(ctx, sess.ID, seen, verified)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+
+	newer := now.Add(10 * time.Minute)
+	if !touch(newer, newer) {
+		t.Fatal("TouchSession() on a live session = false")
+	}
+	// A slower request that started earlier must not move the times back.
+	if !touch(now.Add(5*time.Minute), now) {
+		t.Fatal("TouchSession() from an older request = false, want true")
+	}
+	got, _, _, _ := s.SessionByTokenHash(ctx, hash)
+	if !got.Times.LastSeenAt.Equal(newer) || !got.Times.VerifiedAt.Equal(newer) {
+		t.Errorf("times after an older touch = %v / %v, want both %v", got.Times.LastSeenAt, got.Times.VerifiedAt, newer)
+	}
+
+	if touch(now.Add(domain.SessionMaxAge), now.Add(domain.SessionMaxAge)) {
+		t.Error("TouchSession() at expiry = true, want false")
+	}
+	if err := s.RevokeSession(ctx, sess.ID, newer); err != nil {
+		t.Fatal(err)
+	}
+	if touch(newer.Add(time.Minute), newer.Add(time.Minute)) {
+		t.Error("TouchSession() after revocation = true, want false")
 	}
 }
 

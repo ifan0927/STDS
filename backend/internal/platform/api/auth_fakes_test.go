@@ -20,6 +20,7 @@ type fakeProvider struct {
 	exchErr   error
 	verifyErr error
 	verified  int
+	onVerify  func() // runs while Verify "waits" for Google
 }
 
 func (p *fakeProvider) AuthURL(state, nonce, verifier string, force bool) string {
@@ -32,6 +33,9 @@ func (p *fakeProvider) Exchange(context.Context, string, string, string) (applic
 
 func (p *fakeProvider) Verify(context.Context, string) error {
 	p.verified++
+	if p.onVerify != nil {
+		p.onVerify()
+	}
 	return p.verifyErr
 }
 
@@ -138,13 +142,23 @@ func (m *memAuthStore) SessionByTokenHash(_ context.Context, hash []byte) (appli
 	return application.Session{}, application.User{}, false, nil
 }
 
-func (m *memAuthStore) TouchSession(_ context.Context, id string, seen, verified time.Time) error {
+func (m *memAuthStore) TouchSession(_ context.Context, id string, seen, verified time.Time) (bool, error) {
 	for _, ms := range m.sessions {
-		if ms.s.ID == id {
-			ms.s.Times.LastSeenAt, ms.s.Times.VerifiedAt = seen, verified
+		if ms.s.ID != id || ms.s.Times.Revoked || !seen.Before(ms.s.Times.ExpiresAt) {
+			continue
 		}
+		t := &ms.s.Times
+		t.LastSeenAt, t.VerifiedAt = later(t.LastSeenAt, seen), later(t.VerifiedAt, verified)
+		return true, nil
 	}
-	return nil
+	return false, nil
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func (m *memAuthStore) RevokeSession(_ context.Context, id string, _ time.Time) error {

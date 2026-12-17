@@ -395,15 +395,32 @@ func TestDeactivatedUserLosesSession(t *testing.T) {
 	}
 }
 
-func TestLogoutRevokesSession(t *testing.T) {
-	h := newAuthHarness()
-	c := sessionCookie(h.login(t))
-
+func (h *authHarness) logout(c *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 	req.AddCookie(c)
 	rec := httptest.NewRecorder()
 	h.auth.Logout(rec, req)
+	return rec
+}
 
+// A logout that lands while another request waits for Google wins: that
+// request does not get the actor.
+func TestLogoutDuringGoogleCheckWins(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+
+	h.now = h.now.Add(16 * time.Minute)
+	h.provider.onVerify = func() { h.logout(c) }
+	if _, ok := h.whoAmI(c); ok {
+		t.Error("request authenticated after a concurrent logout revoked its session")
+	}
+}
+
+func TestLogoutRevokesSession(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+
+	rec := h.logout(c)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("logout = %d, want 204", rec.Code)
 	}

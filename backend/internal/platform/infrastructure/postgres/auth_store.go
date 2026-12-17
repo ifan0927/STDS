@@ -167,13 +167,15 @@ func (s AuthStore) SessionByTokenHash(ctx context.Context, tokenHash []byte) (ap
 }
 
 // TouchSession implements application.AuthStore.
-func (s AuthStore) TouchSession(ctx context.Context, sessionID string, lastSeen, verified time.Time) error {
-	_, err := Conn(ctx, s.Pool).Exec(ctx,
-		`UPDATE platform_session SET last_seen_at = $2, verified_at = $3 WHERE id = $1`, sessionID, lastSeen, verified)
+func (s AuthStore) TouchSession(ctx context.Context, sessionID string, lastSeen, verified time.Time) (bool, error) {
+	tag, err := Conn(ctx, s.Pool).Exec(ctx, `
+		UPDATE platform_session
+		SET last_seen_at = GREATEST(last_seen_at, $2), verified_at = GREATEST(verified_at, $3)
+		WHERE id = $1 AND revoked_at IS NULL AND expires_at > $2`, sessionID, lastSeen, verified)
 	if err != nil {
-		return fmt.Errorf("postgres: touch session: %w", err)
+		return false, fmt.Errorf("postgres: touch session: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() == 1, nil
 }
 
 // RevokeSession implements application.AuthStore.

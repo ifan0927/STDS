@@ -102,7 +102,11 @@ type AuthStore interface {
 	// SessionByTokenHash returns the session and its user; ok is false when
 	// no session has this hash.
 	SessionByTokenHash(ctx context.Context, tokenHash []byte) (s Session, u User, ok bool, err error)
-	TouchSession(ctx context.Context, sessionID string, lastSeen, verified time.Time) error
+	// TouchSession records a request at lastSeen and, when the account was
+	// re-checked, the verification time. It changes nothing and returns
+	// false once the session is revoked or expired, and never moves either
+	// timestamp backwards (a slower concurrent request cannot undo a newer one).
+	TouchSession(ctx context.Context, sessionID string, lastSeen, verified time.Time) (bool, error)
 	RevokeSession(ctx context.Context, sessionID string, now time.Time) error
 	RevokeUserSessions(ctx context.Context, userID string, now time.Time) error
 }
