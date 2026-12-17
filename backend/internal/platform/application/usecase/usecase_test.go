@@ -77,7 +77,7 @@ func TestExecuteRejectsActorWithoutPermission(t *testing.T) {
 	_, err := uc.Execute(context.Background(), nobody, "r1")
 
 	if !isCode(err, domain.ErrForbidden) {
-		t.Fatalf("err = %v, want %s", err, domain.ErrForbidden.ID)
+		t.Fatalf("err = %v, want %s", err, domain.ErrForbidden.ID())
 	}
 	if got := e.db.committed(); e.runs != 0 || got.txs != 0 {
 		t.Errorf("body runs = %d, transactions = %d; want neither", e.runs, got.txs)

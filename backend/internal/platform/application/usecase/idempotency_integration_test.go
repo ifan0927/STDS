@@ -127,7 +127,7 @@ func TestPostgresIdempotentResendDoesNotRunAgain(t *testing.T) {
 	p.assertCommitted("after a resend", 1, 1, 1)
 
 	if _, err := p.uc.ExecuteIdempotent(ctx, p.actor, "k1", "r2"); !isCode(err, domain.ErrIdempotencyKeyReused) {
-		t.Errorf("same key, different input = %v, want %s", err, domain.ErrIdempotencyKeyReused.ID)
+		t.Errorf("same key, different input = %v, want %s", err, domain.ErrIdempotencyKeyReused.ID())
 	}
 	p.assertCommitted("after a reused key", 1, 1, 1)
 }
@@ -175,7 +175,7 @@ func TestPostgresIdempotentConcurrentResendDoesNotRunAgain(t *testing.T) {
 	p.hook = nil
 
 	if _, err := p.uc.ExecuteIdempotent(ctx, p.actor, "k1", "r1"); !isCode(err, domain.ErrIdempotencyInProgress) {
-		t.Errorf("resend during the first request = %v, want %s", err, domain.ErrIdempotencyInProgress.ID)
+		t.Errorf("resend during the first request = %v, want %s", err, domain.ErrIdempotencyInProgress.ID())
 	}
 	p.assertCommitted("while the first request runs", 0, 0, 0)
 

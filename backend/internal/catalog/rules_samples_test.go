@@ -393,6 +393,47 @@ import "stds/backend/internal/platform/application/usecase"
 var deps = usecase.NewDeps(nil, nil, nil, nil)`,
 		want: []string{"api code calls usecase.NewDeps"},
 	},
+
+	// Error codes (docs/adr/0007).
+	{
+		name: "clean domain package defining a code",
+		path: modulePath + "/internal/sample/domain",
+		src: `package domain
+
+import pd "stds/backend/internal/platform/domain"
+
+var ErrGone = pd.Define("sample.gone", pd.KindNotFound, "gone")`,
+	},
+	{
+		name: "code defined inside a function",
+		path: modulePath + "/internal/sample/domain",
+		src: `package domain
+
+import pd "stds/backend/internal/platform/domain"
+
+func Lazy() pd.Code { return pd.Define("sample.lazy", pd.KindInvalid, "lazy") }`,
+		want: []string{"domain.Define outside a package-level variable"},
+	},
+	{
+		name: "code defined outside the domain layer",
+		path: sampleApplication,
+		src: `package application
+
+import pd "stds/backend/internal/platform/domain"
+
+var ErrApp = pd.Define("sample.app", pd.KindInvalid, "app")`,
+		want: []string{"domain.Define outside a package-level variable"},
+	},
+	{
+		name: "code literal",
+		path: sampleApplication,
+		src: `package application
+
+import pd "stds/backend/internal/platform/domain"
+
+var errZero = pd.New(pd.Code{})`,
+		want: []string{"composite literal of domain.Code"},
+	},
 }
 
 func TestRuleSamples(t *testing.T) {

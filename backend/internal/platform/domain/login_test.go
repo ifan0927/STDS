@@ -35,7 +35,7 @@ func TestCheckLogin(t *testing.T) {
 			}
 			errs := domain.AsErrors(err)
 			if len(errs) != 1 || errs[0].Code != *tt.want {
-				t.Fatalf("CheckLogin() = %v, want %s", err, tt.want.ID)
+				t.Fatalf("CheckLogin() = %v, want %s", err, tt.want.ID())
 			}
 		})
 	}

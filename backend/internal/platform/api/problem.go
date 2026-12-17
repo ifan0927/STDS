@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/platform/domain"
@@ -37,16 +38,16 @@ func StatusOf(kind domain.Kind) int {
 // personal data.
 func ProblemFrom(r *http.Request, err error) apigen.Problem {
 	errs := domain.AsErrors(err)
-	if len(errs) == 0 {
+	if len(errs) == 0 || slices.ContainsFunc(errs, func(e *domain.Error) bool { return !e.Code.Defined() }) {
 		slog.ErrorContext(r.Context(), "unhandled error", append(errorAttrs(r.Context(), err), "error_type", innermostType(err))...)
 		errs = domain.Errors{domain.New(domain.ErrInternal)}
 	}
 	first := errs[0].Code
 	p := apigen.Problem{
 		Type:   "about:blank",
-		Title:  first.Message,
-		Status: StatusOf(first.Kind),
-		Code:   first.ID,
+		Title:  first.Message(),
+		Status: StatusOf(first.Kind()),
+		Code:   first.ID(),
 	}
 	if id := RequestID(r.Context()); id != "" {
 		p.Instance = &id
@@ -54,7 +55,7 @@ func ProblemFrom(r *http.Request, err error) apigen.Problem {
 	var fields []apigen.FieldError
 	for _, e := range errs {
 		if e.Field != "" {
-			fields = append(fields, apigen.FieldError{Field: e.Field, Code: e.Code.ID, Message: e.Code.Message})
+			fields = append(fields, apigen.FieldError{Field: e.Field, Code: e.Code.ID(), Message: e.Code.Message()})
 		}
 	}
 	if len(fields) > 0 {

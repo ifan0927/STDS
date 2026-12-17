@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// Kind classifies a failure. The API layer maps each kind to an HTTP status.
+// Kind classifies a failure. The API layer maps each kind to an HTTP status;
+// a test checks that every kind in Kinds has one.
 type Kind int
 
 const (
@@ -22,20 +23,41 @@ const (
 	KindInternal                        // unexpected failure; details stay in the logs
 )
 
-// Code identifies one kind of business failure. Define codes once, as
-// package-level variables in the owning module's errors.go.
-type Code struct {
-	ID      string // "<module>.<snake_case_name>", stable across releases
-	Kind    Kind
-	Message string // Traditional Chinese text shown to the user as-is
+// Kinds lists every Kind. A catalog test checks it against the constants.
+func Kinds() []Kind {
+	return []Kind{KindInvalid, KindNotFound, KindConflict, KindForbidden, KindUnauthenticated, KindInternal}
 }
+
+// Code identifies one kind of business failure. Its fields are unexported,
+// so the only way to obtain a code other than the zero value is Define;
+// every such code is therefore registered. Define codes once, as
+// package-level variables of the owning module's domain package (checked
+// in internal/catalog).
+type Code struct {
+	id      string // "<module>.<snake_case_name>", stable across releases
+	kind    Kind
+	message string // Traditional Chinese text shown to the user as-is
+}
+
+// ID is "<module>.<snake_case_name>", stable across releases.
+func (c Code) ID() string { return c.id }
+
+// Kind classifies the failure.
+func (c Code) Kind() Kind { return c.kind }
+
+// Message is the Traditional Chinese text shown to the user as-is.
+func (c Code) Message() string { return c.message }
+
+// Defined reports whether c came from Define. The zero Code did not; the
+// API layer treats it as an internal error.
+func (c Code) Defined() bool { return c.id != "" }
 
 var registry []Code
 
 // Define registers a code. Uniqueness and completeness are verified by tests
 // (see RegisteredCodes), not at runtime.
 func Define(id string, kind Kind, message string) Code {
-	c := Code{ID: id, Kind: kind, Message: message}
+	c := Code{id: id, kind: kind, message: message}
 	registry = append(registry, c)
 	return c
 }
@@ -53,9 +75,9 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Field == "" {
-		return e.Code.ID
+		return e.Code.ID()
 	}
-	return e.Code.ID + " (" + e.Field + ")"
+	return e.Code.ID() + " (" + e.Field + ")"
 }
 
 // New returns an error for code that is not tied to a field.

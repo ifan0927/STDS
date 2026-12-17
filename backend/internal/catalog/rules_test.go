@@ -28,9 +28,10 @@ import (
 //     only in the platform module's application package.
 
 const (
-	modulePath    = "stds/backend"
-	frameworkPath = modulePath + "/internal/platform/application/usecase"
-	platformApp   = modulePath + "/internal/platform/application"
+	modulePath     = "stds/backend"
+	frameworkPath  = modulePath + "/internal/platform/application/usecase"
+	platformApp    = modulePath + "/internal/platform/application"
+	platformDomain = modulePath + "/internal/platform/domain"
 )
 
 // layerOf returns the layer of a module package: the directory below
@@ -64,6 +65,7 @@ func findings(p *checkedPackage) []string {
 	case layerOf(p.path) == "api":
 		c.apiPackage()
 	}
+	c.errorCodes()
 	sites := operationSites(p)
 	c.out = append(c.out, sites.misplaced...)
 	slices.Sort(c.out)
@@ -335,4 +337,66 @@ func operationSites(p *checkedPackage) sites {
 		}
 	}
 	return s
+}
+
+// errorCodes keeps every error code registered (docs/adr/0007). Code has
+// only unexported fields, so outside the domain package the only Code
+// literal is the zero value; inside it, only Define may build one. Define
+// may only initialize a package-level variable of a domain-layer package,
+// so every code exists at start-up, where the catalog lists them.
+func (c *checker) errorCodes() {
+	for _, file := range c.p.files {
+		atPackageLevel := map[*ast.CallExpr]bool{}
+		for _, decl := range file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				for _, v := range spec.(*ast.ValueSpec).Values {
+					if call, ok := ast.Unparen(v).(*ast.CallExpr); ok {
+						atPackageLevel[call] = true
+					}
+				}
+			}
+		}
+		for _, decl := range file.Decls {
+			inDefine := false
+			if fd, ok := decl.(*ast.FuncDecl); ok && c.p.path == platformDomain && fd.Recv == nil && fd.Name.Name == "Define" {
+				inDefine = true
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CompositeLit:
+					if isCodeType(c.p.info.TypeOf(n)) && !inDefine {
+						c.report(n.Pos(), "composite literal of domain.Code: codes come only from domain.Define")
+					}
+				case *ast.CallExpr:
+					if c.isDefine(n.Fun) && (!atPackageLevel[n] || layerOf(c.p.path) != "domain") {
+						c.report(n.Pos(), "domain.Define outside a package-level variable of a domain package: codes must be registered at start-up")
+					}
+				}
+				return true
+			})
+		}
+	}
+}
+
+func isCodeType(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == platformDomain && named.Obj().Name() == "Code"
+}
+
+func (c *checker) isDefine(fun ast.Expr) bool {
+	var id *ast.Ident
+	switch f := ast.Unparen(fun).(type) {
+	case *ast.Ident:
+		id = f
+	case *ast.SelectorExpr:
+		id = f.Sel
+	default:
+		return false
+	}
+	fn, ok := c.p.info.Uses[id].(*types.Func)
+	return ok && fn.Pkg() != nil && fn.Pkg().Path() == platformDomain && fn.Name() == "Define" && fn.Signature().Recv() == nil
 }

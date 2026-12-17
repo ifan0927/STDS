@@ -44,3 +44,13 @@ func TestErrorsOrNil(t *testing.T) {
 		t.Error("non-empty Errors.OrNil() should not be nil")
 	}
 }
+
+func TestCodeComesOnlyFromDefine(t *testing.T) {
+	c := domain.ErrForbidden
+	if !c.Defined() || c.ID() != "platform.forbidden" || c.Kind() != domain.KindForbidden || c.Message() == "" {
+		t.Errorf("ErrForbidden = %q/%d/%q defined=%v", c.ID(), c.Kind(), c.Message(), c.Defined())
+	}
+	if (domain.Code{}).Defined() {
+		t.Error("the zero Code reports itself as defined")
+	}
+}

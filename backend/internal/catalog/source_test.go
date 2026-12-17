@@ -122,6 +122,7 @@ func (prog *program) check(importPath string, files []*ast.File) (*checkedPackag
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
+		Types:      map[ast.Expr]types.TypeAndValue{},
 	}
 	pkg, err := (&types.Config{Importer: prog.importer}).Check(importPath, prog.fset, files, info)
 	if err != nil {

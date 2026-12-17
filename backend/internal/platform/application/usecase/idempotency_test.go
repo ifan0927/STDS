@@ -93,7 +93,7 @@ func TestIdempotentConcurrentResendDoesNotRunAgain(t *testing.T) {
 
 	_, err := uc.ExecuteIdempotent(context.Background(), admin, "k1", "r1")
 	if !isCode(err, domain.ErrIdempotencyInProgress) {
-		t.Errorf("resend during the first request = %v, want %s", err, domain.ErrIdempotencyInProgress.ID)
+		t.Errorf("resend during the first request = %v, want %s", err, domain.ErrIdempotencyInProgress.ID())
 	}
 
 	close(release)
@@ -190,10 +190,10 @@ func TestIdempotencyKeyReuseIsRejected(t *testing.T) {
 	}
 
 	if _, err := uc.ExecuteIdempotent(context.Background(), admin, "k1", "r2"); !isCode(err, domain.ErrIdempotencyKeyReused) {
-		t.Errorf("same key, different input = %v, want %s", err, domain.ErrIdempotencyKeyReused.ID)
+		t.Errorf("same key, different input = %v, want %s", err, domain.ErrIdempotencyKeyReused.ID())
 	}
 	if _, err := other.ExecuteIdempotent(context.Background(), admin, "k1", "r1"); !isCode(err, domain.ErrIdempotencyKeyReused) {
-		t.Errorf("same key, different use case = %v, want %s", err, domain.ErrIdempotencyKeyReused.ID)
+		t.Errorf("same key, different use case = %v, want %s", err, domain.ErrIdempotencyKeyReused.ID())
 	}
 	if got := e.db.committed(); e.runs != 1 || !slices.Equal(got.rows, []string{"r1"}) {
 		t.Errorf("body runs = %d, rows = %v; want only the first request to have run", e.runs, got.rows)
@@ -223,7 +223,7 @@ func TestIdempotencyKeyMustBeWellFormed(t *testing.T) {
 		_, err := uc.ExecuteIdempotent(context.Background(), admin, key, "r1")
 		errs := domain.AsErrors(err)
 		if len(errs) != 1 || errs[0].Code != domain.ErrInvalidRequest || errs[0].Field != usecase.IdempotencyKeyField {
-			t.Errorf("%s key: err = %v, want %s at %s", name, err, domain.ErrInvalidRequest.ID, usecase.IdempotencyKeyField)
+			t.Errorf("%s key: err = %v, want %s at %s", name, err, domain.ErrInvalidRequest.ID(), usecase.IdempotencyKeyField)
 		}
 	}
 	if got := e.db.committed(); e.runs != 0 || got.txs != 0 {

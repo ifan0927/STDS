@@ -85,10 +85,10 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 // login page with the error code: the domain code in err, otherwise
 // platform.login_failed.
 func (a *Auth) fail(w http.ResponseWriter, r *http.Request, err error, reason string) {
-	code := domain.ErrLoginFailed.ID
+	code := domain.ErrLoginFailed.ID()
 	level := slog.LevelWarn
 	if errs := domain.AsErrors(err); len(errs) > 0 {
-		code = errs[0].Code.ID
+		code = errs[0].Code.ID()
 	} else if err != nil && !errors.Is(err, application.ErrConsentRequired) && !isProviderError(err) {
 		level = slog.LevelError
 	}
@@ -116,7 +116,7 @@ func errorAttrs(ctx context.Context, err error) []any {
 	case errors.As(err, &pe):
 		return append(attrs, "error_kind", pe.Kind(), "status", pe.Status())
 	case len(domain.AsErrors(err)) > 0:
-		return append(attrs, "error_kind", domain.AsErrors(err)[0].Code.ID)
+		return append(attrs, "error_kind", domain.AsErrors(err)[0].Code.ID())
 	case errors.Is(err, application.ErrConsentRequired):
 		return append(attrs, "error_kind", "consent_required")
 	case errors.As(err, &sqlErr):
