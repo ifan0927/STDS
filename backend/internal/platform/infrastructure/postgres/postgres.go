@@ -44,22 +44,37 @@ func Conn(ctx context.Context, pool *pgxpool.Pool) DBTX {
 	return pool
 }
 
+// Beginner starts transactions. *pgxpool.Pool implements it.
+type Beginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // TxRunner implements usecase.TxRunner.
 type TxRunner struct {
-	Pool *pgxpool.Pool
+	Pool Beginner
 }
 
 // InTx runs fn in a transaction, committing when fn returns nil and rolling
-// back otherwise. Nested calls reuse the outer transaction.
+// back when it returns an error or panics (the panic is then re-raised).
+//
+// A nested call runs fn in a savepoint of the outer transaction: when fn
+// fails, only its own writes are undone, and they are never committed
+// unless the outer transaction commits as well.
 func (r TxRunner) InTx(ctx context.Context, fn func(ctx context.Context) error) (err error) {
-	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
-		return fn(ctx)
+	var tx pgx.Tx
+	if outer, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		tx, err = outer.Begin(ctx) // SAVEPOINT
+	} else {
+		tx, err = r.Pool.Begin(ctx)
 	}
-	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("postgres: begin: %w", err)
 	}
 	defer func() {
+		if p := recover(); p != nil {
+			_ = tx.Rollback(ctx)
+			panic(p)
+		}
 		if err != nil {
 			if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
 				err = errors.Join(err, fmt.Errorf("postgres: rollback: %w", rbErr))

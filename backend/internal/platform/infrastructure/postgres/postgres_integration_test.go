@@ -79,6 +79,68 @@ func TestTxRunnerCommitsAndRollsBack(t *testing.T) {
 	}
 }
 
+func TestTxRunnerRollsBackOnPanic(t *testing.T) {
+	pool := openPool(t)
+	tx := postgres.TxRunner{Pool: pool}
+	actor := uniqueID("panic")
+
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("InTx swallowed the panic")
+			}
+		}()
+		_ = tx.InTx(context.Background(), func(ctx context.Context) error {
+			if err := (postgres.AuditWriter{Pool: pool}).Write(ctx, usecase.AuditEntry{
+				OccurredAt: time.Now().UTC(), ActorID: actor, Action: "platform.test.run",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			panic("boom")
+		})
+	}()
+	if n := countAudit(t, pool, actor); n != 0 {
+		t.Errorf("rows after panic = %d, want 0", n)
+	}
+	if n := pool.Stat().AcquiredConns(); n != 0 {
+		t.Errorf("connections still checked out after panic = %d, want 0", n)
+	}
+}
+
+func TestTxRunnerNestedFailureIsUndone(t *testing.T) {
+	pool := openPool(t)
+	ctx := context.Background()
+	tx := postgres.TxRunner{Pool: pool}
+	audit := postgres.AuditWriter{Pool: pool}
+	outer, inner := uniqueID("outer"), uniqueID("inner")
+	entry := func(actor string) usecase.AuditEntry {
+		return usecase.AuditEntry{OccurredAt: time.Now().UTC(), ActorID: actor, Action: "platform.test.run"}
+	}
+
+	err := tx.InTx(ctx, func(ctx context.Context) error {
+		if err := audit.Write(ctx, entry(outer)); err != nil {
+			return err
+		}
+		// The outer fn swallows the inner failure and commits.
+		_ = tx.InTx(ctx, func(ctx context.Context) error {
+			if err := audit.Write(ctx, entry(inner)); err != nil {
+				return err
+			}
+			return errors.New("inner failed")
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countAudit(t, pool, outer); n != 1 {
+		t.Errorf("outer rows = %d, want 1", n)
+	}
+	if n := countAudit(t, pool, inner); n != 0 {
+		t.Errorf("rows written by the failed nested InTx = %d, want 0", n)
+	}
+}
+
 func TestAuditLogIsAppendOnly(t *testing.T) {
 	pool := openPool(t)
 	ctx := context.Background()
