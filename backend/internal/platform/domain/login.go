@@ -1,0 +1,96 @@
+package domain
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// Login and session rules.
+var (
+	ErrLoginDomainNotAllowed = Define("platform.login_domain_not_allowed", KindForbidden, "此帳號不屬於公司網域，無法登入")
+	ErrLoginEmailUnverified  = Define("platform.login_email_unverified", KindForbidden, "此 Google 帳號的 email 尚未驗證，無法登入")
+	ErrLoginFailed           = Define("platform.login_failed", KindInvalid, "登入失敗，請重新登入")
+	ErrUserInactive          = Define("platform.user_inactive", KindForbidden, "此帳號已停用")
+)
+
+// Session timing.
+const (
+	SessionMaxAge         = 8 * time.Hour    // from login, regardless of activity
+	SessionIdleTimeout    = time.Hour        // since the last request
+	SessionVerifyInterval = 15 * time.Minute // how often the Google account is re-checked
+)
+
+// LoginClaims are the identity facts Google asserts about the person logging in.
+type LoginClaims struct {
+	Email         string
+	EmailVerified bool
+	HostedDomain  string // Workspace domain; empty for consumer Google accounts
+}
+
+// NormalizeEmail lower-cases and trims an email address.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// CheckLogin allows only verified accounts whose Workspace domain and email
+// domain are both in allowedDomains.
+func CheckLogin(c LoginClaims, allowedDomains []string) error {
+	if !c.EmailVerified {
+		return New(ErrLoginEmailUnverified)
+	}
+	_, emailDomain, ok := strings.Cut(NormalizeEmail(c.Email), "@")
+	if !ok || !containsFold(allowedDomains, emailDomain) || !containsFold(allowedDomains, c.HostedDomain) {
+		return New(ErrLoginDomainNotAllowed)
+	}
+	return nil
+}
+
+func containsFold(list []string, s string) bool {
+	if s == "" {
+		return false
+	}
+	return slices.ContainsFunc(list, func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), s) })
+}
+
+// ShouldBootstrapAdmin reports whether a person logging in becomes the first
+// administrator: only while no administrator exists, and only for an email
+// listed in the bootstrap configuration.
+func ShouldBootstrapAdmin(email string, bootstrapEmails []string, adminExists bool) bool {
+	return !adminExists && containsFold(bootstrapEmails, NormalizeEmail(email))
+}
+
+// SessionTimes are the timestamps that decide whether a session is usable.
+type SessionTimes struct {
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	LastSeenAt time.Time
+	VerifiedAt time.Time
+	Revoked    bool
+}
+
+// NewSessionTimes returns the timestamps of a session created at now.
+func NewSessionTimes(now time.Time) SessionTimes {
+	return SessionTimes{CreatedAt: now, ExpiresAt: now.Add(SessionMaxAge), LastSeenAt: now, VerifiedAt: now}
+}
+
+// SessionStatus is the outcome of EvaluateSession.
+type SessionStatus int
+
+const (
+	SessionValid             SessionStatus = iota + 1
+	SessionNeedsVerification               // valid, but the Google account must be re-checked first
+	SessionEnded                           // revoked, expired, or idle too long
+)
+
+// EvaluateSession decides whether a session may serve a request at now.
+func EvaluateSession(s SessionTimes, now time.Time) SessionStatus {
+	switch {
+	case s.Revoked, !now.Before(s.ExpiresAt), now.Sub(s.LastSeenAt) >= SessionIdleTimeout:
+		return SessionEnded
+	case now.Sub(s.VerifiedAt) >= SessionVerifyInterval:
+		return SessionNeedsVerification
+	default:
+		return SessionValid
+	}
+}

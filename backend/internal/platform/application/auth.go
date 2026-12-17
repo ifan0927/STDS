@@ -1,0 +1,90 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"stds/backend/internal/platform/application/usecase"
+	"stds/backend/internal/platform/domain"
+)
+
+// Identity is a person as asserted by the identity provider at login.
+type Identity struct {
+	Subject       string // stable provider account ID
+	Email         string
+	EmailVerified bool
+	HostedDomain  string
+	Name          string
+}
+
+// LoginResult is what the identity provider returns after a successful login.
+type LoginResult struct {
+	Identity     Identity
+	RefreshToken string // empty when the provider did not issue one this time
+}
+
+// ErrIdentityRevoked means the provider no longer accepts the account
+// (suspended, deleted, or access withdrawn).
+var ErrIdentityRevoked = errors.New("identity provider revoked the account")
+
+// IdentityProvider is the external login service (Google).
+type IdentityProvider interface {
+	// AuthURL is where the browser goes to log in. forceConsent asks the
+	// provider to issue a new refresh token.
+	AuthURL(state, nonce, codeVerifier string, forceConsent bool) string
+	// Exchange turns the callback code into a verified identity.
+	Exchange(ctx context.Context, code, codeVerifier, nonce string) (LoginResult, error)
+	// Verify checks that the account behind refreshToken is still active.
+	// It returns ErrIdentityRevoked when it is not.
+	Verify(ctx context.Context, refreshToken string) error
+}
+
+// User is a person known to the system.
+type User struct {
+	ID     string
+	Email  string
+	Name   string
+	Active bool
+	Roles  []usecase.Role
+}
+
+// SessionProvider records how a session was created.
+type SessionProvider string
+
+const (
+	SessionProviderGoogle SessionProvider = "google"
+	SessionProviderTest   SessionProvider = "test" // exists only in builds with the testlogin tag
+)
+
+// Session is a logged-in browser.
+type Session struct {
+	ID       string
+	UserID   string
+	Provider SessionProvider
+	Times    domain.SessionTimes
+}
+
+// AuthStore persists users, sessions, and provider tokens. Methods use the
+// transaction in ctx when there is one.
+type AuthStore interface {
+	// UpsertLoginUser finds the user by provider subject, then by email (a
+	// user an administrator added before their first login), or creates one
+	// with no roles. It records the subject and refreshes the display name.
+	UpsertLoginUser(ctx context.Context, id Identity, now time.Time) (User, error)
+	AdminExists(ctx context.Context) (bool, error)
+	GrantRole(ctx context.Context, userID string, role usecase.Role, now time.Time) error
+
+	// SaveRefreshToken encrypts and stores the user's provider refresh token.
+	SaveRefreshToken(ctx context.Context, userID, token string, now time.Time) error
+	// RefreshToken returns the stored token, or "" when there is none.
+	RefreshToken(ctx context.Context, userID string) (string, error)
+
+	CreateSession(ctx context.Context, tokenHash []byte, s Session) error
+	// SessionByTokenHash returns the session and its user; ok is false when
+	// no session has this hash.
+	SessionByTokenHash(ctx context.Context, tokenHash []byte) (s Session, u User, ok bool, err error)
+	TouchSession(ctx context.Context, sessionID string, lastSeen, verified time.Time) error
+	RevokeSession(ctx context.Context, sessionID string, now time.Time) error
+	RevokeUserSessions(ctx context.Context, userID string, now time.Time) error
+}
