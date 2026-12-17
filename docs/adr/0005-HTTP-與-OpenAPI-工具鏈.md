@@ -1,0 +1,31 @@
+# 0005 HTTP 與 OpenAPI 工具鏈
+
+狀態：**未完成**（機器檢查待 6.4 / 6.6 / 6.8 落地）
+
+## 背景
+
+API 合約先行：先寫 OpenAPI，再產生伺服器介面、前端 client、表單驗證、mock。偏好標準函式庫與最少相依。
+
+## 決定
+
+- 合約：`api/openapi.yaml`，唯一來源。
+- 路由：標準函式庫 `net/http.ServeMux`，不引入路由套件。
+- 伺服器端：**oapi-codegen**（strict server、std-http）產生介面；請求驗證用 **kin-openapi** 的 middleware。
+- 前端：**orval** 產生 Angular HttpClient 服務、zod 結構描述（表單驗證）、MSW mock。
+- 合約 lint：規則以 Spectral 格式撰寫，由 **vacuum** 執行。
+- 破壞性變更：**oasdiff** 比對 PR 與 base 的合約。
+- Go 工具以 `go tool` 釘版本；orval 釘在 `frontend/package.json`。
+
+## 理由
+
+- oapi-codegen 產生的介面小、可讀；放棄 ogen（產生碼量大、慣例特殊，審閱成本高）。
+- orval 一次涵蓋 client、表單驗證、mock；放棄 openapi-generator（需要 Java、另找驗證與 mock）、hey-api（尚未 1.0）。
+- vacuum 是 Go 單一執行檔、相容 Spectral 規則；若遇到不支援的自訂規則，同一份規則可改用 Spectral 執行。
+- 查證（2026-12-17）：oapi-codegen v2.9.0（2026-11-21）、kin-openapi v0.154.0（2026-12-08）、orval v8.53.0（2026-12-11）、vacuum v0.43.2（2026-12-15）、oasdiff v1.46.0（2026-12-16），皆未封存。
+
+## 如何由機器強制
+
+- `make generate` 產生伺服器介面與前端 client；CI 重新產生並比對（6.9）。
+- 前端 lint：只能透過產生的 client 呼叫後端（6.7）。
+- CI 快段：vacuum 合約 lint（6.8）、oasdiff 破壞性變更檢查。
+- 驗證：6.15 的「改了合約卻沒重新產生 client」故意違反一次。
