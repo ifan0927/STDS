@@ -1,0 +1,281 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"stds/backend/internal/platform/application"
+	"stds/backend/internal/platform/application/usecase"
+	"stds/backend/internal/platform/domain"
+)
+
+const (
+	// SessionCookie holds the random session token.
+	SessionCookie = "stds_session"
+	// loginCookie carries state, nonce, and the PKCE verifier through the
+	// round trip to the identity provider.
+	loginCookie = "stds_login"
+)
+
+// ActionRoleGrant is recorded in the audit log when a role is granted.
+const ActionRoleGrant usecase.Action = "platform.role.grant"
+
+// AuthConfig is the login configuration.
+type AuthConfig struct {
+	BaseURL         string   // public URL of the frontend, e.g. http://localhost:4200
+	AllowedDomains  []string // Workspace domains allowed to log in
+	BootstrapAdmins []string // emails that become admin while no admin exists
+}
+
+// Auth handles login, logout, and session checks.
+type Auth struct {
+	Config   AuthConfig
+	Provider application.IdentityProvider
+	Store    application.AuthStore
+	Tx       usecase.TxRunner
+	Audit    usecase.AuditWriter
+	Clock    func() time.Time
+	Logger   *slog.Logger
+}
+
+func (a *Auth) secure() bool { return strings.HasPrefix(a.Config.BaseURL, "https://") }
+
+// Login sends the browser to the identity provider.
+func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
+	state, nonce, verifier := randomToken(), randomToken(), randomToken()
+	force := r.URL.Query().Get("consent") == "1"
+	flag := "0"
+	if force {
+		flag = "1"
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: loginCookie, Value: strings.Join([]string{state, nonce, verifier, flag}, "."),
+		Path: "/auth", MaxAge: 600, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, a.Provider.AuthURL(state, nonce, verifier, force), http.StatusFound)
+}
+
+var errNeedConsent = errors.New("refresh token missing; consent required")
+
+// Callback completes a login started by Login.
+func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/auth", MaxAge: -1, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
+
+	c, err := r.Cookie(loginCookie)
+	parts := []string{}
+	if err == nil {
+		parts = strings.Split(c.Value, ".")
+	}
+	q := r.URL.Query()
+	if len(parts) != 4 || q.Get("error") != "" || q.Get("state") == "" || q.Get("state") != parts[0] {
+		a.fail(w, r, domain.New(domain.ErrLoginFailed), "login state mismatch or provider error")
+		return
+	}
+	nonce, verifier, forced := parts[1], parts[2], parts[3] == "1"
+
+	result, err := a.Provider.Exchange(ctx, q.Get("code"), verifier, nonce)
+	if err != nil {
+		a.fail(w, r, domain.New(domain.ErrLoginFailed), "code exchange failed: "+err.Error())
+		return
+	}
+	id := result.Identity
+	if err := domain.CheckLogin(domain.LoginClaims{Email: id.Email, EmailVerified: id.EmailVerified, HostedDomain: id.HostedDomain}, a.Config.AllowedDomains); err != nil {
+		a.fail(w, r, err, "login rejected")
+		return
+	}
+
+	now := a.Clock().UTC()
+	token := randomToken()
+	err = a.Tx.InTx(ctx, func(ctx context.Context) error {
+		user, err := a.Store.UpsertLoginUser(ctx, id, now)
+		if err != nil {
+			return err
+		}
+		if !user.Active {
+			return domain.New(domain.ErrUserInactive)
+		}
+		if err := a.bootstrapAdmin(ctx, user, now); err != nil {
+			return err
+		}
+		if result.RefreshToken != "" {
+			if err := a.Store.SaveRefreshToken(ctx, user.ID, result.RefreshToken, now); err != nil {
+				return err
+			}
+		} else if existing, err := a.Store.RefreshToken(ctx, user.ID); err != nil {
+			return err
+		} else if existing == "" {
+			return errNeedConsent
+		}
+		return a.Store.CreateSession(ctx, hashToken(token), application.Session{
+			UserID: user.ID, Provider: application.SessionProviderGoogle, Times: domain.NewSessionTimes(now),
+		})
+	})
+	switch {
+	case errors.Is(err, errNeedConsent) && !forced:
+		http.Redirect(w, r, "/auth/login?consent=1", http.StatusFound)
+		return
+	case err != nil:
+		a.fail(w, r, err, "login failed")
+		return
+	}
+	a.setSessionCookie(w, token)
+	http.Redirect(w, r, a.Config.BaseURL+"/", http.StatusFound)
+}
+
+func (a *Auth) bootstrapAdmin(ctx context.Context, user application.User, now time.Time) error {
+	adminExists, err := a.Store.AdminExists(ctx)
+	if err != nil {
+		return err
+	}
+	if !domain.ShouldBootstrapAdmin(user.Email, a.Config.BootstrapAdmins, adminExists) {
+		return nil
+	}
+	if err := a.Store.GrantRole(ctx, user.ID, usecase.RoleAdmin, now); err != nil {
+		return err
+	}
+	return a.Audit.Write(ctx, usecase.AuditEntry{
+		OccurredAt: now, ActorID: "system:bootstrap", Action: ActionRoleGrant,
+		TargetType: "user", TargetID: user.ID,
+	})
+}
+
+// fail logs why a login failed and sends the browser to the frontend's
+// login page with the error code.
+func (a *Auth) fail(w http.ResponseWriter, r *http.Request, err error, reason string) {
+	code := domain.ErrLoginFailed.ID
+	if errs := domain.AsErrors(err); len(errs) > 0 {
+		code = errs[0].Code.ID
+	} else {
+		a.Logger.ErrorContext(r.Context(), "login error", "error", err)
+	}
+	a.Logger.WarnContext(r.Context(), "login failed", "reason", reason, "code", code)
+	http.Redirect(w, r, a.Config.BaseURL+"/login?error="+url.QueryEscape(code), http.StatusFound)
+}
+
+// Logout ends the current session.
+func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(SessionCookie); err == nil {
+		s, _, ok, err := a.Store.SessionByTokenHash(r.Context(), hashToken(c.Value))
+		if err == nil && ok {
+			err = a.Store.RevokeSession(r.Context(), s.ID, a.Clock().UTC())
+		}
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+	}
+	a.clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Authenticate puts the session's user into the request context as the
+// actor. Requests without a usable session continue unauthenticated, and
+// use cases then reject them.
+func (a *Auth) Authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(SessionCookie)
+		if err != nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		actor, ok, err := a.resolve(r.Context(), c.Value)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		if !ok {
+			a.clearSessionCookie(w)
+			next.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(WithActor(r.Context(), actor)))
+	})
+}
+
+func (a *Auth) resolve(ctx context.Context, token string) (usecase.Actor, bool, error) {
+	s, u, ok, err := a.Store.SessionByTokenHash(ctx, hashToken(token))
+	if err != nil || !ok {
+		return usecase.Actor{}, false, err
+	}
+	now := a.Clock().UTC()
+	if s.Provider == application.SessionProviderTest && !TestLoginCompiled {
+		return usecase.Actor{}, false, a.Store.RevokeSession(ctx, s.ID, now)
+	}
+	if !u.Active {
+		return usecase.Actor{}, false, a.Store.RevokeUserSessions(ctx, u.ID, now)
+	}
+
+	verified := s.Times.VerifiedAt
+	switch domain.EvaluateSession(s.Times, now) {
+	case domain.SessionEnded:
+		return usecase.Actor{}, false, nil
+	case domain.SessionNeedsVerification:
+		ok, checked, err := a.verifyAccount(ctx, s, now)
+		if err != nil || !ok {
+			return usecase.Actor{}, false, err
+		}
+		if checked {
+			verified = now
+		}
+	}
+	if err := a.Store.TouchSession(ctx, s.ID, now, verified); err != nil {
+		return usecase.Actor{}, false, err
+	}
+	return usecase.Actor{UserID: u.ID, Roles: u.Roles}, true, nil
+}
+
+// verifyAccount re-checks the Google account. A revoked account ends all of
+// the user's sessions. If Google cannot be reached the session continues
+// unchecked (checked=false) and is checked again on the next request.
+func (a *Auth) verifyAccount(ctx context.Context, s application.Session, now time.Time) (ok, checked bool, err error) {
+	if s.Provider == application.SessionProviderTest {
+		return true, true, nil
+	}
+	token, err := a.Store.RefreshToken(ctx, s.UserID)
+	if err != nil {
+		return false, false, err
+	}
+	if token == "" {
+		return false, true, a.Store.RevokeUserSessions(ctx, s.UserID, now)
+	}
+	switch err := a.Provider.Verify(ctx, token); {
+	case errors.Is(err, application.ErrIdentityRevoked):
+		a.Logger.WarnContext(ctx, "google account no longer valid; sessions revoked", "user_id", s.UserID)
+		return false, true, a.Store.RevokeUserSessions(ctx, s.UserID, now)
+	case err != nil:
+		a.Logger.WarnContext(ctx, "google account check failed; will retry", "error", err)
+		return true, false, nil
+	}
+	return true, true, nil
+}
+
+func (a *Auth) setSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: SessionCookie, Value: token, Path: "/", MaxAge: int(domain.SessionMaxAge.Seconds()),
+		HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (a *Auth) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
+}
+
+func randomToken() string {
+	var b [32]byte
+	_, _ = rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+func hashToken(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}

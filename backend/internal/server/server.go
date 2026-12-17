@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -29,9 +30,28 @@ type Config struct {
 	Idempotency platformapp.IdempotencyStore
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
-	// Authenticate puts the actor into the request context. Until login
-	// exists it is nil and every API call is unauthenticated.
+	// Auth serves /auth/login, /auth/callback, and /auth/logout and
+	// authenticates API requests. Tests may leave it nil and set
+	// Authenticate instead.
+	Auth         *platformapi.Auth
 	Authenticate func(http.Handler) http.Handler
+	// TestLogin enables POST /auth/test-login. See CheckTestLogin.
+	TestLogin bool
+}
+
+// CheckTestLogin refuses the test login double unless the binary was built
+// with the testlogin tag and appEnv is development or test.
+func CheckTestLogin(appEnv string, enabled bool) error {
+	if !enabled {
+		return nil
+	}
+	if !platformapi.TestLoginCompiled {
+		return errors.New("AUTH_TEST_LOGIN is set but this binary was built without the testlogin tag")
+	}
+	if appEnv != "development" && appEnv != "test" {
+		return fmt.Errorf("AUTH_TEST_LOGIN is not allowed when APP_ENV is %q", appEnv)
+	}
+	return nil
 }
 
 // handlers combines every module's handlers into apigen.StrictServerInterface.
@@ -69,6 +89,20 @@ func New(cfg Config) (http.Handler, error) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+	authenticate := cfg.Authenticate
+	if cfg.Auth != nil {
+		mux.HandleFunc("GET /auth/login", cfg.Auth.Login)
+		mux.HandleFunc("GET /auth/callback", cfg.Auth.Callback)
+		mux.HandleFunc("POST /auth/logout", cfg.Auth.Logout)
+		authenticate = cfg.Auth.Authenticate
+	}
+	if cfg.TestLogin {
+		h := platformapi.TestLoginHandler(cfg.Auth)
+		if h == nil || cfg.Auth == nil {
+			return nil, errors.New("test login requested but not available in this build")
+		}
+		mux.Handle("POST /auth/test-login", h)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		platformapi.WriteProblem(w, r, domain.New(domain.ErrRouteNotFound))
 	})
@@ -78,8 +112,8 @@ func New(cfg Config) (http.Handler, error) {
 		platformapi.Idempotency(cfg.Idempotency, cfg.Deps.Clock),
 		validator(spec),
 	}
-	if cfg.Authenticate != nil {
-		middlewares = append(middlewares, cfg.Authenticate)
+	if authenticate != nil {
+		middlewares = append(middlewares, authenticate)
 	}
 	apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
 		BaseURL:          "/api/v1",

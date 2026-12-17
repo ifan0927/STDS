@@ -1,0 +1,284 @@
+package api_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"stds/backend/internal/platform/api"
+	"stds/backend/internal/platform/application"
+	"stds/backend/internal/platform/application/usecase"
+)
+
+type authHarness struct {
+	auth     *api.Auth
+	provider *fakeProvider
+	store    *memAuthStore
+	audit    []usecase.AuditEntry
+	now      time.Time
+}
+
+type passTx struct{}
+
+func (passTx) InTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
+type recordAudit struct{ h *authHarness }
+
+func (a recordAudit) Write(_ context.Context, e usecase.AuditEntry) error {
+	a.h.audit = append(a.h.audit, e)
+	return nil
+}
+
+func newAuthHarness() *authHarness {
+	h := &authHarness{
+		provider: &fakeProvider{result: application.LoginResult{
+			Identity: application.Identity{
+				Subject: "g-1", Email: "Boss@estate.tw", EmailVerified: true, HostedDomain: "estate.tw", Name: "Boss",
+			},
+			RefreshToken: "rt-1",
+		}},
+		store: newMemAuthStore(),
+		now:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+	}
+	h.auth = &api.Auth{
+		Config: api.AuthConfig{
+			BaseURL:         "http://localhost:4200",
+			AllowedDomains:  []string{"estate.tw"},
+			BootstrapAdmins: []string{"boss@estate.tw"},
+		},
+		Provider: h.provider,
+		Store:    h.store,
+		Tx:       passTx{},
+		Audit:    recordAudit{h},
+		Clock:    func() time.Time { return h.now },
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	return h
+}
+
+// login runs Login then Callback and returns the callback response.
+func (h *authHarness) login(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	return h.callback(rec.Result().Cookies(), loc.Query().Get("state"))
+}
+
+func (h *authHarness) callback(cookies []*http.Cookie, state string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state="+url.QueryEscape(state), nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	h.auth.Callback(rec, req)
+	return rec
+}
+
+func sessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == api.SessionCookie && c.MaxAge > 0 {
+			return c
+		}
+	}
+	return nil
+}
+
+// whoAmI sends a request through Authenticate and reports the actor.
+func (h *authHarness) whoAmI(cookie *http.Cookie) (usecase.Actor, bool) {
+	var actor usecase.Actor
+	var ok bool
+	h.auth.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		a, err := api.ActorFrom(r.Context())
+		actor, ok = a, err == nil
+	})).ServeHTTP(httptest.NewRecorder(), withCookie(cookie))
+	return actor, ok
+}
+
+func withCookie(c *http.Cookie) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	if c != nil {
+		req.AddCookie(c)
+	}
+	return req
+}
+
+func TestLoginCreatesSessionAndBootstrapsAdmin(t *testing.T) {
+	h := newAuthHarness()
+	rec := h.login(t)
+
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://localhost:4200/" {
+		t.Fatalf("callback = %d to %q, want 302 to the frontend", rec.Code, rec.Header().Get("Location"))
+	}
+	c := sessionCookie(rec)
+	if c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("session cookie = %+v, want HttpOnly SameSite=Lax", c)
+	}
+	actor, ok := h.whoAmI(c)
+	if !ok || len(actor.Roles) != 1 || actor.Roles[0] != usecase.RoleAdmin {
+		t.Fatalf("actor = %+v (ok=%v), want bootstrap admin", actor, ok)
+	}
+	if len(h.audit) != 1 || h.audit[0].Action != api.ActionRoleGrant || h.audit[0].TargetID != actor.UserID {
+		t.Errorf("audit = %+v, want one role grant for %s", h.audit, actor.UserID)
+	}
+	if h.store.tokens[actor.UserID] != "rt-1" {
+		t.Error("refresh token not saved")
+	}
+}
+
+func TestBootstrapOnlyWhileNoAdminExists(t *testing.T) {
+	h := newAuthHarness()
+	h.store.addUser("existing@estate.tw", true, usecase.RoleAdmin)
+
+	actor, _ := h.whoAmI(sessionCookie(h.login(t)))
+
+	if len(actor.Roles) != 0 || len(h.audit) != 0 {
+		t.Errorf("roles = %v, audit = %v; want no bootstrap when an admin exists", actor.Roles, h.audit)
+	}
+}
+
+func TestCallbackRejections(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(h *authHarness)
+		code  string
+	}{
+		{"other domain", func(h *authHarness) {
+			h.provider.result.Identity.Email, h.provider.result.Identity.HostedDomain = "x@evil.tw", "evil.tw"
+		}, "platform.login_domain_not_allowed"},
+		{"unverified email", func(h *authHarness) { h.provider.result.Identity.EmailVerified = false }, "platform.login_email_unverified"},
+		{"inactive user", func(h *authHarness) { h.store.addUser("boss@estate.tw", false) }, "platform.user_inactive"},
+		{"provider error", func(h *authHarness) { h.provider.exchErr = errors.New("bad code") }, "platform.login_failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newAuthHarness()
+			tt.setup(h)
+			rec := h.login(t)
+			want := "http://localhost:4200/login?error=" + tt.code
+			if rec.Header().Get("Location") != want || sessionCookie(rec) != nil {
+				t.Errorf("redirect = %q (cookie %v), want %q and no session", rec.Header().Get("Location"), sessionCookie(rec), want)
+			}
+		})
+	}
+}
+
+func TestCallbackRejectsStateMismatch(t *testing.T) {
+	h := newAuthHarness()
+	rec := httptest.NewRecorder()
+	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
+
+	got := h.callback(rec.Result().Cookies(), "forged")
+	if !strings.HasSuffix(got.Header().Get("Location"), "error=platform.login_failed") || sessionCookie(got) != nil {
+		t.Errorf("forged state: redirect %q, want login_failed and no session", got.Header().Get("Location"))
+	}
+	if got := h.callback(nil, "anything"); sessionCookie(got) != nil {
+		t.Error("callback without login cookie created a session")
+	}
+}
+
+func TestCallbackAsksForConsentWhenNoRefreshTokenIsKnown(t *testing.T) {
+	h := newAuthHarness()
+	h.provider.result.RefreshToken = ""
+
+	rec := h.login(t)
+	if rec.Header().Get("Location") != "/auth/login?consent=1" {
+		t.Fatalf("redirect = %q, want consent retry", rec.Header().Get("Location"))
+	}
+
+	// The forced-consent round trip still yields no token: give up.
+	rec = httptest.NewRecorder()
+	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login?consent=1", nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	if loc.Query().Get("force") != "true" {
+		t.Fatalf("consent login URL = %s, want force=true", loc)
+	}
+	got := h.callback(rec.Result().Cookies(), loc.Query().Get("state"))
+	if !strings.HasSuffix(got.Header().Get("Location"), "error=platform.login_failed") {
+		t.Errorf("redirect = %q, want login_failed", got.Header().Get("Location"))
+	}
+}
+
+func TestSessionLifetime(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+
+	h.now = h.now.Add(59 * time.Minute) // needs verification; Google says fine
+	if _, ok := h.whoAmI(c); !ok || h.provider.verified != 1 {
+		t.Fatalf("after 59m: ok=%v verified=%d, want authenticated after one Google check", ok, h.provider.verified)
+	}
+	h.now = h.now.Add(10 * time.Minute) // verified 10m ago: no new check
+	if _, ok := h.whoAmI(c); !ok || h.provider.verified != 1 {
+		t.Fatalf("10m later: ok=%v verified=%d, want authenticated without a check", ok, h.provider.verified)
+	}
+	h.now = h.now.Add(61 * time.Minute) // idle too long
+	if _, ok := h.whoAmI(c); ok {
+		t.Error("after 61m idle: still authenticated")
+	}
+}
+
+func TestSessionEndsWhenGoogleAccountIsRevoked(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+	actor, _ := h.whoAmI(c)
+
+	h.now = h.now.Add(16 * time.Minute)
+	h.provider.verifyErr = application.ErrIdentityRevoked
+	if _, ok := h.whoAmI(c); ok {
+		t.Fatal("revoked Google account: still authenticated")
+	}
+	if n := h.store.activeSessions(actor.UserID); n != 0 {
+		t.Errorf("active sessions = %d, want all revoked", n)
+	}
+}
+
+func TestSessionSurvivesGoogleOutage(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+
+	h.now = h.now.Add(16 * time.Minute)
+	h.provider.verifyErr = errors.New("timeout")
+	if _, ok := h.whoAmI(c); !ok {
+		t.Fatal("Google unreachable: session ended, want it kept")
+	}
+	h.provider.verifyErr = nil
+	h.now = h.now.Add(time.Minute)
+	if _, ok := h.whoAmI(c); !ok || h.provider.verified != 2 {
+		t.Errorf("next request: ok=%v verified=%d, want a retried check", ok, h.provider.verified)
+	}
+}
+
+func TestDeactivatedUserLosesSession(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+	actor, _ := h.whoAmI(c)
+
+	h.store.users[actor.UserID].Active = false
+	if _, ok := h.whoAmI(c); ok {
+		t.Error("deactivated user still authenticated")
+	}
+}
+
+func TestLogoutRevokesSession(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.AddCookie(c)
+	rec := httptest.NewRecorder()
+	h.auth.Logout(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d, want 204", rec.Code)
+	}
+	if _, ok := h.whoAmI(c); ok {
+		t.Error("session still valid after logout")
+	}
+}

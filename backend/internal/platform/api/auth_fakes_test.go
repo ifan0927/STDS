@@ -1,0 +1,164 @@
+package api_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/url"
+	"slices"
+	"sync"
+	"time"
+
+	"stds/backend/internal/platform/application"
+	"stds/backend/internal/platform/application/usecase"
+	"stds/backend/internal/platform/domain"
+)
+
+type fakeProvider struct {
+	result    application.LoginResult
+	exchErr   error
+	verifyErr error
+	verified  int
+}
+
+func (p *fakeProvider) AuthURL(state, nonce, verifier string, force bool) string {
+	return fmt.Sprintf("https://idp.example/auth?state=%s&force=%t", url.QueryEscape(state), force)
+}
+
+func (p *fakeProvider) Exchange(context.Context, string, string, string) (application.LoginResult, error) {
+	return p.result, p.exchErr
+}
+
+func (p *fakeProvider) Verify(context.Context, string) error {
+	p.verified++
+	return p.verifyErr
+}
+
+type memSession struct {
+	s    application.Session
+	hash string
+}
+
+// memAuthStore is an in-memory application.AuthStore.
+type memAuthStore struct {
+	mu       sync.Mutex
+	users    map[string]*application.User // by ID
+	subjects map[string]string            // subject -> user ID
+	tokens   map[string]string            // user ID -> refresh token
+	sessions []*memSession
+	nextID   int
+}
+
+func newMemAuthStore() *memAuthStore {
+	return &memAuthStore{users: map[string]*application.User{}, subjects: map[string]string{}, tokens: map[string]string{}}
+}
+
+func (m *memAuthStore) addUser(email string, active bool, roles ...usecase.Role) *application.User {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.nextID++
+	u := &application.User{ID: fmt.Sprintf("user-%d", m.nextID), Email: email, Active: active, Roles: roles}
+	m.users[u.ID] = u
+	return u
+}
+
+func (m *memAuthStore) UpsertLoginUser(_ context.Context, id application.Identity, _ time.Time) (application.User, error) {
+	if uid, ok := m.subjects[id.Subject]; ok {
+		return *m.users[uid], nil
+	}
+	for _, u := range m.users {
+		if u.Email == domain.NormalizeEmail(id.Email) {
+			m.subjects[id.Subject] = u.ID
+			return *u, nil
+		}
+	}
+	u := m.addUser(domain.NormalizeEmail(id.Email), true)
+	m.subjects[id.Subject] = u.ID
+	return *u, nil
+}
+
+func (m *memAuthStore) AdminExists(context.Context) (bool, error) {
+	for _, u := range m.users {
+		if u.Active && slices.Contains(u.Roles, usecase.RoleAdmin) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memAuthStore) GrantRole(_ context.Context, userID string, role usecase.Role, _ time.Time) error {
+	if u := m.users[userID]; !slices.Contains(u.Roles, role) {
+		u.Roles = append(u.Roles, role)
+	}
+	return nil
+}
+
+func (m *memAuthStore) SaveRefreshToken(_ context.Context, userID, token string, _ time.Time) error {
+	m.tokens[userID] = token
+	return nil
+}
+
+func (m *memAuthStore) RefreshToken(_ context.Context, userID string) (string, error) {
+	return m.tokens[userID], nil
+}
+
+func (m *memAuthStore) CreateSession(_ context.Context, hash []byte, s application.Session) error {
+	m.nextID++
+	s.ID = fmt.Sprintf("session-%d", m.nextID)
+	m.sessions = append(m.sessions, &memSession{s: s, hash: hex.EncodeToString(hash)})
+	return nil
+}
+
+func (m *memAuthStore) SessionByTokenHash(_ context.Context, hash []byte) (application.Session, application.User, bool, error) {
+	for _, ms := range m.sessions {
+		if ms.hash == hex.EncodeToString(hash) {
+			return ms.s, *m.users[ms.s.UserID], true, nil
+		}
+	}
+	return application.Session{}, application.User{}, false, nil
+}
+
+func (m *memAuthStore) TouchSession(_ context.Context, id string, seen, verified time.Time) error {
+	for _, ms := range m.sessions {
+		if ms.s.ID == id {
+			ms.s.Times.LastSeenAt, ms.s.Times.VerifiedAt = seen, verified
+		}
+	}
+	return nil
+}
+
+func (m *memAuthStore) RevokeSession(_ context.Context, id string, _ time.Time) error {
+	for _, ms := range m.sessions {
+		if ms.s.ID == id {
+			ms.s.Times.Revoked = true
+		}
+	}
+	return nil
+}
+
+func (m *memAuthStore) RevokeUserSessions(_ context.Context, userID string, _ time.Time) error {
+	for _, ms := range m.sessions {
+		if ms.s.UserID == userID {
+			ms.s.Times.Revoked = true
+		}
+	}
+	return nil
+}
+
+func (m *memAuthStore) activeSessions(userID string) int {
+	n := 0
+	for _, ms := range m.sessions {
+		if ms.s.UserID == userID && !ms.s.Times.Revoked {
+			n++
+		}
+	}
+	return n
+}
+
+func sha(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+func newTimes(now time.Time) domain.SessionTimes { return domain.NewSessionTimes(now) }
