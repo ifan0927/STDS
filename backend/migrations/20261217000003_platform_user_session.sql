@@ -14,6 +14,7 @@ CREATE TABLE platform_user (
 );
 
 COMMENT ON TABLE  platform_user                IS '使用者：公司內部人員。以 Google Workspace 帳號登入，權限由角色決定';
+COMMENT ON COLUMN platform_user.id             IS '使用者識別碼（UUID），由資料庫產生';
 COMMENT ON COLUMN platform_user.email          IS '公司 Google Workspace 的 email，一律小寫';
 COMMENT ON COLUMN platform_user.google_subject IS 'Google 帳號的固定識別碼（ID token 的 sub）；第一次登入時寫入，之後以它比對同一個人';
 COMMENT ON COLUMN platform_user.display_name   IS '顯示名稱，登入時由 Google 帳號更新';
@@ -72,6 +73,7 @@ CREATE TABLE platform_session (
 );
 
 COMMENT ON TABLE  platform_session              IS '登入狀態。瀏覽器 cookie 存隨機 token，資料庫只存它的雜湊';
+COMMENT ON COLUMN platform_session.id           IS 'session 識別碼（UUID），由資料庫產生；不是 cookie 中的 token';
 COMMENT ON COLUMN platform_session.token_hash   IS 'cookie token 的 SHA-256';
 COMMENT ON COLUMN platform_session.user_id      IS '使用者';
 COMMENT ON COLUMN platform_session.provider     IS '登入方式：google，或只在測試環境存在的 test（測試用登入替身）';
