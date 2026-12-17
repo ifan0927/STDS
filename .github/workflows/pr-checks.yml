@@ -1,0 +1,25 @@
+name: PR 檢查
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pr:
+    name: PR 層級檢查
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: diff 行數上限（產生的檔案不計）
+        run: scripts/ci/pr-diff-size.sh "$BASE" 400
+      - name: 不得新增被略過的測試
+        run: scripts/ci/no-new-skips.sh "$BASE"
+      - name: domain 變動需有測試變動
+        run: scripts/ci/domain-needs-tests.sh "$BASE"

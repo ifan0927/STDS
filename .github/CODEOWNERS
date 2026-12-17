@@ -1,0 +1,21 @@
+# Protected paths (docs/phase0-handoff.md section 7). GitHub reads this file
+# from the PR's base branch, so a PR cannot loosen it for itself. With branch
+# protection "Require review from Code Owners", changes here need the owner's
+# approval.
+/docs/rules/                    @ifan0927
+/backend/internal/*/domain/     @ifan0927
+/backend/migrations/            @ifan0927
+/api/                           @ifan0927
+/.github/                       @ifan0927
+/scripts/ci/                    @ifan0927
+/Makefile                       @ifan0927
+/.gitattributes                 @ifan0927
+/frontend/eslint.config.js      @ifan0927
+/mise.toml                      @ifan0927
+/backend/go.mod                 @ifan0927
+/backend/go.sum                 @ifan0927
+/frontend/package.json          @ifan0927
+/frontend/package-lock.json     @ifan0927
+*_test.go                       @ifan0927
+*.spec.ts                       @ifan0927
+*.e2e.ts                        @ifan0927

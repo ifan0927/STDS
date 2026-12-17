@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgres://stds:stds@localhost:5432/stds?sslmode=disable
+
+jobs:
+  fast:
+    name: 快段
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: stds
+          POSTGRES_PASSWORD: stds
+          POSTGRES_DB: stds
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U stds -d stds" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: npm ci
+        working-directory: frontend
+      - name: 型別、lint、格式、單元測試
+        run: make check
+      - name: 產生物一致性
+        run: |
+          make generate
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Generated files are out of date. Run 'make generate' and commit the result."
+            git status --porcelain
+            exit 1
+          fi
+      - name: 已合併的 migration 不得修改
+        run: scripts/ci/migrations-immutable.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - name: schema：空資料庫跑完所有 migration
+        run: make migrate
+
+  slow:
+    name: 慢段
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: stds
+          POSTGRES_PASSWORD: stds
+          POSTGRES_DB: stds
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U stds -d stds" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: npm ci
+        working-directory: frontend
+      - name: schema
+        run: make migrate
+      # Integration, contract, end-to-end, and screenshot tests join this job
+      # as they are added (6.4, 6.6, 6.7).
+      - name: 全部測試
+        run: make test
