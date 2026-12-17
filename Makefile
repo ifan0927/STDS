@@ -17,8 +17,11 @@ help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 dev: db-up migrate ## Start local DB, backend, and frontend (Ctrl-C stops apps)
-	@trap 'kill 0' EXIT; \
-	(cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/server) & \
+	@set -a; [ -f .env ] && . ./.env; set +a; \
+	export APP_ENV="$${APP_ENV:-development}" APP_BASE_URL="$${APP_BASE_URL:-http://localhost:4200}" \
+		DATABASE_URL="$(DATABASE_URL)"; \
+	trap 'kill 0' EXIT; \
+	(cd backend && go run -tags testlogin ./cmd/server) & \
 	(cd frontend && npm start) & \
 	wait
 
@@ -51,6 +54,7 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 	cd backend && go vet ./...
 	cd backend && golangci-lint run ./...
 	cd backend && go test -short ./...
+	cd backend && go test -short -tags testlogin ./...
 	cd frontend && npm run lint
 	cd frontend && npm run typecheck
 	cd frontend && npm test
@@ -64,7 +68,7 @@ test-db: db-up
 	$(MAKE) migrate DATABASE_URL="$(TEST_DATABASE_URL)"
 
 test-run: # Runs all tests against TEST_DATABASE_URL, which must be migrated
-	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" go test -tags integration ./...
+	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" go test -tags 'integration testlogin' ./...
 	cd frontend && npm test
 
 generate: ## Regenerate all derived files
