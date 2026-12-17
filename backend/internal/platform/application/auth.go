@@ -24,9 +24,22 @@ type LoginResult struct {
 	RefreshToken string // empty when the provider did not issue one this time
 }
 
-// ErrIdentityRevoked means the provider no longer accepts the account
-// (suspended, deleted, or access withdrawn).
-var ErrIdentityRevoked = errors.New("identity provider revoked the account")
+// ErrIdentityRevoked means the provider rejected the account: suspended,
+// deleted, access withdrawn, or refused by an administrator policy.
+var ErrIdentityRevoked = errors.New("identity provider rejected the account")
+
+// ErrIdentityUnavailable means the provider could not answer for now
+// (network error, timeout, or server error), so the account state is unknown.
+var ErrIdentityUnavailable = errors.New("identity provider temporarily unavailable")
+
+// ProviderError is implemented by the errors an IdentityProvider returns.
+// Only Kind and Status may be logged: they never contain response bodies,
+// tokens, or personal data.
+type ProviderError interface {
+	error
+	Kind() string // OAuth error code such as invalid_grant, or a cause such as timeout
+	Status() int  // provider HTTP status, 0 when there was no response
+}
 
 // IdentityProvider is the external login service (Google).
 type IdentityProvider interface {
@@ -36,7 +49,8 @@ type IdentityProvider interface {
 	// Exchange turns the callback code into a verified identity.
 	Exchange(ctx context.Context, code, codeVerifier, nonce string) (LoginResult, error)
 	// Verify checks that the account behind refreshToken is still active.
-	// It returns ErrIdentityRevoked when it is not.
+	// It returns ErrIdentityUnavailable only for temporary failures; any
+	// other error means the account must not be used.
 	Verify(ctx context.Context, refreshToken string) error
 }
 

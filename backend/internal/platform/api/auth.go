@@ -81,14 +81,14 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if len(parts) != 4 || q.Get("error") != "" || q.Get("state") == "" || q.Get("state") != parts[0] {
-		a.fail(w, r, domain.New(domain.ErrLoginFailed), "login state mismatch or provider error")
+		a.fail(w, r, nil, "login state mismatch or provider error")
 		return
 	}
 	nonce, verifier, forced := parts[1], parts[2], parts[3] == "1"
 
 	result, err := a.Provider.Exchange(ctx, q.Get("code"), verifier, nonce)
 	if err != nil {
-		a.fail(w, r, domain.New(domain.ErrLoginFailed), "code exchange failed: "+err.Error())
+		a.fail(w, r, err, "code exchange failed")
 		return
 	}
 	id := result.Identity
@@ -153,16 +153,50 @@ func (a *Auth) bootstrapAdmin(ctx context.Context, user application.User, now ti
 }
 
 // fail logs why a login failed and sends the browser to the frontend's
-// login page with the error code.
+// login page with the error code: the domain code in err, otherwise
+// platform.login_failed.
 func (a *Auth) fail(w http.ResponseWriter, r *http.Request, err error, reason string) {
 	code := domain.ErrLoginFailed.ID
+	level := slog.LevelWarn
 	if errs := domain.AsErrors(err); len(errs) > 0 {
 		code = errs[0].Code.ID
-	} else {
-		a.Logger.ErrorContext(r.Context(), "login error", "error", err)
+	} else if err != nil && !errors.Is(err, errNeedConsent) && !isProviderError(err) {
+		level = slog.LevelError
 	}
-	a.Logger.WarnContext(r.Context(), "login failed", "reason", reason, "code", code)
+	a.Logger.Log(r.Context(), level, "login failed", append([]any{"reason", reason, "code", code}, errorAttrs(r.Context(), err)...)...)
 	http.Redirect(w, r, a.Config.BaseURL+"/login?error="+url.QueryEscape(code), http.StatusFound)
+}
+
+// errorAttrs describes err for the log by kind, status code, and request
+// ID only. Error messages are never logged here: provider errors may
+// carry response bodies, and database errors may carry personal data.
+func errorAttrs(ctx context.Context, err error) []any {
+	attrs := []any{"request_id", RequestID(ctx)}
+	var pe application.ProviderError
+	var sqlErr interface{ SQLState() string }
+	switch {
+	case err == nil:
+		return attrs
+	case errors.As(err, &pe):
+		return append(attrs, "error_kind", pe.Kind(), "status", pe.Status())
+	case len(domain.AsErrors(err)) > 0:
+		return append(attrs, "error_kind", domain.AsErrors(err)[0].Code.ID)
+	case errors.Is(err, errNeedConsent):
+		return append(attrs, "error_kind", "consent_required")
+	case errors.As(err, &sqlErr):
+		return append(attrs, "error_kind", "db:"+sqlErr.SQLState())
+	case errors.Is(err, context.DeadlineExceeded):
+		return append(attrs, "error_kind", "timeout")
+	case errors.Is(err, context.Canceled):
+		return append(attrs, "error_kind", "canceled")
+	default:
+		return append(attrs, "error_kind", "internal")
+	}
+}
+
+func isProviderError(err error) bool {
+	var pe application.ProviderError
+	return errors.As(err, &pe)
 }
 
 // Logout ends the current session.
@@ -237,9 +271,11 @@ func (a *Auth) resolve(ctx context.Context, token string) (usecase.Actor, bool, 
 	return usecase.Actor{UserID: u.ID, Roles: u.Roles}, true, nil
 }
 
-// verifyAccount re-checks the Google account. A revoked account ends all of
-// the user's sessions. If Google cannot be reached the session continues
-// unchecked (checked=false) and is checked again on the next request.
+// verifyAccount re-checks the Google account. A rejected account ends all
+// of the user's sessions. While Google is temporarily unavailable the
+// session continues unchecked (checked=false) and is checked again on the
+// next request, but only within domain.SessionVerifyGrace of the last
+// successful check; after that the session ends.
 func (a *Auth) verifyAccount(ctx context.Context, s application.Session, now time.Time) (ok, checked bool, err error) {
 	if s.Provider == application.SessionProviderTest {
 		return true, true, nil
@@ -251,15 +287,22 @@ func (a *Auth) verifyAccount(ctx context.Context, s application.Session, now tim
 	if token == "" {
 		return false, true, a.Store.RevokeUserSessions(ctx, s.UserID, now)
 	}
-	switch err := a.Provider.Verify(ctx, token); {
-	case errors.Is(err, application.ErrIdentityRevoked):
-		a.Logger.WarnContext(ctx, "google account no longer valid; sessions revoked", "user_id", s.UserID)
-		return false, true, a.Store.RevokeUserSessions(ctx, s.UserID, now)
-	case err != nil:
-		a.Logger.WarnContext(ctx, "google account check failed; will retry", "error", err)
+	err = a.Provider.Verify(ctx, token)
+	switch {
+	case err == nil:
+		return true, true, nil
+	case errors.Is(err, application.ErrIdentityUnavailable) && domain.MayContinueUnverified(s.Times, now):
+		a.Logger.WarnContext(ctx, "google account check unavailable; will retry", errorAttrs(ctx, err)...)
 		return true, false, nil
+	case errors.Is(err, application.ErrIdentityUnavailable):
+		a.Logger.WarnContext(ctx, "google account unverified for too long; session ended",
+			append([]any{"user_id", s.UserID}, errorAttrs(ctx, err)...)...)
+		return false, false, a.Store.RevokeSession(ctx, s.ID, now)
+	default:
+		a.Logger.WarnContext(ctx, "google account rejected; sessions revoked",
+			append([]any{"user_id", s.UserID}, errorAttrs(ctx, err)...)...)
+		return false, true, a.Store.RevokeUserSessions(ctx, s.UserID, now)
 	}
-	return true, true, nil
 }
 
 func (a *Auth) setSessionCookie(w http.ResponseWriter, token string) {

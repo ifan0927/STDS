@@ -82,6 +82,17 @@ func TestEvaluateSession(t *testing.T) {
 	}
 }
 
+func TestMayContinueUnverified(t *testing.T) {
+	login := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	s := domain.NewSessionTimes(login)
+	if !domain.MayContinueUnverified(s, login.Add(59*time.Minute)) {
+		t.Error("59m since the last check: want true")
+	}
+	if domain.MayContinueUnverified(s, login.Add(time.Hour)) {
+		t.Error("60m since the last check: want false")
+	}
+}
+
 func withLastSeen(s domain.SessionTimes, seen, verified time.Time) domain.SessionTimes {
 	s.LastSeenAt, s.VerifiedAt = seen, verified
 	return s

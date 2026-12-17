@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ import (
 
 type authHarness struct {
 	auth     *api.Auth
+	logs     *bytes.Buffer
 	provider *fakeProvider
 	store    *memAuthStore
 	audit    []usecase.AuditEntry
@@ -47,6 +49,7 @@ func newAuthHarness() *authHarness {
 		}},
 		store: newMemAuthStore(),
 		now:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+		logs:  &bytes.Buffer{},
 	}
 	h.auth = &api.Auth{
 		Config: api.AuthConfig{
@@ -59,7 +62,7 @@ func newAuthHarness() *authHarness {
 		Tx:       passTx{},
 		Audit:    recordAudit{h},
 		Clock:    func() time.Time { return h.now },
-		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:   slog.New(slog.NewTextHandler(h.logs, nil)),
 	}
 	return h
 }
@@ -278,7 +281,7 @@ func TestSessionSurvivesGoogleOutage(t *testing.T) {
 	c := sessionCookie(h.login(t))
 
 	h.now = h.now.Add(16 * time.Minute)
-	h.provider.verifyErr = errors.New("timeout")
+	h.provider.verifyErr = errGoogleDown
 	if _, ok := h.whoAmI(c); !ok {
 		t.Fatal("Google unreachable: session ended, want it kept")
 	}
@@ -286,6 +289,98 @@ func TestSessionSurvivesGoogleOutage(t *testing.T) {
 	h.now = h.now.Add(time.Minute)
 	if _, ok := h.whoAmI(c); !ok || h.provider.verified != 2 {
 		t.Errorf("next request: ok=%v verified=%d, want a retried check", ok, h.provider.verified)
+	}
+}
+
+// Only temporary failures keep the session: any other answer from Google,
+// including an explicit refusal or an unexpected error, ends all of the
+// user's sessions.
+func TestSessionEndsWhenGoogleRejectsAccount(t *testing.T) {
+	for name, verifyErr := range map[string]error{
+		"invalid_grant":         providerErr{kind: "invalid_grant", status: 400, class: application.ErrIdentityRevoked},
+		"admin_policy_enforced": providerErr{kind: "admin_policy_enforced", status: 400, class: application.ErrIdentityRevoked},
+		"unclassified error":    errors.New("unexpected"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newAuthHarness()
+			c := sessionCookie(h.login(t))
+			actor, _ := h.whoAmI(c)
+
+			h.now = h.now.Add(16 * time.Minute)
+			h.provider.verifyErr = verifyErr
+			if _, ok := h.whoAmI(c); ok {
+				t.Fatal("still authenticated")
+			}
+			if n := h.store.activeSessions(actor.UserID); n != 0 {
+				t.Errorf("active sessions = %d, want all revoked", n)
+			}
+		})
+	}
+}
+
+// While Google is unavailable the session continues for at most an hour
+// after the last successful check, then ends.
+func TestGoogleOutageGraceEndsAfterOneHour(t *testing.T) {
+	h := newAuthHarness()
+	login := h.now // the account was verified at login
+	c := sessionCookie(h.login(t))
+	actor, _ := h.whoAmI(c)
+	h.provider.verifyErr = errGoogleDown
+
+	for _, at := range []time.Duration{16, 30, 45, 59} {
+		h.now = login.Add(at * time.Minute)
+		if _, ok := h.whoAmI(c); !ok {
+			t.Fatalf("%dm after the last check: session ended, want it kept", at)
+		}
+	}
+	h.now = login.Add(time.Hour)
+	if _, ok := h.whoAmI(c); ok {
+		t.Fatal("60m after the last check: still authenticated")
+	}
+	h.provider.verifyErr = nil
+	if _, ok := h.whoAmI(c); ok || h.store.activeSessions(actor.UserID) != 0 {
+		t.Error("session not ended for good after the grace period")
+	}
+}
+
+// Login and Google failures are logged by kind, status, and request ID,
+// never with the error message.
+func TestAuthLogsOmitErrorDetails(t *testing.T) {
+	h := newAuthHarness()
+	h.provider.exchErr = providerErr{kind: "invalid_grant", status: 400}
+	rec := httptest.NewRecorder()
+	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state="+url.QueryEscape(loc.Query().Get("state")), nil)
+	for _, c := range rec.Result().Cookies() {
+		req.AddCookie(c)
+	}
+	rec = httptest.NewRecorder()
+	api.AccessLog(slog.New(slog.NewTextHandler(io.Discard, nil)), http.HandlerFunc(h.auth.Callback)).ServeHTTP(rec, req)
+
+	logs := h.logs.String()
+	for _, want := range []string{"error_kind=invalid_grant", "status=400", "request_id=" + rec.Header().Get("X-Request-Id")} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("login failure log lacks %q:\n%s", want, logs)
+		}
+	}
+
+	h.provider.exchErr = nil
+	c := sessionCookie(h.login(t))
+	h.now = h.now.Add(16 * time.Minute)
+	h.provider.verifyErr = errGoogleDown
+	h.whoAmI(c)
+	h.provider.verifyErr = providerErr{kind: "admin_policy_enforced", status: 400, class: application.ErrIdentityRevoked}
+	h.whoAmI(c)
+
+	logs = h.logs.String()
+	if strings.Contains(logs, leakedSecret) {
+		t.Errorf("logs contain the provider error message:\n%s", logs)
+	}
+	for _, want := range []string{"error_kind=server_error", "status=503", "error_kind=admin_policy_enforced"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("Google check logs lack %q:\n%s", want, logs)
+		}
 	}
 }
 

@@ -19,6 +19,7 @@ const (
 	SessionMaxAge         = 8 * time.Hour    // from login, regardless of activity
 	SessionIdleTimeout    = time.Hour        // since the last request
 	SessionVerifyInterval = 15 * time.Minute // how often the Google account is re-checked
+	SessionVerifyGrace    = time.Hour        // how long a session may go on while Google cannot be reached
 )
 
 // LoginClaims are the identity facts Google asserts about the person logging in.
@@ -94,4 +95,11 @@ func EvaluateSession(s SessionTimes, now time.Time) SessionStatus {
 	default:
 		return SessionValid
 	}
+}
+
+// MayContinueUnverified reports whether a session whose Google account
+// could not be re-checked (Google temporarily unavailable) may still serve
+// requests: only within SessionVerifyGrace of the last successful check.
+func MayContinueUnverified(s SessionTimes, now time.Time) bool {
+	return now.Sub(s.VerifiedAt) < SessionVerifyGrace
 }

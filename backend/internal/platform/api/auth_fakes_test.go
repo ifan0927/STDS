@@ -35,6 +35,24 @@ func (p *fakeProvider) Verify(context.Context, string) error {
 	return p.verifyErr
 }
 
+// leakedSecret stands for what a provider error message may carry, such as
+// a full Google response body. It must never reach the logs.
+const leakedSecret = "SECRET-RESPONSE-BODY"
+
+// providerErr is an application.ProviderError whose message holds a secret.
+type providerErr struct {
+	kind   string
+	status int
+	class  error // application.ErrIdentityUnavailable, ErrIdentityRevoked, or nil
+}
+
+func (e providerErr) Error() string { return "provider response: " + leakedSecret }
+func (e providerErr) Kind() string  { return e.kind }
+func (e providerErr) Status() int   { return e.status }
+func (e providerErr) Unwrap() error { return e.class }
+
+var errGoogleDown = providerErr{kind: "server_error", status: 503, class: application.ErrIdentityUnavailable}
+
 type memSession struct {
 	s    application.Session
 	hash string
