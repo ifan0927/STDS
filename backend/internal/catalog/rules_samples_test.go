@@ -394,6 +394,48 @@ var deps = usecase.NewDeps(nil, nil, nil, nil)`,
 		want: []string{"api code calls usecase.NewDeps"},
 	},
 
+	// api code and domain (docs/adr/0001, 0013, 0014).
+	{
+		name: "clean api use of the error model",
+		path: sampleAPI,
+		src: `package api
+
+import "stds/backend/internal/platform/domain"
+
+func Status(err error) (string, bool) {
+	errs := domain.AsErrors(err)
+	if len(errs) == 0 {
+		return domain.New(domain.ErrInternal).Code.ID(), false
+	}
+	var _ domain.Errors = domain.Errors{domain.AtField(domain.ErrInvalidRequest, "x")}
+	return errs[0].Code.ID() + errs[0].Field, errs[0].Code.Kind() == domain.KindInvalid
+}`,
+	},
+	{
+		name: "api calls a domain business rule",
+		path: sampleAPI,
+		src: `package api
+
+import "stds/backend/internal/platform/domain"
+
+func Normalize(email string) string { return domain.NormalizeEmail(email) }`,
+		want: []string{"api code uses domain.NormalizeEmail"},
+	},
+	{
+		name: "api uses a domain constant and type",
+		path: sampleAPI,
+		src: `package api
+
+import (
+	"time"
+
+	"stds/backend/internal/platform/domain"
+)
+
+func Expiry(now time.Time) time.Time { return domain.NewSessionTimes(now).ExpiresAt.Add(domain.SessionMaxAge) }`,
+		want: []string{"api code uses domain.NewSessionTimes", "api code uses ExpiresAt of a domain type", "api code uses domain.SessionMaxAge"},
+	},
+
 	// Error codes (docs/adr/0007).
 	{
 		name: "clean domain package defining a code",

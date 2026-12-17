@@ -180,7 +180,7 @@ func (a *Auth) Authenticate(next http.Handler) http.Handler {
 
 func (a *Auth) setSessionCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, &http.Cookie{
-		Name: SessionCookie, Value: token, Path: "/", MaxAge: int(domain.SessionMaxAge.Seconds()),
+		Name: SessionCookie, Value: token, Path: "/", MaxAge: int(application.SessionCookieMaxAge.Seconds()),
 		HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
 	})
 }

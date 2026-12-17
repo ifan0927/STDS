@@ -64,6 +64,7 @@ func findings(p *checkedPackage) []string {
 		c.applicationPackage()
 	case layerOf(p.path) == "api":
 		c.apiPackage()
+		c.apiUsesOnlyErrorModel()
 	}
 	c.errorCodes()
 	sites := operationSites(p)
@@ -399,4 +400,47 @@ func (c *checker) isDefine(fun ast.Expr) bool {
 	}
 	fn, ok := c.p.info.Uses[id].(*types.Func)
 	return ok && fn.Pkg() != nil && fn.Pkg().Path() == platformDomain && fn.Name() == "Define" && fn.Signature().Recv() == nil
+}
+
+// errorModel is what api code may use from a domain package: the error
+// model every layer shares (docs/adr/0014). Business rules, constants
+// included, reach api code only through the application layer
+// (docs/adr/0001: api -> application -> domain).
+var errorModel = []string{"Code", "Kind", "Error", "Errors", "New", "AtField", "AsErrors", "Kinds"}
+
+func (c *checker) apiUsesOnlyErrorModel() {
+	selected := map[*ast.Ident]bool{}
+	for sel, s := range c.p.info.Selections {
+		if s.Obj().Pkg() == nil || layerOf(s.Obj().Pkg().Path()) != "domain" {
+			continue
+		}
+		selected[sel.Sel] = true
+		recv := s.Recv()
+		if p, ok := recv.(*types.Pointer); ok {
+			recv = p.Elem()
+		}
+		if named, ok := types.Unalias(recv).(*types.Named); !ok || !slices.Contains(errorModel, named.Obj().Name()) {
+			c.report(sel.Sel.Pos(), "api code uses %s of a domain type outside the error model; business rules run in the application layer", sel.Sel.Name)
+		}
+	}
+	for id, obj := range c.p.info.Uses {
+		if selected[id] || obj.Pkg() == nil || layerOf(obj.Pkg().Path()) != "domain" {
+			continue
+		}
+		switch o := obj.(type) {
+		case *types.TypeName, *types.Func:
+			if slices.Contains(errorModel, obj.Name()) {
+				continue
+			}
+		case *types.Const:
+			if types.TypeString(o.Type(), nil) == platformDomain+".Kind" {
+				continue
+			}
+		case *types.Var:
+			if isCodeType(o.Type()) {
+				continue // a registered error code
+			}
+		}
+		c.report(id.Pos(), "api code uses domain.%s; only the error model (%s and error codes) is shared with api, business rules run in the application layer", obj.Name(), strings.Join(errorModel, ", "))
+	}
 }

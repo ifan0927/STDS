@@ -65,6 +65,10 @@ type User struct {
 	Roles  []usecase.Role
 }
 
+// SessionCookieMaxAge is how long a browser keeps the session cookie: the
+// longest a session can live (domain.SessionMaxAge).
+const SessionCookieMaxAge = domain.SessionMaxAge
+
 // SessionProvider records how a session was created.
 type SessionProvider string
 
