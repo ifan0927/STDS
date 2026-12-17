@@ -72,6 +72,8 @@ func TestEvaluateSession(t *testing.T) {
 		{"active but past 8h", withLastSeen(fresh, login.Add(8*time.Hour-time.Minute), login.Add(8*time.Hour-time.Minute)), login.Add(8 * time.Hour), domain.SessionEnded},
 		{"active within 8h", withLastSeen(fresh, login.Add(7*time.Hour), login.Add(7*time.Hour)), login.Add(7*time.Hour + time.Minute), domain.SessionValid},
 		{"revoked", revoked(fresh), login, domain.SessionEnded},
+		{"expiry beyond 8h, active, at 8h", withExpiry(withLastSeen(fresh, login.Add(8*time.Hour-time.Minute), login.Add(8*time.Hour-time.Minute)), login.Add(24*time.Hour)), login.Add(8 * time.Hour), domain.SessionEnded},
+		{"expiry beyond 8h, active, before 8h", withExpiry(withLastSeen(fresh, login.Add(7*time.Hour), login.Add(7*time.Hour)), login.Add(24*time.Hour)), login.Add(7*time.Hour + time.Minute), domain.SessionValid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,6 +97,11 @@ func TestMayContinueUnverified(t *testing.T) {
 
 func withLastSeen(s domain.SessionTimes, seen, verified time.Time) domain.SessionTimes {
 	s.LastSeenAt, s.VerifiedAt = seen, verified
+	return s
+}
+
+func withExpiry(s domain.SessionTimes, expires time.Time) domain.SessionTimes {
+	s.ExpiresAt = expires
 	return s
 }
 

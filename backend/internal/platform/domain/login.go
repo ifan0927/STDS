@@ -85,10 +85,12 @@ const (
 	SessionEnded                           // revoked, expired, or idle too long
 )
 
-// EvaluateSession decides whether a session may serve a request at now.
+// EvaluateSession decides whether a session may serve a request at now. A
+// session ends SessionMaxAge after creation even if ExpiresAt is later.
 func EvaluateSession(s SessionTimes, now time.Time) SessionStatus {
 	switch {
-	case s.Revoked, !now.Before(s.ExpiresAt), now.Sub(s.LastSeenAt) >= SessionIdleTimeout:
+	case s.Revoked, !now.Before(s.ExpiresAt), !now.Before(s.CreatedAt.Add(SessionMaxAge)),
+		now.Sub(s.LastSeenAt) >= SessionIdleTimeout:
 		return SessionEnded
 	case now.Sub(s.VerifiedAt) >= SessionVerifyInterval:
 		return SessionNeedsVerification

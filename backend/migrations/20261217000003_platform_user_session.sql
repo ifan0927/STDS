@@ -67,7 +67,8 @@ CREATE TABLE platform_session (
     last_seen_at timestamptz NOT NULL,
     verified_at timestamptz NOT NULL,
     revoked_at  timestamptz,
-    CHECK (expires_at > created_at)
+    CONSTRAINT platform_session_max_age
+        CHECK (expires_at > created_at AND expires_at <= created_at + interval '8 hours')
 );
 
 COMMENT ON TABLE  platform_session              IS '登入狀態。瀏覽器 cookie 存隨機 token，資料庫只存它的雜湊';

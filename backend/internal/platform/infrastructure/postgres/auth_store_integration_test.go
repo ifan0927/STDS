@@ -7,8 +7,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
@@ -164,6 +167,27 @@ func TestTouchSession(t *testing.T) {
 	}
 	if touch(newer.Add(time.Minute), newer.Add(time.Minute)) {
 		t.Error("TouchSession() after revocation = true, want false")
+	}
+}
+
+// The database refuses sessions that would outlive the 8-hour maximum.
+func TestSessionMaxAgeIsEnforcedByDatabase(t *testing.T) {
+	s := newAuthStore(t)
+	ctx, now := context.Background(), time.Now().UTC()
+	email := uniqueID("maxage") + "@estate.tw"
+	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	times := domain.NewSessionTimes(now)
+	if err := s.CreateSession(ctx, newHash(t), application.Session{UserID: u.ID, Provider: application.SessionProviderGoogle, Times: times}); err != nil {
+		t.Fatalf("8-hour session refused: %v", err)
+	}
+	times.ExpiresAt = now.Add(domain.SessionMaxAge + time.Second)
+	err = s.CreateSession(ctx, newHash(t), application.Session{UserID: u.ID, Provider: application.SessionProviderGoogle, Times: times})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != "platform_session_max_age" {
+		t.Errorf("CreateSession() beyond 8 hours = %v, want check violation of platform_session_max_age", err)
 	}
 }
 
