@@ -24,7 +24,7 @@ type testLoginRequest struct {
 
 // TestLoginHandler logs in as any user without Google, for automated tests.
 // It is compiled only with the testlogin tag, and the server refuses to
-// enable it when APP_ENV is production.
+// enable it unless APP_ENV is development or test.
 func TestLoginHandler(a *Auth) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req testLoginRequest

@@ -111,6 +111,31 @@ func withCookie(c *http.Cookie) *http.Request {
 	return req
 }
 
+// plantTestSession stores a session created by the test login double, as if
+// it had reached this database, and returns its cookie and user ID.
+func (h *authHarness) plantTestSession() (*http.Cookie, string) {
+	u := h.store.addUser("tester@estate.tw", true, usecase.RoleAdmin)
+	token := "planted-" + u.ID
+	_ = h.store.CreateSession(context.Background(), sha(token), application.Session{
+		UserID: u.ID, Provider: application.SessionProviderTest, Times: newTimes(h.now),
+	})
+	return &http.Cookie{Name: api.SessionCookie, Value: token}, u.ID
+}
+
+// In any build, a test-login session is refused and revoked unless the
+// server enabled the test login double.
+func TestTestSessionsRejectedUnlessEnabled(t *testing.T) {
+	h := newAuthHarness()
+	c, userID := h.plantTestSession()
+
+	if _, ok := h.whoAmI(c); ok {
+		t.Error("test-login session accepted while the double is disabled")
+	}
+	if n := h.store.activeSessions(userID); n != 0 {
+		t.Errorf("active sessions = %d, want the planted session revoked", n)
+	}
+}
+
 func TestLoginCreatesSessionAndBootstrapsAdmin(t *testing.T) {
 	h := newAuthHarness()
 	rec := h.login(t)

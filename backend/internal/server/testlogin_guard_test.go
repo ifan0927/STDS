@@ -20,3 +20,12 @@ func TestTestLoginCannotBeEnabledWithoutTag(t *testing.T) {
 		t.Errorf("disabled test login: %v", err)
 	}
 }
+
+// Startup goes through server.New, which must apply CheckTestLogin.
+func TestServerRefusesTestLoginWithoutTag(t *testing.T) {
+	for _, env := range []string{"production", "development", "test"} {
+		if _, err := server.New(authConfig(&testSessionStore{}, env, true)); err == nil {
+			t.Errorf("server.New(APP_ENV=%q, TestLogin) = nil error, want refusal", env)
+		}
+	}
+}

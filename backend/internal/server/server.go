@@ -35,7 +35,10 @@ type Config struct {
 	// Authenticate instead.
 	Auth         *platformapi.Auth
 	Authenticate func(http.Handler) http.Handler
-	// TestLogin enables POST /auth/test-login. See CheckTestLogin.
+	// AppEnv is development, test, or production.
+	AppEnv string
+	// TestLogin enables POST /auth/test-login and accepts the sessions it
+	// creates. New refuses it unless CheckTestLogin allows it.
 	TestLogin bool
 }
 
@@ -61,6 +64,16 @@ type handlers struct {
 
 // New returns the root HTTP handler.
 func New(cfg Config) (http.Handler, error) {
+	if err := CheckTestLogin(cfg.AppEnv, cfg.TestLogin); err != nil {
+		return nil, err
+	}
+	if cfg.Auth != nil {
+		// Sessions from the test login double are accepted only when it is
+		// enabled here, whatever the caller set.
+		auth := *cfg.Auth
+		auth.TestSessions = cfg.TestLogin
+		cfg.Auth = &auth
+	}
 	spec, err := apigen.GetSwagger()
 	if err != nil {
 		return nil, err

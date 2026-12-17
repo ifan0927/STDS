@@ -49,9 +49,6 @@ func run(logger *slog.Logger) error {
 
 	appEnv := envOr("APP_ENV", "production")
 	testLogin := os.Getenv("AUTH_TEST_LOGIN") == "true"
-	if err := server.CheckTestLogin(appEnv, testLogin); err != nil {
-		return err
-	}
 	baseURL := strings.TrimRight(os.Getenv("APP_BASE_URL"), "/")
 	allowed := splitList(os.Getenv("GOOGLE_ALLOWED_DOMAINS"))
 	if err := require(map[string]string{
@@ -100,6 +97,7 @@ func run(logger *slog.Logger) error {
 			Clock:    time.Now,
 			Logger:   logger,
 		},
+		AppEnv:    appEnv,
 		TestLogin: testLogin,
 	})
 	if err != nil {

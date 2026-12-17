@@ -44,6 +44,10 @@ type Auth struct {
 	Audit    usecase.AuditWriter
 	Clock    func() time.Time
 	Logger   *slog.Logger
+	// TestSessions accepts sessions created by the test login double. It
+	// has effect only in builds with the testlogin tag; server.New sets it
+	// from the validated configuration.
+	TestSessions bool
 }
 
 func (a *Auth) secure() bool { return strings.HasPrefix(a.Config.BaseURL, "https://") }
@@ -207,7 +211,7 @@ func (a *Auth) resolve(ctx context.Context, token string) (usecase.Actor, bool, 
 		return usecase.Actor{}, false, err
 	}
 	now := a.Clock().UTC()
-	if s.Provider == application.SessionProviderTest && !TestLoginCompiled {
+	if s.Provider == application.SessionProviderTest && (!TestLoginCompiled || !a.TestSessions) {
 		return usecase.Actor{}, false, a.Store.RevokeSession(ctx, s.ID, now)
 	}
 	if !u.Active {
