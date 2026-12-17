@@ -194,6 +194,13 @@ func errorAttrs(ctx context.Context, err error) []any {
 	}
 }
 
+// providerRefusedRequest reports whether the provider answered with a 4xx
+// status, i.e. refused the request rather than failing to answer.
+func providerRefusedRequest(err error) bool {
+	var pe application.ProviderError
+	return errors.As(err, &pe) && pe.Status() >= 400 && pe.Status() < 500
+}
+
 func isProviderError(err error) bool {
 	var pe application.ProviderError
 	return errors.As(err, &pe)
@@ -295,7 +302,13 @@ func (a *Auth) verifyAccount(ctx context.Context, s application.Session, now tim
 	case err == nil:
 		return true, true, nil
 	case errors.Is(err, application.ErrIdentityUnavailable) && domain.MayContinueUnverified(s.Times, now):
-		a.Logger.WarnContext(ctx, "google account check unavailable; will retry", errorAttrs(ctx, err)...)
+		level, msg := slog.LevelWarn, "google account check unavailable; will retry"
+		if providerRefusedRequest(err) {
+			// Not an outage: Google refused our request (e.g. a wrong client
+			// secret or a rate limit), which an operator has to fix.
+			level, msg = slog.LevelError, "google refused the account check request; check the OAuth client; will retry"
+		}
+		a.Logger.Log(ctx, level, msg, errorAttrs(ctx, err)...)
 		return true, false, nil
 	case errors.Is(err, application.ErrIdentityUnavailable):
 		a.Logger.WarnContext(ctx, "google account unverified for too long; session ended",

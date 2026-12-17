@@ -132,10 +132,14 @@ func (p *Provider) Exchange(ctx context.Context, code, codeVerifier, nonce strin
 }
 
 // Verify implements application.IdentityProvider by refreshing the access
-// token. Network errors, timeouts, and 5xx responses are temporary
-// (ErrIdentityUnavailable). Any other failure, such as invalid_grant
-// (account suspended or deleted, access withdrawn) or admin_policy_enforced,
-// is a rejection (ErrIdentityRevoked).
+// token. Only answers about the account itself are a rejection
+// (ErrIdentityRevoked): invalid_grant (account suspended or deleted, access
+// withdrawn) and admin_policy_enforced. Every other failure leaves the
+// account state unknown (ErrIdentityUnavailable): network errors, timeouts,
+// 5xx, rate limits (429), our own client configuration being refused
+// (invalid_client, unauthorized_client), and unreadable responses. A
+// misconfigured client must not log everyone out; the caller bounds how
+// long an unverified session may go on.
 func (p *Provider) Verify(ctx context.Context, refreshToken string) error {
 	_, err := p.oauth.TokenSource(p.withClient(ctx), &oauth2.Token{RefreshToken: refreshToken}).Token()
 	if err == nil {
@@ -143,9 +147,20 @@ func (p *Provider) Verify(ctx context.Context, refreshToken string) error {
 	}
 	e := classify("refresh", err)
 	if e.class == nil {
-		e.class = application.ErrIdentityRevoked
+		if accountRejections[e.kind] {
+			e.class = application.ErrIdentityRevoked
+		} else {
+			e.class = application.ErrIdentityUnavailable
+		}
 	}
 	return e
+}
+
+// accountRejections are the OAuth error codes with which Google refuses the
+// account itself rather than the request.
+var accountRejections = map[string]bool{
+	"invalid_grant":         true,
+	"admin_policy_enforced": true,
 }
 
 // Error is a failed call to Google. It implements application.ProviderError.

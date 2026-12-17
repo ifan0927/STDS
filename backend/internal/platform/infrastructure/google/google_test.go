@@ -76,7 +76,11 @@ func TestVerifyClassifiesGoogleResponses(t *testing.T) {
 		{"refreshed", 200, `{"access_token":"at","token_type":"Bearer","expires_in":3600}`, nil, ""},
 		{"account gone", 400, `{"error":"invalid_grant"}`, application.ErrIdentityRevoked, "invalid_grant"},
 		{"admin policy", 400, `{"error":"admin_policy_enforced"}`, application.ErrIdentityRevoked, "admin_policy_enforced"},
-		{"client rejected", 401, `{"error":"invalid_client"}`, application.ErrIdentityRevoked, "invalid_client"},
+		{"client misconfigured", 401, `{"error":"invalid_client"}`, application.ErrIdentityUnavailable, "invalid_client"},
+		{"client not authorized", 400, `{"error":"unauthorized_client"}`, application.ErrIdentityUnavailable, "unauthorized_client"},
+		{"rate limited", 429, `{"error":"rate_limit_exceeded"}`, application.ErrIdentityUnavailable, "rate_limit_exceeded"},
+		{"unknown error code", 400, `{"error":"invalid_request"}`, application.ErrIdentityUnavailable, "invalid_request"},
+		{"unreadable 4xx", 400, `<html>bad</html>`, application.ErrIdentityUnavailable, "http_error"},
 		{"server error", 500, `{"error":"internal_failure"}`, application.ErrIdentityUnavailable, "internal_failure"},
 		{"unavailable, not JSON", 503, `<html>down</html>`, application.ErrIdentityUnavailable, "http_error"},
 	}

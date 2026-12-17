@@ -28,8 +28,9 @@ type LoginResult struct {
 // deleted, access withdrawn, or refused by an administrator policy.
 var ErrIdentityRevoked = errors.New("identity provider rejected the account")
 
-// ErrIdentityUnavailable means the provider could not answer for now
-// (network error, timeout, or server error), so the account state is unknown.
+// ErrIdentityUnavailable means the provider gave no answer about the account
+// (network error, timeout, server error, rate limit, our client refused, or
+// an unreadable response), so the account state is unknown.
 var ErrIdentityUnavailable = errors.New("identity provider temporarily unavailable")
 
 // ProviderError is implemented by the errors an IdentityProvider returns.
@@ -49,7 +50,8 @@ type IdentityProvider interface {
 	// Exchange turns the callback code into a verified identity.
 	Exchange(ctx context.Context, code, codeVerifier, nonce string) (LoginResult, error)
 	// Verify checks that the account behind refreshToken is still active.
-	// It returns ErrIdentityUnavailable only for temporary failures; any
+	// It returns ErrIdentityRevoked when the provider rejected the account
+	// and ErrIdentityUnavailable when the account state is unknown; any
 	// other error means the account must not be used.
 	Verify(ctx context.Context, refreshToken string) error
 }

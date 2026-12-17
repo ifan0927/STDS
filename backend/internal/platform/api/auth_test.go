@@ -345,9 +345,37 @@ func TestSessionSurvivesGoogleOutage(t *testing.T) {
 	}
 }
 
-// Only temporary failures keep the session: any other answer from Google,
-// including an explicit refusal or an unexpected error, ends all of the
-// user's sessions.
+// A request Google refuses for reasons other than the account (our client
+// misconfigured, rate limited) leaves the account unknown: the session is
+// kept within the grace period, and the refusal is logged as an error for
+// an operator to fix.
+func TestRefusedGoogleRequestKeepsSessionAndLogsError(t *testing.T) {
+	for name, verifyErr := range map[string]error{
+		"invalid_client": providerErr{kind: "invalid_client", status: 401, class: application.ErrIdentityUnavailable},
+		"rate limited":   providerErr{kind: "rate_limit_exceeded", status: 429, class: application.ErrIdentityUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newAuthHarness()
+			c := sessionCookie(h.login(t))
+			actor, _ := h.whoAmI(c)
+
+			h.now = h.now.Add(16 * time.Minute)
+			h.provider.verifyErr = verifyErr
+			if _, ok := h.whoAmI(c); !ok {
+				t.Fatal("session ended, want it kept")
+			}
+			if n := h.store.activeSessions(actor.UserID); n != 1 {
+				t.Errorf("active sessions = %d, want 1", n)
+			}
+			if logs := h.logs.String(); !strings.Contains(logs, "level=ERROR") {
+				t.Errorf("refused request not logged as an error:\n%s", logs)
+			}
+		})
+	}
+}
+
+// An explicit refusal of the account, or an error the provider did not
+// classify, ends all of the user's sessions.
 func TestSessionEndsWhenGoogleRejectsAccount(t *testing.T) {
 	for name, verifyErr := range map[string]error{
 		"invalid_grant":         providerErr{kind: "invalid_grant", status: 400, class: application.ErrIdentityRevoked},
