@@ -25,15 +25,14 @@ import (
 
 // Config holds everything the server needs from main.
 type Config struct {
-	Logger      *slog.Logger
-	Deps        *usecase.Deps
-	Idempotency platformapp.IdempotencyStore
+	Logger *slog.Logger
+	Deps   *usecase.Deps
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
-	// Auth serves /auth/login, /auth/callback, and /auth/logout and
+	// Login serves /auth/login, /auth/callback, and /auth/logout and
 	// authenticates API requests. Tests may leave it nil and set
 	// Authenticate instead.
-	Auth         *platformapi.Auth
+	Login        *LoginConfig
 	Authenticate func(http.Handler) http.Handler
 	// AppEnv is development, test, or production.
 	AppEnv string
@@ -42,13 +41,22 @@ type Config struct {
 	TestLogin bool
 }
 
+// LoginConfig is the login configuration and the services login needs.
+type LoginConfig struct {
+	BaseURL         string   // public URL of the frontend, e.g. http://localhost:4200
+	AllowedDomains  []string // Workspace domains allowed to log in
+	BootstrapAdmins []string // emails eligible to become the first admin
+	Provider        platformapp.IdentityProvider
+	Store           platformapp.AuthStore
+}
+
 // CheckTestLogin refuses the test login double unless the binary was built
 // with the testlogin tag and appEnv is development or test.
 func CheckTestLogin(appEnv string, enabled bool) error {
 	if !enabled {
 		return nil
 	}
-	if !platformapi.TestLoginCompiled {
+	if !platformapp.TestLoginCompiled {
 		return errors.New("AUTH_TEST_LOGIN is set but this binary was built without the testlogin tag")
 	}
 	if appEnv != "development" && appEnv != "test" {
@@ -67,12 +75,17 @@ func New(cfg Config) (http.Handler, error) {
 	if err := CheckTestLogin(cfg.AppEnv, cfg.TestLogin); err != nil {
 		return nil, err
 	}
-	if cfg.Auth != nil {
-		// Sessions from the test login double are accepted only when it is
-		// enabled here, whatever the caller set.
-		auth := *cfg.Auth
-		auth.TestSessions = cfg.TestLogin
-		cfg.Auth = &auth
+	var auth *platformapi.Auth
+	if l := cfg.Login; l != nil {
+		auth = &platformapi.Auth{
+			// Sessions from the test login double are accepted only when it
+			// is enabled here.
+			App: platformapp.NewAuth(cfg.Deps, platformapp.AuthConfig{
+				AllowedDomains: l.AllowedDomains, BootstrapAdmins: l.BootstrapAdmins, TestSessions: cfg.TestLogin,
+			}, l.Provider, l.Store),
+			BaseURL: l.BaseURL,
+			Logger:  cfg.Logger,
+		}
 	}
 	spec, err := apigen.GetSwagger()
 	if err != nil {
@@ -103,15 +116,18 @@ func New(cfg Config) (http.Handler, error) {
 		w.WriteHeader(http.StatusOK)
 	})
 	authenticate := cfg.Authenticate
-	if cfg.Auth != nil {
-		mux.HandleFunc("GET /auth/login", cfg.Auth.Login)
-		mux.HandleFunc("GET /auth/callback", cfg.Auth.Callback)
-		mux.HandleFunc("POST /auth/logout", cfg.Auth.Logout)
-		authenticate = cfg.Auth.Authenticate
+	if auth != nil {
+		mux.HandleFunc("GET /auth/login", auth.Login)
+		mux.HandleFunc("GET /auth/callback", auth.Callback)
+		mux.HandleFunc("POST /auth/logout", auth.Logout)
+		authenticate = auth.Authenticate
 	}
 	if cfg.TestLogin {
-		h := platformapi.TestLoginHandler(cfg.Auth)
-		if h == nil || cfg.Auth == nil {
+		if auth == nil {
+			return nil, errors.New("test login requested without a login configuration")
+		}
+		h := platformapi.TestLoginHandler(auth)
+		if h == nil {
 			return nil, errors.New("test login requested but not available in this build")
 		}
 		mux.Handle("POST /auth/test-login", h)
@@ -121,10 +137,7 @@ func New(cfg Config) (http.Handler, error) {
 	})
 
 	// Generated middlewares wrap in list order, so the last one runs first.
-	middlewares := []apigen.MiddlewareFunc{
-		platformapi.Idempotency(cfg.Idempotency, cfg.Deps.Clock),
-		validator(spec),
-	}
+	middlewares := []apigen.MiddlewareFunc{validator(spec)}
 	if authenticate != nil {
 		middlewares = append(middlewares, authenticate)
 	}

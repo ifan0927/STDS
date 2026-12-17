@@ -14,9 +14,13 @@ func ErrorCodes() []domain.Code {
 	return domain.RegisteredCodes()
 }
 
-// UseCases builds every module's use cases with deps and returns their
-// descriptors.
-func UseCases(deps *usecase.Deps) []usecase.Descriptor {
+// Operations builds every module's application services with deps and
+// describes the use cases and exempt operations they contain. Every
+// exported constructor of every application package must be called here;
+// the tests in this package fail when an operation is built anywhere
+// without showing up in the result.
+func Operations(deps *usecase.Deps) usecase.Registry {
 	platformapp.NewService(deps)
-	return usecase.Registered()
+	platformapp.NewAuth(deps, platformapp.AuthConfig{}, nil, nil)
+	return deps.Registered()
 }

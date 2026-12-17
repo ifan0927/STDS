@@ -1,0 +1,338 @@
+package catalog_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"slices"
+	"strings"
+)
+
+// The rules in this file keep every operation behind the use case
+// framework (docs/adr/0011):
+//
+//   - An application package exposes operations only as usecase.UseCase or
+//     usecase.Exempt values held in struct fields. Nothing else it exports
+//     can run code: no exported function except New* constructors, no
+//     exported method, and no exported variable, field, or constructor
+//     result that holds a function or an interface.
+//   - A New* constructor only builds: it returns one struct of its own
+//     package, takes no context, and calls no port.
+//   - Application code leaves transactions and audit entries to the
+//     framework: it never names the framework's ports or builds Deps.
+//   - An api package never names a port (an interface declared in the
+//     application layer) or calls one, so it can reach the database only
+//     through operations.
+//   - Use cases are built only in application packages, exempt operations
+//     only in the platform module's application package.
+
+const (
+	modulePath    = "stds/backend"
+	frameworkPath = modulePath + "/internal/platform/application/usecase"
+	platformApp   = modulePath + "/internal/platform/application"
+)
+
+// layerOf returns the layer of a module package: the directory below
+// internal/<module>, for that package and everything under it.
+func layerOf(importPath string) string {
+	rest, ok := strings.CutPrefix(importPath, modulePath+"/internal/")
+	if !ok {
+		return ""
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[1]
+}
+
+// isFramework is true only for the use case framework package itself, not
+// for packages whose path merely starts the same way.
+func isFramework(importPath string) bool { return importPath == frameworkPath }
+
+func isApplicationLayer(importPath string) bool { return layerOf(importPath) == "application" }
+
+// findings applies every rule that concerns p's layer.
+func findings(p *checkedPackage) []string {
+	c := &checker{p: p}
+	switch {
+	case isFramework(p.path):
+		// The framework is what the rules protect; its own tests cover it.
+	case isApplicationLayer(p.path):
+		c.applicationPackage()
+	case layerOf(p.path) == "api":
+		c.apiPackage()
+	}
+	sites := operationSites(p)
+	c.out = append(c.out, sites.misplaced...)
+	slices.Sort(c.out)
+	return c.out
+}
+
+type checker struct {
+	p   *checkedPackage
+	out []string
+}
+
+func (c *checker) report(pos token.Pos, format string, args ...any) {
+	c.out = append(c.out, fmt.Sprintf("%s: %s", c.p.fset.Position(pos), fmt.Sprintf(format, args...)))
+}
+
+func (c *checker) applicationPackage() {
+	scope := c.p.pkg.Scope()
+	for _, name := range scope.Names() {
+		switch obj := scope.Lookup(name).(type) {
+		case *types.Func:
+			if obj.Exported() {
+				c.constructor(obj)
+			}
+		case *types.Var:
+			if why := carried(obj.Type()); obj.Exported() && why != "" {
+				c.report(obj.Pos(), "exported variable %s holds %s; expose operations as usecase.UseCase fields", name, why)
+			}
+		case *types.TypeName:
+			c.typeDecl(obj)
+		}
+	}
+	for id, obj := range c.p.info.Uses {
+		if obj.Pkg() == nil || !isFramework(obj.Pkg().Path()) {
+			continue
+		}
+		switch obj := obj.(type) {
+		case *types.TypeName:
+			if types.IsInterface(obj.Type()) {
+				c.report(id.Pos(), "application code must not use usecase.%s: only the framework runs transactions and writes audit entries", obj.Name())
+			}
+		case *types.Func:
+			if obj.Name() == "NewDeps" {
+				c.report(id.Pos(), "application code must not call usecase.NewDeps: only the composition root builds Deps")
+			}
+		}
+	}
+}
+
+// constructor checks an exported function of an application package.
+func (c *checker) constructor(fn *types.Func) {
+	if !strings.HasPrefix(fn.Name(), "New") {
+		c.report(fn.Pos(), "exported function %s; only New* constructors may be exported", fn.Name())
+		return
+	}
+	sig := fn.Signature()
+	if !c.returnsOwnStruct(sig) {
+		c.report(fn.Pos(), "constructor %s must return exactly one value, a struct declared in this package (no error, interface, or function): it builds operations and must not be usable as one", fn.Name())
+	}
+	for i := range sig.Params().Len() {
+		if t := sig.Params().At(i).Type(); types.TypeString(t, nil) == "context.Context" {
+			c.report(fn.Pos(), "constructor %s takes a context.Context: constructors build operations, they do not run them", fn.Name())
+		}
+	}
+	for _, file := range c.p.files {
+		for _, decl := range file.Decls {
+			if d, ok := decl.(*ast.FuncDecl); ok && d.Body != nil && c.p.info.Defs[d.Name] == fn {
+				c.constructorBody(fn, d.Body)
+			}
+		}
+	}
+}
+
+func (c *checker) returnsOwnStruct(sig *types.Signature) bool {
+	if sig.Results().Len() != 1 {
+		return false
+	}
+	t := types.Unalias(sig.Results().At(0).Type())
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj().Pkg() != c.p.pkg {
+		return false
+	}
+	_, isStruct := named.Underlying().(*types.Struct)
+	return isStruct
+}
+
+// constructorBody reports port calls made while building. Calls inside
+// function literals are the operation bodies and run later, in Execute.
+func (c *checker) constructorBody(fn *types.Func, body *ast.BlockStmt) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			sel, ok := n.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if s := c.p.info.Selections[sel]; s != nil && s.Kind() == types.MethodVal && types.IsInterface(s.Recv()) {
+				c.report(n.Pos(), "constructor %s calls %s on an interface while building; do the work in an operation body", fn.Name(), sel.Sel.Name)
+			}
+		}
+		return true
+	})
+}
+
+// typeDecl checks a type declared in an application package, exported or
+// not: an unexported type still reaches callers through a constructor
+// result or an exported field.
+func (c *checker) typeDecl(obj *types.TypeName) {
+	named, ok := obj.Type().(*types.Named)
+	if !ok || obj.IsAlias() || types.IsInterface(named) {
+		// Interfaces are ports: they may be declared, but never exposed
+		// (checked wherever a type is exposed) nor named by api code.
+		return
+	}
+	for m := range named.Methods() {
+		if m.Exported() {
+			c.report(m.Pos(), "exported method %s.%s; expose operations as usecase.UseCase fields", obj.Name(), m.Name())
+		}
+	}
+	methods := types.NewMethodSet(types.NewPointer(named))
+	for sel := range methods.Methods() {
+		m, ok := sel.Obj().(*types.Func)
+		if !ok || !m.Exported() || len(sel.Index()) == 1 || !runsApplicationCode(m) {
+			continue
+		}
+		c.report(obj.Pos(), "type %s promotes method %s from an embedded field; expose operations as usecase.UseCase fields", obj.Name(), m.Name())
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	for f := range st.Fields() {
+		if why := carried(f.Type()); f.Exported() && why != "" {
+			c.report(f.Pos(), "exported field %s.%s holds %s; expose operations as usecase.UseCase fields", obj.Name(), f.Name(), why)
+		}
+	}
+}
+
+// runsApplicationCode reports whether calling m runs application-layer code
+// other than the framework's own Execute methods: a method of an
+// application type, or of any port.
+func runsApplicationCode(m *types.Func) bool {
+	if m.Pkg() == nil || !isApplicationLayer(m.Pkg().Path()) {
+		return false
+	}
+	recv := m.Signature().Recv()
+	return !isFramework(m.Pkg().Path()) || (recv != nil && types.IsInterface(recv.Type()))
+}
+
+// carried says what in a value of type t a caller outside the package
+// could use to run code: a function or an interface, at any depth. It
+// returns "" for plain data and for the framework's operation types.
+func carried(t types.Type) string { return carriedIn(t, map[types.Type]bool{}) }
+
+func carriedIn(t types.Type, seen map[types.Type]bool) string {
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		obj := t.Obj()
+		if obj.Pkg() == nil {
+			if obj.Name() == "error" {
+				return ""
+			}
+			return "the interface " + obj.Name()
+		}
+		if isFramework(obj.Pkg().Path()) && !types.IsInterface(t) {
+			// usecase.UseCase and usecase.Exempt run only through Execute;
+			// the framework's other types are plain data or opaque.
+			return ""
+		}
+		if seen[t] {
+			return ""
+		}
+		seen[t] = true
+		if why := carriedIn(t.Underlying(), seen); why != "" {
+			return fmt.Sprintf("%s (%s)", why, types.TypeString(t, nil))
+		}
+		return ""
+	case *types.Signature:
+		return "a function"
+	case *types.Interface:
+		return "an interface"
+	case *types.TypeParam:
+		return "a type parameter, which may be a function or an interface"
+	case *types.Pointer:
+		return carriedIn(t.Elem(), seen)
+	case *types.Slice:
+		return carriedIn(t.Elem(), seen)
+	case *types.Array:
+		return carriedIn(t.Elem(), seen)
+	case *types.Chan:
+		return carriedIn(t.Elem(), seen)
+	case *types.Map:
+		if why := carriedIn(t.Key(), seen); why != "" {
+			return why
+		}
+		return carriedIn(t.Elem(), seen)
+	case *types.Struct:
+		for f := range t.Fields() {
+			if !f.Exported() {
+				continue // not reachable from outside the declaring package
+			}
+			if why := carriedIn(f.Type(), seen); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
+func (c *checker) apiPackage() {
+	for id, obj := range c.p.info.Uses {
+		if obj.Pkg() == nil || !isApplicationLayer(obj.Pkg().Path()) {
+			continue
+		}
+		from := obj.Pkg().Name()
+		switch obj := obj.(type) {
+		case *types.TypeName:
+			switch {
+			case types.IsInterface(obj.Type()):
+				c.report(id.Pos(), "api code names the port %s.%s; reach it through an operation's Execute", from, obj.Name())
+			case isFramework(obj.Pkg().Path()) && obj.Name() == "Deps":
+				c.report(id.Pos(), "api code names usecase.Deps; only the composition root and application constructors handle it")
+			}
+		case *types.Func:
+			recv := obj.Signature().Recv()
+			switch {
+			case recv != nil && types.IsInterface(recv.Type()):
+				c.report(id.Pos(), "api code calls the port method %s.%s; reach it through an operation's Execute", from, obj.Name())
+			case recv == nil && isFramework(obj.Pkg().Path()) && obj.Name() == "NewDeps":
+				c.report(id.Pos(), "api code calls usecase.NewDeps; only the composition root builds Deps")
+			}
+		}
+	}
+}
+
+// sites lists where a package builds operations.
+type sites struct {
+	useCases  int      // references to usecase.New
+	exempt    int      // references to usecase.NewExempt
+	misplaced []string // references in packages that may not build them
+}
+
+// operationSites finds every reference to the framework's constructors.
+func operationSites(p *checkedPackage) sites {
+	var s sites
+	if isFramework(p.path) {
+		return s
+	}
+	for id, obj := range p.info.Uses {
+		fn, ok := obj.(*types.Func)
+		if !ok || fn.Pkg() == nil || !isFramework(fn.Pkg().Path()) || fn.Signature().Recv() != nil {
+			continue
+		}
+		switch fn.Name() {
+		case "New":
+			s.useCases++
+			if !isApplicationLayer(p.path) {
+				s.misplaced = append(s.misplaced, fmt.Sprintf("%s: usecase.New outside an application package; use cases are built only there", p.fset.Position(id.Pos())))
+			}
+		case "NewExempt":
+			s.exempt++
+			if p.path != platformApp {
+				s.misplaced = append(s.misplaced, fmt.Sprintf("%s: usecase.NewExempt outside %s; only the platform module builds exempt operations", p.fset.Position(id.Pos()), platformApp))
+			}
+		}
+	}
+	return s
+}

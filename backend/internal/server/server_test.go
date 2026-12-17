@@ -9,13 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"stds/backend/internal/apigen"
 	platformapi "stds/backend/internal/platform/api"
-	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/server"
 )
@@ -27,37 +25,6 @@ func (passTx) InTx(ctx context.Context, fn func(context.Context) error) error { 
 type nopAudit struct{}
 
 func (nopAudit) Write(context.Context, usecase.AuditEntry) error { return nil }
-
-type memIdempotency struct {
-	mu   sync.Mutex
-	recs map[string]platformapp.IdempotencyRecord
-}
-
-func (m *memIdempotency) Claim(_ context.Context, actor, key, hash string, _ time.Time) (platformapp.IdempotencyRecord, bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if r, ok := m.recs[actor+"/"+key]; ok {
-		return r, false, nil
-	}
-	m.recs[actor+"/"+key] = platformapp.IdempotencyRecord{RequestHash: hash}
-	return platformapp.IdempotencyRecord{}, true, nil
-}
-
-func (m *memIdempotency) Complete(_ context.Context, actor, key string, resp platformapp.StoredResponse) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	r := m.recs[actor+"/"+key]
-	r.Response = &resp
-	m.recs[actor+"/"+key] = r
-	return nil
-}
-
-func (m *memIdempotency) Release(_ context.Context, actor, key string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.recs, actor+"/"+key)
-	return nil
-}
 
 // testActorHeader lets tests choose the actor; production login replaces it.
 const testActorHeader = "X-Test-Actor"
@@ -89,8 +56,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{logs: &bytes.Buffer{}}
 	handler, err := server.New(server.Config{
 		Logger:       slog.New(slog.NewJSONHandler(h.logs, nil)),
-		Deps:         &usecase.Deps{Tx: passTx{}, Audit: nopAudit{}, Clock: time.Now},
-		Idempotency:  &memIdempotency{recs: map[string]platformapp.IdempotencyRecord{}},
+		Deps:         usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
 		Ready:        func(context.Context) error { return h.ready },
 		Authenticate: authenticateFromHeader,
 	})

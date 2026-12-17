@@ -82,7 +82,8 @@ type Session struct {
 }
 
 // AuthStore persists users, sessions, and provider tokens. Methods use the
-// transaction in ctx when there is one.
+// transaction in ctx when there is one. Only the operations in Auth call
+// it: reads while preparing, writes inside the operation's transaction.
 type AuthStore interface {
 	// UpsertLoginUser finds the user by provider subject, then by email (a
 	// user an administrator added before their first login), or creates one

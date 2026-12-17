@@ -1,16 +1,27 @@
-// Package usecase is the only way application code runs a use case.
+// Package usecase is the only way application code runs an operation.
 //
-// Every use case is built with New and invoked with Execute, which always:
-//  1. checks the actor's permission for the use case's Action,
-//  2. runs the use case inside one transaction,
-//  3. writes an audit entry in the same transaction when the use case is audited.
+// Every use case is built with New and invoked with Execute or
+// ExecuteIdempotent, which always:
+//  1. check the actor's permission for the use case's Action,
+//  2. run the use case inside one transaction,
+//  3. write an audit entry in the same transaction when the action is audited.
 //
 // Use case bodies only load data, call domain functions, and save results.
+//
+// Operations that have no logged-in actor (logging in, checking a session,
+// the bootstrap admin grant) are exempt operations, built with NewExempt.
+// They skip step 1 and nothing else, and only the operations listed in
+// permissions.go may be built that way.
+//
+// Only this package starts transactions and writes audit entries: Deps
+// keeps both to itself.
 package usecase
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"stds/backend/internal/platform/domain"
@@ -22,8 +33,10 @@ type Actor struct {
 	Roles  []Role
 }
 
-// Call is what a use case body receives besides its input.
+// Call is what an operation body receives besides its input.
 type Call struct {
+	// Actor is the person performing a use case. In exempt operations it
+	// has no roles, and UserID is "system:<source>" or empty.
 	Actor Actor
 	Now   time.Time // pass to domain functions; domain code never reads the clock
 }
@@ -34,7 +47,7 @@ type TxRunner interface {
 	InTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// AuditEntry records one audited use case execution.
+// AuditEntry records one audited execution.
 type AuditEntry struct {
 	OccurredAt time.Time
 	ActorID    string
@@ -48,25 +61,80 @@ type AuditWriter interface {
 	Write(ctx context.Context, e AuditEntry) error
 }
 
-// Deps are the shared dependencies of every use case.
+// Deps are the shared dependencies of every operation. Only the composition
+// root builds them, with NewDeps. The fields are unexported so that
+// application code cannot start a transaction or write an audit entry
+// except by running an operation.
 type Deps struct {
-	Tx    TxRunner
-	Audit AuditWriter
-	Clock func() time.Time
+	tx          TxRunner
+	audit       AuditWriter
+	idempotency IdempotencyStore
+	clock       func() time.Time
+
+	useCases []Descriptor
+	exempt   []ExemptDescriptor
 }
 
-// Audit decides whether and how a use case is audited. Every use case must
-// choose explicitly with NoAudit or AuditTarget.
+// NewDeps returns the dependencies operations are built with. idempotency
+// may be nil when no use case is executed with an idempotency key.
+func NewDeps(tx TxRunner, audit AuditWriter, idempotency IdempotencyStore, clock func() time.Time) *Deps {
+	return &Deps{tx: tx, audit: audit, idempotency: idempotency, clock: clock}
+}
+
+// Registry describes the operations built with one Deps.
+type Registry struct {
+	UseCases []Descriptor
+	Exempt   []ExemptDescriptor
+}
+
+// Registered describes every operation built with d so far.
+func (d *Deps) Registered() Registry {
+	return Registry{UseCases: slices.Clone(d.useCases), Exempt: slices.Clone(d.exempt)}
+}
+
+// Audit decides whether and how an operation is audited. Every operation
+// must choose explicitly with NoAudit or AuditTarget, and the choice must
+// match the AuditRule declared for its action.
 type Audit[In, Out any] struct {
 	target func(In, Out) (targetType, targetID string)
 }
 
-// NoAudit marks a use case that changes nothing worth auditing (reads).
+// NoAudit marks an operation whose action is declared NotAudited.
 func NoAudit[In, Out any]() Audit[In, Out] { return Audit[In, Out]{} }
 
-// AuditTarget marks an audited use case; fn names the affected record.
+// AuditTarget marks an audited operation; fn names the affected record.
 func AuditTarget[In, Out any](fn func(In, Out) (targetType, targetID string)) Audit[In, Out] {
 	return Audit[In, Out]{target: fn}
+}
+
+// checkAudit compares how an operation was built with the rule declared for
+// its action.
+func checkAudit(action Action, rule AuditRule, audited bool) error {
+	switch {
+	case rule == Audited && !audited:
+		return fmt.Errorf("usecase: %s is declared audited but was built with NoAudit", action)
+	case rule == NotAudited && audited:
+		return fmt.Errorf("usecase: %s is declared not audited but was built with AuditTarget", action)
+	case rule != Audited && rule != NotAudited:
+		return fmt.Errorf("usecase: %s does not declare whether it is audited", action)
+	}
+	return nil
+}
+
+// write stores the audit entry of a successful execution, if the operation
+// is audited. ctx must be the transaction's context.
+func (a Audit[In, Out]) write(ctx context.Context, w AuditWriter, call Call, action Action, in In, out Out) error {
+	if a.target == nil {
+		return nil
+	}
+	targetType, targetID := a.target(in, out)
+	return w.Write(ctx, AuditEntry{
+		OccurredAt: call.Now,
+		ActorID:    call.Actor.UserID,
+		Action:     action,
+		TargetType: targetType,
+		TargetID:   targetID,
+	})
 }
 
 // UseCase is a permission-checked, transactional, optionally audited operation.
@@ -75,10 +143,13 @@ type UseCase[In, Out any] struct {
 	action Action
 	audit  Audit[In, Out]
 	run    func(ctx context.Context, c Call, in In) (Out, error)
+	// invalid is set when the use case was built against its action's
+	// declaration; it then refuses to run.
+	invalid error
 }
 
-// New builds a use case and records its descriptor for permission tests and
-// generated documents.
+// New builds a use case and records its descriptor in deps for permission
+// tests and generated documents.
 func New[In, Out any](
 	deps *Deps,
 	action Action,
@@ -86,47 +157,95 @@ func New[In, Out any](
 	run func(ctx context.Context, c Call, in In) (Out, error),
 ) UseCase[In, Out] {
 	u := UseCase[In, Out]{deps: deps, action: action, audit: audit, run: run}
-	register(Descriptor{
-		Action:  action,
-		Audited: audit.target != nil,
-		probe: func(ctx context.Context, actor Actor) error {
-			p := u
-			p.deps = &Deps{Tx: probeTx{}, Clock: deps.Clock}
-			var zero In
-			_, err := p.Execute(ctx, actor, zero)
-			return err
-		},
-	})
+	// An action missing from the matrix needs no error here: the permission
+	// check refuses everyone.
+	if p, ok := matrix[action]; ok {
+		u.invalid = checkAudit(action, p.Audit, audit.target != nil)
+	}
+	probe := func(ctx context.Context, actor Actor, key *string) error {
+		p := u
+		p.deps = &Deps{tx: probeTx{}, clock: deps.clock}
+		var zero In
+		_, err := p.execute(ctx, actor, key, zero)
+		return err
+	}
+	deps.useCases = append(deps.useCases, Descriptor{Action: action, Audited: audit.target != nil, probe: probe})
 	return u
 }
 
 // Execute runs the use case for actor.
 func (u UseCase[In, Out]) Execute(ctx context.Context, actor Actor, in In) (Out, error) {
-	var out Out
+	return u.execute(ctx, actor, nil, in)
+}
+
+// ExecuteIdempotent runs the use case for actor at most once per key. The
+// permission check comes first, on every call, so a resend is judged by the
+// actor's current roles. Then, in one transaction, it locks the key, runs
+// the use case, and saves the result under the key. The key therefore
+// exists exactly when the use case's own changes are committed:
+//
+//   - a resend after a success returns the saved result and runs nothing;
+//   - a resend while the first call is still running fails with
+//     platform.idempotency_in_progress;
+//   - a call that fails, panics, or dies with its process saves nothing and
+//     holds no lock afterwards, so the same key may be sent again;
+//   - the same key with a different use case or input fails with
+//     platform.idempotency_key_reused.
+//
+// In and Out must survive encoding/json: the input is hashed, and the
+// result is stored, in that form.
+func (u UseCase[In, Out]) ExecuteIdempotent(ctx context.Context, actor Actor, key string, in In) (Out, error) {
+	return u.execute(ctx, actor, &key, in)
+}
+
+func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string, in In) (Out, error) {
+	var zero Out
 	if !Allowed(actor.Roles, u.action) {
-		return out, domain.New(domain.ErrForbidden)
+		return zero, domain.New(domain.ErrForbidden)
 	}
-	call := Call{Actor: actor, Now: u.deps.Clock().UTC()}
-	err := u.deps.Tx.InTx(ctx, func(ctx context.Context) error {
+	if u.invalid != nil {
+		return zero, u.invalid
+	}
+	var once *idempotentCall
+	if key != nil {
 		var err error
-		out, err = u.run(ctx, call, in)
+		if once, err = newIdempotentCall(u.deps.idempotency, actor, *key, u.action, in); err != nil {
+			return zero, err
+		}
+	}
+
+	call := Call{Actor: actor, Now: u.deps.clock().UTC()}
+	var out Out
+	err := u.deps.tx.InTx(ctx, func(ctx context.Context) error {
+		if once != nil {
+			saved, found, err := once.begin(ctx)
+			if err != nil {
+				return err
+			}
+			if found {
+				return decodeResult(saved, &out)
+			}
+		}
+		result, err := u.run(ctx, call, in)
 		if err != nil {
 			return err
 		}
-		if u.audit.target == nil {
+		if err := u.audit.write(ctx, u.deps.audit, call, u.action, in, result); err != nil {
+			return err
+		}
+		if once == nil {
+			out = result
 			return nil
 		}
-		targetType, targetID := u.audit.target(in, out)
-		return u.deps.Audit.Write(ctx, AuditEntry{
-			OccurredAt: call.Now,
-			ActorID:    actor.UserID,
-			Action:     u.action,
-			TargetType: targetType,
-			TargetID:   targetID,
-		})
+		saved, err := once.save(ctx, result, call.Now)
+		if err != nil {
+			return err
+		}
+		// Hand back what a resend will get, so the first answer and every
+		// replay are the same.
+		return decodeResult(saved, &out)
 	})
 	if err != nil {
-		var zero Out
 		return zero, err
 	}
 	return out, nil
@@ -136,7 +255,7 @@ func (u UseCase[In, Out]) Execute(ctx context.Context, actor Actor, in In) (Out,
 type Descriptor struct {
 	Action  Action
 	Audited bool
-	probe   func(ctx context.Context, actor Actor) error
+	probe   func(ctx context.Context, actor Actor, key *string) error
 }
 
 // ErrProbeReachedTx is returned by Probe when the actor passed the
@@ -150,11 +269,10 @@ func (probeTx) InTx(context.Context, func(context.Context) error) error { return
 // Probe executes the described use case for actor without running its body:
 // the transaction is replaced by one that stops immediately. It returns
 // ErrProbeReachedTx when the permission check passed.
-func Probe(ctx context.Context, d Descriptor, actor Actor) error { return d.probe(ctx, actor) }
+func Probe(ctx context.Context, d Descriptor, actor Actor) error { return d.probe(ctx, actor, nil) }
 
-var registered []Descriptor
-
-func register(d Descriptor) { registered = append(registered, d) }
-
-// Registered returns the descriptors of every use case built so far.
-func Registered() []Descriptor { return append([]Descriptor(nil), registered...) }
+// ProbeIdempotent is Probe through ExecuteIdempotent.
+func ProbeIdempotent(ctx context.Context, d Descriptor, actor Actor) error {
+	key := "probe"
+	return d.probe(ctx, actor, &key)
+}

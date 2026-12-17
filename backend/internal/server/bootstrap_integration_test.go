@@ -19,7 +19,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	platformapi "stds/backend/internal/platform/api"
 	"stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/postgres"
@@ -62,16 +61,13 @@ func newLoginServer(t *testing.T, pool *pgxpool.Pool, bootstrapAdmins []string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := &usecase.Deps{Tx: postgres.TxRunner{Pool: pool}, Audit: postgres.AuditWriter{Pool: pool}, Clock: time.Now}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	handler, err := server.New(server.Config{
-		Logger: logger, Deps: deps, Idempotency: postgres.IdempotencyStore{Pool: pool}, Ready: pool.Ping,
-		Auth: &platformapi.Auth{
-			Config: platformapi.AuthConfig{
-				BaseURL: "http://localhost:4200", AllowedDomains: []string{"estate.tw"}, BootstrapAdmins: bootstrapAdmins,
-			},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Deps:   usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
+		Ready:  pool.Ping,
+		Login: &server.LoginConfig{
+			BaseURL: "http://localhost:4200", AllowedDomains: []string{"estate.tw"}, BootstrapAdmins: bootstrapAdmins,
 			Provider: codeProvider{}, Store: postgres.AuthStore{Pool: pool, Box: box},
-			Tx: deps.Tx, Audit: deps.Audit, Clock: time.Now, Logger: logger,
 		},
 	})
 	if err != nil {
@@ -184,7 +180,7 @@ func TestBootstrapAdminIsGrantedOnceUnderConcurrentLogins(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM platform_audit_log
 		WHERE actor_id = 'system:bootstrap' AND action = $1 AND target_id = $2`,
-		string(platformapi.ActionRoleGrant), admins[0]).Scan(&grants); err != nil {
+		string(usecase.ActionRoleGrant), admins[0]).Scan(&grants); err != nil {
 		t.Fatal(err)
 	}
 	if recorded != admins[0] || grants != 1 {

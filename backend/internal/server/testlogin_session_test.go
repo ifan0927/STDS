@@ -39,19 +39,15 @@ func (s *testSessionStore) TouchSession(context.Context, string, time.Time, time
 	return true, nil
 }
 
-// authConfig returns a server configuration whose Auth reads sessions from
-// store. TestSessions is preset to true to show that server.New decides it.
+// authConfig returns a server configuration whose login reads sessions from
+// store. Whether test-login sessions are accepted is decided by server.New
+// from testLogin alone; the caller has no other way to set it.
 func authConfig(store platformapp.AuthStore, appEnv string, testLogin bool) server.Config {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	deps := &usecase.Deps{Tx: passTx{}, Audit: nopAudit{}, Clock: time.Now}
 	return server.Config{
-		Logger: logger, Deps: deps, Ready: func(context.Context) error { return nil },
-		Idempotency: &memIdempotency{recs: map[string]platformapp.IdempotencyRecord{}},
-		Auth: &platformapi.Auth{
-			Config: platformapi.AuthConfig{BaseURL: "http://localhost:4200"},
-			Store:  store, Tx: deps.Tx, Audit: deps.Audit, Clock: time.Now, Logger: logger,
-			TestSessions: true,
-		},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
+		Ready:  func(context.Context) error { return nil },
+		Login:  &server.LoginConfig{BaseURL: "http://localhost:4200", Store: store},
 		AppEnv: appEnv, TestLogin: testLogin,
 	}
 }

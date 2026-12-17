@@ -5,9 +5,11 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/postgres"
 )
 
@@ -129,4 +131,20 @@ func catchPanic(fn func()) (recovered any) {
 	defer func() { recovered = recover() }()
 	fn()
 	return nil
+}
+
+// An idempotency key is only meaningful inside the use case's transaction:
+// without one the store must refuse, not fall back to a separate connection.
+func TestIdempotencyStoreNeedsATransaction(t *testing.T) {
+	store, ctx := postgres.IdempotencyStore{}, context.Background()
+
+	if _, err := store.TryLock(ctx, "u1", "k1"); err == nil {
+		t.Error("TryLock() outside a transaction succeeded")
+	}
+	if _, _, err := store.Find(ctx, "u1", "k1"); err == nil {
+		t.Error("Find() outside a transaction succeeded")
+	}
+	if err := store.Save(ctx, "u1", "k1", usecase.IdempotencyRecord{}, time.Now()); err == nil {
+		t.Error("Save() outside a transaction succeeded")
+	}
 }

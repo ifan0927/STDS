@@ -26,7 +26,6 @@ import (
 	"syscall"
 	"time"
 
-	platformapi "stds/backend/internal/platform/api"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/google"
 	"stds/backend/internal/platform/infrastructure/postgres"
@@ -78,24 +77,17 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	deps := &usecase.Deps{Tx: postgres.TxRunner{Pool: pool}, Audit: postgres.AuditWriter{Pool: pool}, Clock: time.Now}
+	deps := usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now)
 	handler, err := server.New(server.Config{
-		Logger:      logger,
-		Deps:        deps,
-		Idempotency: postgres.IdempotencyStore{Pool: pool},
-		Ready:       pool.Ping,
-		Auth: &platformapi.Auth{
-			Config: platformapi.AuthConfig{
-				BaseURL:         baseURL,
-				AllowedDomains:  allowed,
-				BootstrapAdmins: splitList(os.Getenv("BOOTSTRAP_ADMIN_EMAILS")),
-			},
-			Provider: provider,
-			Store:    postgres.AuthStore{Pool: pool, Box: box},
-			Tx:       deps.Tx,
-			Audit:    deps.Audit,
-			Clock:    time.Now,
-			Logger:   logger,
+		Logger: logger,
+		Deps:   deps,
+		Ready:  pool.Ping,
+		Login: &server.LoginConfig{
+			BaseURL:         baseURL,
+			AllowedDomains:  allowed,
+			BootstrapAdmins: splitList(os.Getenv("BOOTSTRAP_ADMIN_EMAILS")),
+			Provider:        provider,
+			Store:           postgres.AuthStore{Pool: pool, Box: box},
 		},
 		AppEnv:    appEnv,
 		TestLogin: testLogin,

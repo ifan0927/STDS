@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -26,11 +27,31 @@ type authHarness struct {
 	store    *memAuthStore
 	audit    []usecase.AuditEntry
 	now      time.Time
+	// last is the response to the latest whoAmI request.
+	last *httptest.ResponseRecorder
 }
 
 // memTx gives the in-memory store transactions: when fn fails or panics,
-// the store and the audit log return to their state before fn.
+// the store and the audit log return to their state before fn. A nested
+// InTx undoes only its own writes, like a savepoint. The context passed to
+// fn is marked, and the store and the audit log refuse writes without the
+// mark, so a write outside the operation's transaction fails the test.
 type memTx struct{ h *authHarness }
+
+type memTxKey struct{}
+
+// inMemTx returns a context that the in-memory store accepts writes from,
+// for tests that put data in place directly.
+func inMemTx(ctx context.Context) context.Context { return context.WithValue(ctx, memTxKey{}, true) }
+
+var errNoTx = errors.New("write outside a transaction")
+
+func requireTx(ctx context.Context) error {
+	if ctx.Value(memTxKey{}) == nil {
+		return errNoTx
+	}
+	return nil
+}
 
 func (tx memTx) InTx(ctx context.Context, fn func(context.Context) error) (err error) {
 	store, audit := tx.h.store.snapshot(), slices.Clone(tx.h.audit)
@@ -41,7 +62,7 @@ func (tx memTx) InTx(ctx context.Context, fn func(context.Context) error) (err e
 			panic(p)
 		}
 	}()
-	if err = fn(ctx); err != nil {
+	if err = fn(inMemTx(ctx)); err != nil {
 		rollback()
 	}
 	return err
@@ -49,12 +70,17 @@ func (tx memTx) InTx(ctx context.Context, fn func(context.Context) error) (err e
 
 type recordAudit struct{ h *authHarness }
 
-func (a recordAudit) Write(_ context.Context, e usecase.AuditEntry) error {
+func (a recordAudit) Write(ctx context.Context, e usecase.AuditEntry) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
 	a.h.audit = append(a.h.audit, e)
 	return nil
 }
 
-func newAuthHarness() *authHarness {
+// newAuthHarness builds the login handlers on in-memory fakes. configure
+// may change the login configuration before the operations are built.
+func newAuthHarness(configure ...func(*application.AuthConfig)) *authHarness {
 	h := &authHarness{
 		provider: &fakeProvider{result: application.LoginResult{
 			Identity: application.Identity{
@@ -66,21 +92,25 @@ func newAuthHarness() *authHarness {
 		now:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
 		logs:  &bytes.Buffer{},
 	}
+	cfg := application.AuthConfig{
+		AllowedDomains:  []string{"estate.tw"},
+		BootstrapAdmins: []string{"boss@estate.tw"},
+	}
+	for _, c := range configure {
+		c(&cfg)
+	}
+	deps := usecase.NewDeps(memTx{h}, recordAudit{h}, nil, func() time.Time { return h.now })
 	h.auth = &api.Auth{
-		Config: api.AuthConfig{
-			BaseURL:         "http://localhost:4200",
-			AllowedDomains:  []string{"estate.tw"},
-			BootstrapAdmins: []string{"boss@estate.tw"},
-		},
-		Provider: h.provider,
-		Store:    h.store,
-		Tx:       memTx{h},
-		Audit:    recordAudit{h},
-		Clock:    func() time.Time { return h.now },
-		Logger:   slog.New(slog.NewTextHandler(h.logs, nil)),
+		App:     application.NewAuth(deps, cfg, h.provider, h.store),
+		BaseURL: "http://localhost:4200",
+		Logger:  slog.New(slog.NewTextHandler(h.logs, nil)),
 	}
 	return h
 }
+
+// acceptTestSessions is the configuration of a server that enabled the
+// test login double.
+func acceptTestSessions(c *application.AuthConfig) { c.TestSessions = true }
 
 // startLogin runs Login and returns its cookies and the provider URL, which
 // carries the state and the authorization code for the callback.
@@ -117,15 +147,33 @@ func sessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
-// whoAmI sends a request through Authenticate and reports the actor.
+// whoAmI sends a request through Authenticate and reports the actor. A
+// session check that fails, rather than deciding, is a bug in the code
+// under test: Authenticate then answers the request itself, and whoAmI
+// panics instead of reporting "not authenticated".
 func (h *authHarness) whoAmI(cookie *http.Cookie) (usecase.Actor, bool) {
 	var actor usecase.Actor
-	var ok bool
+	var ok, reached bool
+	h.last = httptest.NewRecorder()
 	h.auth.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		a, err := api.ActorFrom(r.Context())
-		actor, ok = a, err == nil
-	})).ServeHTTP(httptest.NewRecorder(), withCookie(cookie))
+		actor, ok, reached = a, err == nil, true
+	})).ServeHTTP(h.last, withCookie(cookie))
+	if !reached {
+		panic(fmt.Sprintf("session check failed: %d %s", h.last.Code, h.last.Body))
+	}
 	return actor, ok
+}
+
+// clearsSessionCookie reports whether the latest whoAmI response told the
+// browser to drop its session cookie.
+func (h *authHarness) clearsSessionCookie() bool {
+	for _, c := range h.last.Result().Cookies() {
+		if c.Name == api.SessionCookie && c.MaxAge < 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func withCookie(c *http.Cookie) *http.Request {
@@ -141,7 +189,7 @@ func withCookie(c *http.Cookie) *http.Request {
 func (h *authHarness) plantTestSession() (*http.Cookie, string) {
 	u := h.store.addUser("tester@estate.tw", true, usecase.RoleAdmin)
 	token := "planted-" + u.ID
-	_ = h.store.CreateSession(context.Background(), sha(token), application.Session{
+	_ = h.store.CreateSession(inMemTx(context.Background()), sha(token), application.Session{
 		UserID: u.ID, Provider: application.SessionProviderTest, Times: newTimes(h.now),
 	})
 	return &http.Cookie{Name: api.SessionCookie, Value: token}, u.ID
@@ -176,8 +224,11 @@ func TestLoginCreatesSessionAndBootstrapsAdmin(t *testing.T) {
 	if !ok || len(actor.Roles) != 1 || actor.Roles[0] != usecase.RoleAdmin {
 		t.Fatalf("actor = %+v (ok=%v), want bootstrap admin", actor, ok)
 	}
-	if len(h.audit) != 1 || h.audit[0].Action != api.ActionRoleGrant || h.audit[0].TargetID != actor.UserID {
-		t.Errorf("audit = %+v, want one role grant for %s", h.audit, actor.UserID)
+	want := usecase.AuditEntry{
+		OccurredAt: h.now, ActorID: "system:bootstrap", Action: usecase.ActionRoleGrant, TargetType: "user", TargetID: actor.UserID,
+	}
+	if len(h.audit) != 1 || h.audit[0] != want {
+		t.Errorf("audit = %+v, want one role grant by system:bootstrap for %s", h.audit, actor.UserID)
 	}
 	if h.store.tokens[actor.UserID] != "rt-1" {
 		t.Error("refresh token not saved")
@@ -187,8 +238,9 @@ func TestLoginCreatesSessionAndBootstrapsAdmin(t *testing.T) {
 // The bootstrap happens once: after the first admin is deactivated and loses
 // the role, the next listed person does not become admin.
 func TestBootstrapHappensOnlyOnce(t *testing.T) {
-	h := newAuthHarness()
-	h.auth.Config.BootstrapAdmins = []string{"boss@estate.tw", "deputy@estate.tw"}
+	h := newAuthHarness(func(c *application.AuthConfig) {
+		c.BootstrapAdmins = []string{"boss@estate.tw", "deputy@estate.tw"}
+	})
 	first, _ := h.whoAmI(sessionCookie(h.login(t)))
 	if !slices.Contains(first.Roles, usecase.RoleAdmin) {
 		t.Fatalf("first listed login: roles = %v, want admin", first.Roles)
@@ -200,6 +252,17 @@ func TestBootstrapHappensOnlyOnce(t *testing.T) {
 	second, ok := h.whoAmI(sessionCookie(h.login(t)))
 	if !ok || len(second.Roles) != 0 || len(h.audit) != 1 {
 		t.Errorf("second listed login: roles = %v (ok=%v), audit = %+v; want no admin and one audit entry", second.Roles, ok, h.audit)
+	}
+}
+
+// Only a listed email becomes the first administrator.
+func TestLoginOutsideBootstrapListGrantsNothing(t *testing.T) {
+	h := newAuthHarness(func(c *application.AuthConfig) { c.BootstrapAdmins = []string{"deputy@estate.tw"} })
+
+	actor, ok := h.whoAmI(sessionCookie(h.login(t)))
+	if !ok || len(actor.Roles) != 0 || len(h.audit) != 0 || h.store.bootstrapped != "" {
+		t.Errorf("unlisted login: roles = %v (ok=%v), audit = %+v, bootstrap claimed by %q; want a session and nothing else",
+			actor.Roles, ok, h.audit, h.store.bootstrapped)
 	}
 }
 
@@ -329,6 +392,23 @@ func TestSessionEndsWhenGoogleAccountIsRevoked(t *testing.T) {
 	}
 }
 
+// Without a stored refresh token the account cannot be re-checked, so the
+// user's sessions end.
+func TestSessionEndsWhenRefreshTokenIsGone(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+	actor, _ := h.whoAmI(c)
+	delete(h.store.tokens, actor.UserID)
+
+	h.now = h.now.Add(16 * time.Minute)
+	if _, ok := h.whoAmI(c); ok {
+		t.Fatal("session continued without a refresh token to check the account with")
+	}
+	if n := h.store.activeSessions(actor.UserID); n != 0 {
+		t.Errorf("active sessions = %d, want all revoked", n)
+	}
+}
+
 func TestSessionSurvivesGoogleOutage(t *testing.T) {
 	h := newAuthHarness()
 	c := sessionCookie(h.login(t))
@@ -444,6 +524,13 @@ func TestAuthLogsOmitErrorDetails(t *testing.T) {
 		}
 	}
 
+	// An error that is not the provider's own, such as a database error.
+	h.provider.exchErr = errors.New("driver: " + leakedSecret)
+	h.login(t)
+	if logs := h.logs.String(); !strings.Contains(logs, "error_kind=internal") {
+		t.Errorf("internal login failure log lacks its kind:\n%s", logs)
+	}
+
 	h.provider.exchErr = nil
 	c := sessionCookie(h.login(t))
 	h.now = h.now.Add(16 * time.Minute)
@@ -471,6 +558,12 @@ func TestDeactivatedUserLosesSession(t *testing.T) {
 	h.store.users[actor.UserID].Active = false
 	if _, ok := h.whoAmI(c); ok {
 		t.Error("deactivated user still authenticated")
+	}
+	if n := h.store.activeSessions(actor.UserID); n != 0 {
+		t.Errorf("active sessions = %d, want all revoked", n)
+	}
+	if !h.clearsSessionCookie() {
+		t.Error("the browser keeps the cookie of a session that no longer authenticates")
 	}
 }
 

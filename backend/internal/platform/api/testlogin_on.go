@@ -3,7 +3,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 
@@ -11,10 +10,6 @@ import (
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/domain"
 )
-
-// TestLoginCompiled reports whether this binary contains the test login
-// double. Only builds with the testlogin tag do.
-const TestLoginCompiled = true
 
 type testLoginRequest struct {
 	Email string         `json:"email"`
@@ -32,24 +27,8 @@ func TestLoginHandler(a *Auth) http.Handler {
 			WriteProblem(w, r, domain.AtField(domain.ErrInvalidRequest, "email"))
 			return
 		}
-		email := domain.NormalizeEmail(req.Email)
-		now := a.Clock().UTC()
-		token := randomToken()
-		err := a.Tx.InTx(r.Context(), func(ctx context.Context) error {
-			user, err := a.Store.UpsertLoginUser(ctx, application.Identity{
-				Subject: "test:" + email, Email: email, EmailVerified: true, Name: req.Name,
-			}, now)
-			if err != nil {
-				return err
-			}
-			for _, role := range req.Roles {
-				if err := a.Store.GrantRole(ctx, user.ID, role, now); err != nil {
-					return err
-				}
-			}
-			return a.Store.CreateSession(ctx, hashToken(token), application.Session{
-				UserID: user.ID, Provider: application.SessionProviderTest, Times: domain.NewSessionTimes(now),
-			})
+		token, err := a.App.TestLogin.Login.Execute(r.Context(), application.TestLoginInput{
+			Email: req.Email, Name: req.Name, Roles: req.Roles,
 		})
 		if err != nil {
 			WriteProblem(w, r, err)

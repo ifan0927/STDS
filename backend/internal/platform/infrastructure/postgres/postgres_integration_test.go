@@ -4,6 +4,7 @@ package postgres_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -12,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/postgres"
 )
@@ -174,37 +174,166 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 	}
 }
 
-func TestIdempotencyStore(t *testing.T) {
+// idempotencyRecord is a well-formed record for store tests.
+func idempotencyRecord(hash string) usecase.IdempotencyRecord {
+	return usecase.IdempotencyRecord{Action: "platform.test.run", RequestHash: hash, Result: []byte(`{"ok":true}`)}
+}
+
+// A saved key is visible to others only once its transaction commits, and a
+// rolled-back transaction leaves no key.
+func TestIdempotencyStoreSavesWithTheTransaction(t *testing.T) {
 	pool := openPool(t)
 	ctx := context.Background()
-	store := postgres.IdempotencyStore{Pool: pool}
-	actor, key, now := uniqueID("idem"), "k1", time.Now().UTC()
-
-	if _, claimed, err := store.Claim(ctx, actor, key, "h1", now); err != nil || !claimed {
-		t.Fatalf("first Claim() claimed=%v err=%v, want claimed", claimed, err)
-	}
-	rec, claimed, err := store.Claim(ctx, actor, key, "h1", now)
-	if err != nil || claimed || rec.RequestHash != "h1" || rec.Response != nil {
-		t.Fatalf("second Claim() = %+v, %v, %v; want in-progress record", rec, claimed, err)
-	}
-
-	resp := application.StoredResponse{Status: 201, ContentType: "application/json", Body: []byte(`{"ok":true}`)}
-	if err := store.Complete(ctx, actor, key, resp); err != nil {
-		t.Fatal(err)
-	}
-	rec, _, err = store.Claim(ctx, actor, key, "h1", now)
-	if err != nil || rec.Response == nil || rec.Response.Status != 201 || string(rec.Response.Body) != `{"ok":true}` {
-		t.Fatalf("Claim() after Complete = %+v, %v; want stored response", rec, err)
+	tx, store := postgres.TxRunner{Pool: pool}, postgres.IdempotencyStore{}
+	actor, now := uniqueID("idem"), time.Now().UTC()
+	find := func(key string) (rec usecase.IdempotencyRecord, ok bool) {
+		t.Helper()
+		err := tx.InTx(ctx, func(ctx context.Context) (err error) {
+			rec, ok, err = store.Find(ctx, actor, key)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec, ok
 	}
 
-	other := "k2"
-	if _, _, err := store.Claim(ctx, actor, other, "h2", now); err != nil {
+	boom := errors.New("boom")
+	err := tx.InTx(ctx, func(ctx context.Context) error {
+		if err := store.Save(ctx, actor, "rolled-back", idempotencyRecord("h1"), now); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("InTx() = %v, want boom", err)
+	}
+	if _, ok := find("rolled-back"); ok {
+		t.Error("key saved in a rolled-back transaction still exists")
+	}
+
+	err = tx.InTx(ctx, func(ctx context.Context) error {
+		if err := store.Save(ctx, actor, "k1", idempotencyRecord("h1"), now); err != nil {
+			return err
+		}
+		if rec, ok, err := store.Find(ctx, actor, "k1"); err != nil || !ok || rec.RequestHash != "h1" {
+			t.Errorf("Find() inside the saving transaction = %+v, %v, %v; want the record", rec, ok, err)
+		}
+		if _, ok := find("k1"); ok {
+			t.Error("key visible to another transaction before commit")
+		}
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Release(ctx, actor, other); err != nil {
-		t.Fatal(err)
+	rec, ok := find("k1")
+	if !ok || rec.Action != "platform.test.run" || rec.RequestHash != "h1" {
+		t.Fatalf("Find() after commit = %+v, %v; want the saved record", rec, ok)
 	}
-	if _, claimed, err := store.Claim(ctx, actor, other, "h2", now); err != nil || !claimed {
-		t.Errorf("Claim() after Release claimed=%v err=%v, want claimed", claimed, err)
+	var result struct{ OK bool }
+	if err := json.Unmarshal(rec.Result, &result); err != nil || !result.OK {
+		t.Errorf("saved result = %s (%v), want JSON equal to {\"ok\":true}", rec.Result, err)
+	}
+	if _, ok := find("other-key"); ok {
+		t.Error("Find() returned a record for a key that was never saved")
+	}
+
+	// The primary key refuses a second record for the same actor and key.
+	err = tx.InTx(ctx, func(ctx context.Context) error {
+		return store.Save(ctx, actor, "k1", idempotencyRecord("h2"), now)
+	})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		t.Errorf("second Save() = %v, want a unique violation", err)
+	}
+}
+
+// tryLockSoon retries TryLock for a moment: PostgreSQL releases a dead
+// connection's locks as that backend exits, just after the client notices.
+func tryLockSoon(t *testing.T, tx postgres.TxRunner, actor, key string) bool {
+	t.Helper()
+	store := postgres.IdempotencyStore{}
+	for range 50 {
+		var locked bool
+		err := tx.InTx(context.Background(), func(ctx context.Context) (err error) {
+			locked, err = store.TryLock(ctx, actor, key)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if locked {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+// The lock on a key excludes other transactions without making them wait,
+// and ends with its transaction: on commit, on rollback, and when the
+// connection dies mid-transaction.
+func TestIdempotencyLockLastsExactlyAsLongAsItsTransaction(t *testing.T) {
+	pool := openPool(t)
+	ctx := context.Background()
+	tx, store := postgres.TxRunner{Pool: pool}, postgres.IdempotencyStore{}
+	actor := uniqueID("lock")
+	tryLock := func(ctx context.Context, key string) bool {
+		t.Helper()
+		locked, err := store.TryLock(ctx, actor, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return locked
+	}
+	fromAnotherTx := func(key string) (locked bool) {
+		t.Helper()
+		if err := tx.InTx(ctx, func(ctx context.Context) error { locked = tryLock(ctx, key); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return locked
+	}
+
+	boom := errors.New("boom")
+	for name, outcome := range map[string]error{"commit": nil, "rollback": boom} {
+		key := "k-" + name
+		err := tx.InTx(ctx, func(ctx context.Context) error {
+			if !tryLock(ctx, key) {
+				t.Errorf("%s: first TryLock() = false, want true", name)
+			}
+			if !tryLock(ctx, key) {
+				t.Errorf("%s: TryLock() again in the same transaction = false, want true", name)
+			}
+			if fromAnotherTx(key) {
+				t.Errorf("%s: another transaction took a held lock", name)
+			}
+			if !fromAnotherTx("unrelated-" + key) {
+				t.Errorf("%s: a different key looked locked", name)
+			}
+			return outcome
+		})
+		if !errors.Is(err, outcome) {
+			t.Fatalf("%s: InTx() = %v, want %v", name, err, outcome)
+		}
+		if !fromAnotherTx(key) {
+			t.Errorf("%s: lock still held after the transaction ended", name)
+		}
+	}
+
+	// The connection dies while the lock is held, as when the process or
+	// the network fails mid-request.
+	err := tx.InTx(ctx, func(ctx context.Context) error {
+		if !tryLock(ctx, "k-crash") {
+			t.Error("crash: first TryLock() = false, want true")
+		}
+		_, err := postgres.Conn(ctx, pool).Exec(ctx, `SELECT pg_terminate_backend(pg_backend_pid())`)
+		return err
+	})
+	if err == nil {
+		t.Fatal("transaction on a terminated connection reported success")
+	}
+	if !tryLockSoon(t, tx, actor, "k-crash") {
+		t.Error("crash: lock still held after its connection died")
 	}
 }

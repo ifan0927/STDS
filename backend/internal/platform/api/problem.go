@@ -1,6 +1,6 @@
 // Package api adapts the platform module to HTTP: handlers for the
 // platform's operations and the cross-cutting HTTP pieces shared by every
-// module (problem responses, actor context, request logging, idempotency).
+// module (problem responses, actor context, request logging).
 package api
 
 import (

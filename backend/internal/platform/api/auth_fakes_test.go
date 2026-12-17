@@ -85,7 +85,8 @@ type memSession struct {
 	hash string
 }
 
-// memAuthStore is an in-memory application.AuthStore.
+// memAuthStore is an in-memory application.AuthStore. Its writes need a
+// context from memTx, so they fail outside an operation's transaction.
 type memAuthStore struct {
 	mu       sync.Mutex
 	users    map[string]*application.User // by ID
@@ -113,7 +114,10 @@ func (m *memAuthStore) addUser(email string, active bool, roles ...usecase.Role)
 // UpsertLoginUser matches PostgreSQL: by subject, then a user with this
 // email not yet linked to a Google account; a user linked to another
 // account cannot be taken over.
-func (m *memAuthStore) UpsertLoginUser(_ context.Context, id application.Identity, _ time.Time) (application.User, error) {
+func (m *memAuthStore) UpsertLoginUser(ctx context.Context, id application.Identity, _ time.Time) (application.User, error) {
+	if err := requireTx(ctx); err != nil {
+		return application.User{}, err
+	}
 	if uid, ok := m.subjects[id.Subject]; ok {
 		return *m.users[uid], nil
 	}
@@ -134,7 +138,10 @@ func (m *memAuthStore) UpsertLoginUser(_ context.Context, id application.Identit
 	return *u, nil
 }
 
-func (m *memAuthStore) ClaimAdminBootstrap(_ context.Context, userID string, _ time.Time) (bool, error) {
+func (m *memAuthStore) ClaimAdminBootstrap(ctx context.Context, userID string, _ time.Time) (bool, error) {
+	if err := requireTx(ctx); err != nil {
+		return false, err
+	}
 	if m.bootstrapped != "" {
 		return false, nil
 	}
@@ -142,14 +149,20 @@ func (m *memAuthStore) ClaimAdminBootstrap(_ context.Context, userID string, _ t
 	return true, nil
 }
 
-func (m *memAuthStore) GrantRole(_ context.Context, userID string, role usecase.Role, _ time.Time) error {
+func (m *memAuthStore) GrantRole(ctx context.Context, userID string, role usecase.Role, _ time.Time) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
 	if u := m.users[userID]; !slices.Contains(u.Roles, role) {
 		u.Roles = append(u.Roles, role)
 	}
 	return nil
 }
 
-func (m *memAuthStore) SaveRefreshToken(_ context.Context, userID, token string, _ time.Time) error {
+func (m *memAuthStore) SaveRefreshToken(ctx context.Context, userID, token string, _ time.Time) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
 	m.tokens[userID] = token
 	return nil
 }
@@ -158,7 +171,10 @@ func (m *memAuthStore) RefreshToken(_ context.Context, userID string) (string, e
 	return m.tokens[userID], nil
 }
 
-func (m *memAuthStore) CreateSession(_ context.Context, hash []byte, s application.Session) error {
+func (m *memAuthStore) CreateSession(ctx context.Context, hash []byte, s application.Session) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
 	m.nextID++
 	s.ID = fmt.Sprintf("session-%d", m.nextID)
 	m.sessions = append(m.sessions, &memSession{s: s, hash: hex.EncodeToString(hash)})
@@ -174,7 +190,10 @@ func (m *memAuthStore) SessionByTokenHash(_ context.Context, hash []byte) (appli
 	return application.Session{}, application.User{}, false, nil
 }
 
-func (m *memAuthStore) TouchSession(_ context.Context, id string, seen, verified time.Time) (bool, error) {
+func (m *memAuthStore) TouchSession(ctx context.Context, id string, seen, verified time.Time) (bool, error) {
+	if err := requireTx(ctx); err != nil {
+		return false, err
+	}
 	for _, ms := range m.sessions {
 		if ms.s.ID != id || ms.s.Times.Revoked || !seen.Before(ms.s.Times.ExpiresAt) {
 			continue
@@ -193,7 +212,10 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
-func (m *memAuthStore) RevokeSession(_ context.Context, id string, _ time.Time) error {
+func (m *memAuthStore) RevokeSession(ctx context.Context, id string, _ time.Time) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
 	for _, ms := range m.sessions {
 		if ms.s.ID == id {
 			ms.s.Times.Revoked = true
@@ -202,7 +224,10 @@ func (m *memAuthStore) RevokeSession(_ context.Context, id string, _ time.Time) 
 	return nil
 }
 
-func (m *memAuthStore) RevokeUserSessions(_ context.Context, userID string, _ time.Time) error {
+func (m *memAuthStore) RevokeUserSessions(ctx context.Context, userID string, _ time.Time) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
 	for _, ms := range m.sessions {
 		if ms.s.UserID == userID {
 			ms.s.Times.Revoked = true

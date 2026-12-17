@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/apigen"
-	platformapi "stds/backend/internal/platform/api"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/postgres"
 	"stds/backend/internal/platform/infrastructure/secretbox"
@@ -28,13 +27,13 @@ import (
 func newTestLoginServer(t *testing.T, pool *pgxpool.Pool, appEnv string, testLogin bool) http.Handler {
 	t.Helper()
 	box, _ := secretbox.FromBase64(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
-	deps := &usecase.Deps{Tx: postgres.TxRunner{Pool: pool}, Audit: postgres.AuditWriter{Pool: pool}, Clock: time.Now}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	handler, err := server.New(server.Config{
-		Logger: logger, Deps: deps, Idempotency: postgres.IdempotencyStore{Pool: pool}, Ready: pool.Ping,
-		Auth: &platformapi.Auth{
-			Config: platformapi.AuthConfig{BaseURL: "http://localhost:4200", AllowedDomains: []string{"estate.tw"}},
-			Store:  postgres.AuthStore{Pool: pool, Box: box}, Tx: deps.Tx, Audit: deps.Audit, Clock: time.Now, Logger: logger,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Deps:   usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
+		Ready:  pool.Ping,
+		Login: &server.LoginConfig{
+			BaseURL: "http://localhost:4200", AllowedDomains: []string{"estate.tw"},
+			Store: postgres.AuthStore{Pool: pool, Box: box},
 		},
 		AppEnv: appEnv, TestLogin: testLogin,
 	})
