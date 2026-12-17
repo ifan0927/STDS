@@ -61,7 +61,7 @@ const (
 	ActionLoginTest      Action = "platform.login.test" // test login double; built only with the testlogin tag
 	ActionSessionResolve Action = "platform.session.resolve"
 	ActionSessionEnd     Action = "platform.session.end"
-	ActionRoleGrant      Action = "platform.role.grant" // the bootstrap admin grant
+	ActionAdminBootstrap Action = "platform.admin.bootstrap" // grants the first administrator
 )
 
 // ExemptKind says why an operation has no permission check.
@@ -96,7 +96,7 @@ var exemptions = map[Action]Exemption{
 	ActionLoginTest:      {Kind: ExemptUnauthenticated, Audit: NotAudited},
 	ActionSessionResolve: {Kind: ExemptUnauthenticated, Audit: NotAudited},
 	ActionSessionEnd:     {Kind: ExemptUnauthenticated, Audit: NotAudited},
-	ActionRoleGrant:      {Kind: ExemptSystem, Audit: Audited, Actor: "system:bootstrap"},
+	ActionAdminBootstrap: {Kind: ExemptSystem, Audit: Audited, Actor: "system:bootstrap"},
 }
 
 // Allowed reports whether any of roles may perform action.

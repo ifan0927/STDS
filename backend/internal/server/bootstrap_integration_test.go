@@ -180,7 +180,7 @@ func TestBootstrapAdminIsGrantedOnceUnderConcurrentLogins(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM platform_audit_log
 		WHERE actor_id = 'system:bootstrap' AND action = $1 AND target_id = $2`,
-		string(usecase.ActionRoleGrant), admins[0]).Scan(&grants); err != nil {
+		string(usecase.ActionAdminBootstrap), admins[0]).Scan(&grants); err != nil {
 		t.Fatal(err)
 	}
 	if recorded != admins[0] || grants != 1 {

@@ -22,7 +22,7 @@ var approvedExemptions = map[usecase.Action]usecase.Exemption{
 	// The test login double; built only with the testlogin tag.
 	usecase.ActionLoginTest: {Kind: usecase.ExemptUnauthenticated, Audit: usecase.NotAudited},
 	// System initialization: the first administrator.
-	usecase.ActionRoleGrant: {Kind: usecase.ExemptSystem, Audit: usecase.Audited, Actor: "system:bootstrap"},
+	usecase.ActionAdminBootstrap: {Kind: usecase.ExemptSystem, Audit: usecase.Audited, Actor: "system:bootstrap"},
 }
 
 func TestExemptionsAreTheApprovedList(t *testing.T) {

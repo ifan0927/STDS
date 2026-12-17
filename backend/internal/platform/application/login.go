@@ -85,7 +85,7 @@ type Auth struct {
 // NewAuth builds the login and session operations.
 func NewAuth(deps *usecase.Deps, cfg AuthConfig, provider IdentityProvider, store AuthStore) *Auth {
 	f := &authFlows{cfg: cfg, provider: provider, store: store}
-	f.bootstrap = usecase.NewExempt(deps, usecase.ActionRoleGrant,
+	f.bootstrap = usecase.NewExempt(deps, usecase.ActionAdminBootstrap,
 		usecase.AuditTarget(func(u User, _ struct{}) (string, string) { return "user", u.ID }),
 		usecase.NoPrepare[User], f.grantBootstrapAdmin)
 	return &Auth{

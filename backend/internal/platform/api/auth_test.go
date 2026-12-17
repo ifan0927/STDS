@@ -225,7 +225,7 @@ func TestLoginCreatesSessionAndBootstrapsAdmin(t *testing.T) {
 		t.Fatalf("actor = %+v (ok=%v), want bootstrap admin", actor, ok)
 	}
 	want := usecase.AuditEntry{
-		OccurredAt: h.now, ActorID: "system:bootstrap", Action: usecase.ActionRoleGrant, TargetType: "user", TargetID: actor.UserID,
+		OccurredAt: h.now, ActorID: "system:bootstrap", Action: usecase.ActionAdminBootstrap, TargetType: "user", TargetID: actor.UserID,
 	}
 	if len(h.audit) != 1 || h.audit[0] != want {
 		t.Errorf("audit = %+v, want one role grant by system:bootstrap for %s", h.audit, actor.UserID)
