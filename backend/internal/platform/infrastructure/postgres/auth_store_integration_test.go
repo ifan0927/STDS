@@ -86,28 +86,51 @@ func TestRolesTokensAndSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stored []byte
-	_ = s.Pool.QueryRow(ctx, `SELECT refresh_token_encrypted FROM platform_google_token WHERE user_id = $1`, u.ID).Scan(&stored)
-	if bytes.Contains(stored, []byte("rt-secret")) {
-		t.Error("refresh token stored in plaintext")
+	if err := s.Pool.QueryRow(ctx, `SELECT refresh_token_encrypted FROM platform_google_token WHERE user_id = $1`, u.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) == 0 || bytes.Contains(stored, []byte("rt-secret")) {
+		t.Errorf("stored token = %q, want non-empty ciphertext without the plaintext", stored)
 	}
 	if tok, err := s.RefreshToken(ctx, u.ID); err != nil || tok != "rt-secret" {
 		t.Errorf("RefreshToken() = %q, %v", tok, err)
 	}
 
-	hash := bytes.Repeat([]byte{byte(now.Nanosecond())}, 32)
-	hash[0], hash[1] = byte(now.Second()), byte(now.Nanosecond()>>8)
-	if err := s.CreateSession(ctx, hash, application.Session{UserID: u.ID, Provider: application.SessionProviderGoogle, Times: domain.NewSessionTimes(now)}); err != nil {
+	otherEmail := uniqueID("bystander") + "@estate.tw"
+	other, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + otherEmail, Email: otherEmail}, now)
+	if err != nil {
 		t.Fatal(err)
 	}
-	sess, su, ok, err := s.SessionByTokenHash(ctx, hash)
+	own := [][]byte{newHash(t), newHash(t)} // two browsers
+	bystander := newHash(t)
+	for _, sess := range []struct {
+		hash   []byte
+		userID string
+	}{{own[0], u.ID}, {own[1], u.ID}, {bystander, other.ID}} {
+		if err := s.CreateSession(ctx, sess.hash, application.Session{UserID: sess.userID, Provider: application.SessionProviderGoogle, Times: domain.NewSessionTimes(now)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess, su, ok, err := s.SessionByTokenHash(ctx, own[0])
 	if err != nil || !ok || su.ID != u.ID || len(su.Roles) != 1 || sess.Times.Revoked {
 		t.Fatalf("SessionByTokenHash() = %+v %+v %v %v", sess, su, ok, err)
 	}
 	if err := s.RevokeUserSessions(ctx, u.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if sess, _, _, _ = s.SessionByTokenHash(ctx, hash); !sess.Times.Revoked {
-		t.Error("session not revoked")
+	revoked := func(hash []byte) bool {
+		t.Helper()
+		sess, _, ok, err := s.SessionByTokenHash(ctx, hash)
+		if err != nil || !ok {
+			t.Fatalf("SessionByTokenHash() ok=%v err=%v", ok, err)
+		}
+		return sess.Times.Revoked
+	}
+	if !revoked(own[0]) || !revoked(own[1]) {
+		t.Error("RevokeUserSessions left one of the user's sessions active")
+	}
+	if revoked(bystander) {
+		t.Error("RevokeUserSessions revoked another user's session")
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/platform/application"
@@ -151,16 +152,25 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Each statement must be stopped by the append-only trigger, not by
+	// some other error.
 	for name, sql := range map[string]string{
-		"update": `UPDATE platform_audit_log SET action = 'x' WHERE actor_id = $1`,
-		"delete": `DELETE FROM platform_audit_log WHERE actor_id = $1`,
+		"update":   `UPDATE platform_audit_log SET action = 'x' WHERE actor_id = $1`,
+		"delete":   `DELETE FROM platform_audit_log WHERE actor_id = $1`,
+		"truncate": `TRUNCATE platform_audit_log`,
 	} {
-		if _, err := pool.Exec(ctx, sql, actor); err == nil {
-			t.Errorf("%s succeeded, want rejection", name)
+		var args []any
+		if name != "truncate" {
+			args = []any{actor}
+		}
+		_, err := pool.Exec(ctx, sql, args...)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23001" || pgErr.Message != "platform_audit_log is append-only" {
+			t.Errorf("%s = %v, want the append-only trigger's restrict_violation", name, err)
 		}
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE platform_audit_log`); err == nil {
-		t.Error("truncate succeeded, want rejection")
+	if n := countAudit(t, pool, actor); n != 1 {
+		t.Errorf("rows after rejected changes = %d, want 1", n)
 	}
 }
 

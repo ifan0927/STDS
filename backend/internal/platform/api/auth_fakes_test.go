@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"sync"
@@ -15,20 +17,41 @@ import (
 	"stds/backend/internal/platform/domain"
 )
 
+// fakeProvider plays Google. Like Google, it issues an authorization code
+// for each login it starts and redeems that code once, only with the nonce
+// and PKCE verifier the login started with.
 type fakeProvider struct {
 	result    application.LoginResult
 	exchErr   error
 	verifyErr error
 	verified  int
-	onVerify  func() // runs while Verify "waits" for Google
+	onVerify  func()                  // runs while Verify "waits" for Google
+	pending   map[string]pendingLogin // by authorization code
 }
 
+type pendingLogin struct{ nonce, verifier string }
+
+// AuthURL returns the URL Google would redirect back from: it carries the
+// state and the code the callback must present.
 func (p *fakeProvider) AuthURL(state, nonce, verifier string, force bool) string {
-	return fmt.Sprintf("https://idp.example/auth?state=%s&force=%t", url.QueryEscape(state), force)
+	if p.pending == nil {
+		p.pending = map[string]pendingLogin{}
+	}
+	code := "code-" + state
+	p.pending[code] = pendingLogin{nonce: nonce, verifier: verifier}
+	return fmt.Sprintf("https://idp.example/auth?state=%s&code=%s&force=%t", url.QueryEscape(state), url.QueryEscape(code), force)
 }
 
-func (p *fakeProvider) Exchange(context.Context, string, string, string) (application.LoginResult, error) {
-	return p.result, p.exchErr
+func (p *fakeProvider) Exchange(_ context.Context, code, verifier, nonce string) (application.LoginResult, error) {
+	if p.exchErr != nil {
+		return application.LoginResult{}, p.exchErr
+	}
+	want, ok := p.pending[code]
+	delete(p.pending, code)
+	if !ok || want.nonce != nonce || want.verifier != verifier {
+		return application.LoginResult{}, errors.New("fake provider: unknown code, or nonce or verifier mismatch")
+	}
+	return p.result, nil
 }
 
 func (p *fakeProvider) Verify(context.Context, string) error {
@@ -87,15 +110,24 @@ func (m *memAuthStore) addUser(email string, active bool, roles ...usecase.Role)
 	return u
 }
 
+// UpsertLoginUser matches PostgreSQL: by subject, then a user with this
+// email not yet linked to a Google account; a user linked to another
+// account cannot be taken over.
 func (m *memAuthStore) UpsertLoginUser(_ context.Context, id application.Identity, _ time.Time) (application.User, error) {
 	if uid, ok := m.subjects[id.Subject]; ok {
 		return *m.users[uid], nil
 	}
 	for _, u := range m.users {
-		if u.Email == domain.NormalizeEmail(id.Email) {
-			m.subjects[id.Subject] = u.ID
-			return *u, nil
+		if u.Email != domain.NormalizeEmail(id.Email) {
+			continue
 		}
+		for _, linked := range m.subjects {
+			if linked == u.ID {
+				return application.User{}, domain.New(domain.ErrLoginFailed)
+			}
+		}
+		m.subjects[id.Subject] = u.ID
+		return *u, nil
 	}
 	u := m.addUser(domain.NormalizeEmail(id.Email), true)
 	m.subjects[id.Subject] = u.ID
@@ -187,6 +219,44 @@ func (m *memAuthStore) activeSessions(userID string) int {
 		}
 	}
 	return n
+}
+
+// memSnapshot is a deep copy of the store's state, for rollback.
+type memSnapshot struct {
+	users        map[string]application.User
+	subjects     map[string]string
+	tokens       map[string]string
+	sessions     []memSession
+	nextID       int
+	bootstrapped string
+}
+
+func (m *memAuthStore) snapshot() memSnapshot {
+	s := memSnapshot{
+		users: map[string]application.User{}, subjects: maps.Clone(m.subjects), tokens: maps.Clone(m.tokens),
+		nextID: m.nextID, bootstrapped: m.bootstrapped,
+	}
+	for id, u := range m.users {
+		c := *u
+		c.Roles = slices.Clone(u.Roles)
+		s.users[id] = c
+	}
+	for _, ms := range m.sessions {
+		s.sessions = append(s.sessions, *ms)
+	}
+	return s
+}
+
+func (m *memAuthStore) restore(s memSnapshot) {
+	m.users = map[string]*application.User{}
+	for id, u := range s.users {
+		m.users[id] = &u
+	}
+	m.subjects, m.tokens, m.nextID, m.bootstrapped = s.subjects, s.tokens, s.nextID, s.bootstrapped
+	m.sessions = nil
+	for _, ms := range s.sessions {
+		m.sessions = append(m.sessions, &ms)
+	}
 }
 
 func sha(token string) []byte {

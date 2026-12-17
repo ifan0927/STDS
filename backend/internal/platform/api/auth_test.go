@@ -28,9 +28,24 @@ type authHarness struct {
 	now      time.Time
 }
 
-type passTx struct{}
+// memTx gives the in-memory store transactions: when fn fails or panics,
+// the store and the audit log return to their state before fn.
+type memTx struct{ h *authHarness }
 
-func (passTx) InTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+func (tx memTx) InTx(ctx context.Context, fn func(context.Context) error) (err error) {
+	store, audit := tx.h.store.snapshot(), slices.Clone(tx.h.audit)
+	rollback := func() { tx.h.store.restore(store); tx.h.audit = audit }
+	defer func() {
+		if p := recover(); p != nil {
+			rollback()
+			panic(p)
+		}
+	}()
+	if err = fn(ctx); err != nil {
+		rollback()
+	}
+	return err
+}
 
 type recordAudit struct{ h *authHarness }
 
@@ -59,7 +74,7 @@ func newAuthHarness() *authHarness {
 		},
 		Provider: h.provider,
 		Store:    h.store,
-		Tx:       passTx{},
+		Tx:       memTx{h},
 		Audit:    recordAudit{h},
 		Clock:    func() time.Time { return h.now },
 		Logger:   slog.New(slog.NewTextHandler(h.logs, nil)),
@@ -67,17 +82,24 @@ func newAuthHarness() *authHarness {
 	return h
 }
 
+// startLogin runs Login and returns its cookies and the provider URL, which
+// carries the state and the authorization code for the callback.
+func (h *authHarness) startLogin(target string) ([]*http.Cookie, *url.URL) {
+	rec := httptest.NewRecorder()
+	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	return rec.Result().Cookies(), loc
+}
+
 // login runs Login then Callback and returns the callback response.
 func (h *authHarness) login(t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
-	loc, _ := url.Parse(rec.Header().Get("Location"))
-	return h.callback(rec.Result().Cookies(), loc.Query().Get("state"))
+	cookies, loc := h.startLogin("/auth/login")
+	return h.callback(cookies, loc.Query().Get("state"), loc.Query().Get("code"))
 }
 
-func (h *authHarness) callback(cookies []*http.Cookie, state string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state="+url.QueryEscape(state), nil)
+func (h *authHarness) callback(cookies []*http.Cookie, state, code string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state), nil)
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
@@ -209,15 +231,39 @@ func TestCallbackRejections(t *testing.T) {
 
 func TestCallbackRejectsStateMismatch(t *testing.T) {
 	h := newAuthHarness()
-	rec := httptest.NewRecorder()
-	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
+	cookies, loc := h.startLogin("/auth/login")
 
-	got := h.callback(rec.Result().Cookies(), "forged")
+	got := h.callback(cookies, "forged", loc.Query().Get("code"))
 	if !strings.HasSuffix(got.Header().Get("Location"), "error=platform.login_failed") || sessionCookie(got) != nil {
 		t.Errorf("forged state: redirect %q, want login_failed and no session", got.Header().Get("Location"))
 	}
-	if got := h.callback(nil, "anything"); sessionCookie(got) != nil {
+	if got := h.callback(nil, "anything", loc.Query().Get("code")); sessionCookie(got) != nil {
 		t.Error("callback without login cookie created a session")
+	}
+}
+
+// The callback redeems the code with the nonce and PKCE verifier of the
+// login it belongs to: a code issued to another login does not work.
+func TestCallbackRejectsCodeFromAnotherLogin(t *testing.T) {
+	h := newAuthHarness()
+	cookies, loc := h.startLogin("/auth/login")
+	_, other := h.startLogin("/auth/login")
+
+	got := h.callback(cookies, loc.Query().Get("state"), other.Query().Get("code"))
+	if !strings.HasSuffix(got.Header().Get("Location"), "error=platform.login_failed") || sessionCookie(got) != nil {
+		t.Errorf("redirect = %q, want login_failed and no session", got.Header().Get("Location"))
+	}
+}
+
+// Another Google account with the same email cannot take over the user.
+func TestCallbackRejectsOtherAccountWithSameEmail(t *testing.T) {
+	h := newAuthHarness()
+	h.login(t)
+	h.provider.result.Identity.Subject = "g-other"
+
+	got := h.login(t)
+	if !strings.HasSuffix(got.Header().Get("Location"), "error=platform.login_failed") || sessionCookie(got) != nil {
+		t.Errorf("redirect = %q, want login_failed and no session", got.Header().Get("Location"))
 	}
 }
 
@@ -231,15 +277,17 @@ func TestCallbackAsksForConsentWhenNoRefreshTokenIsKnown(t *testing.T) {
 	}
 
 	// The forced-consent round trip still yields no token: give up.
-	rec = httptest.NewRecorder()
-	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login?consent=1", nil))
-	loc, _ := url.Parse(rec.Header().Get("Location"))
+	cookies, loc := h.startLogin("/auth/login?consent=1")
 	if loc.Query().Get("force") != "true" {
 		t.Fatalf("consent login URL = %s, want force=true", loc)
 	}
-	got := h.callback(rec.Result().Cookies(), loc.Query().Get("state"))
+	got := h.callback(cookies, loc.Query().Get("state"), loc.Query().Get("code"))
 	if !strings.HasSuffix(got.Header().Get("Location"), "error=platform.login_failed") {
 		t.Errorf("redirect = %q, want login_failed", got.Header().Get("Location"))
+	}
+	// Both attempts rolled back: no user, role, bootstrap, or audit entry.
+	if len(h.store.users) != 0 || h.store.bootstrapped != "" || len(h.audit) != 0 {
+		t.Errorf("after failed logins: users = %d, bootstrapped = %q, audit = %+v; want nothing left", len(h.store.users), h.store.bootstrapped, h.audit)
 	}
 }
 
@@ -264,7 +312,9 @@ func TestSessionLifetime(t *testing.T) {
 func TestSessionEndsWhenGoogleAccountIsRevoked(t *testing.T) {
 	h := newAuthHarness()
 	c := sessionCookie(h.login(t))
+	sessionCookie(h.login(t)) // the same person on a second browser
 	actor, _ := h.whoAmI(c)
+	_, bystander := h.plantTestSession()
 
 	h.now = h.now.Add(16 * time.Minute)
 	h.provider.verifyErr = application.ErrIdentityRevoked
@@ -272,7 +322,10 @@ func TestSessionEndsWhenGoogleAccountIsRevoked(t *testing.T) {
 		t.Fatal("revoked Google account: still authenticated")
 	}
 	if n := h.store.activeSessions(actor.UserID); n != 0 {
-		t.Errorf("active sessions = %d, want all revoked", n)
+		t.Errorf("active sessions = %d, want both revoked", n)
+	}
+	if n := h.store.activeSessions(bystander); n != 1 {
+		t.Errorf("another user's active sessions = %d, want 1 untouched", n)
 	}
 }
 
@@ -348,14 +401,12 @@ func TestGoogleOutageGraceEndsAfterOneHour(t *testing.T) {
 func TestAuthLogsOmitErrorDetails(t *testing.T) {
 	h := newAuthHarness()
 	h.provider.exchErr = providerErr{kind: "invalid_grant", status: 400}
-	rec := httptest.NewRecorder()
-	h.auth.Login(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
-	loc, _ := url.Parse(rec.Header().Get("Location"))
+	cookies, loc := h.startLogin("/auth/login")
 	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state="+url.QueryEscape(loc.Query().Get("state")), nil)
-	for _, c := range rec.Result().Cookies() {
+	for _, c := range cookies {
 		req.AddCookie(c)
 	}
-	rec = httptest.NewRecorder()
+	rec := httptest.NewRecorder()
 	api.AccessLog(slog.New(slog.NewTextHandler(io.Discard, nil)), http.HandlerFunc(h.auth.Callback)).ServeHTTP(rec, req)
 
 	logs := h.logs.String()
