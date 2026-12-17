@@ -23,3 +23,5 @@ jobs:
         run: scripts/ci/no-new-skips.sh "$BASE"
       - name: domain 變動需有測試變動
         run: scripts/ci/domain-needs-tests.sh "$BASE"
+      - name: commit 訊息格式
+        run: scripts/ci/commit-messages.sh "$BASE"
