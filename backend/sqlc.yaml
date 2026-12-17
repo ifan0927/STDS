@@ -1,0 +1,26 @@
+# sqlc generates type-checked Go code from the SQL in each module's
+# infrastructure/postgres/queries directory (docs/adr/0003, 0012).
+# Schema source: the goose migrations; their Down sections are ignored.
+# Regenerate with `make generate`; CI fails when the output is stale.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/infrastructure/postgres/queries
+    gen:
+      go:
+        package: queries
+        out: internal/platform/infrastructure/postgres/queries
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: string
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true

@@ -1,0 +1,13 @@
+-- name: TryLockIdempotencyKey :one
+-- Transaction-level advisory lock on a hash of the actor and key.
+SELECT pg_try_advisory_xact_lock(
+    hashtextextended('platform_idempotency_key/' || @actor_id::text || '/' || @key::text, 0))::boolean AS locked;
+
+-- name: FindIdempotencyKey :one
+SELECT action, request_hash, result
+FROM platform_idempotency_key
+WHERE actor_id = @actor_id AND key = @key;
+
+-- name: SaveIdempotencyKey :exec
+INSERT INTO platform_idempotency_key (actor_id, key, action, request_hash, result, created_at)
+VALUES (@actor_id, @key, @action, @request_hash, @result, @created_at);

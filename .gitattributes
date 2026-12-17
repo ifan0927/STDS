@@ -4,3 +4,4 @@ frontend/package-lock.json linguist-generated=true
 backend/go.sum             linguist-generated=true
 docs/generated/**          linguist-generated=true
 backend/internal/apigen/*.gen.go linguist-generated=true
+backend/internal/*/infrastructure/postgres/queries/*.go linguist-generated=true
