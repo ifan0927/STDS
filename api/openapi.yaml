@@ -1,0 +1,92 @@
+openapi: 3.0.3
+info:
+  title: STDS API
+  version: 0.1.0
+  description: |
+    公司內部營運系統的 API。此檔是唯一來源，伺服器介面與前端 client 由它產生。
+    所有錯誤回應都使用 Problem（RFC 9457）。
+servers:
+  - url: /api/v1
+tags:
+  - name: platform
+    description: 共用平台：人員、權限、稽核
+paths:
+  /me:
+    get:
+      operationId: getMe
+      tags: [platform]
+      summary: 目前登入者與其允許的操作
+      responses:
+        "200":
+          description: 目前登入者
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  responses:
+    Problem:
+      description: 錯誤
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Me:
+      type: object
+      additionalProperties: false
+      required: [userId, roles, allowedActions]
+      properties:
+        userId:
+          type: string
+          description: 使用者識別碼
+        roles:
+          type: array
+          items:
+            type: string
+          description: 角色
+        allowedActions:
+          type: array
+          items:
+            type: string
+          description: 目前允許的操作，前端依此顯示按鈕
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details，擴充 code 與 errors
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          description: 固定為 about:blank
+        title:
+          type: string
+          description: 給使用者看的訊息（繁體中文）
+        status:
+          type: integer
+          description: HTTP 狀態碼
+        code:
+          type: string
+          description: 錯誤碼，見 docs/generated 的錯誤碼清單
+        detail:
+          type: string
+        instance:
+          type: string
+          description: 請求識別碼，可用來查日誌
+        errors:
+          type: array
+          description: 欄位錯誤；前端顯示在對應欄位旁
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          description: JSON 欄位路徑，例如 name 或 items[0].amount
+        code:
+          type: string
+        message:
+          type: string

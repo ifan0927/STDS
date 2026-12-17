@@ -74,7 +74,6 @@ jobs:
         working-directory: frontend
       - name: schema
         run: make migrate
-      # Integration, contract, end-to-end, and screenshot tests join this job
-      # as they are added (6.4, 6.6, 6.7).
-      - name: 全部測試
-        run: make test
+      # Contract, end-to-end, and screenshot tests join this job as they are added.
+      - name: 全部測試（含整合測試）
+        run: make test-run TEST_DATABASE_URL="$DATABASE_URL"

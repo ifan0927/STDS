@@ -8,16 +8,17 @@ COMPOSE      := docker compose -f deploy/compose.dev.yaml
 DB_USER      := stds
 DB_NAME      := stds
 DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds?sslmode=disable
+TEST_DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds_test?sslmode=disable
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
-.PHONY: help dev dev-down db-up migrate db-reset check test generate
+.PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 dev: db-up migrate ## Start local DB, backend, and frontend (Ctrl-C stops apps)
 	@trap 'kill 0' EXIT; \
-	(cd backend && go run ./cmd/server) & \
+	(cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/server) & \
 	(cd frontend && npm start) & \
 	wait
 
@@ -48,13 +49,22 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 	@unformatted=$$(cd backend && gofmt -l .); \
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	cd backend && go vet ./...
+	cd backend && golangci-lint run ./...
 	cd backend && go test -short ./...
 	cd frontend && npm run lint
 	cd frontend && npm run typecheck
 	cd frontend && npm test
 
-test: ## All tests
-	cd backend && go test ./...
+test: test-db test-run ## All tests, including integration tests on a fresh test database
+
+test-db: db-up
+	$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
+		-c 'DROP DATABASE IF EXISTS $(DB_NAME)_test WITH (FORCE)' \
+		-c 'CREATE DATABASE $(DB_NAME)_test OWNER $(DB_USER)'
+	$(MAKE) migrate DATABASE_URL="$(TEST_DATABASE_URL)"
+
+test-run: # Runs all tests against TEST_DATABASE_URL, which must be migrated
+	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" go test -tags integration ./...
 	cd frontend && npm test
 
 generate: ## Regenerate all derived files
