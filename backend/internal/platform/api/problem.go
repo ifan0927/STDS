@@ -5,6 +5,8 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -30,11 +32,13 @@ func StatusOf(kind domain.Kind) int {
 }
 
 // ProblemFrom converts err into a Problem. Errors that carry no domain code
-// become platform.internal; their details are logged, never returned.
+// become platform.internal. Only their kind and Go type are logged, never
+// their message: messages can carry SQL values, provider responses, or
+// personal data.
 func ProblemFrom(r *http.Request, err error) apigen.Problem {
 	errs := domain.AsErrors(err)
 	if len(errs) == 0 {
-		slog.ErrorContext(r.Context(), "unhandled error", "error", err)
+		slog.ErrorContext(r.Context(), "unhandled error", append(errorAttrs(r.Context(), err), "error_type", innermostType(err))...)
 		errs = domain.Errors{domain.New(domain.ErrInternal)}
 	}
 	first := errs[0].Code
@@ -65,4 +69,16 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p)
+}
+
+// innermostType names the Go type of the error at the end of err's wrap
+// chain, e.g. *pgconn.PgError. It stops at an error that wraps several.
+func innermostType(err error) string {
+	for {
+		next := errors.Unwrap(err)
+		if next == nil {
+			return fmt.Sprintf("%T", err)
+		}
+		err = next
+	}
 }
