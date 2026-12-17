@@ -394,6 +394,70 @@ var deps = usecase.NewDeps(nil, nil, nil, nil)`,
 		want: []string{"api code calls usecase.NewDeps"},
 	},
 
+	// Domain purity (docs/adr/0013).
+	{
+		name: "clean domain package",
+		path: modulePath + "/internal/sample/domain",
+		src: `package domain
+
+import (
+	"errors"
+	"strings"
+	"time"
+)
+
+var ErrLate = errors.New("late")
+
+func Due(start time.Time, days int) time.Time {
+	d := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	return d.Add(time.Duration(days) * 24 * time.Hour).In(time.UTC)
+}
+
+func Late(due, now time.Time) bool { return now.Sub(due) > time.Hour && strings.TrimSpace("x") != "" }`,
+	},
+	{
+		name: "domain reads the clock",
+		path: modulePath + "/internal/sample/domain",
+		src: `package domain
+
+import "time"
+
+func Age(t time.Time) time.Duration { return time.Since(t) + time.Until(t) }
+
+func Today() time.Time { return time.Now() }`,
+		want: []string{"domain uses time.Since", "domain uses time.Until", "domain uses time.Now"},
+	},
+	{
+		name: "domain waits or reads the time zone",
+		path: modulePath + "/internal/sample/domain",
+		src: `package domain
+
+import "time"
+
+func Wait(t time.Time) time.Time {
+	time.Sleep(time.Second)
+	loc, _ := time.LoadLocation("Asia/Taipei")
+	return t.Local().In(loc)
+}`,
+		want: []string{"domain uses time.Sleep", "domain uses time.LoadLocation", "domain calls time.Local"},
+	},
+	{
+		name: "domain touches files and global state",
+		path: modulePath + "/internal/sample/domain",
+		src: `package domain
+
+import (
+	"math/rand"
+	"os"
+)
+
+func Pick() int {
+	_, _ = os.ReadFile("rules.txt")
+	return rand.Int()
+}`,
+		want: []string{"domain imports math/rand", "domain imports os"},
+	},
+
 	// api code and domain (docs/adr/0001, 0013, 0014).
 	{
 		name: "clean api use of the error model",

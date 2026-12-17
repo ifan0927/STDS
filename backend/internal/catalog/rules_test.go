@@ -65,6 +65,8 @@ func findings(p *checkedPackage) []string {
 	case layerOf(p.path) == "api":
 		c.apiPackage()
 		c.apiUsesOnlyErrorModel()
+	case layerOf(p.path) == "domain":
+		c.domainIsPure()
 	}
 	c.errorCodes()
 	sites := operationSites(p)
@@ -400,6 +402,70 @@ func (c *checker) isDefine(fun ast.Expr) bool {
 	}
 	fn, ok := c.p.info.Uses[id].(*types.Func)
 	return ok && fn.Pkg() != nil && fn.Pkg().Path() == platformDomain && fn.Name() == "Define" && fn.Signature().Recv() == nil
+}
+
+// domainStdlib is the standard library a domain package may import
+// (docs/adr/0013). A nil list admits every member; otherwise only the
+// listed members, plus all constants and every method except those in
+// timeMethodsDenied. The package list must equal depguard's domain-pure
+// list in .golangci.yml (TestDomainAllowlistMatchesLint).
+var domainStdlib = map[string][]string{
+	"cmp": nil, "errors": nil, "iter": nil, "maps": nil, "math": nil, "regexp": nil,
+	"slices": nil, "sort": nil, "strconv": nil, "strings": nil, "unicode": nil, "unicode/utf8": nil,
+	// Values and arithmetic only: nothing that reads the clock, waits, or
+	// reads the local time zone (Now, Since, Until, Sleep, After, Tick,
+	// timers, LoadLocation, Local).
+	"time": {
+		"Time", "Duration", "Month", "Weekday", "Location", "ParseError",
+		"Date", "Unix", "UnixMilli", "UnixMicro", "Parse", "ParseDuration", "FixedZone", "UTC",
+	},
+}
+
+// timeMethodsDenied are methods of time's types that read the environment.
+var timeMethodsDenied = []string{"Local"}
+
+// domainIsPure checks the imports and the use of package time in a domain
+// package: domain code takes the current time as a parameter and touches
+// no files, network, process, or global state.
+func (c *checker) domainIsPure() {
+	for _, file := range c.p.files {
+		for _, spec := range file.Imports {
+			path := strings.Trim(spec.Path.Value, `"`)
+			if cat, _ := classify(path); cat == catDomain {
+				continue // direction between modules: dependencies_test.go
+			}
+			if _, ok := domainStdlib[path]; !ok {
+				c.report(spec.Pos(), "domain imports %s, which is not on the domain allowlist (domainStdlib)", path)
+			}
+		}
+	}
+	for id, obj := range c.p.info.Uses {
+		if obj.Pkg() == nil {
+			continue
+		}
+		members, listed := domainStdlib[obj.Pkg().Path()]
+		if !listed || members == nil {
+			continue
+		}
+		switch o := obj.(type) {
+		case *types.Const:
+			continue
+		case *types.Func:
+			if o.Signature().Recv() != nil {
+				if slices.Contains(timeMethodsDenied, o.Name()) {
+					c.report(id.Pos(), "domain calls %s.%s: it reads the local time zone", obj.Pkg().Name(), o.Name())
+				}
+				continue
+			}
+		case *types.Var:
+			if o.IsField() {
+				continue
+			}
+		}
+		if !slices.Contains(members, obj.Name()) {
+			c.report(id.Pos(), "domain uses %s.%s, which is not on the domain allowlist: the current time is a parameter", obj.Pkg().Name(), obj.Name())
+		}
+	}
 }
 
 // errorModel is what api code may use from a domain package: the error

@@ -8,54 +8,68 @@ linters:
     forbidigo:
       analyze-types: true
       forbid:
-        - pattern: '^time\.Now$'
-          msg: domain code receives the current time as a parameter
+        # Everything in package time that reads the clock, waits, or reads
+        # the local time zone. internal/catalog enforces the same as an
+        # allowlist of time's members.
+        - pattern: '^time\.(Now|Since|Until|After|AfterFunc|Sleep|Tick|NewTimer|NewTicker|LoadLocation|Local)$'
+          msg: domain code receives the current time as a parameter and does not wait or read the local time zone
+        - pattern: '^time\.Time\.Local$'
+          msg: domain code does not read the local time zone
     depguard:
       rules:
-        # A separate lax list: in the strict lists below, "$gostd" in allow
-        # would override these denies.
-        domain-io:
-          files: ["**/internal/*/domain/**"]
-          deny:
-            - pkg: "database"
-              desc: domain must not touch the database
-            - pkg: "net"
-              desc: domain must not touch the network
-            - pkg: "os"
-              desc: domain must not touch files or the process
-            - pkg: "io/fs"
-              desc: domain must not touch files
-            - pkg: "syscall"
-              desc: domain must not touch the OS
+        # Domain code is pure (docs/adr/0013): non-test files may import only
+        # the standard library packages below and domain packages. A trailing
+        # "$" makes an entry exact, so "math$" does not admit math/rand.
+        # internal/catalog compares this list with its own allowlist
+        # (domainStdlib), which also limits what of package time may be used.
+        domain-pure:
+          list-mode: strict
+          files: ["**/internal/*/domain/**", "!$test"]
+          allow:
+            - "cmp$"
+            - "errors$"
+            - "iter$"
+            - "maps$"
+            - "math$"
+            - "regexp$"
+            - "slices$"
+            - "sort$"
+            - "strconv$"
+            - "strings$"
+            - "time$"
+            - "unicode$"
+            - "unicode/utf8$"
+            - "stds/backend/internal/platform/domain$"
+            - "stds/backend/internal/billing/domain$"
+            - "stds/backend/internal/leasing/domain$"
+            - "stds/backend/internal/scrivener/domain$"
+        # Direction between domain packages, tests included.
         domain-platform:
-          list-mode: strict
           files: ["**/internal/platform/domain/**"]
-          allow:
-            - "$gostd"
-            - "stds/backend/internal/platform/domain"
+          deny:
+            - pkg: "stds/backend/internal/billing"
+              desc: platform domain must not depend on billing (docs/adr/0001)
+            - pkg: "stds/backend/internal/leasing"
+              desc: platform domain must not depend on leasing (docs/adr/0001)
+            - pkg: "stds/backend/internal/scrivener"
+              desc: platform domain must not depend on scrivener (docs/adr/0001)
         domain-billing:
-          list-mode: strict
           files: ["**/internal/billing/domain/**"]
-          allow:
-            - "$gostd"
-            - "stds/backend/internal/billing/domain"
-            - "stds/backend/internal/platform/domain"
+          deny:
+            - pkg: "stds/backend/internal/leasing"
+              desc: billing domain must not depend on leasing (docs/adr/0001)
+            - pkg: "stds/backend/internal/scrivener"
+              desc: billing domain must not depend on scrivener (docs/adr/0001)
         domain-leasing:
-          list-mode: strict
           files: ["**/internal/leasing/domain/**"]
-          allow:
-            - "$gostd"
-            - "stds/backend/internal/leasing/domain"
-            - "stds/backend/internal/billing/domain"
-            - "stds/backend/internal/platform/domain"
+          deny:
+            - pkg: "stds/backend/internal/scrivener"
+              desc: leasing domain must not depend on scrivener (docs/adr/0001)
         domain-scrivener:
-          list-mode: strict
           files: ["**/internal/scrivener/domain/**"]
-          allow:
-            - "$gostd"
-            - "stds/backend/internal/scrivener/domain"
-            - "stds/backend/internal/billing/domain"
-            - "stds/backend/internal/platform/domain"
+          deny:
+            - pkg: "stds/backend/internal/leasing"
+              desc: scrivener domain must not depend on leasing (docs/adr/0001)
         module-platform:
           files: ["**/internal/platform/**"]
           deny:
@@ -105,6 +119,8 @@ linters:
               desc: database access belongs in infrastructure
             - pkg: "database/sql"
               desc: database access belongs in infrastructure
+            - pkg: "stds/backend/internal/apigen"
+              desc: application must not depend on the HTTP contract; api converts
         layer-api:
           files: ["**/internal/*/api/**"]
           deny:
@@ -133,6 +149,12 @@ linters:
               desc: infrastructure must not depend on api
   exclusions:
     rules:
+      # The one application-layer test wired to PostgreSQL: it needs the
+      # test-only actions of the usecase package (export_test.go). See the
+      # comment at the top of that file. Only this file and this rule.
+      - path: internal/platform/application/usecase/idempotency_integration_test\.go
+        linters: [depguard]
+        text: "list 'layer-application'"
       - path-except: internal/[^/]+/domain/
         linters: [forbidigo]
 
