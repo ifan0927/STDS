@@ -28,7 +28,11 @@ db-up:
 	$(COMPOSE) up -d --wait
 
 migrate: ## Apply pending migrations to the local DB
+ifeq ($(wildcard backend/migrations/*.sql),)
+	@echo "migrate: no migration files yet, skipping"
+else
 	$(GOOSE) up
+endif
 
 db-reset: db-up ## Recreate the local DB, run migrations, load seed data
 	$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
