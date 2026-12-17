@@ -74,9 +74,6 @@ func TestRolesTokensAndSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if exists, err := s.AdminExists(ctx); err != nil || !exists {
-		t.Errorf("AdminExists() = %v, %v; want true", exists, err)
-	}
 
 	if tok, _ := s.RefreshToken(ctx, u.ID); tok != "" {
 		t.Errorf("token before save = %q, want empty", tok)

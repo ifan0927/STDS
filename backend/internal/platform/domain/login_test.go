@@ -41,18 +41,15 @@ func TestCheckLogin(t *testing.T) {
 	}
 }
 
-func TestShouldBootstrapAdmin(t *testing.T) {
+func TestIsBootstrapAdminEmail(t *testing.T) {
 	list := []string{"boss@estate.tw"}
-	if !domain.ShouldBootstrapAdmin(" Boss@Estate.tw", list, false) {
-		t.Error("listed email with no admin: want true")
+	if !domain.IsBootstrapAdminEmail(" Boss@Estate.tw", list) {
+		t.Error("listed email: want true")
 	}
-	if domain.ShouldBootstrapAdmin("boss@estate.tw", list, true) {
-		t.Error("admin already exists: want false")
-	}
-	if domain.ShouldBootstrapAdmin("staff@estate.tw", list, false) {
+	if domain.IsBootstrapAdminEmail("staff@estate.tw", list) {
 		t.Error("unlisted email: want false")
 	}
-	if domain.ShouldBootstrapAdmin("", []string{""}, false) {
+	if domain.IsBootstrapAdminEmail("", []string{""}) {
 		t.Error("empty email: want false")
 	}
 }

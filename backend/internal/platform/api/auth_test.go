@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,14 +134,22 @@ func TestLoginCreatesSessionAndBootstrapsAdmin(t *testing.T) {
 	}
 }
 
-func TestBootstrapOnlyWhileNoAdminExists(t *testing.T) {
+// The bootstrap happens once: after the first admin is deactivated and loses
+// the role, the next listed person does not become admin.
+func TestBootstrapHappensOnlyOnce(t *testing.T) {
 	h := newAuthHarness()
-	h.store.addUser("existing@estate.tw", true, usecase.RoleAdmin)
+	h.auth.Config.BootstrapAdmins = []string{"boss@estate.tw", "deputy@estate.tw"}
+	first, _ := h.whoAmI(sessionCookie(h.login(t)))
+	if !slices.Contains(first.Roles, usecase.RoleAdmin) {
+		t.Fatalf("first listed login: roles = %v, want admin", first.Roles)
+	}
+	h.store.users[first.UserID].Active = false
+	h.store.users[first.UserID].Roles = nil
 
-	actor, _ := h.whoAmI(sessionCookie(h.login(t)))
-
-	if len(actor.Roles) != 0 || len(h.audit) != 0 {
-		t.Errorf("roles = %v, audit = %v; want no bootstrap when an admin exists", actor.Roles, h.audit)
+	h.provider.result.Identity.Subject, h.provider.result.Identity.Email = "g-2", "deputy@estate.tw"
+	second, ok := h.whoAmI(sessionCookie(h.login(t)))
+	if !ok || len(second.Roles) != 0 || len(h.audit) != 1 {
+		t.Errorf("second listed login: roles = %v (ok=%v), audit = %+v; want no admin and one audit entry", second.Roles, ok, h.audit)
 	}
 }
 

@@ -32,7 +32,7 @@ const ActionRoleGrant usecase.Action = "platform.role.grant"
 type AuthConfig struct {
 	BaseURL         string   // public URL of the frontend, e.g. http://localhost:4200
 	AllowedDomains  []string // Workspace domains allowed to log in
-	BootstrapAdmins []string // emails that become admin while no admin exists
+	BootstrapAdmins []string // emails eligible to become the first admin; see bootstrapAdmin
 }
 
 // Auth handles login, logout, and session checks.
@@ -132,12 +132,12 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) bootstrapAdmin(ctx context.Context, user application.User, now time.Time) error {
-	adminExists, err := a.Store.AdminExists(ctx)
-	if err != nil {
-		return err
-	}
-	if !domain.ShouldBootstrapAdmin(user.Email, a.Config.BootstrapAdmins, adminExists) {
+	if !domain.IsBootstrapAdminEmail(user.Email, a.Config.BootstrapAdmins) {
 		return nil
+	}
+	claimed, err := a.Store.ClaimAdminBootstrap(ctx, user.ID, now)
+	if err != nil || !claimed {
+		return err
 	}
 	if err := a.Store.GrantRole(ctx, user.ID, usecase.RoleAdmin, now); err != nil {
 		return err

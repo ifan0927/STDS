@@ -53,11 +53,12 @@ func containsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), s) })
 }
 
-// ShouldBootstrapAdmin reports whether a person logging in becomes the first
-// administrator: only while no administrator exists, and only for an email
-// listed in the bootstrap configuration.
-func ShouldBootstrapAdmin(email string, bootstrapEmails []string, adminExists bool) bool {
-	return !adminExists && containsFold(bootstrapEmails, NormalizeEmail(email))
+// IsBootstrapAdminEmail reports whether email is listed in the bootstrap
+// configuration. A listed person becomes the first administrator only if the
+// bootstrap has never happened; the store records that it did, so it happens
+// at most once.
+func IsBootstrapAdminEmail(email string, bootstrapEmails []string) bool {
+	return containsFold(bootstrapEmails, NormalizeEmail(email))
 }
 
 // SessionTimes are the timestamps that decide whether a session is usable.

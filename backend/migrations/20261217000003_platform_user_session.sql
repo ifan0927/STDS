@@ -35,6 +35,17 @@ COMMENT ON COLUMN platform_user_role.user_id    IS '使用者';
 COMMENT ON COLUMN platform_user_role.role       IS '角色代碼，例如 admin';
 COMMENT ON COLUMN platform_user_role.granted_at IS '指派時間（UTC）';
 
+CREATE TABLE platform_admin_bootstrap (
+    singleton    boolean     PRIMARY KEY DEFAULT true CHECK (singleton),
+    user_id      uuid        NOT NULL REFERENCES platform_user (id),
+    completed_at timestamptz NOT NULL
+);
+
+COMMENT ON TABLE  platform_admin_bootstrap              IS '初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除';
+COMMENT ON COLUMN platform_admin_bootstrap.singleton    IS '固定為 true，讓這張表最多只有一列';
+COMMENT ON COLUMN platform_admin_bootstrap.user_id      IS '經由初始管理員機制成為管理員的使用者';
+COMMENT ON COLUMN platform_admin_bootstrap.completed_at IS '授予管理員的時間（UTC）';
+
 CREATE TABLE platform_google_token (
     user_id                 uuid        PRIMARY KEY REFERENCES platform_user (id),
     refresh_token_encrypted bytea       NOT NULL,
@@ -74,5 +85,6 @@ CREATE INDEX platform_session_user_idx ON platform_session (user_id) WHERE revok
 -- +goose Down
 DROP TABLE platform_session;
 DROP TABLE platform_google_token;
+DROP TABLE platform_admin_bootstrap;
 DROP TABLE platform_user_role;
 DROP TABLE platform_user;

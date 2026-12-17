@@ -72,17 +72,17 @@ func (s AuthStore) userByID(ctx context.Context, db DBTX, userID string) (applic
 	return u, nil
 }
 
-// AdminExists implements application.AuthStore.
-func (s AuthStore) AdminExists(ctx context.Context) (bool, error) {
-	var exists bool
-	err := Conn(ctx, s.Pool).QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM platform_user_role r JOIN platform_user u ON u.id = r.user_id
-			WHERE r.role = $1 AND u.is_active)`, string(usecase.RoleAdmin)).Scan(&exists)
+// ClaimAdminBootstrap implements application.AuthStore. The single-row
+// table's primary key makes a concurrent claim wait for the first one and
+// then do nothing, so at most one transaction ever inserts the row.
+func (s AuthStore) ClaimAdminBootstrap(ctx context.Context, userID string, now time.Time) (bool, error) {
+	tag, err := Conn(ctx, s.Pool).Exec(ctx, `
+		INSERT INTO platform_admin_bootstrap (user_id, completed_at) VALUES ($1, $2)
+		ON CONFLICT (singleton) DO NOTHING`, userID, now)
 	if err != nil {
-		return false, fmt.Errorf("postgres: check admin exists: %w", err)
+		return false, fmt.Errorf("postgres: claim admin bootstrap: %w", err)
 	}
-	return exists, nil
+	return tag.RowsAffected() == 1, nil
 }
 
 // GrantRole implements application.AuthStore. Granting a held role is a no-op.

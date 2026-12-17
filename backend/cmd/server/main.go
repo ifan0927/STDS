@@ -9,7 +9,7 @@
 //	GOOGLE_CLIENT_ID        OAuth client
 //	GOOGLE_CLIENT_SECRET    OAuth client secret
 //	GOOGLE_ALLOWED_DOMAINS  comma-separated Workspace domains allowed to log in
-//	BOOTSTRAP_ADMIN_EMAILS  comma-separated emails that become admin while no admin exists
+//	BOOTSTRAP_ADMIN_EMAILS  comma-separated emails; the first of them to log in becomes admin, once ever
 //	TOKEN_ENCRYPTION_KEY    base64 32-byte key for stored refresh tokens
 //	AUTH_TEST_LOGIN         "true" enables the test login double (testlogin builds, non-production only)
 package main

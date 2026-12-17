@@ -48,6 +48,8 @@ type memAuthStore struct {
 	tokens   map[string]string            // user ID -> refresh token
 	sessions []*memSession
 	nextID   int
+	// bootstrapped is the user who became the first admin, "" before that.
+	bootstrapped string
 }
 
 func newMemAuthStore() *memAuthStore {
@@ -78,13 +80,12 @@ func (m *memAuthStore) UpsertLoginUser(_ context.Context, id application.Identit
 	return *u, nil
 }
 
-func (m *memAuthStore) AdminExists(context.Context) (bool, error) {
-	for _, u := range m.users {
-		if u.Active && slices.Contains(u.Roles, usecase.RoleAdmin) {
-			return true, nil
-		}
+func (m *memAuthStore) ClaimAdminBootstrap(_ context.Context, userID string, _ time.Time) (bool, error) {
+	if m.bootstrapped != "" {
+		return false, nil
 	}
-	return false, nil
+	m.bootstrapped = userID
+	return true, nil
 }
 
 func (m *memAuthStore) GrantRole(_ context.Context, userID string, role usecase.Role, _ time.Time) error {

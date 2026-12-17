@@ -72,7 +72,11 @@ type AuthStore interface {
 	// user an administrator added before their first login), or creates one
 	// with no roles. It records the subject and refreshes the display name.
 	UpsertLoginUser(ctx context.Context, id Identity, now time.Time) (User, error)
-	AdminExists(ctx context.Context) (bool, error)
+	// ClaimAdminBootstrap records that userID becomes the first
+	// administrator. It returns false when the bootstrap has already
+	// happened, even if that administrator was later deactivated or lost the
+	// role. Concurrent claims serialize: exactly one of them returns true.
+	ClaimAdminBootstrap(ctx context.Context, userID string, now time.Time) (bool, error)
 	GrantRole(ctx context.Context, userID string, role usecase.Role, now time.Time) error
 
 	// SaveRefreshToken encrypts and stores the user's provider refresh token.
