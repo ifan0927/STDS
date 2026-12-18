@@ -11,6 +11,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
 | `templates/confirm-dialog/` | none: the `ConfirmDialog` service | the question before a row or record action, then its request and its message |
+| `templates/dialog-form/` | `app-dialog-form`, and the `DialogForm` service | a small form in a dialog: alert area, loading state, footer, closing |
 
 ## Page frame
 
@@ -253,6 +254,63 @@ protected confirmDeactivate(user: User): void {
 
 - The dialog closes on OK. `ConfirmDialog` sends the request and shows the success or failure message; the page does not.
 - `pages/users/user-list/` is the working example.
+
+## Dialog form
+
+When a form belongs in a dialog: `feedback.md`, "Page, dialog or drawer". The page provides `DialogForm`, imports `NzModalModule`, and opens a content component:
+
+```ts
+@Component({ imports: [NzModalModule, /* … */], providers: [DialogForm], /* … */ })
+
+private readonly dialogForm = inject(DialogForm);
+
+protected assignRoles(user: User): void {
+  this.dialogForm.open({
+    title: `指派角色：${user.displayName}`,
+    content: UserRolesDialog,
+    data: { id: user.id },
+    saved: () => {
+      this.message.success('已儲存');
+      this.users.reload();
+    },
+  });
+}
+```
+
+The content extends `DialogFormContent<Data, Result>`, sends through a `FormSubmission` named `submission`, and closes with `closeAfterSave`:
+
+```ts
+export class UserRolesDialog extends DialogFormContent<UserRolesDialogData, User> {
+  protected readonly submission = new FormSubmission({
+    record: this.id,
+    form: this.form,
+    canSave: this.canSave,
+    applyEditable: (editable) => setEditable(this.form, editable),
+  });
+
+  protected save(): void {
+    const roles = this.form.getRawValue();
+    this.submission.send(
+      () => this.api.assignUserRoles(this.data.id, roles),
+      (person) => this.closeAfterSave(person),
+    );
+  }
+}
+```
+
+Its template is `app-dialog-form` (import `DialogFormFrame`) around the fields:
+
+```html
+<app-dialog-form [submission]="submission" [canSave]="canSave()" [state]="state()" (save)="save()">
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">…</form>
+</app-dialog-form>
+```
+
+- The frame shows the form errors and the footer buttons; the content has only its fields. `state` is for what the dialog loads itself, from `viewStateFor(...)`; leave it out when it loads nothing.
+- A form that replaces a whole set (PUT) loads the record afresh in the dialog. A list row may be out of date, and saving from it would undo someone else's change.
+- The success message and the reload go in the page's `saved`, which runs only after a save.
+- As the dialog starts to close without a save, `DialogForm` calls `submission.abandon()`: it cancels the request in flight, drops its answer and refuses to send again. Do not call it in the content. Destroying the component is too late: that comes after the closing animation, and an answer in between would still show.
+- `pages/users/user-roles/` is the working example, opened from `pages/users/user-list/`.
 
 ## ng-zorro 22 facts that bite
 

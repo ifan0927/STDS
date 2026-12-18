@@ -22,7 +22,7 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 ## Confirming
 
 - Always `ConfirmDialog` (`templates/confirm-dialog/`; usage in `templates.md`), never `NzModalService.confirm` in a page. Not `nz-popconfirm`: it has no room for the consequence and puts the confirming button next to the one just clicked.
-- Title: a question naming the object: `確定要停用 王小明 嗎？`. Content: the consequence in one sentence: `停用後此人會立即被登出。`.
+- Title: a question naming the object, ending in a full-width `？`: `確定要停用 王小明 嗎？`, `是否停用 王小明？`. Content: the consequence in one sentence: `停用後此人會立即被登出。`.
 - OK button: the verb (`停用`), with `destructive: true` when the action destroys something or affects another person; never `確定`. Cancel: `取消`.
 - Do not confirm what can be undone or what merely navigates.
 
@@ -38,7 +38,8 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 - A dialog's title names the action and the object: `指派角色：王小明`. Footer: `取消`, then the primary verb (`儲存`), ng-zorro's order and alignment.
 - Errors inside a dialog follow the same rules as on a page: under the field, or an alert at the top of the dialog's body. The dialog stays open until the save succeeds.
 - Width: ng-zorro's defaults (416 for a confirm, 520 for a form). Corner radius and the dimming behind come from the theme; do not set either.
-- There is no dialog-form template yet. The first dialog form needs one (width, alert area, footer, saving state); build it under `templates/` before the page.
+- Always `DialogForm` (`templates/dialog-form/`; usage in `templates.md`), never `NzModalService.create` in a page. It owns the width, alert area, footer and saving state.
+- `取消`, the close button and Esc close it; a click on the dimmed page does not. Closing calls the form's `FormSubmission.abandon()` at once: the request in flight is cancelled, its answer is dropped and no message appears. The backend may still have saved.
 
 ## Errors on forms
 
