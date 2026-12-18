@@ -213,14 +213,21 @@ func validator(spec *openapi3.T) apigen.MiddlewareFunc {
 }
 
 // invalidRequest reports a request that does not match the contract,
-// pointing at the offending field when the validator names one.
+// pointing at the offending field when the validator names one: a field of
+// the body, or else the parameter (query, path, or header) by its name.
 func invalidRequest(w http.ResponseWriter, r *http.Request, err error) {
+	field := ""
 	var schemaErr *openapi3.SchemaError
 	if errors.As(err, &schemaErr) {
-		if field := strings.Join(schemaErr.JSONPointer(), "."); field != "" {
-			platformapi.WriteProblem(w, r, domain.AtField(domain.ErrInvalidRequest, field))
-			return
-		}
+		field = strings.Join(schemaErr.JSONPointer(), ".")
+	}
+	var reqErr *openapi3filter.RequestError
+	if field == "" && errors.As(err, &reqErr) && reqErr.Parameter != nil {
+		field = reqErr.Parameter.Name
+	}
+	if field != "" {
+		platformapi.WriteProblem(w, r, domain.AtField(domain.ErrInvalidRequest, field))
+		return
 	}
 	platformapi.WriteProblem(w, r, domain.New(domain.ErrInvalidRequest))
 }

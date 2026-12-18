@@ -6,9 +6,10 @@ import type { IdempotencyKeyParameter } from './idempotencyKeyParameter';
 
 export type CreateUserHeaders = {
   /**
-   * 冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果
+   * 冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數
    * @minLength 1
    * @maxLength 200
+   * @pattern ^[\x21-\x7E]+$
    */
   'Idempotency-Key': IdempotencyKeyParameter;
 };

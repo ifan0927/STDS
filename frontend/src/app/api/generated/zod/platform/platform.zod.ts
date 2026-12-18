@@ -66,12 +66,17 @@ export const ListUsersResponse = UserList;
 export const createUserHeaderIdempotencyKeyMin = 1;
 export const createUserHeaderIdempotencyKeyMax = 200;
 
+export const createUserHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
 export const CreateUserHeader = zod.object({
   'Idempotency-Key': zod
     .string()
     .min(createUserHeaderIdempotencyKeyMin)
     .max(createUserHeaderIdempotencyKeyMax)
-    .describe('冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果'),
+    .regex(createUserHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
 });
 
 export const CreateUserBody = UserDetails;
