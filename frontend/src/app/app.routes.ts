@@ -55,6 +55,12 @@ export const routes: Routes = [
         title: '編輯人員 | STDS',
         loadComponent: userForm,
       },
+      {
+        path: 'users/:id/roles',
+        title: '指派角色 | STDS',
+        loadComponent: () =>
+          import('./pages/users/user-roles/user-roles-page').then((m) => m.UserRolesPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

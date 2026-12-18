@@ -1,0 +1,35 @@
+<h1>指派角色</h1>
+
+@if (loading()) {
+  <nz-spin nzSimple nzTip="載入中" />
+} @else if (loadError(); as error) {
+  <app-load-error [error]="error" />
+} @else if (person.hasValue()) {
+  <nz-descriptions [nzColumn]="1">
+    <nz-descriptions-item nzTitle="名稱">{{ person.value().displayName }}</nz-descriptions-item>
+    <nz-descriptions-item nzTitle="Email">{{ person.value().email }}</nz-descriptions-item>
+  </nz-descriptions>
+
+  @for (message of formErrors(); track $index) {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+  }
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <nz-form-item>
+      <nz-form-label id="roles-label">角色</nz-form-label>
+      <nz-form-control [nzErrorTip]="serverError(form.controls.roles)">
+        <nz-checkbox-group
+          role="group"
+          aria-labelledby="roles-label"
+          formControlName="roles"
+          [nzOptions]="roleOptions()"
+        />
+      </nz-form-control>
+    </nz-form-item>
+    <div nz-flex nzGap="small">
+      @if (canSave()) {
+        <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
+      }
+      <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
+    </div>
+  </form>
+}
