@@ -135,6 +135,12 @@ func (f *authFlows) exchangeCode(ctx context.Context, _ usecase.Call, in LoginCa
 		return LoginResult{}, err
 	}
 	id := result.Identity
+	// An email with a control character is refused as a failed login
+	// before the domain rules look at it, so it does not read as a
+	// foreign domain.
+	if err := domain.CheckLoginEmail(id.Email); err != nil {
+		return LoginResult{}, err
+	}
 	claims := domain.LoginClaims{Email: id.Email, EmailVerified: id.EmailVerified, HostedDomain: id.HostedDomain}
 	if err := domain.CheckLogin(claims, f.cfg.AllowedDomains); err != nil {
 		return LoginResult{}, err

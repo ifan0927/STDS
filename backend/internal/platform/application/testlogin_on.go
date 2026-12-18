@@ -41,6 +41,11 @@ func newTestLogin(deps *usecase.Deps, f *authFlows) TestLogin {
 			if err := checkTestLoginRoles(in.Roles); err != nil {
 				return "", err
 			}
+			// Checked before normalizing, which trims surrounding control
+			// characters such as a tab or a newline.
+			if err := domain.CheckLoginEmail(in.Email); err != nil {
+				return "", err
+			}
 			email := domain.NormalizeEmail(in.Email)
 			user, err := f.loginUser(ctx, Identity{
 				Subject: "test:" + email, Email: email, EmailVerified: true, Name: in.Name,

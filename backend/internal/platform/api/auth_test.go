@@ -384,19 +384,23 @@ func TestCallbackRejections(t *testing.T) {
 	}
 }
 
-// An email from Google with a control character is refused, and nothing
-// of the login is kept.
+// An email from Google with a control character is refused as a failed
+// login, wherever the character is: in the domain it is not reported as a
+// foreign domain, and at either end it is not trimmed away. Nothing of the
+// login is kept.
 func TestCallbackRefusesControlCharacterInEmail(t *testing.T) {
-	h := newAuthHarness()
-	h.provider.result.Identity.Email = "boss\x00@estate.tw"
-	rec := h.login(t)
-	want := "http://localhost:4200/login?error=platform.login_failed"
-	if rec.Header().Get("Location") != want || sessionCookie(rec) != nil {
-		t.Errorf("redirect = %q (cookie %v), want %q and no session", rec.Header().Get("Location"), sessionCookie(rec), want)
-	}
-	if len(h.store.users) != 0 || len(h.store.sessions) != 0 || len(h.store.tokens) != 0 || len(h.audit) != 0 {
-		t.Errorf("users = %d, sessions = %d, tokens = %d, audit = %d; want none",
-			len(h.store.users), len(h.store.sessions), len(h.store.tokens), len(h.audit))
+	for _, email := range []string{"boss\x00@estate.tw", "boss@est\x00ate.tw", "\tboss@estate.tw\n"} {
+		h := newAuthHarness()
+		h.provider.result.Identity.Email = email
+		rec := h.login(t)
+		want := "http://localhost:4200/login?error=platform.login_failed"
+		if rec.Header().Get("Location") != want || sessionCookie(rec) != nil {
+			t.Errorf("%q: redirect = %q (cookie %v), want %q and no session", email, rec.Header().Get("Location"), sessionCookie(rec), want)
+		}
+		if len(h.store.users) != 0 || len(h.store.sessions) != 0 || len(h.store.tokens) != 0 || len(h.audit) != 0 || len(h.store.outbox) != 0 {
+			t.Errorf("%q: users = %d, sessions = %d, tokens = %d, audit = %d, outbox = %d; want none",
+				email, len(h.store.users), len(h.store.sessions), len(h.store.tokens), len(h.audit), len(h.store.outbox))
+		}
 	}
 }
 

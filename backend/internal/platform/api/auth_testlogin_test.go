@@ -87,6 +87,26 @@ func TestTestLoginControlCharacters(t *testing.T) {
 	}
 }
 
+// The double checks the email as it was sent, before trimming it: a
+// pre-created person is not claimed through an email with a tab or a
+// newline around it, and nothing of the login is kept.
+func TestTestLoginRefusesControlCharacterAroundEmail(t *testing.T) {
+	h := newAuthHarness(acceptTestSessions)
+	pre := h.store.addUser("clerk@estate.tw", true)
+	rec := h.testLogin(`{"email":"\tclerk@estate.tw\n","name":"Clerk","roles":["admin"]}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "platform.login_failed") {
+		t.Errorf("test login with a tab and a newline around the email = %d %s, want 422 platform.login_failed", rec.Code, rec.Body)
+	}
+	if sessionCookie(rec) != nil || len(h.store.sessions) != 0 || len(h.audit) != 0 || len(h.store.outbox) != 0 {
+		t.Errorf("cookie = %v, sessions = %d, audit = %+v, outbox = %v; want none",
+			sessionCookie(rec), len(h.store.sessions), h.audit, h.store.outbox)
+	}
+	if len(h.store.users) != 1 || len(h.store.subjects) != 0 || len(h.store.users[pre.ID].Roles) != 0 {
+		t.Errorf("users = %d, links = %v, roles = %v; want only %s, still pending, without roles",
+			len(h.store.users), h.store.subjects, h.store.users[pre.ID].Roles, pre.ID)
+	}
+}
+
 // Like the Google login, the double refuses an inactive person, whether
 // they never logged in or were deactivated after logging in, and creates no
 // session.
