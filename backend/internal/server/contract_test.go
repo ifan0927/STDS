@@ -69,9 +69,10 @@ type contractRequest struct {
 type contractCase struct {
 	name string
 	req  contractRequest
-	// status is the expected status; code the Problem code of an error.
-	status int
-	code   string
+	// status is the expected status; code the Problem code of an error,
+	// and field, when set, a field that one of its field errors names.
+	status      int
+	code, field string
 	// sendTwice sends the request again and expects the same response.
 	sendTwice bool
 	// check, when set, checks the decoded body of a successful response.
@@ -81,6 +82,7 @@ type contractCase struct {
 func contractCases() []contractCase {
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
+	longestName := strings.Repeat("名", 100)
 	return []contractCase{
 		// getMe
 		{name: "getMe", req: contractRequest{method: "GET", path: "/me", actor: asStaff}, status: 200},
@@ -115,6 +117,10 @@ func contractCases() []contractCase {
 		{name: "createUser unknown field", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw","displayName":"A","roles":["admin"]}`}, status: 422, code: "platform.invalid_request"},
 		{name: "createUser missing field", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw"}`}, status: 422, code: "platform.invalid_request"},
 		{name: "createUser breaks the rules", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@gmail.com","displayName":" "}`}, status: 422, code: "platform.user_email_domain_not_allowed"},
+		{name: "createUser longest display name", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw","displayName":"` + longestName + `"}`}, status: 201},
+		{name: "createUser display name too long", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw","displayName":"` + longestName + `名"}`}, status: 422, code: "platform.invalid_request", field: "displayName"},
+		{name: "createUser empty display name", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw","displayName":""}`}, status: 422, code: "platform.user_name_required", field: "displayName"},
+		{name: "createUser empty email", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"","displayName":"A"}`}, status: 422, code: "platform.user_email_required", field: "email"},
 		{name: "createUser email taken", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"active@estate.tw","displayName":"A"}`}, status: 409, code: "platform.user_email_taken"},
 		{name: "createUser not logged in", req: contractRequest{method: "POST", path: "/users", actor: asNone, idempotencyKey: "k1", body: newUser}, status: 401, code: "platform.unauthenticated"},
 		{name: "createUser without permission", req: contractRequest{method: "POST", path: "/users", actor: asStaff, idempotencyKey: "k1", body: newUser}, status: 403, code: "platform.forbidden"},
@@ -124,6 +130,7 @@ func contractCases() []contractCase {
 		{name: "updateUser email after the first login", req: contractRequest{method: "PUT", path: user + activeID, actor: asAdmin, body: `{"email":"other@estate.tw","displayName":"員工"}`}, status: 409, code: "platform.user_email_locked"},
 		{name: "updateUser email taken", req: contractRequest{method: "PUT", path: user + pendingID, actor: asAdmin, body: `{"email":"active@estate.tw","displayName":"新人"}`}, status: 409, code: "platform.user_email_taken"},
 		{name: "updateUser breaks the rules", req: contractRequest{method: "PUT", path: user + activeID, actor: asAdmin, body: `{"email":"active@estate.tw","displayName":" "}`}, status: 422, code: "platform.user_name_required"},
+		{name: "updateUser email too long", req: contractRequest{method: "PUT", path: user + pendingID, actor: asAdmin, body: `{"email":"` + strings.Repeat("a", 245) + `@estate.tw","displayName":"新人"}`}, status: 422, code: "platform.invalid_request", field: "email"},
 		{name: "updateUser malformed body", req: contractRequest{method: "PUT", path: user + activeID, actor: asAdmin, body: `[]`}, status: 422, code: "platform.invalid_request"},
 		{name: "updateUser unknown", req: contractRequest{method: "PUT", path: user + unknownID, actor: asAdmin, body: `{"email":"x@estate.tw","displayName":"X"}`}, status: 404, code: "platform.user_not_found"},
 		{name: "updateUser without permission", req: contractRequest{method: "PUT", path: user + activeID, actor: asStaff, body: `{"email":"active@estate.tw","displayName":"X"}`}, status: 403, code: "platform.forbidden"},
@@ -270,8 +277,12 @@ func TestContract(t *testing.T) {
 				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body)
 			}
 			if tc.code != "" {
-				if p := decodeProblem(t, rec); p.Code != tc.code {
+				p := decodeProblem(t, rec)
+				if p.Code != tc.code {
 					t.Errorf("problem code = %s, want %s", p.Code, tc.code)
+				}
+				if tc.field != "" && (p.Errors == nil || !slices.ContainsFunc(*p.Errors, func(e apigen.FieldError) bool { return e.Field == tc.field })) {
+					t.Errorf("problem errors = %s, want one at %s", rec.Body, tc.field)
 				}
 			}
 			if tc.check != nil {

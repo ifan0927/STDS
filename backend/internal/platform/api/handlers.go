@@ -26,7 +26,7 @@ func (h Handlers) GetMe(ctx context.Context, _ apigen.GetMeRequestObject) (apige
 		UserId:         p.UserID,
 		Email:          p.Email,
 		DisplayName:    p.DisplayName,
-		Roles:          convertStrings[string](p.Roles),
+		Roles:          convertStrings[apigen.Role](p.Roles),
 		AllowedActions: convertStrings[string](p.AllowedActions),
 	}, nil
 }

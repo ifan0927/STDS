@@ -231,7 +231,7 @@ components:
         roles:
           type: array
           items:
-            type: string
+            $ref: "#/components/schemas/Role"
           description: 角色
         allowedActions:
           type: array
@@ -313,9 +313,11 @@ components:
       properties:
         email:
           type: string
+          maxLength: 254
           description: 公司 Google Workspace 的 email；不分大小寫
         displayName:
           type: string
+          maxLength: 100
           description: 顯示名稱，前後空白會去除
     RoleAssignment:
       type: object
