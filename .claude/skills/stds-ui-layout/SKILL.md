@@ -1,0 +1,112 @@
+---
+name: stds-ui-layout
+description: Layout, colour, spacing, table, form, state and zh-TW copy rules for STDS admin screens (Angular 22 + ng-zorro-antd 22, one project theme file), plus the screenshot loop for checking them. Use when creating or editing anything under frontend/src/app/templates/, frontend/src/app/pages/ or frontend/src/app/layout/, when adding or reading UI screenshots (make ui-shots), or when a screen is described as misaligned, cramped, generic or AI-looking.
+---
+
+# STDS UI layout
+
+STDS is an internal operations system for a Taiwanese property and leasing company: desktop, data-dense, Traditional Chinese. Screens are built from ng-zorro components as they come; the project sets their colours in one theme file and nothing else about their look. A screen is good when it looks like someone designed it for this work: one clear hierarchy, three spacing steps, real content, plain Taiwanese wording. It is not meant to look distinctive.
+
+Reference files (read the ones the task needs):
+
+- `references/color.md`: where colours come from, what each is for, contrast.
+- `references/feedback.md`: which message, dialog or error display to use, and when a field may show an error.
+- `references/layout-spec.md`: every number: shell, page header, spacing, filters, table, descriptions, form, dialogs, states.
+- `references/templates.md`: what each template offers and how a page uses it, with code.
+- `references/screenshot-loop.md`: how to take screenshots, add a screen, and measure.
+- `references/screenshot-rubric.md`: what to check in a screenshot, and the anti-generic checklist.
+- `references/zh-tw-copy.md`: Traditional Chinese typography and wording.
+
+## Project rules
+
+These are the project's rules (docs/adr/0004 and 0019). **None of them is checked by lint yet**: `make check` passing says nothing about them. Check them yourself with the commands under "Self-check" before reporting. (When phase 6.7 adds the lint rules, this section will say so.)
+
+1. Only ng-zorro-antd. No other UI library, no state library, no Tailwind.
+2. Colours, the two corner radii and the dimming behind dialogs come only from `src/theme.less` (`references/color.md`); it sets nothing else. Everywhere else: no colour values, and never change how a component looks: no radius, font size, shadow or border overrides on `.ant-*`, no `::ng-deep`, no global CSS in `src/styles.css`.
+3. Custom CSS and inline styles live only under `src/app/templates/`. Under `src/app/pages/` and `src/app/layout/`: no `.css` file, no `styles`/`styleUrl`, no `style=""`, `[style.x]`, `[ngStyle]`, and no `class` that needs CSS.
+4. Template CSS may do layout only: display, flex/grid, gap, margin, padding, width, max-width, alignment, and the text styles of the template's own elements (the page `<h1>`, the system name). The shell's top bar is a plain element that takes its colour from `--stds-surface`; no other template sets a background. Regions are separated by a 1px line in `--stds-line`, never by a shadow; a template that draws that line rounds it with `--stds-radius`.
+5. A page's body is made of templates. Every block sits in one `app-panel` (or a template that brings one, such as `app-list`); nothing sits straight on the grey background; no panel inside a panel. Panels side by side go in an `app-grid`; a page never arranges blocks with its own rows, columns or flex.
+6. No `any`. Backend calls only through the generated client. Dates, times and amounts only through `core/format.ts`.
+7. A component file stays under about 250 lines.
+8. `frontend/package.json` is protected: ask the reviewer before adding any dependency.
+9. If a requirement seems to need a new colour, a theme variable beyond colour, or a component override, stop and ask the reviewer; say exactly which property and why.
+
+Things ng-zorro inputs do are fine in pages: `nzWidth`, `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn`, `nzSpan` are properties, not CSS.
+
+## Workflow
+
+### Before changing a screen
+
+1. Read `references/layout-spec.md` for the kind of screen, and the template's own doc comment.
+2. Decide whether the change belongs in a page or a template. Width, spacing, alignment or a container: template. Columns, fields, wording, which actions: page.
+3. If a page needs layout no template offers, add an input or a small template under `templates/`; do not work around it in the page.
+4. Write down the values you expect to see (for example "filters to table 16px, amount column right-aligned").
+
+### After changing it
+
+Run, in this order:
+
+1. `cd frontend && npm run lint && npm run typecheck && npm test`
+2. The self-check commands below.
+3. `cd frontend && npx ng build --configuration development`
+4. `make ui-shots`: from the repository root, as a command on its own (no `cd`, no `&&`). It runs outside the sandbox and the reviewer approves each run. Details and failure cases: `references/screenshot-loop.md`.
+5. Read every PNG the change can affect in `frontend/ui-shots/latest/` and score it with `references/screenshot-rubric.md`.
+
+A new screen or a new state needs a new shot first (`references/screenshot-loop.md`). Shoot every state the screen has: ready, empty, loading, error, not found, forbidden; for forms: field errors, form error, outcome unknown; for row actions: the confirm and the failure.
+
+If you changed a template, tell the reviewer that the Docker baselines (`make e2e-update-snapshots`) need regenerating. Never write those baselines from ui-shots pictures.
+
+### When reading a screenshot
+
+- Go through the rubric item by item. For each item, say where on the picture you looked and what you saw ("title baseline and 新增人員 centre both at y=104"). "Aligned" without a location does not count.
+- When an item is about a few pixels (alignment, gaps, widths), measure it in a shot test instead of estimating (`references/screenshot-loop.md`, "Measuring").
+- Compare with the previous picture of the same screen if one exists: anything that moved without being asked to is a finding.
+- Report what is wrong first, then what you fixed, then what you left and why.
+
+### Reporting
+
+Every layout claim in your summary names a screenshot file and a place in it. List separately: rules you could not satisfy, anything that would need a token or override, and screens or states you did not shoot.
+
+## Self-check
+
+Run from the repository root. Each must print nothing.
+
+```sh
+# CSS or inline styles outside templates/
+find frontend/src/app/pages frontend/src/app/layout -name '*.css' -o -name '*.scss' -o -name '*.less'
+grep -rnE 'style=|\[style[.\]]|\[ngStyle\]|styleUrls?:|styles:' frontend/src/app/pages frontend/src/app/layout
+# colour values outside theme.less
+grep -rnE '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(' frontend/src/app frontend/src/styles.css --include='*.css' --include='*.less'
+grep -rnE 'style=|nzColor="#|\[nzColor\]="\x27#' frontend/src/app --include='*.html'
+# component look overrides anywhere
+grep -rnE '::ng-deep|\.ant-|!important' frontend/src/app --include='*.css'
+# any
+grep -rnE ':\s*any\b|<any>|as any\b' frontend/src/app frontend/e2e --include='*.ts' --exclude-dir=generated
+# backend calls outside the generated client
+grep -rnE '\bfetch\(|HttpClient\b' frontend/src/app/pages frontend/src/app/templates --exclude='*.spec.ts'
+# exclamation marks and mainland terms in screen text
+grep -rnE '！|默认|默認|保存|信息|用戶|加載|刷新|搜索|菜單|賬號|登錄|設置|創建|字段|激活|獲取' frontend/src/app --include='*.html' --include='*.ts' --exclude-dir=generated --exclude='*.spec.ts'
+# emoji in screen text
+find frontend/src/app \( -name '*.html' -o -name '*.ts' \) -not -path '*/generated/*' | xargs perl -CSD -ne 'print "$ARGV:$.: $_" if /[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/'
+```
+
+And one that lists files to shorten:
+
+```sh
+find frontend/src/app -name '*.ts' -not -path '*/generated/*' -not -name '*.spec.ts' | xargs wc -l | awk '$1 > 250 && $2 != "total"'
+```
+
+## The short version of the spec
+
+- Spacing has three steps only: **24** (content padding, panel padding, between panels), **16** (page header to body, filters to table, between blocks in a panel), **8** (between controls in one group).
+- Page header: `<h1>` 20px/600, line-height 32px, margin 0; actions vertically centred on it; one primary button per screen.
+- Lists: `nz-table` size `middle`, fixed layout; short columns get `nzWidth`, one or two columns flex; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
+- Filters: one row that wraps; fixed widths (160/240/320); never a full-width search box.
+- Forms: labels above fields; the panel is only as wide as the form (640px of fields in one column, 960px in two) and sits at the left; buttons left, primary first.
+- One accent (indigo `#3461c9`) for the primary button, links, the selected menu entry and focus; everything else neutral. Surfaces are a soft white on a slightly darker page, each outlined by one hairline; no shadows.
+- The frame is light: sider and top bar in the surface colour; no dark surfaces.
+- One mechanism per message: success as a short message, field errors under the field, request errors in an alert above the form, confirmation in a dialog. Create and edit on pages; a dialog only for a small edit of up to four fields.
+- Corners: 6px on controls and panels, 8px on dialogs, from the theme.
+- Blocks stack 24px apart. Side by side only through `app-grid`, in halves, thirds or quarters; narrow windows fall back to one column by themselves.
+- Left-align everything except `nz-result`, `nz-empty` and spinners.
+- No emoji, gradients, decorative icons, statistic cards nobody asked for, eyebrow labels, or adjectives in place of facts.
