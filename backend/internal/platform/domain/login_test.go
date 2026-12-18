@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -38,6 +39,40 @@ func TestCheckLogin(t *testing.T) {
 				t.Fatalf("CheckLogin() = %v, want %s", err, tt.want.ID())
 			}
 		})
+	}
+}
+
+// An email with a control character is refused; Cc includes NUL, tab, and
+// DEL. Other unusual characters are left to the other login rules.
+func TestCheckLoginEmail(t *testing.T) {
+	for _, email := range []string{"a\x00@estate.tw", "a@estate.tw\t", "a\n@estate.tw", "a\x7f@estate.tw", "a\u0085@estate.tw"} {
+		errs := domain.AsErrors(domain.CheckLoginEmail(email))
+		if len(errs) != 1 || errs[0].Code != domain.ErrLoginFailed {
+			t.Errorf("CheckLoginEmail(%q) = %v, want %s", email, errs, domain.ErrLoginFailed.ID())
+		}
+	}
+	for _, email := range []string{"a@estate.tw", "名@estate.tw", ""} {
+		if err := domain.CheckLoginEmail(email); err != nil {
+			t.Errorf("CheckLoginEmail(%q) = %v, want nil", email, err)
+		}
+	}
+}
+
+// Control characters are removed from the name, and nothing else changes:
+// the rules for names an administrator enters do not apply.
+func TestCleanLoginName(t *testing.T) {
+	tests := []struct{ name, want string }{
+		{"Amy\x00 Chen", "Amy Chen"},
+		{"Amy\tChen\r\n", "AmyChen"},
+		{"\x7f\u0085", ""},
+		{"  王小明  ", "  王小明  "},
+		{strings.Repeat("名", domain.DisplayNameMaxLength+1), strings.Repeat("名", domain.DisplayNameMaxLength+1)},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := domain.CleanLoginName(tt.name); got != tt.want {
+			t.Errorf("CleanLoginName(%q) = %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 

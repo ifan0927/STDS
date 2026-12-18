@@ -68,6 +68,25 @@ func TestTestLoginRefusesUnknownRole(t *testing.T) {
 	}
 }
 
+// Like the Google login, the double refuses an email with a control
+// character without creating anything, and removes control characters
+// from the name.
+func TestTestLoginControlCharacters(t *testing.T) {
+	h := newAuthHarness(acceptTestSessions)
+	rec := h.testLogin(`{"email":"clerk\u0000@estate.tw","name":"Clerk"}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "platform.login_failed") {
+		t.Errorf("test login with NUL in the email = %d %s, want 422 platform.login_failed", rec.Code, rec.Body)
+	}
+	if len(h.store.users) != 0 || len(h.store.sessions) != 0 || sessionCookie(rec) != nil {
+		t.Errorf("users = %d, sessions = %d, cookie = %v; want none", len(h.store.users), len(h.store.sessions), sessionCookie(rec))
+	}
+
+	actor, ok := h.whoAmI(sessionCookie(h.testLogin(`{"email":"clerk@estate.tw","name":"Clerk\u0000\tChen"}`)))
+	if !ok || h.store.users[actor.UserID].Name != "ClerkChen" {
+		t.Errorf("logged in = %v, name = %q; want ClerkChen", ok, h.store.users[actor.UserID].Name)
+	}
+}
+
 // Like the Google login, the double refuses an inactive person, whether
 // they never logged in or were deactivated after logging in, and creates no
 // session.

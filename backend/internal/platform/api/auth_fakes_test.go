@@ -142,6 +142,7 @@ func (m *memAuthStore) UpsertLoginUser(ctx context.Context, id application.Ident
 		return *u, true, nil
 	}
 	u := m.addUser(domain.NormalizeEmail(id.Email), true)
+	u.Name = id.Name // only a created user takes the provider's name
 	m.subjects[id.Subject] = u.ID
 	return *u, false, nil
 }

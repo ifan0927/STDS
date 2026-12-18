@@ -176,7 +176,14 @@ func (f *authFlows) createSession(ctx context.Context, c usecase.Call, result Lo
 
 // loginUser finds or creates the user who logs in, refuses an inactive
 // one, and records the first login of a person an administrator added.
+// Both the Google login and the test login double come through here, so
+// the email and name they supply are checked and cleaned here, before
+// anything is written.
 func (f *authFlows) loginUser(ctx context.Context, id Identity, now time.Time) (User, error) {
+	if err := domain.CheckLoginEmail(id.Email); err != nil {
+		return User{}, err
+	}
+	id.Name = domain.CleanLoginName(id.Name)
 	user, claimed, err := f.store.UpsertLoginUser(ctx, id, now)
 	if err != nil {
 		return User{}, err

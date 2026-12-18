@@ -384,6 +384,33 @@ func TestCallbackRejections(t *testing.T) {
 	}
 }
 
+// An email from Google with a control character is refused, and nothing
+// of the login is kept.
+func TestCallbackRefusesControlCharacterInEmail(t *testing.T) {
+	h := newAuthHarness()
+	h.provider.result.Identity.Email = "boss\x00@estate.tw"
+	rec := h.login(t)
+	want := "http://localhost:4200/login?error=platform.login_failed"
+	if rec.Header().Get("Location") != want || sessionCookie(rec) != nil {
+		t.Errorf("redirect = %q (cookie %v), want %q and no session", rec.Header().Get("Location"), sessionCookie(rec), want)
+	}
+	if len(h.store.users) != 0 || len(h.store.sessions) != 0 || len(h.store.tokens) != 0 || len(h.audit) != 0 {
+		t.Errorf("users = %d, sessions = %d, tokens = %d, audit = %d; want none",
+			len(h.store.users), len(h.store.sessions), len(h.store.tokens), len(h.audit))
+	}
+}
+
+// Control characters in the Google name are removed rather than refused:
+// the person still logs in.
+func TestCallbackRemovesControlCharactersFromName(t *testing.T) {
+	h := newAuthHarness()
+	h.provider.result.Identity.Name = "Boss\x00\tChen"
+	actor, ok := h.whoAmI(sessionCookie(h.login(t)))
+	if !ok || h.store.users[actor.UserID].Name != "BossChen" {
+		t.Errorf("logged in = %v, name = %q; want BossChen", ok, h.store.users[actor.UserID].Name)
+	}
+}
+
 func TestCallbackRejectsStateMismatch(t *testing.T) {
 	h := newAuthHarness()
 	cookies, loc := h.startLogin("/auth/login")

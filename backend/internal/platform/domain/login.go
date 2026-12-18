@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Login and session rules.
@@ -44,6 +45,30 @@ func CheckLogin(c LoginClaims, allowedDomains []string) error {
 		return New(ErrLoginDomainNotAllowed)
 	}
 	return nil
+}
+
+// CheckLoginEmail refuses an email with a control character. The email
+// comes from Google or the test login double, not through the rules for
+// people, and becomes the person's email, which must not contain one.
+func CheckLoginEmail(email string) error {
+	if HasControlCharacter(email) {
+		return New(ErrLoginFailed)
+	}
+	return nil
+}
+
+// CleanLoginName removes the control characters from the name Google or
+// the test login double supplies. Unlike a name an administrator enters,
+// it is not refused: that would lock the person out over their Google
+// name. It is only the initial display name, so the other rules for names
+// do not apply to it either (ADR 0018).
+func CleanLoginName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1 // drop it
+		}
+		return r
+	}, name)
 }
 
 // inAllowedDomain reports whether the part of email after the first "@" is
