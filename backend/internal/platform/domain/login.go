@@ -40,11 +40,17 @@ func CheckLogin(c LoginClaims, allowedDomains []string) error {
 	if !c.EmailVerified {
 		return New(ErrLoginEmailUnverified)
 	}
-	_, emailDomain, ok := strings.Cut(NormalizeEmail(c.Email), "@")
-	if !ok || !containsFold(allowedDomains, emailDomain) || !containsFold(allowedDomains, c.HostedDomain) {
+	if !inAllowedDomain(c.Email, allowedDomains) || !containsFold(allowedDomains, c.HostedDomain) {
 		return New(ErrLoginDomainNotAllowed)
 	}
 	return nil
+}
+
+// inAllowedDomain reports whether the part of email after the first "@" is
+// one of allowedDomains.
+func inAllowedDomain(email string, allowedDomains []string) bool {
+	_, host, ok := strings.Cut(NormalizeEmail(email), "@")
+	return ok && containsFold(allowedDomains, host)
 }
 
 func containsFold(list []string, s string) bool {
