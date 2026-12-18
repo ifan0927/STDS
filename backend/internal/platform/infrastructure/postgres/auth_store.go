@@ -27,9 +27,10 @@ func (s AuthStore) UpsertLoginUser(ctx context.Context, id application.Identity,
 	q := s.queries(ctx)
 	email := domain.NormalizeEmail(id.Email)
 	// Match by subject first; otherwise claim a pre-created user with this
-	// email that has no subject yet; otherwise create the user.
+	// email that has no subject yet; otherwise create the user. Only a
+	// created user takes the provider's name.
 	userID, err := q.UpdateUserBySubject(ctx, queries.UpdateUserBySubjectParams{
-		GoogleSubject: id.Subject, DisplayName: id.Name, Email: email, Now: now,
+		GoogleSubject: id.Subject, Email: email, Now: now,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		userID, err = q.InsertOrClaimUser(ctx, queries.InsertOrClaimUserParams{

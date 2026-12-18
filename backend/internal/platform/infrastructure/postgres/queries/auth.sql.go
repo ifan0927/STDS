@@ -81,7 +81,6 @@ INSERT INTO platform_user (email, google_subject, display_name, created_at, upda
 VALUES ($1, $2::text, $3, $4, $4)
 ON CONFLICT (email) DO UPDATE
     SET google_subject = EXCLUDED.google_subject,
-        display_name   = EXCLUDED.display_name,
         updated_at     = EXCLUDED.updated_at
     WHERE platform_user.google_subject IS NULL
 RETURNING id
@@ -94,8 +93,10 @@ type InsertOrClaimUserParams struct {
 	Now           time.Time
 }
 
-// Creates the user, or links a user with this email that has no Google
-// account yet. Returns no row when the email belongs to another account.
+// Creates the user with the Google account's name, or links a user with
+// this email that has no Google account yet, keeping the display name an
+// administrator gave. Returns no row when the email belongs to another
+// account.
 func (q *Queries) InsertOrClaimUser(ctx context.Context, arg InsertOrClaimUserParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertOrClaimUser,
 		arg.Email,
@@ -225,26 +226,21 @@ func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (int
 
 const updateUserBySubject = `-- name: UpdateUserBySubject :one
 UPDATE platform_user
-SET display_name = $1, email = $2, updated_at = $3
-WHERE google_subject = $4::text
+SET email = $1, updated_at = $2
+WHERE google_subject = $3::text
 RETURNING id
 `
 
 type UpdateUserBySubjectParams struct {
-	DisplayName   string
 	Email         string
 	Now           time.Time
 	GoogleSubject string
 }
 
-// Refreshes the user linked to this Google account.
+// Syncs the email of the user linked to this Google account. The display
+// name is left as it is: administrators manage it.
 func (q *Queries) UpdateUserBySubject(ctx context.Context, arg UpdateUserBySubjectParams) (string, error) {
-	row := q.db.QueryRow(ctx, updateUserBySubject,
-		arg.DisplayName,
-		arg.Email,
-		arg.Now,
-		arg.GoogleSubject,
-	)
+	row := q.db.QueryRow(ctx, updateUserBySubject, arg.Email, arg.Now, arg.GoogleSubject)
 	var id string
 	err := row.Scan(&id)
 	return id, err

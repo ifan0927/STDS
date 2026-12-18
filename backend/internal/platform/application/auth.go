@@ -91,7 +91,10 @@ type Session struct {
 type AuthStore interface {
 	// UpsertLoginUser finds the user by provider subject, then by email (a
 	// user an administrator added before their first login), or creates one
-	// with no roles. It records the subject and refreshes the display name.
+	// with no roles. It records the subject and syncs the email of a user
+	// already linked to the subject. The provider's name becomes the
+	// display name only of a user it creates; an existing display name is
+	// managed by administrators and never overwritten.
 	UpsertLoginUser(ctx context.Context, id Identity, now time.Time) (User, error)
 	// ClaimAdminBootstrap records that userID becomes the first
 	// administrator. It returns false when the bootstrap has already

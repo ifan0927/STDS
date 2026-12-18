@@ -38,9 +38,10 @@ func TestUpsertLoginUser(t *testing.T) {
 	if err != nil || !first.Active || len(first.Roles) != 0 || first.Name != "A" {
 		t.Fatalf("first login = %+v, %v; want active user without roles", first, err)
 	}
+	// Later logins keep the stored name: administrators manage it.
 	again, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A2"}, now)
-	if err != nil || again.ID != first.ID || again.Name != "A2" {
-		t.Fatalf("second login = %+v, %v; want same user with updated name", again, err)
+	if err != nil || again.ID != first.ID || again.Name != "A" {
+		t.Fatalf("second login = %+v, %v; want same user keeping the name A", again, err)
 	}
 
 	// Another Google account with the same email must not take the user over.
@@ -61,6 +62,48 @@ func TestUpsertLoginUserClaimsPreCreatedUser(t *testing.T) {
 	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
 	if err != nil || u.ID != id {
 		t.Errorf("login = %+v, %v; want the pre-created user %s", u, err, id)
+	}
+}
+
+// A pre-created person keeps the name the administrator gave at the first
+// login and after it, including a later rename by an administrator.
+func TestLoginKeepsTheAdministratorsName(t *testing.T) {
+	s := newAuthStore(t)
+	users := postgres.UserStore{Pool: s.Pool}
+	ctx, now := context.Background(), time.Now().UTC()
+	email := uniqueID("named") + "@estate.tw"
+	pre, err := users.CreateUser(ctx, domain.UserDetails{Email: email, DisplayName: "王小明"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := application.Identity{Subject: "sub-" + email, Email: email, Name: "Google Name"}
+
+	first, err := s.UpsertLoginUser(ctx, login, now)
+	if err != nil || first.ID != pre.ID || first.Name != "王小明" {
+		t.Fatalf("first login = %+v, %v; want the pre-created user %s keeping the name 王小明", first, err, pre.ID)
+	}
+	if err := users.UpdateUserDetails(ctx, pre.ID, domain.UserDetails{Email: email, DisplayName: "王大明"}, now); err != nil {
+		t.Fatal(err)
+	}
+	later, err := s.UpsertLoginUser(ctx, login, now)
+	if err != nil || later.ID != pre.ID || later.Name != "王大明" {
+		t.Errorf("later login = %+v, %v; want the renamed user keeping the name 王大明", later, err)
+	}
+}
+
+// A linked user's email follows the Google account.
+func TestLoginSyncsTheEmailOfALinkedUser(t *testing.T) {
+	s := newAuthStore(t)
+	ctx, now := context.Background(), time.Now().UTC()
+	email := uniqueID("sync") + "@estate.tw"
+	first, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := uniqueID("synced") + "@estate.tw"
+	again, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: changed, Name: "A"}, now)
+	if err != nil || again.ID != first.ID || again.Email != changed {
+		t.Errorf("login with a changed email = %+v, %v; want user %s with email %s", again, err, first.ID, changed)
 	}
 }
 

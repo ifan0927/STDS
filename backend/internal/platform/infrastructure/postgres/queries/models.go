@@ -90,7 +90,7 @@ type PlatformUser struct {
 	Email string
 	// Google 帳號的固定識別碼（ID token 的 sub）；第一次登入時寫入，之後以它比對同一個人
 	GoogleSubject *string
-	// 顯示名稱，登入時由 Google 帳號更新
+	// 顯示名稱，由管理員設定與修改。第一次登入時自動建立的使用者取 Google 帳號的名稱；管理員預先建立的使用者保留管理員設定的名稱。之後登入不會覆寫
 	DisplayName string
 	// 停用後無法登入，既有登入狀態立即失效
 	IsActive bool
