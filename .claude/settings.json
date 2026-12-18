@@ -24,6 +24,8 @@
     "failIfUnavailable": true,
     "enableWeakerNetworkIsolation": true,
     "filesystem": {
+      "allowWrite": ["~/Library/Caches/go-build",
+                     "~/Library/Caches/golangci-lint"],
       "denyWrite": ["./docs/rules", "./api", "./backend/migrations",
                     "./backend/internal/platform/domain",
                     "./.github", "./scripts/ci", "./.codex", "./AGENTS.md",
