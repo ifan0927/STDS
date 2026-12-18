@@ -37,3 +37,44 @@ for (const { state, url, person, waitFor } of cases) {
     await shot(`user-form-${state}`);
   });
 }
+
+// What the form shows after a save the backend did not accept: its messages
+// on the fields, its message above the form, and the lock while it is
+// unknown whether the person was created.
+const saves: readonly { state: string; reply: ApiReply; waitFor: string }[] = [
+  {
+    state: 'field-errors',
+    reply: problem(422, '資料有誤，請修正後再儲存。', 'platform.user_email_domain_not_allowed', [
+      {
+        field: 'email',
+        code: 'platform.user_email_domain_not_allowed',
+        message: '只能使用公司網域的 email。',
+      },
+      { field: 'displayName', code: 'platform.user_name_required', message: '顯示名稱不可空白。' },
+    ]),
+    waitFor: '.ant-form-item-explain-error',
+  },
+  {
+    state: 'form-error',
+    reply: problem(409, '這個 email 已經有人使用。', 'platform.user_email_taken'),
+    waitFor: '.ant-alert-error',
+  },
+  {
+    state: 'outcome-unknown',
+    reply: problem(500, '系統暫時無法處理您的要求，請稍後再試。', 'internal'),
+    waitFor: '.ant-alert-warning',
+  },
+];
+
+for (const { state, reply, waitFor } of saves) {
+  test(`user form ${state}`, async ({ page, api, shot }) => {
+    api({ ...loggedIn, 'POST /api/v1/users': reply });
+    await page.goto('/users/new');
+    await page.locator('#email').fill('lin.yt@gmail.com');
+    await page.locator('#displayName').fill(state === 'field-errors' ? ' ' : '林雅婷');
+    await page.getByRole('button', { name: '儲存' }).click();
+    await expect(page.locator(waitFor).first()).toBeVisible();
+    await expect(page.locator('.ant-btn-loading')).toHaveCount(0);
+    await shot(`user-form-${state}`);
+  });
+}

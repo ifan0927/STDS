@@ -25,6 +25,7 @@ import { readProblem, serverErrors, showProblemOnForm } from '../../../core/prob
 import { viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { Panel } from '../../../templates/panel/panel';
 
 // An address whose id the contract does not accept: never sent (core/path-param.ts).
 const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
@@ -47,6 +48,7 @@ const personNotFound = { title: '找不到此人員', description: '網址中的
     NzFormModule,
     PageBody,
     PageFrame,
+    Panel,
   ],
   templateUrl: './user-roles-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

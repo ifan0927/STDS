@@ -24,8 +24,8 @@
       emptyText="沒有符合條件的人員"
       (pageChange)="goToPage($event)"
     >
-      <div listFilters nz-flex nzGap="middle" nzWrap="wrap">
-        <nz-input-search nzEnterButton="搜尋" (nzSearch)="search($event.value)">
+      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
+        <nz-input-search appFilterWidth="lg" nzEnterButton="搜尋" (nzSearch)="search($event.value)">
           <input
             nz-input
             type="search"
@@ -47,6 +47,7 @@
         <thead>
           <tr>
             <th
+              nzWidth="176px"
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder('displayName')"
@@ -55,6 +56,7 @@
               名稱
             </th>
             <th
+              nzEllipsis
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder('email')"
@@ -62,9 +64,10 @@
             >
               Email
             </th>
-            <th>狀態</th>
-            <th>角色</th>
+            <th nzWidth="96px">狀態</th>
+            <th nzWidth="176px">角色</th>
             <th
+              nzWidth="160px"
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder('createdAt')"
@@ -72,48 +75,57 @@
             >
               建立時間
             </th>
-            <th>操作</th>
+            <th nzWidth="160px">操作</th>
           </tr>
         </thead>
         <tbody>
           @for (user of rows(); track user.id) {
             <tr>
               <td>{{ user.displayName }}</td>
-              <td>{{ user.email }}</td>
-              <td>{{ statusLabels[user.status] }}</td>
+              <td nzEllipsis [title]="user.email">{{ user.email }}</td>
+              <td>
+                <nz-tag [nzColor]="statusColors[user.status]">{{
+                  statusLabels[user.status]
+                }}</nz-tag>
+              </td>
               <td>{{ rolesOf(user) }}</td>
               <td>{{ formatDateTime(user.createdAt) }}</td>
               <td>
                 <!-- Only the actions the backend allows on this person. -->
-                @if (allows(user, 'platform.user.update')) {
-                  <a
-                    nz-button
-                    nzType="link"
-                    [routerLink]="['/users', user.id, 'edit']"
-                    queryParamsHandling="preserve"
-                    >編輯</a
-                  >
-                }
-                @if (allows(user, 'platform.user.assign_roles')) {
-                  <a
-                    nz-button
-                    nzType="link"
-                    [routerLink]="['/users', user.id, 'roles']"
-                    queryParamsHandling="preserve"
-                    >角色</a
-                  >
-                }
-                @if (allows(user, 'platform.user.deactivate')) {
-                  <button
-                    nz-button
-                    nzType="link"
-                    nzDanger
-                    type="button"
-                    (click)="confirmDeactivate(user)"
-                  >
-                    停用
-                  </button>
-                }
+                <app-row-actions>
+                  @if (allows(user, 'platform.user.update')) {
+                    <a
+                      nz-button
+                      nzType="link"
+                      nzSize="small"
+                      [routerLink]="['/users', user.id, 'edit']"
+                      queryParamsHandling="preserve"
+                      >編輯</a
+                    >
+                  }
+                  @if (allows(user, 'platform.user.assign_roles')) {
+                    <a
+                      nz-button
+                      nzType="link"
+                      nzSize="small"
+                      [routerLink]="['/users', user.id, 'roles']"
+                      queryParamsHandling="preserve"
+                      >角色</a
+                    >
+                  }
+                  @if (allows(user, 'platform.user.deactivate')) {
+                    <button
+                      nz-button
+                      nzType="link"
+                      nzSize="small"
+                      nzDanger
+                      type="button"
+                      (click)="confirmDeactivate(user)"
+                    >
+                      停用
+                    </button>
+                  }
+                </app-row-actions>
               </td>
             </tr>
           }

@@ -10,6 +10,7 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { NzSegmentedModule, NzSegmentedOption } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
+import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { User, UserAction, UserStatus } from '../../../api/generated/client/model';
@@ -18,8 +19,10 @@ import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-query';
 import { readProblem } from '../../../core/problem';
+import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListTable } from '../../../templates/list/list-table';
+import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import {
@@ -29,7 +32,7 @@ import {
   userListDefaults,
   UserListQuery,
 } from './user-list-query';
-import { userStatusLabels } from './user-status-labels';
+import { userStatusColors, userStatusLabels } from './user-status-labels';
 
 /** The columns the backend can sort by (the contract's `sort` values, without `-`). */
 type SortColumn = 'displayName' | 'email' | 'createdAt';
@@ -50,8 +53,11 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
+    NzTagModule,
+    FilterWidth,
     List,
     ListTable,
+    RowActions,
     PageBody,
     PageFrame,
   ],
@@ -98,6 +104,7 @@ export class UserListPage {
   );
 
   protected readonly statusLabels = userStatusLabels;
+  protected readonly statusColors = userStatusColors;
   // The status filter: 全部 (no filter, '') and each status.
   protected readonly statusOptions: NzSegmentedOption[] = [
     { label: '全部', value: '' },

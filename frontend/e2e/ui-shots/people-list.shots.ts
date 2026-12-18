@@ -26,3 +26,38 @@ for (const { state, users, waitFor } of cases) {
     await shot(`people-list-${state}`);
   });
 }
+
+// The two things a row action shows: the question before it, and the
+// backend's message when it fails.
+const target = peoplePage.items[0];
+
+test('people list confirm', async ({ page, api, shot }) => {
+  api({ ...loggedIn, 'GET /api/v1/users': { json: peoplePage } });
+  await page.goto('/users');
+  await page
+    .locator('tbody tr', { hasText: target.email })
+    .getByRole('button', { name: '停用' })
+    .click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: '停用' })).toBeVisible();
+  await shot('people-list-confirm');
+});
+
+test('people list action failed', async ({ page, api, shot }) => {
+  api({
+    ...loggedIn,
+    'GET /api/v1/users': { json: peoplePage },
+    [`POST /api/v1/users/${target.id}/deactivate`]: problem(
+      409,
+      '無法停用最後一位系統管理員。',
+      'platform.user_last_admin',
+    ),
+  });
+  await page.goto('/users');
+  await page
+    .locator('tbody tr', { hasText: target.email })
+    .getByRole('button', { name: '停用' })
+    .click();
+  await page.getByRole('dialog').getByRole('button', { name: '停用' }).click();
+  await expect(page.locator('.ant-message-error')).toBeVisible();
+  await shot('people-list-action-failed');
+});

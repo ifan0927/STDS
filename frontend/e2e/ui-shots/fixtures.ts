@@ -100,8 +100,13 @@ export const peoplePage: UserList = { items: people, page: 1, pageSize: 20, tota
 export const noPeople: UserList = { items: [], page: 1, pageSize: 20, total: 0 };
 
 /** A backend failure as the backend writes it (ADR 0014). */
-export function problem(status: number, title: string, code: string): ApiReply {
-  const json: Problem = { type: 'about:blank', title, status, code };
+export function problem(
+  status: number,
+  title: string,
+  code: string,
+  errors?: Problem['errors'],
+): ApiReply {
+  const json: Problem = { type: 'about:blank', title, status, code, ...(errors ? { errors } : {}) };
   return { status, contentType: 'application/problem+json', json };
 }
 

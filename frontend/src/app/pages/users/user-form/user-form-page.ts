@@ -34,6 +34,7 @@ import { readProblem, serverErrors, showProblemOnForm } from '../../../core/prob
 import { viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { Panel } from '../../../templates/panel/panel';
 
 // A 403 to 重新送出 refuses the resend, not the first attempt: the
 // backend checks permission before it looks up the key (ADR 0010), so
@@ -81,6 +82,7 @@ function isForbidden(error: unknown): boolean {
     NzInputModule,
     PageBody,
     PageFrame,
+    Panel,
   ],
   templateUrl: './user-form-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
