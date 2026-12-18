@@ -6,6 +6,7 @@
 //	APP_BASE_URL            public URL of the frontend, e.g. http://localhost:4200
 //	DATABASE_URL            PostgreSQL connection string
 //	PORT                    listen port (default 8080)
+//	LISTEN_HOST             listen address, e.g. 127.0.0.1 (default: all interfaces)
 //	GOOGLE_CLIENT_ID        OAuth client
 //	GOOGLE_CLIENT_SECRET    OAuth client secret
 //	GOOGLE_ALLOWED_DOMAINS  comma-separated Workspace domains allowed to log in
@@ -23,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -113,7 +115,7 @@ func run(logger *slog.Logger) error {
 	}
 
 	srv := &http.Server{
-		Addr:              ":" + envOr("PORT", "8080"),
+		Addr:              net.JoinHostPort(os.Getenv("LISTEN_HOST"), envOr("PORT", "8080")),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
