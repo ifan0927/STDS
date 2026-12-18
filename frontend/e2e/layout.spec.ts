@@ -13,7 +13,7 @@ const listSample = { email: 'layout-list@e2e.test', displayName: '版型範例' 
 const formSample = { email: 'layout-form@e2e.test', displayName: '版型範例' };
 
 // Dates and times as the screens format them (core/format.ts).
-const dateTime = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/;
+const dateTime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
 
 /** The sample person, created by the first attempt that needs it. */
 async function samplePerson(people: PeopleApi, sample: UserDetails): Promise<User> {
