@@ -12,15 +12,16 @@ type Role string
 // Action names one operation: "<module>.<resource>.<verb>".
 type Action string
 
-// Roles. The business role list is not decided yet; admin is the bootstrap
-// role for system administration.
+// Roles (docs/adr/0015). A person may hold several, or none.
 const (
-	RoleAdmin Role = "admin"
+	RoleAdmin          Role = "admin"           // every action
+	RoleScrivenerStaff Role = "scrivener_staff" // scrivener and billing modules
+	RoleLeasingStaff   Role = "leasing_staff"   // leasing and billing modules
 )
 
 // roles lists every role that can be assigned. The matrix may only name
 // roles listed here.
-var roles = []Role{RoleAdmin}
+var roles = []Role{RoleAdmin, RoleScrivenerStaff, RoleLeasingStaff}
 
 // Use case actions: every one needs a row in the matrix.
 const (
