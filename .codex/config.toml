@@ -5,12 +5,14 @@
 # path, so protected directories are read-only here: an agent that needs to
 # change one stops and reports instead.
 #
-# Known gap (verified on codex-cli 0.179.0): the read-only paths below stop
-# shell commands, but Codex's file-editing tool (apply_patch) still writes to
-# them. So Codex does not implement in this repository; it reviews only, with
-# the stds-review profile:  codex -c default_permissions=stds-review
+# Verified on codex-cli 0.179.0 with approvals off: the read-only paths
+# below stop both shell commands and the file-editing tool. An approval
+# granted in the session lets writes through, so never approve a write to
+# them, and never approve anything for the whole session.
+# Cross-review uses the stds-review profile:
+#   codex -c default_permissions=stds-review
 #
-# Not covered either: test files (*_test.go, *.spec.ts, *.e2e.ts) and the
+# Not covered: test files (*_test.go, *.spec.ts, *.e2e.ts) and the
 # other single files listed in .github/CODEOWNERS. Review guards those.
 # Do not set sandbox_mode here; it would take the place of the profile.
 
