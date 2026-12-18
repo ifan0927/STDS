@@ -82,6 +82,16 @@ describe('toUrlParams', () => {
       status: 'active',
     });
   });
+
+  it('takes only values it can write as one parameter', () => {
+    const dates = { from: new Date(0) };
+    const tags = { tags: ['a'] };
+    // Checked by the type checker (npm run typecheck): each line must not compile.
+    // @ts-expect-error -- a Date is never !== equal to another, so it would always be written.
+    expect(toUrlParams(dates, dates)).toEqual({});
+    // @ts-expect-error -- an array would become a repeated parameter.
+    expect(toUrlParams(tags, tags)).toEqual({});
+  });
 });
 
 describe('lastPageIfPastEnd', () => {

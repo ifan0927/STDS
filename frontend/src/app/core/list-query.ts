@@ -53,10 +53,22 @@ export function oneOf<T extends string>(value: UrlValue, allowed: readonly T[]):
 }
 
 /**
+ * A value toUrlParams can put in the URL: one parameter the router writes
+ * as it is, and that `!==` compares by value. (An array would become a
+ * repeated parameter, and a date or an object would always differ.)
+ */
+export type UrlParamValue = string | number | boolean | null;
+
+/**
  * The query parameters for the URL: each field of `query` that differs
  * from `defaults`. Defaults are left out to keep links short.
  */
-export function toUrlParams<T extends object>(query: T, defaults: T): Params {
+// A mapped type, not Record<string, UrlParamValue>: an interface such as
+// UserListQuery has no index signature, so it would not match a Record.
+export function toUrlParams<T extends { [K in keyof T]: UrlParamValue }>(
+  query: T,
+  defaults: T,
+): Params {
   const params: Params = {};
   for (const key of Object.keys(defaults) as (keyof T & string)[]) {
     if (query[key] !== defaults[key]) {
