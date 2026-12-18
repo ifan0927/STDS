@@ -3,6 +3,7 @@ import { computed, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 
 import { Problem } from '../api/generated/zod/stdsApi.schemas.zod';
+import { readProblem } from './problem';
 
 /** One attempt: exactly what was sent, and its Idempotency-Key. */
 interface Attempt<Body> {
@@ -92,6 +93,28 @@ export class IdempotentSubmission<Body, Result> {
       }),
     );
   }
+}
+
+/**
+ * The reason a form gives while the outcome is unknown, for a 403 to a
+ * resend. Such a 403 settles nothing: it refuses the resend, not the first
+ * attempt, because the backend checks permission before it looks up the
+ * key (ADR 0010). So nothing tells whether the first attempt was saved,
+ * and the person has to check the list.
+ */
+export const resendForbiddenMessage =
+  '目前無法確認上一次是否已儲存（您目前沒有此權限）。請回到清單確認。';
+
+/**
+ * Why the outcome is still unknown after `error`, for the warning above
+ * the locked form: the backend's message (readProblem), or
+ * resendForbiddenMessage for a 403. A 403 leaves the outcome unknown only
+ * on a resend; to a first attempt it is a definite refusal (see
+ * outcomeIsUnknown), shown like every other.
+ */
+export function outcomeUnknownReason(error: unknown): string {
+  const forbidden = error instanceof HttpErrorResponse && error.status === HttpStatusCode.Forbidden;
+  return forbidden ? resendForbiddenMessage : readProblem(error).message;
 }
 
 /**
