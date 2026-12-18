@@ -1,0 +1,9 @@
+/*
+  The alerts and the form are blocks of one body, 16px apart, as inside a
+  panel. One column that may shrink, so nothing grows past the dialog.
+*/
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}

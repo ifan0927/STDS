@@ -1,0 +1,26 @@
+@if (ready()) {
+  @for (message of submission().formErrors(); track $index) {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+  }
+  <!-- The content's fields. Projected only when ready, so the state replaces them. -->
+  <ng-content />
+} @else {
+  <app-view-state [state]="state()" />
+}
+
+<!-- nzModalFooter hands this to the dialog as its footer. -->
+<ng-container *nzModalFooter>
+  <button nz-button type="button" (click)="close()">{{ canSave() ? '取消' : '關閉' }}</button>
+  @if (canSave() && ready()) {
+    <button
+      nz-button
+      nzType="primary"
+      type="button"
+      [nzLoading]="submission().saving()"
+      [disabled]="submission().saving()"
+      (click)="save.emit()"
+    >
+      儲存
+    </button>
+  }
+</ng-container>
