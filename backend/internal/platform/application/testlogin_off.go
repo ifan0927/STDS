@@ -11,4 +11,4 @@ const TestLoginCompiled = false
 // TestLogin is empty: the test login double is not compiled in.
 type TestLogin struct{}
 
-func newTestLogin(*usecase.Deps, AuthStore) TestLogin { return TestLogin{} }
+func newTestLogin(*usecase.Deps, *authFlows) TestLogin { return TestLogin{} }

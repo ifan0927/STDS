@@ -97,7 +97,7 @@ func NewAuth(deps *usecase.Deps, cfg AuthConfig, provider IdentityProvider, stor
 			usecase.NoAudit[string, SessionCheck](), f.checkSession, f.applySessionPlan),
 		EndSession: usecase.NewExempt(deps, usecase.ActionSessionEnd,
 			usecase.NoAudit[string, struct{}](), usecase.NoPrepare[string], f.endSession),
-		TestLogin: newTestLogin(deps, store),
+		TestLogin: newTestLogin(deps, f),
 	}
 }
 
@@ -135,12 +135,9 @@ func (f *authFlows) exchangeCode(ctx context.Context, _ usecase.Call, in LoginCa
 // createSession records the login in one transaction: the user, the first
 // administrator if this is the bootstrap, the refresh token, the session.
 func (f *authFlows) createSession(ctx context.Context, c usecase.Call, result LoginResult) (string, error) {
-	user, _, err := f.store.UpsertLoginUser(ctx, result.Identity, c.Now)
+	user, err := f.loginUser(ctx, result.Identity, c.Now)
 	if err != nil {
 		return "", err
-	}
-	if !user.Active {
-		return "", domain.New(domain.ErrUserInactive)
 	}
 	if domain.IsBootstrapAdminEmail(user.Email, f.cfg.BootstrapAdmins) {
 		if _, err := f.bootstrap.Execute(ctx, user); err != nil && !errors.Is(err, errBootstrapDone) {
@@ -164,6 +161,19 @@ func (f *authFlows) createSession(ctx context.Context, c usecase.Call, result Lo
 		return "", err
 	}
 	return token, nil
+}
+
+// loginUser finds or creates the user who logs in and refuses an inactive
+// one.
+func (f *authFlows) loginUser(ctx context.Context, id Identity, now time.Time) (User, error) {
+	user, _, err := f.store.UpsertLoginUser(ctx, id, now)
+	if err != nil {
+		return User{}, err
+	}
+	if !user.Active {
+		return User{}, domain.New(domain.ErrUserInactive)
+	}
+	return user, nil
 }
 
 // errBootstrapDone ends grantBootstrapAdmin without a grant or an audit

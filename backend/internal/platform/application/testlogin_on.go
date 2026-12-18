@@ -29,24 +29,27 @@ type TestLogin struct {
 	Login usecase.Exempt[TestLoginInput, string]
 }
 
-func newTestLogin(deps *usecase.Deps, store AuthStore) TestLogin {
+// newTestLogin builds the double. It logs in like the Google login, minus
+// Google: the same rules for the user, the requested roles instead of the
+// bootstrap, no refresh token.
+func newTestLogin(deps *usecase.Deps, f *authFlows) TestLogin {
 	return TestLogin{Login: usecase.NewExempt(deps, usecase.ActionLoginTest,
 		usecase.NoAudit[TestLoginInput, string](), usecase.NoPrepare[TestLoginInput],
 		func(ctx context.Context, c usecase.Call, in TestLoginInput) (string, error) {
 			email := domain.NormalizeEmail(in.Email)
-			user, _, err := store.UpsertLoginUser(ctx, Identity{
+			user, err := f.loginUser(ctx, Identity{
 				Subject: "test:" + email, Email: email, EmailVerified: true, Name: in.Name,
 			}, c.Now)
 			if err != nil {
 				return "", err
 			}
 			for _, role := range in.Roles {
-				if err := store.GrantRole(ctx, user.ID, role, c.Now); err != nil {
+				if err := f.store.GrantRole(ctx, user.ID, role, c.Now); err != nil {
 					return "", err
 				}
 			}
 			token := randomToken()
-			err = store.CreateSession(ctx, hashToken(token), Session{
+			err = f.store.CreateSession(ctx, hashToken(token), Session{
 				UserID: user.ID, Provider: SessionProviderTest, Times: domain.NewSessionTimes(c.Now),
 			})
 			if err != nil {
