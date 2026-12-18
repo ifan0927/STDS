@@ -102,6 +102,20 @@ describe('ConfirmDialog', () => {
     await closed();
   });
 
+  it('names the dialog with its question, as a modal dialog', async () => {
+    const question = '確定要停用 <b>Amy</b> &amp; 王 嗎？';
+    open({ question });
+    const shown = await dialog();
+    const element = shown.closest('[role="dialog"]')!;
+    expect(element.getAttribute('aria-label')).toBe(question);
+    expect(element.getAttribute('aria-labelledby')).toBeNull();
+    expect(element.getAttribute('aria-modal')).toBe('true');
+    // The name is what the dialog shows as its title.
+    expect(shown.querySelector('.ant-modal-confirm-title')?.textContent).toBe(question);
+    button(shown, '取消').click();
+    await closed();
+  });
+
   it('shows a destructive action with a red OK button, and only then', async () => {
     open();
     expect(button(await dialog(), '停用').classList).toContain('ant-btn-dangerous');

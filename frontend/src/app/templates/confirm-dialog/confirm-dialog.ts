@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
 
 import { escapeHtml } from '../../core/escape-html';
 import { readProblem } from '../../core/problem';
+import { nameDialog } from '../dialog-name/dialog-name';
 
 /**
  * What one confirmation asks and does. The texts follow feedback.md
@@ -74,6 +75,8 @@ export interface ConfirmDialogOptions<Verb extends string> {
  *   `done`. Failure: the backend's message (NzMessageService.error with
  *   readProblem). There is no form to put it on, and a dialog that only
  *   says something failed is one interruption too many (feedback.md).
+ * - The dialog's accessible name is the question, and it is marked modal
+ *   (nameDialog).
  * - Every text shows exactly as given (escapeHtml): ng-zorro renders a
  *   string title, content or message as HTML, and a name or the backend's
  *   text may hold `<` or `&`.
@@ -100,6 +103,7 @@ export class ConfirmDialog {
       // Returns nothing, so the dialog closes at once (see the class).
       nzOnOk: () => this.run(options),
     });
+    nameDialog(dialog, options.question);
     // A dialog left open after its page has gone would send for nothing.
     const closeWithPage = this.destroyRef.onDestroy(() => dialog.destroy());
     dialog.afterClose.subscribe(() => closeWithPage());

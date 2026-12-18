@@ -196,6 +196,19 @@ describe('DialogForm', () => {
     await closed();
   });
 
+  it('names the dialog with its title, as a modal dialog', async () => {
+    open();
+    const shown = await dialog();
+    const element = shown.closest('[role="dialog"]')!;
+    expect(element.getAttribute('aria-label')).toBe('改備註：Amy');
+    expect(element.getAttribute('aria-labelledby')).toBeNull();
+    expect(element.getAttribute('aria-modal')).toBe('true');
+    // The name is what the dialog shows as its title.
+    expect(shown.querySelector('.ant-modal-title')?.textContent?.trim()).toBe('改備註：Amy');
+    button(shown, '取消').click();
+    await closed();
+  });
+
   it('stays open on a click on the dimmed page', async () => {
     open();
     await dialog();

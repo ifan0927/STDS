@@ -36,7 +36,7 @@ test('an administrator assigns a role in the roles dialog', async ({ page, peopl
 
   await page.goto(peopleListOf(email));
   await rowOf(page, email).getByRole('button', { name: '角色' }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: '指派角色：指派角色' });
   await expect(dialog.getByText('指派角色：指派角色', { exact: true })).toBeVisible();
   await dialog.getByRole('checkbox', { name: '租賃員工' }).check();
   await dialog.getByRole('button', { name: '儲存' }).click();

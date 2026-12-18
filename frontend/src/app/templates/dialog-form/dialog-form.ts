@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NZ_MODAL_DATA, NzModalRef, NzModalService } from 'ng-zorro-antd/modal';
 
 import { escapeHtml } from '../../core/escape-html';
+import { nameDialog } from '../dialog-name/dialog-name';
 
 /** How a dialog form ended: only a save closes it with one. */
 interface Saved<Result> {
@@ -92,7 +93,8 @@ export interface DialogFormOptions<Data, Result> {
  * - ng-zorro's dialog with its default width (520); corners and the
  *   dimming behind come from the theme. The title names the action and
  *   the object, and shows exactly as given (escapeHtml: ng-zorro renders
- *   a string title as HTML, and a name may hold `<` or `&`).
+ *   a string title as HTML, and a name may hold `<` or `&`). The title is
+ *   also the dialog's accessible name, and it is marked modal (nameDialog).
  * - Sending goes through the content's FormSubmission, whose record is
  *   the dialog's record for its whole life; so every FormSubmission rule
  *   holds: locked while saving, unlocked before the field errors, one
@@ -124,6 +126,7 @@ export class DialogForm {
       nzData: options.data,
       nzMaskClosable: false,
     });
+    nameDialog(dialog, options.title);
     // A dialog left open after its page has gone would save for nothing.
     const closeWithPage = this.destroyRef.onDestroy(() => dialog.destroy());
     dialog.afterClose.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((saved) => {
