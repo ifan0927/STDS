@@ -12,6 +12,7 @@
 //	BOOTSTRAP_ADMIN_EMAILS  comma-separated emails; the first of them to log in becomes admin, once ever
 //	TOKEN_ENCRYPTION_KEY    base64 32-byte key for stored refresh tokens
 //	AUTH_TEST_LOGIN         "true" enables the test login double (testlogin builds, non-production only)
+//	STATIC_DIR              built frontend to serve (optional; e.g. frontend/dist/stds/browser)
 package main
 
 import (
@@ -92,6 +93,7 @@ func run(logger *slog.Logger) error {
 		},
 		AppEnv:    appEnv,
 		TestLogin: testLogin,
+		StaticDir: os.Getenv("STATIC_DIR"),
 	})
 	if err != nil {
 		return err

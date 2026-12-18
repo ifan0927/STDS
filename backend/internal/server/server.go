@@ -44,6 +44,11 @@ type Config struct {
 	// TestLogin enables POST /auth/test-login and accepts the sessions it
 	// creates. New refuses it unless CheckTestLogin allows it.
 	TestLogin bool
+	// StaticDir is the built frontend. When set, GET and HEAD requests
+	// outside /api/, /auth/, /healthz, and /readyz get its files, and
+	// addresses that are not files get its index.html (the frontend's own
+	// routing). Empty serves no files.
+	StaticDir string
 }
 
 // LoginConfig is the login configuration and the services login needs.
@@ -142,6 +147,13 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		platformapi.WriteProblem(w, r, domain.New(domain.ErrRouteNotFound))
 	})
+	if cfg.StaticDir != "" {
+		files, err := staticFiles(cfg.StaticDir)
+		if err != nil {
+			return nil, err
+		}
+		mux.Handle("/", files)
+	}
 
 	// Generated middlewares wrap in list order, so the last one runs first.
 	middlewares := []apigen.MiddlewareFunc{validator(spec)}
