@@ -18,9 +18,10 @@ import (
 // tests check that every write happens inside one. ListUsers filters by
 // status and pages, ordered by email.
 type memUsers struct {
-	mu     sync.Mutex
-	users  map[string]platformapp.UserRecord
-	nextID int
+	mu         sync.Mutex
+	users      map[string]platformapp.UserRecord
+	nextID     int
+	lastFilter platformapp.UserFilter // the filter of the latest ListUsers
 }
 
 func newMemUsers(users ...platformapp.UserRecord) *memUsers {
@@ -34,6 +35,7 @@ func newMemUsers(users ...platformapp.UserRecord) *memUsers {
 func (m *memUsers) ListUsers(_ context.Context, f platformapp.UserFilter) (platformapp.UserPage, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.lastFilter = f
 	var matches []platformapp.UserRecord
 	for _, u := range m.users {
 		if f.Status == "" || domain.DeriveUserStatus(u.Active, u.LoggedIn) == f.Status {
@@ -117,3 +119,28 @@ func (m *memUsers) ReplaceUserRoles(_ context.Context, id string, roles []usecas
 }
 
 func (m *memUsers) RevokeUserSessions(context.Context, string, time.Time) error { return nil }
+
+// memKeys is an in-memory usecase.IdempotencyStore for the HTTP tests.
+// Requests run one at a time, so the lock is always free.
+type memKeys struct {
+	mu   sync.Mutex
+	keys map[string]usecase.IdempotencyRecord
+}
+
+func newMemKeys() *memKeys { return &memKeys{keys: map[string]usecase.IdempotencyRecord{}} }
+
+func (k *memKeys) TryLock(context.Context, string, string) (bool, error) { return true, nil }
+
+func (k *memKeys) Find(_ context.Context, actorID, key string) (usecase.IdempotencyRecord, bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	rec, ok := k.keys[actorID+"/"+key]
+	return rec, ok, nil
+}
+
+func (k *memKeys) Save(_ context.Context, actorID, key string, rec usecase.IdempotencyRecord, _ time.Time) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.keys[actorID+"/"+key] = rec
+	return nil
+}

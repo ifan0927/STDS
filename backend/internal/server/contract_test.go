@@ -1,0 +1,334 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
+	"github.com/getkin/kin-openapi/routers/gorillamux"
+
+	"stds/backend/internal/apigen"
+	platformapp "stds/backend/internal/platform/application"
+	"stds/backend/internal/platform/application/usecase"
+	"stds/backend/internal/server"
+)
+
+// The contract tests send requests to the whole server and validate every
+// response (status, headers, body) against api/openapi.yaml. Every
+// operation in the contract must be exercised with at least one success
+// and one error.
+
+// contractFile is the contract itself, not the copy embedded in apigen, so
+// a response the source contract does not describe fails even before
+// `make generate` runs.
+const contractFile = "../../../api/openapi.yaml"
+
+// The people every contract test starts with.
+const (
+	adminID    = "00000000-0000-4000-8000-000000000001"
+	pendingID  = "00000000-0000-4000-8000-000000000002"
+	activeID   = "00000000-0000-4000-8000-000000000003"
+	inactiveID = "00000000-0000-4000-8000-000000000004"
+	unknownID  = "00000000-0000-4000-8000-0000000000ff"
+)
+
+func contractPeople() []platformapp.UserRecord {
+	created := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	return []platformapp.UserRecord{
+		{ID: adminID, Email: "admin@estate.tw", DisplayName: "管理員", Active: true, LoggedIn: true, Roles: []usecase.Role{usecase.RoleAdmin}, CreatedAt: created},
+		{ID: pendingID, Email: "pending@estate.tw", DisplayName: "新人", Active: true, CreatedAt: created},
+		{ID: activeID, Email: "active@estate.tw", DisplayName: "員工", Active: true, LoggedIn: true, Roles: []usecase.Role{usecase.RoleLeasingStaff}, CreatedAt: created},
+		{ID: inactiveID, Email: "inactive@estate.tw", DisplayName: "離職", LoggedIn: true, CreatedAt: created},
+	}
+}
+
+// Actors, in the form of testActorHeader.
+const (
+	asAdmin = adminID + ":admin"
+	asStaff = activeID + ":leasing_staff"
+	asNone  = "" // not logged in
+)
+
+type contractRequest struct {
+	method, path, actor string
+	idempotencyKey      string // sent as Idempotency-Key when not empty
+	body                string // JSON, sent when not empty
+}
+
+type contractCase struct {
+	name string
+	req  contractRequest
+	// status is the expected status; code the Problem code of an error.
+	status int
+	code   string
+	// sendTwice sends the request again and expects the same response.
+	sendTwice bool
+	// check, when set, checks the decoded body of a successful response.
+	check func(t *testing.T, body []byte)
+}
+
+func contractCases() []contractCase {
+	user := "/users/"
+	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
+	return []contractCase{
+		// getMe
+		{name: "getMe", req: contractRequest{method: "GET", path: "/me", actor: asStaff}, status: 200},
+		{name: "getMe not logged in", req: contractRequest{method: "GET", path: "/me", actor: asNone}, status: 401, code: "platform.unauthenticated"},
+
+		// listUsers
+		{name: "listUsers with defaults", req: contractRequest{method: "GET", path: "/users", actor: asAdmin}, status: 200},
+		{name: "listUsers with every parameter", req: contractRequest{method: "GET", path: "/users?page=2&pageSize=1&sort=-createdAt&q=estate&status=active", actor: asAdmin}, status: 200},
+		{name: "listUsers page 0", req: contractRequest{method: "GET", path: "/users?page=0", actor: asAdmin}, status: 422, code: "platform.invalid_request"},
+		{name: "listUsers page size 101", req: contractRequest{method: "GET", path: "/users?pageSize=101", actor: asAdmin}, status: 422, code: "platform.invalid_request"},
+		{name: "listUsers unknown sort", req: contractRequest{method: "GET", path: "/users?sort=name", actor: asAdmin}, status: 422, code: "platform.invalid_request"},
+		{name: "listUsers unknown status", req: contractRequest{method: "GET", path: "/users?status=deleted", actor: asAdmin}, status: 422, code: "platform.invalid_request"},
+		{name: "listUsers search too long", req: contractRequest{method: "GET", path: "/users?q=" + strings.Repeat("a", 101), actor: asAdmin}, status: 422, code: "platform.invalid_request"},
+		{name: "listUsers not logged in", req: contractRequest{method: "GET", path: "/users", actor: asNone}, status: 401, code: "platform.unauthenticated"},
+		{name: "listUsers without permission", req: contractRequest{method: "GET", path: "/users", actor: asStaff}, status: 403, code: "platform.forbidden"},
+
+		// getUser
+		{name: "getUser", req: contractRequest{method: "GET", path: user + activeID, actor: asAdmin}, status: 200},
+		{name: "getUser oneself", req: contractRequest{method: "GET", path: user + adminID, actor: asAdmin}, status: 200,
+			check: wantActions([]apigen.UserAction{apigen.PlatformUserUpdate, apigen.PlatformUserAssignRoles}, false)},
+		{name: "getUser unknown", req: contractRequest{method: "GET", path: user + unknownID, actor: asAdmin}, status: 404, code: "platform.user_not_found"},
+		{name: "getUser malformed ID", req: contractRequest{method: "GET", path: user + "not-a-uuid", actor: asAdmin}, status: 422, code: "platform.invalid_request"},
+		{name: "getUser without permission", req: contractRequest{method: "GET", path: user + activeID, actor: asStaff}, status: 403, code: "platform.forbidden"},
+
+		// createUser
+		{name: "createUser, and again with the same key", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: newUser},
+			status: 201, sendTwice: true,
+			check: wantActions([]apigen.UserAction{apigen.PlatformUserUpdate, apigen.PlatformUserDeactivate, apigen.PlatformUserAssignRoles}, true)},
+		{name: "createUser without Idempotency-Key", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, body: newUser}, status: 422, code: "platform.invalid_request"},
+		{name: "createUser Idempotency-Key too long", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: strings.Repeat("k", 201), body: newUser}, status: 422, code: "platform.invalid_request"},
+		{name: "createUser malformed body", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":`}, status: 422, code: "platform.invalid_request"},
+		{name: "createUser unknown field", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw","displayName":"A","roles":["admin"]}`}, status: 422, code: "platform.invalid_request"},
+		{name: "createUser missing field", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@estate.tw"}`}, status: 422, code: "platform.invalid_request"},
+		{name: "createUser breaks the rules", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"new@gmail.com","displayName":" "}`}, status: 422, code: "platform.user_email_domain_not_allowed"},
+		{name: "createUser email taken", req: contractRequest{method: "POST", path: "/users", actor: asAdmin, idempotencyKey: "k1", body: `{"email":"active@estate.tw","displayName":"A"}`}, status: 409, code: "platform.user_email_taken"},
+		{name: "createUser not logged in", req: contractRequest{method: "POST", path: "/users", actor: asNone, idempotencyKey: "k1", body: newUser}, status: 401, code: "platform.unauthenticated"},
+		{name: "createUser without permission", req: contractRequest{method: "POST", path: "/users", actor: asStaff, idempotencyKey: "k1", body: newUser}, status: 403, code: "platform.forbidden"},
+
+		// updateUser
+		{name: "updateUser", req: contractRequest{method: "PUT", path: user + pendingID, actor: asAdmin, body: `{"email":"renamed@estate.tw","displayName":"改名"}`}, status: 200},
+		{name: "updateUser email after the first login", req: contractRequest{method: "PUT", path: user + activeID, actor: asAdmin, body: `{"email":"other@estate.tw","displayName":"員工"}`}, status: 409, code: "platform.user_email_locked"},
+		{name: "updateUser email taken", req: contractRequest{method: "PUT", path: user + pendingID, actor: asAdmin, body: `{"email":"active@estate.tw","displayName":"新人"}`}, status: 409, code: "platform.user_email_taken"},
+		{name: "updateUser breaks the rules", req: contractRequest{method: "PUT", path: user + activeID, actor: asAdmin, body: `{"email":"active@estate.tw","displayName":" "}`}, status: 422, code: "platform.user_name_required"},
+		{name: "updateUser malformed body", req: contractRequest{method: "PUT", path: user + activeID, actor: asAdmin, body: `[]`}, status: 422, code: "platform.invalid_request"},
+		{name: "updateUser unknown", req: contractRequest{method: "PUT", path: user + unknownID, actor: asAdmin, body: `{"email":"x@estate.tw","displayName":"X"}`}, status: 404, code: "platform.user_not_found"},
+		{name: "updateUser without permission", req: contractRequest{method: "PUT", path: user + activeID, actor: asStaff, body: `{"email":"active@estate.tw","displayName":"X"}`}, status: 403, code: "platform.forbidden"},
+
+		// deactivateUser
+		{name: "deactivateUser", req: contractRequest{method: "POST", path: user + activeID + "/deactivate", actor: asAdmin}, status: 200,
+			check: wantActions([]apigen.UserAction{apigen.PlatformUserUpdate}, false)},
+		{name: "deactivateUser oneself", req: contractRequest{method: "POST", path: user + adminID + "/deactivate", actor: asAdmin}, status: 422, code: "platform.user_self_deactivation"},
+		{name: "deactivateUser already inactive", req: contractRequest{method: "POST", path: user + inactiveID + "/deactivate", actor: asAdmin}, status: 409, code: "platform.user_already_inactive"},
+		{name: "deactivateUser unknown", req: contractRequest{method: "POST", path: user + unknownID + "/deactivate", actor: asAdmin}, status: 404, code: "platform.user_not_found"},
+		{name: "deactivateUser without permission", req: contractRequest{method: "POST", path: user + pendingID + "/deactivate", actor: asStaff}, status: 403, code: "platform.forbidden"},
+
+		// assignUserRoles
+		{name: "assignUserRoles", req: contractRequest{method: "PUT", path: user + activeID + "/roles", actor: asAdmin, body: `{"roles":["leasing_staff","admin"]}`}, status: 200},
+		{name: "assignUserRoles unknown role", req: contractRequest{method: "PUT", path: user + activeID + "/roles", actor: asAdmin, body: `{"roles":["boss"]}`}, status: 422, code: "platform.invalid_request"},
+		{name: "assignUserRoles own admin role", req: contractRequest{method: "PUT", path: user + adminID + "/roles", actor: asAdmin, body: `{"roles":[]}`}, status: 422, code: "platform.user_self_admin_removal"},
+		{name: "assignUserRoles inactive", req: contractRequest{method: "PUT", path: user + inactiveID + "/roles", actor: asAdmin, body: `{"roles":["admin"]}`}, status: 409, code: "platform.user_inactive_roles"},
+		{name: "assignUserRoles unknown", req: contractRequest{method: "PUT", path: user + unknownID + "/roles", actor: asAdmin, body: `{"roles":[]}`}, status: 404, code: "platform.user_not_found"},
+		{name: "assignUserRoles without permission", req: contractRequest{method: "PUT", path: user + activeID + "/roles", actor: asStaff, body: `{"roles":[]}`}, status: 403, code: "platform.forbidden"},
+
+		// listRoles
+		{name: "listRoles", req: contractRequest{method: "GET", path: "/roles", actor: asAdmin}, status: 200},
+		{name: "listRoles not logged in", req: contractRequest{method: "GET", path: "/roles", actor: asNone}, status: 401, code: "platform.unauthenticated"},
+		{name: "listRoles without permission", req: contractRequest{method: "GET", path: "/roles", actor: asStaff}, status: 403, code: "platform.forbidden"},
+	}
+}
+
+// wantActions checks the allowed actions and emailEditable of a User.
+func wantActions(actions []apigen.UserAction, emailEditable bool) func(*testing.T, []byte) {
+	return func(t *testing.T, body []byte) {
+		t.Helper()
+		var u apigen.User
+		if err := json.Unmarshal(body, &u); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(u.AllowedActions, actions) || u.EmailEditable != emailEditable {
+			t.Errorf("allowedActions = %v, emailEditable = %v; want %v, %v", u.AllowedActions, u.EmailEditable, actions, emailEditable)
+		}
+	}
+}
+
+// contractServer is the whole server on in-memory stores.
+type contractServer struct {
+	handler http.Handler
+	users   *memUsers
+}
+
+func newContractServer(t *testing.T) *contractServer {
+	t.Helper()
+	users := newMemUsers(contractPeople()...)
+	handler, err := server.New(server.Config{
+		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Deps:           usecase.NewDeps(passTx{}, nopAudit{}, newMemKeys(), time.Now),
+		AllowedDomains: []string{"estate.tw"},
+		Users:          users,
+		Ready:          func(context.Context) error { return nil },
+		Authenticate:   authenticateFromHeader,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &contractServer{handler: handler, users: users}
+}
+
+func (s *contractServer) send(r contractRequest) (*http.Request, *httptest.ResponseRecorder) {
+	var body io.Reader
+	if r.body != "" {
+		body = strings.NewReader(r.body)
+	}
+	req := httptest.NewRequest(r.method, "/api/v1"+r.path, body)
+	if r.body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if r.actor != "" {
+		req.Header.Set(testActorHeader, r.actor)
+	}
+	if r.idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", r.idempotencyKey)
+	}
+	rec := httptest.NewRecorder()
+	s.handler.ServeHTTP(rec, req)
+	return req, rec
+}
+
+// contract is the loaded contract and a router that finds its operations.
+type contract struct {
+	spec   *openapi3.T
+	router routers.Router
+}
+
+func loadContract(t *testing.T) contract {
+	t.Helper()
+	spec, err := openapi3.NewLoader().LoadFromFile(contractFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spec.Validate(context.Background()); err != nil {
+		t.Fatalf("%s is not a valid OpenAPI document: %v", contractFile, err)
+	}
+	router, err := gorillamux.NewRouter(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contract{spec: spec, router: router}
+}
+
+// validate checks a response against the operation that req addresses and
+// returns that operation's ID.
+func (c contract) validate(t *testing.T, req *http.Request, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	route, params, err := c.router.FindRoute(req)
+	if err != nil {
+		t.Fatalf("%s %s is not an operation of the contract: %v", req.Method, req.URL, err)
+	}
+	in := &openapi3filter.ResponseValidationInput{
+		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: req, PathParams: params, Route: route},
+		Status:                 rec.Code,
+		Header:                 rec.Header(),
+		Body:                   io.NopCloser(bytes.NewReader(rec.Body.Bytes())),
+		Options:                &openapi3filter.Options{IncludeResponseStatus: true},
+	}
+	if err := openapi3filter.ValidateResponse(context.Background(), in); err != nil {
+		t.Errorf("response does not match the contract: %v\nbody: %s", err, rec.Body)
+	}
+	return route.Operation.OperationID
+}
+
+func TestContract(t *testing.T) {
+	c := loadContract(t)
+	// exercised[operationID] records whether a success (true) and an error
+	// (false) of the operation were seen.
+	exercised := map[string]map[bool]bool{}
+	for _, tc := range contractCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newContractServer(t)
+			req, rec := s.send(tc.req)
+			op := c.validate(t, req, rec)
+			if exercised[op] == nil {
+				exercised[op] = map[bool]bool{}
+			}
+			exercised[op][rec.Code < 400] = true
+
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body)
+			}
+			if tc.code != "" {
+				if p := decodeProblem(t, rec); p.Code != tc.code {
+					t.Errorf("problem code = %s, want %s", p.Code, tc.code)
+				}
+			}
+			if tc.check != nil {
+				tc.check(t, rec.Body.Bytes())
+			}
+			if tc.sendTwice {
+				req, again := s.send(tc.req)
+				c.validate(t, req, again)
+				if again.Code != rec.Code || again.Body.String() != rec.Body.String() {
+					t.Errorf("sent again: %d %s, want the first response %d %s", again.Code, again.Body, rec.Code, rec.Body)
+				}
+			}
+		})
+	}
+
+	for path, item := range c.spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			if !exercised[op.OperationID][true] || !exercised[op.OperationID][false] {
+				t.Errorf("%s %s (%s): the contract tests must send it at least one request that succeeds and one that fails; got %v",
+					method, path, op.OperationID, exercised[op.OperationID])
+			}
+		}
+	}
+}
+
+// A list request without parameters gets the defaults the contract
+// declares.
+func TestListDefaultsAreTheContractDefaults(t *testing.T) {
+	c := loadContract(t)
+	op := c.spec.Paths.Value("/users").Get
+	defaults := map[string]any{}
+	for _, p := range op.Parameters {
+		if d := p.Value.Schema.Value.Default; d != nil {
+			defaults[p.Value.Name] = d
+		}
+	}
+
+	s := newContractServer(t)
+	_, rec := s.send(contractRequest{method: "GET", path: "/users", actor: asAdmin})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body %s", rec.Code, rec.Body)
+	}
+	var list apigen.UserList
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	sort := string(s.users.lastFilter.Sort.Key)
+	if s.users.lastFilter.Sort.Descending {
+		sort = "-" + sort
+	}
+	got := map[string]any{"page": float64(list.Page), "pageSize": float64(list.PageSize), "sort": sort}
+	for name, want := range defaults {
+		if got[name] != want {
+			t.Errorf("default %s = %v, want %v as in the contract", name, got[name], want)
+		}
+	}
+	if len(defaults) != len(got) {
+		t.Errorf("contract defaults %v, checked %v; check every default", defaults, got)
+	}
+}
