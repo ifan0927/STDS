@@ -27,7 +27,7 @@ const e2eSuffix = "_e2e"
 func main() {
 	check := flag.Bool("check", false, "only check that the URL names an end-to-end test database")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: e2edb [-check] DATABASE_URL")
+		_, _ = fmt.Fprintln(flag.CommandLine.Output(), "usage: e2edb [-check] DATABASE_URL")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
