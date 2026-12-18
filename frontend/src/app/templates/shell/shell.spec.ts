@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import {
   LogoutOutline,
   MenuFoldOutline,
@@ -122,5 +122,35 @@ describe('Shell', () => {
     const shell = await render({ ...amy, allowedActions: others });
     expect(shell.querySelector(`nav a[href="${entry.path}"]`)).toBeNull();
     expect(shell.textContent).not.toContain(entry.label);
+  });
+});
+
+// The shell shows an entry when /me allows its action; this checks that
+// the same action also gets the person through the route's real guards, so
+// the menu never offers a screen that turns them away.
+describe('the menu with the real routes', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  it.each(menu)('lets a person allowed only $action open $path', async (entry) => {
+    const loaded = firstValueFrom(TestBed.inject(CurrentUser).load());
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/me')
+      .flush({
+        userId: 'u1',
+        email: 'amy@example.com',
+        displayName: 'Amy',
+        roles: [],
+        allowedActions: [entry.action],
+      } satisfies Me);
+    await loaded;
+
+    // No outlet: the guards run and the page loads, but nothing renders.
+    const router = TestBed.inject(Router);
+    expect(await router.navigateByUrl(entry.path)).toBe(true);
+    expect(router.url).toBe(entry.path);
   });
 });
