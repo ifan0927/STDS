@@ -1,6 +1,14 @@
-import { APIRequestContext, Browser, expect, Locator, Page, test as base } from '@playwright/test';
+import {
+  APIRequestContext,
+  Browser,
+  expect,
+  Locator,
+  Page,
+  PlaywrightWorkerArgs,
+  test as base,
+} from '@playwright/test';
 
-import { Role, User, UserDetails, UserList } from '../src/app/api/generated/client/model';
+import { Me, Role, User, UserDetails, UserList } from '../src/app/api/generated/client/model';
 
 /** Test emails use this domain; the backend allows it (GOOGLE_ALLOWED_DOMAINS). */
 export const emailDomain = 'e2e.test';
@@ -55,6 +63,49 @@ export class PeopleApi {
     const list = (await response.json()) as UserList;
     return list.items.find((user) => user.email === email);
   }
+}
+
+/** The name of the backend's session cookie. */
+const sessionCookieName = 'stds_session';
+
+/** The session token a page's browser holds in its session cookie. */
+export async function sessionTokenOf(page: Page): Promise<string> {
+  const cookie = (await page.context().cookies()).find((c) => c.name === sessionCookieName);
+  if (!cookie) {
+    throw new Error(`the page has no ${sessionCookieName} cookie`);
+  }
+  return cookie.value;
+}
+
+/**
+ * The status of GET /api/v1/me sent with only this session token, as a
+ * copy of the cookie kept from before would be sent: it shows whether the
+ * server still accepts the session, whatever the browser did with it.
+ */
+export async function meStatusWithToken(
+  playwright: PlaywrightWorkerArgs['playwright'],
+  baseURL: string,
+  token: string,
+): Promise<number> {
+  const request = await playwright.request.newContext({
+    baseURL,
+    storageState: { cookies: [], origins: [] },
+  });
+  try {
+    const response = await request.get('/api/v1/me', {
+      headers: { Cookie: `${sessionCookieName}=${token}` },
+    });
+    return response.status();
+  } finally {
+    await request.dispose();
+  }
+}
+
+/** GET /api/v1/me through the page's own session. */
+export async function meOf(page: Page): Promise<Me> {
+  const response = await page.request.get('/api/v1/me');
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as Me;
 }
 
 /** The people list filtered to one email, which shows only that person. */

@@ -1,5 +1,15 @@
 import { Role } from '../src/app/api/generated/client/model';
-import { expect, pageAs, peopleListOf, rowOf, test, uniqueEmail } from './fixtures';
+import {
+  expect,
+  meOf,
+  meStatusWithToken,
+  pageAs,
+  peopleListOf,
+  rowOf,
+  sessionTokenOf,
+  test,
+  uniqueEmail,
+} from './fixtures';
 
 // The main paths of people management, as the people involved see them.
 // Errors and rules are covered by the backend and component tests.
@@ -54,6 +64,10 @@ test('a person with a staff role logs in for the first time and waits for activa
   await personPage.goto('/');
   await expect(personPage).toHaveURL(/\/pending$/);
   await expect(personPage.getByText('帳號待開通', { exact: true })).toBeVisible();
+  // The session carries the role the administrator assigned before.
+  const me = await meOf(personPage);
+  expect(me.email).toBe(email);
+  expect(me.roles).toEqual([Role.leasing_staff]);
   await personPage.context().close();
 
   await page.goto(peopleListOf(email));
@@ -65,12 +79,15 @@ test('an administrator deactivates a person, whose open session ends', async ({
   people,
   browser,
   appURL,
+  playwright,
 }) => {
   const email = uniqueEmail('deactivated');
   await people.create({ email, displayName: '即將停用' });
   const personPage = await pageAs(browser, appURL, { email, name: '即將停用', roles: [] });
   await personPage.goto('/');
   await expect(personPage).toHaveURL(/\/pending$/);
+  const token = await sessionTokenOf(personPage);
+  expect(await meStatusWithToken(playwright, appURL, token)).toBe(200);
 
   await page.goto(peopleListOf(email));
   await rowOf(page, email).getByRole('button', { name: '停用' }).click();
@@ -79,13 +96,19 @@ test('an administrator deactivates a person, whose open session ends', async ({
   await dialog.getByRole('button', { name: '停用' }).click();
   await expect(rowOf(page, email).getByRole('cell', { name: '已停用', exact: true })).toBeVisible();
 
+  // The server refuses the session, not just the browser's copy of it.
+  expect(await meStatusWithToken(playwright, appURL, token)).toBe(401);
   // The person's next page load finds the session gone.
   await personPage.reload();
   await expect(personPage).toHaveURL(/\/login$/);
   await personPage.context().close();
 });
 
-test('logging out from the shell leads to the login page', async ({ browser, appURL }) => {
+test('logging out from the shell leads to the login page', async ({
+  browser,
+  appURL,
+  playwright,
+}) => {
   // Its own administrator session: logging out ends the session.
   const adminPage = await pageAs(browser, appURL, {
     email: uniqueEmail('logout'),
@@ -94,6 +117,8 @@ test('logging out from the shell leads to the login page', async ({ browser, app
   });
   await adminPage.goto('/users');
   await expect(adminPage.getByRole('heading', { name: '人員管理' })).toBeVisible();
+  const token = await sessionTokenOf(adminPage);
+  expect(await meStatusWithToken(playwright, appURL, token)).toBe(200);
 
   await adminPage.getByRole('button', { name: '登出' }).click();
   await expect(adminPage).toHaveURL(/\/login$/);
@@ -102,5 +127,7 @@ test('logging out from the shell leads to the login page', async ({ browser, app
   // The session is gone, not just the page.
   await adminPage.goto('/users');
   await expect(adminPage).toHaveURL(/\/login$/);
+  // The server ended it: the cookie kept from before no longer works.
+  expect(await meStatusWithToken(playwright, appURL, token)).toBe(401);
   await adminPage.context().close();
 });
