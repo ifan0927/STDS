@@ -432,6 +432,27 @@ describe('UserFormPage', () => {
     expect(saveButton()!.disabled).toBe(false);
   });
 
+  it('shows an error for the locked email above the form', async () => {
+    await edit(amy);
+    save('/api/v1/users/id-amy').flush(
+      {
+        type: 'about:blank',
+        title: '資料有誤',
+        status: 422,
+        code: 'platform.invalid_input',
+        errors: [{ field: 'email', code: 'platform.email_invalid', message: 'email 格式不正確' }],
+      },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    // The field is disabled, and a disabled field shows no error.
+    const alerts = [...page().querySelectorAll('nz-alert')].map((a) => a.textContent);
+    expect(alerts).toEqual([
+      expect.stringContaining('資料有誤'),
+      expect.stringContaining('email 格式不正確'),
+    ]);
+  });
+
   it('is read-only when the backend does not allow updating the person', async () => {
     await edit({ ...amy, allowedActions: [], emailEditable: true });
     expect(field('Email').disabled).toBe(true);

@@ -107,6 +107,24 @@ describe('showProblemOnForm', () => {
     expect(messages).toEqual(['資料有誤', '角色不存在']);
   });
 
+  it('shows the error of a locked field above the form, in order', () => {
+    const form = userForm();
+    form.controls.email.disable();
+    const messages = showProblemOnForm(form, {
+      message: '資料有誤',
+      fieldErrors: [
+        { field: 'roles', message: '角色不存在' },
+        { field: 'email', message: '不能修改 email' },
+        { field: 'items[0].amount', message: '金額必須大於 0' },
+        { field: 'nickname', message: '暱稱不存在' },
+      ],
+    });
+    // A disabled control's error is not shown next to it.
+    expect(messages).toEqual(['資料有誤', '角色不存在', '不能修改 email', '暱稱不存在']);
+    expect(serverErrors(form.controls.email)).toEqual([]);
+    expect(serverErrors(form.get('items.0.amount')!)).toEqual(['金額必須大於 0']);
+  });
+
   it('drops the server error once the person edits the field', () => {
     const form = userForm();
     showProblemOnForm(form, {
