@@ -1,0 +1,78 @@
+import { Params } from '@angular/router';
+
+/**
+ * Reading and writing a list's state in the URL's query parameters
+ * (`?page=2&sort=-createdAt&q=amy`), so a refresh, the back button, or a
+ * shared link shows the same list.
+ *
+ * Each list reads every parameter with the readers below and falls back to
+ * the contract's default when they give null: a value the contract does not
+ * allow would make the backend refuse the whole list. A repeated parameter
+ * (`?q=a&q=b`) is a bad value like any other: which one was meant is
+ * unknown.
+ */
+
+/**
+ * A query parameter as the router hands it over: absent, a string, or an
+ * array when the name repeats (`?q=a&q=b`).
+ */
+export type UrlValue = string | string[] | undefined;
+
+/** A whole number from `min` to `max`, or null. */
+export function wholeNumber(value: UrlValue, min: number, max: number): number | null {
+  const text = single(value);
+  const n = Number(text);
+  return text !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+/**
+ * A text of at most `max` UTF-16 units, like an input's maxlength, or null.
+ * The backend counts characters, never more than that, so it accepts
+ * whatever passes here.
+ */
+export function atMost(value: UrlValue, max: number): string | null {
+  const text = single(value);
+  return text !== undefined && text.length <= max ? text : null;
+}
+
+/** One of the `allowed` values (e.g. a contract enum's values), or null. */
+export function oneOf<T extends string>(value: UrlValue, allowed: readonly T[]): T | null {
+  const text = single(value);
+  return allowed.find((item) => item === text) ?? null;
+}
+
+/**
+ * The query parameters for the URL: each field of `query` that differs
+ * from `defaults`. Defaults are left out to keep links short.
+ */
+export function toUrlParams<T extends object>(query: T, defaults: T): Params {
+  const params: Params = {};
+  for (const key of Object.keys(defaults) as (keyof T & string)[]) {
+    if (query[key] !== defaults[key]) {
+      params[key] = query[key];
+    }
+  }
+  return params;
+}
+
+/**
+ * The page to show instead when the loaded page is past the end of a list
+ * that has rows: the new last page. This happens e.g. after deactivating
+ * the only person on the last page of a filtered list. null to stay: the
+ * page has rows, or the list has none at all (then its empty text is right).
+ *
+ * The page goes there with `replaceUrl`, so Back does not return to the
+ * empty page.
+ */
+export function lastPageIfPastEnd(
+  query: { page: number; pageSize: number },
+  loaded: { items: readonly unknown[]; total: number },
+): number | null {
+  const lastPage = Math.ceil(loaded.total / query.pageSize);
+  return loaded.items.length === 0 && loaded.total > 0 && query.page > lastPage ? lastPage : null;
+}
+
+// The readers each check one string (`atMost` would measure an array).
+function single(value: UrlValue): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}

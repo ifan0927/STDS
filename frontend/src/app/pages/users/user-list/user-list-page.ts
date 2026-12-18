@@ -16,6 +16,7 @@ import type { User, UserAction, UserStatus } from '../../../api/generated/client
 import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
+import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-query';
 import { readProblem } from '../../../core/problem';
 import { errorState } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
@@ -25,8 +26,7 @@ import {
   readSort,
   readUserListQuery,
   toRequestParams,
-  toUrlParams,
-  UrlValue,
+  userListDefaults,
   UserListQuery,
 } from './user-list-query';
 import { userStatusLabels } from './user-status-labels';
@@ -110,19 +110,12 @@ export class UserListPage {
   protected readonly searchMaxLength = listUsersQueryQMax;
 
   constructor() {
-    // A page past the end, e.g. after deactivating the only person on the
-    // last page of a filtered list: show the new last page rather than
-    // 沒有符合條件的人員 for a list that has people (with no one at all,
-    // total 0, that message is right). Replacing the URL keeps Back from
-    // returning to the empty page.
+    // A page past the end shows the new last page; see lastPageIfPastEnd.
     effect(() => {
-      if (!this.users.hasValue()) {
-        return;
-      }
-      const { items, total } = this.users.value();
-      const { page, pageSize } = this.query();
-      const lastPage = Math.ceil(total / pageSize);
-      if (items.length === 0 && total > 0 && page > lastPage) {
+      const lastPage = this.users.hasValue()
+        ? lastPageIfPastEnd(this.query(), this.users.value())
+        : null;
+      if (lastPage !== null) {
         this.show({ ...this.query(), page: lastPage }, { replaceUrl: true });
       }
     });
@@ -195,7 +188,7 @@ export class UserListPage {
     void this.router.navigate([], {
       ...extras,
       relativeTo: this.route,
-      queryParams: toUrlParams(query),
+      queryParams: toUrlParams(query, userListDefaults),
     });
   }
 }
