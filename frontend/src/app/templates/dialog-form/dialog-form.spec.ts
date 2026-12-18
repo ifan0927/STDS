@@ -181,6 +181,21 @@ describe('DialogForm', () => {
     await closed();
   });
 
+  it('shows a title with markup in the name exactly as written', async () => {
+    const title = '改備註：<b>Amy</b> &amp; 王';
+    fixture.componentInstance.dialogForm.open({
+      title,
+      content: NoteDialog,
+      data: { id: 'amy', note: '' },
+      saved: (result) => saved.push(result),
+    });
+    const shown = await dialog();
+    expect(shown.querySelector('.ant-modal-title')?.textContent?.trim()).toBe(title);
+    expect(shown.querySelector('.ant-modal-header b')).toBeNull();
+    button(shown, '取消').click();
+    await closed();
+  });
+
   it('stays open on a click on the dimmed page', async () => {
     open();
     await dialog();

@@ -4,6 +4,7 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalService } from 'ng-zorro-antd/modal';
 import { Observable } from 'rxjs';
 
+import { escapeHtml } from '../../core/escape-html';
 import { readProblem } from '../../core/problem';
 
 /**
@@ -73,6 +74,9 @@ export interface ConfirmDialogOptions<Verb extends string> {
  *   `done`. Failure: the backend's message (NzMessageService.error with
  *   readProblem). There is no form to put it on, and a dialog that only
  *   says something failed is one interruption too many (feedback.md).
+ * - Every text shows exactly as given (escapeHtml): ng-zorro renders a
+ *   string title, content or message as HTML, and a name or the backend's
+ *   text may hold `<` or `&`.
  * - Provided on the page, it lives as long as the page (its DestroyRef is
  *   the page's). When the page goes, an open dialog closes and a request
  *   in flight is cancelled: its answer would show a message and reload a
@@ -87,8 +91,9 @@ export class ConfirmDialog {
 
   open<Verb extends string>(options: ConfirmDialogOptions<Verb>): void {
     const dialog = this.modal.confirm({
-      nzTitle: options.question,
-      nzContent: options.consequence,
+      // ng-zorro renders these two as HTML; names must show as written.
+      nzTitle: escapeHtml(options.question),
+      nzContent: escapeHtml(options.consequence),
       nzOkText: options.verb,
       nzOkDanger: options.destructive,
       nzCancelText: '取消',
@@ -106,10 +111,10 @@ export class ConfirmDialog {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.message.success(options.success);
+          this.message.success(escapeHtml(options.success));
           options.done();
         },
-        error: (error: unknown) => this.message.error(readProblem(error).message),
+        error: (error: unknown) => this.message.error(escapeHtml(readProblem(error).message)),
       });
   }
 }

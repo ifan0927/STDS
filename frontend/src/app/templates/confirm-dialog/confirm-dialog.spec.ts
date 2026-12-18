@@ -191,6 +191,62 @@ describe('ConfirmDialog', () => {
     expect(events).toEqual([]);
   });
 
+  describe('with markup in a name or in the backend message', () => {
+    const name = '<b>Amy</b> &amp; 王';
+
+    // The message as ng-zorro renders it; the test restores the spy first.
+    async function shownMessage(): Promise<Element> {
+      return vi.waitFor(() => {
+        const element = document.querySelector('.ant-message-notice-content');
+        if (!element) throw new Error('no message yet');
+        return element;
+      });
+    }
+
+    it('shows the question and the consequence exactly as written', async () => {
+      open({ question: `確定要停用 ${name} 嗎？`, consequence: `${name} 會立即被登出。` });
+      const shown = await dialog();
+      const title = shown.querySelector('.ant-modal-confirm-title')!;
+      const content = shown.querySelector('.ant-modal-confirm-content')!;
+      expect(title.textContent).toBe(`確定要停用 ${name} 嗎？`);
+      expect(content.textContent).toBe(`${name} 會立即被登出。`);
+      expect(shown.querySelector('b')).toBeNull();
+      button(shown, '取消').click();
+      await closed();
+    });
+
+    it('shows the success message exactly as written', async () => {
+      open({ success: `已停用 ${name}` });
+      const message = TestBed.inject(NzMessageService);
+      vi.mocked(message.success).mockRestore();
+      button(await dialog(), '停用').click();
+      const shown = await shownMessage();
+      expect(shown.textContent?.trim()).toBe(`已停用 ${name}`);
+      expect(shown.querySelector('b')).toBeNull();
+    });
+
+    it("shows the backend's failure message exactly as written", async () => {
+      const refusal = `無法停用 ${name}。`;
+      request.mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
+              error: { type: 'about:blank', title: refusal, status: 409, code: 'test.refused' },
+            }),
+        ),
+      );
+      open();
+      const message = TestBed.inject(NzMessageService);
+      vi.mocked(message.error).mockRestore();
+      button(await dialog(), '停用').click();
+      const shown = await shownMessage();
+      expect(shown.textContent?.trim()).toBe(refusal);
+      expect(shown.querySelector('b')).toBeNull();
+    });
+  });
+
   it('refuses texts that break the conventions, at compile time', () => {
     // Takes options as open() does; each call below is one mistake.
     const accepted = <Verb extends string>(options: ConfirmDialogOptions<Verb>) => options;

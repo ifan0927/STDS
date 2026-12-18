@@ -2,6 +2,8 @@ import { DestroyRef, inject, Injectable, Type } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NZ_MODAL_DATA, NzModalRef, NzModalService } from 'ng-zorro-antd/modal';
 
+import { escapeHtml } from '../../core/escape-html';
+
 /** How a dialog form ended: only a save closes it with one. */
 interface Saved<Result> {
   result: Result;
@@ -89,7 +91,8 @@ export interface DialogFormOptions<Data, Result> {
  *
  * - ng-zorro's dialog with its default width (520); corners and the
  *   dimming behind come from the theme. The title names the action and
- *   the object.
+ *   the object, and shows exactly as given (escapeHtml: ng-zorro renders
+ *   a string title as HTML, and a name may hold `<` or `&`).
  * - Sending goes through the content's FormSubmission, whose record is
  *   the dialog's record for its whole life; so every FormSubmission rule
  *   holds: locked while saving, unlocked before the field errors, one
@@ -115,7 +118,8 @@ export class DialogForm {
 
   open<Data, Result>(options: DialogFormOptions<Data, Result>): void {
     const dialog = this.modal.create<DialogFormContent<Data, Result>, Data, Saved<Result>>({
-      nzTitle: options.title,
+      // ng-zorro renders a string title as HTML; a name must show as written.
+      nzTitle: escapeHtml(options.title),
       nzContent: options.content,
       nzData: options.data,
       nzMaskClosable: false,
