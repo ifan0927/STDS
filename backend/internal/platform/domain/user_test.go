@@ -63,6 +63,12 @@ func TestValidateNewUser(t *testing.T) {
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameTooLong, "displayName"}}},
 		{"name of spaces only", domain.UserDetails{Email: "a@estate.tw", DisplayName: " \t "},
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameRequired, "displayName"}}},
+		{"NUL in the name", domain.UserDetails{Email: "a@estate.tw", DisplayName: "A\x00B"},
+			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameInvalid, "displayName"}}},
+		{"tab inside the name", domain.UserDetails{Email: "a@estate.tw", DisplayName: "A\tB"},
+			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameInvalid, "displayName"}}},
+		{"C1 control character in the name", domain.UserDetails{Email: "a@estate.tw", DisplayName: "A\u0085B"},
+			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameInvalid, "displayName"}}},
 		{"both missing", domain.UserDetails{Email: " ", DisplayName: ""}, domain.UserDetails{},
 			[]fieldErr{{domain.ErrUserEmailRequired, "email"}, {domain.ErrUserNameRequired, "displayName"}}},
 		{"no at sign", domain.UserDetails{Email: "estate.tw", DisplayName: "A"},
@@ -74,6 +80,8 @@ func TestValidateNewUser(t *testing.T) {
 		{"two at signs", domain.UserDetails{Email: "a@b@estate.tw", DisplayName: "A"},
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserEmailInvalid, "email"}}},
 		{"space inside", domain.UserDetails{Email: "a b@estate.tw", DisplayName: "A"},
+			domain.UserDetails{}, []fieldErr{{domain.ErrUserEmailInvalid, "email"}}},
+		{"NUL inside", domain.UserDetails{Email: "a\x00b@estate.tw", DisplayName: "A"},
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserEmailInvalid, "email"}}},
 		{"domain not allowed", domain.UserDetails{Email: "a@gmail.com", DisplayName: "A"},
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserEmailDomainNotAllowed, "email"}}},
@@ -119,6 +127,10 @@ func TestValidateUserUpdate(t *testing.T) {
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserEmailInvalid, "email"}, {domain.ErrUserNameRequired, "displayName"}}},
 		{"empty name", domain.UserActive, domain.UserDetails{Email: "amy@estate.tw", DisplayName: ""},
 			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameRequired, "displayName"}}},
+		{"control character in the name", domain.UserActive, domain.UserDetails{Email: "amy@estate.tw", DisplayName: "Amy\x7f"},
+			domain.UserDetails{}, []fieldErr{{domain.ErrUserNameInvalid, "displayName"}}},
+		{"pending, control character in the email", domain.UserPending, domain.UserDetails{Email: "amy\x01@estate.tw", DisplayName: "Amy"},
+			domain.UserDetails{}, []fieldErr{{domain.ErrUserEmailInvalid, "email"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

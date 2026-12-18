@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -523,7 +524,7 @@ func TestListUsersSortAndPages(t *testing.T) {
 	pages := []struct {
 		page int
 		want []string
-	}{{1, []string{p, a}}, {2, []string{i}}, {3, nil}}
+	}{{1, []string{p, a}}, {2, []string{i}}, {3, nil}, {math.MaxInt, nil}}
 	for _, tt := range pages {
 		got, total := list(t, s, application.UserFilter{Query: fx.token, Page: tt.page, PageSize: 2})
 		if !slices.Equal(got, tt.want) || total != 3 {

@@ -24,6 +24,7 @@ export const GetMeResponse = Me;
  */
 export const listUsersQueryPageDefault = 1;
 export const listUsersQueryPageMin = 1;
+export const listUsersQueryPageMax = 100000;
 
 export const listUsersQueryPageSizeDefault = 20;
 export const listUsersQueryPageSizeMin = 1;
@@ -36,6 +37,7 @@ export const ListUsersQueryParams = zod.object({
   page: zod
     .int()
     .min(listUsersQueryPageMin)
+    .max(listUsersQueryPageMax)
     .default(listUsersQueryPageDefault)
     .describe('頁碼，從 1 開始'),
   pageSize: zod

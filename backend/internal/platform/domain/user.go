@@ -18,6 +18,7 @@ var (
 	ErrUserEmailLocked           = Define("platform.user_email_locked", KindConflict, "此人員已登入過或已停用，不能修改 email")
 	ErrUserNameRequired          = Define("platform.user_name_required", KindInvalid, "請輸入顯示名稱")
 	ErrUserNameTooLong           = Define("platform.user_name_too_long", KindInvalid, "顯示名稱最多 100 個字")
+	ErrUserNameInvalid           = Define("platform.user_name_invalid", KindInvalid, "顯示名稱含有無法使用的字元")
 	ErrUserSelfDeactivation      = Define("platform.user_self_deactivation", KindInvalid, "不能停用自己的帳號")
 	ErrUserAlreadyInactive       = Define("platform.user_already_inactive", KindConflict, "此人員已停用")
 	ErrUserInactiveRoles         = Define("platform.user_inactive_roles", KindConflict, "已停用的人員不能指派角色")
@@ -209,6 +210,13 @@ func AvailableUserCommands(t UserTarget) []UserCommand {
 	return out
 }
 
+// HasControlCharacter reports whether s contains a control character
+// (Unicode category Cc, which includes NUL). None belongs in a name, an
+// email, or a search, and PostgreSQL cannot store or compare text with NUL.
+func HasControlCharacter(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
+}
+
 func emailChangeable(s UserStatus) bool { return s == UserPending }
 
 func rolesAssignable(s UserStatus) bool { return s != UserInactive }
@@ -221,7 +229,8 @@ func checkEmail(email string, allowedDomains []string) (string, *Error) {
 		return "", AtField(ErrUserEmailRequired, fieldEmail)
 	}
 	local, host, ok := strings.Cut(email, "@")
-	if !ok || local == "" || host == "" || strings.Contains(host, "@") || strings.ContainsFunc(email, unicode.IsSpace) {
+	if !ok || local == "" || host == "" || strings.Contains(host, "@") ||
+		strings.ContainsFunc(email, unicode.IsSpace) || HasControlCharacter(email) {
 		return "", AtField(ErrUserEmailInvalid, fieldEmail)
 	}
 	if !inAllowedDomain(email, allowedDomains) {
@@ -230,13 +239,15 @@ func checkEmail(email string, allowedDomains []string) (string, *Error) {
 	return email, nil
 }
 
-// checkDisplayName trims name and checks that it is not empty and at most
-// DisplayNameMaxLength characters.
+// checkDisplayName trims name and checks that it is not empty, has no
+// control characters, and is at most DisplayNameMaxLength characters.
 func checkDisplayName(name string) (string, *Error) {
 	name = strings.TrimSpace(name)
 	switch {
 	case name == "":
 		return "", AtField(ErrUserNameRequired, fieldDisplayName)
+	case HasControlCharacter(name):
+		return "", AtField(ErrUserNameInvalid, fieldDisplayName)
 	case utf8.RuneCountInString(name) > DisplayNameMaxLength:
 		return "", AtField(ErrUserNameTooLong, fieldDisplayName)
 	}

@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"stds/backend/internal/platform/application"
@@ -20,6 +21,24 @@ func TestLikePattern(t *testing.T) {
 	for _, tt := range tests {
 		if got := postgres.LikePattern(tt.query); got != tt.want {
 			t.Errorf("LikePattern(%q) = %q, want %q", tt.query, got, tt.want)
+		}
+	}
+}
+
+func TestRowOffset(t *testing.T) {
+	tests := []struct {
+		page, pageSize int
+		want           int64
+	}{
+		{1, 20, 0},
+		{3, 20, 40},
+		{math.MaxInt64/20 + 1, 20, math.MaxInt64 / 20 * 20},
+		{math.MaxInt64/20 + 2, 20, math.MaxInt64},
+		{math.MaxInt, 100, math.MaxInt64},
+	}
+	for _, tt := range tests {
+		if got := postgres.RowOffset(tt.page, tt.pageSize); got != tt.want {
+			t.Errorf("RowOffset(%d, %d) = %d, want %d", tt.page, tt.pageSize, got, tt.want)
 		}
 	}
 }

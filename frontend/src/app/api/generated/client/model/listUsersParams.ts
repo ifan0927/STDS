@@ -12,6 +12,7 @@ export type ListUsersParams = {
   /**
    * 頁碼，從 1 開始
    * @minimum 1
+   * @maximum 100000
    */
   page?: PageParameter;
   /**

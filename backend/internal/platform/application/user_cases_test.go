@@ -172,6 +172,18 @@ func TestListUsers(t *testing.T) {
 	}
 }
 
+// A search with a control character is refused before the store sees it:
+// PostgreSQL would reject NUL with an internal error.
+func TestListUsersRefusesControlCharacters(t *testing.T) {
+	e := newEnv(t)
+	f := application.UserFilter{Query: "a\x00", Page: 1, PageSize: 20, Sort: application.UserSort{Key: application.UserSortEmail}}
+	_, err := e.app.ListUsers.Execute(context.Background(), admin, f)
+	wantCode(t, err, domain.ErrInvalidRequest, "q")
+	if e.db.lastQuery != (application.UserFilter{}) {
+		t.Errorf("store got filter %+v, want no query", e.db.lastQuery)
+	}
+}
+
 func TestCreateUser(t *testing.T) {
 	e := newEnv(t)
 	v, err := e.app.CreateUser.Execute(context.Background(), admin, application.NewUser{Email: " New@Estate.TW ", DisplayName: " 新人 "})

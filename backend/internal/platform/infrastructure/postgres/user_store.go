@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -39,7 +40,7 @@ func (s UserStore) ListUsers(ctx context.Context, f application.UserFilter) (app
 	pattern, status := likePattern(f.Query), string(f.Status)
 	rows, err := q.ListUsers(ctx, queries.ListUsersParams{
 		Pattern: pattern, Status: status, SortKey: column, Descending: f.Sort.Descending,
-		PageSize: int64(f.PageSize), RowOffset: int64(f.Page-1) * int64(f.PageSize),
+		PageSize: int64(f.PageSize), RowOffset: rowOffset(f.Page, f.PageSize),
 	})
 	if err != nil {
 		return application.UserPage{}, fmt.Errorf("postgres: list users: %w", err)
@@ -53,6 +54,16 @@ func (s UserStore) ListUsers(ctx context.Context, f application.UserFilter) (app
 		page.Users[i] = userRecord(queries.UserByIDRow(row))
 	}
 	return page, nil
+}
+
+// rowOffset returns how many rows come before page. It saturates rather
+// than overflow into a negative offset, which PostgreSQL would reject: a
+// page that far out is simply empty.
+func rowOffset(page, pageSize int) int64 {
+	if int64(page-1) > math.MaxInt64/int64(pageSize) {
+		return math.MaxInt64
+	}
+	return int64(page-1) * int64(pageSize)
 }
 
 // likePattern returns a LIKE pattern that matches values containing q, with

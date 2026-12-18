@@ -45,7 +45,9 @@ type UserSort struct {
 // UserFilter selects one page of the people list.
 type UserFilter struct {
 	// Query matches people whose email or display name contains it,
-	// ignoring case. Empty matches everyone.
+	// ignoring case. Empty matches everyone. A query with a control
+	// character is refused with domain.ErrInvalidRequest at field q, the
+	// list parameter.
 	Query string
 	// Status keeps only people with this status. Empty keeps everyone.
 	Status   UserStatus

@@ -70,6 +70,12 @@ func auditUser[In any]() usecase.Audit[In, UserView] {
 }
 
 func (u *userCases) listUsers(ctx context.Context, c usecase.Call, f UserFilter) (UserList, error) {
+	// Checked here rather than in the contract so that the one definition
+	// of a control character, the domain's, applies. The store could not
+	// run such a search: PostgreSQL rejects NUL in text.
+	if domain.HasControlCharacter(f.Query) {
+		return UserList{}, domain.AtField(domain.ErrInvalidRequest, "q")
+	}
 	page, err := u.store.ListUsers(ctx, f)
 	if err != nil {
 		return UserList{}, err
