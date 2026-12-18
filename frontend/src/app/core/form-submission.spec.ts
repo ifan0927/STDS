@@ -185,6 +185,49 @@ describe('FormSubmission', () => {
     expect(requests).toHaveLength(2);
   });
 
+  describe('abandon', () => {
+    it.each([
+      ['a success', (answer: Subject<string>) => answer.next('saved')],
+      ['a refusal', (answer: Subject<string>) => answer.error(nameRefused)],
+    ])('cancels the request in flight and drops %s, changing nothing', (_, answer) => {
+      const { form, submission, send } = setUp();
+      send();
+      submission.abandon();
+      expect(requests[0].observed).toBe(false);
+      answer(requests[0]);
+      TestBed.tick();
+      expect(saved).toEqual([]);
+      expect(submission.formErrors()).toEqual([]);
+      // Still as it was when it was abandoned: locked, no error on the field.
+      expect(submission.saving()).toBe(true);
+      expect(form.controls.name.disabled).toBe(true);
+      expect(form.controls.name.touched).toBe(false);
+      expect(serverErrors(form.controls.name)).toEqual([]);
+    });
+
+    it('sends nothing afterwards', () => {
+      const { form, submission, send } = setUp();
+      submission.abandon();
+      send();
+      expect(requests).toHaveLength(0);
+      expect(form.controls.name.enabled).toBe(true);
+    });
+
+    it('resends nothing afterwards, even with an unknown outcome', () => {
+      const create = creation();
+      const { form, submission } = setUp(create.submission);
+      submission.send(
+        () => create.submission.submit(form.getRawValue()),
+        (result) => saved.push(result),
+      );
+      requests[0].error(networkFailure);
+      expect(submission.outcomeUnknown()).toBe(true);
+      submission.abandon();
+      submission.resend((result) => saved.push(result));
+      expect(requests).toHaveLength(1);
+    });
+  });
+
   describe('a create with an Idempotency-Key', () => {
     it('stays locked while the outcome is unknown, and only resend sends', () => {
       const create = creation();

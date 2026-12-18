@@ -1,8 +1,9 @@
 import { DestroyRef, inject, Injectable, Type } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NZ_MODAL_DATA, NzModalRef, NzModalService } from 'ng-zorro-antd/modal';
+import { NZ_MODAL_DATA, NzModalRef, NzModalService, NzModalState } from 'ng-zorro-antd/modal';
 
 import { escapeHtml } from '../../core/escape-html';
+import { FormSubmission } from '../../core/form-submission';
 import { nameDialog } from '../dialog-name/dialog-name';
 
 /** How a dialog form ended: only a save closes it with one. */
@@ -13,20 +14,37 @@ interface Saved<Result> {
 /**
  * What a dialog form's content component extends: the data the page
  * opened it with, and the way to close it after a save. Its template is
- * an `app-dialog-form` (DialogFormFrame) around the fields.
+ * an `app-dialog-form` (DialogFormFrame) around the fields, and it sends
+ * through its `submission`.
  */
 export abstract class DialogFormContent<Data, Result> {
   /** What the page passed to DialogForm.open, e.g. the list row's record. */
   protected readonly data: Data = inject(NZ_MODAL_DATA);
+  /**
+   * The content's FormSubmission, which sends its form. DialogForm
+   * abandons it the moment the dialog starts to close (see DialogForm).
+   */
+  protected abstract readonly submission: Pick<FormSubmission, 'abandon'>;
   private readonly dialog: NzModalRef<unknown, Saved<Result>> = inject(NzModalRef);
+
+  /**
+   * For DialogForm only, the moment its dialog starts to close: the
+   * content stops sending, and drops the answer of a request in flight.
+   */
+  static stopSending<Data, Result>(content: DialogFormContent<Data, Result>): void {
+    content.submission.abandon();
+  }
 
   /**
    * Closes the dialog after the save succeeded; the page's `saved` then
    * gets `result`. FormSubmission.send's success callback calls it. Once
-   * the dialog is closing (取消, Esc, the page went) it does nothing: the
-   * person left, so the page does not continue.
+   * the dialog is closing (取消, Esc, the close button, the page went) it
+   * does nothing: the person left, so the page does not continue.
    */
   protected closeAfterSave(result: Result): void {
+    if (this.dialog.getState() !== NzModalState.OPEN) {
+      return;
+    }
     this.dialog.close({ result });
   }
 }
@@ -104,11 +122,13 @@ export interface DialogFormOptions<Data, Result> {
  *   it closes, then the page's `saved` runs.
  * - A click on the dimmed page does not close it: the person would lose
  *   what they changed by a stray click. 取消, the close button and Esc do.
- * - Closing cancels a request in flight: the content, and its
- *   FormSubmission with it, is destroyed once the dialog has closed (after
- *   ng-zorro's closing animation). An answer that still arrives while it
- *   closes is dropped: closeAfterSave does nothing then. (The backend may
- *   still carry out a cancelled request; only its answer is dropped.)
+ * - Closing cancels a request in flight the moment it starts (取消, Esc,
+ *   the close button, the page went): the content's FormSubmission is
+ *   abandoned then, not only destroyed after ng-zorro's closing
+ *   animation, so no answer, success or refusal, reaches the closing
+ *   dialog: no error appears and the fields stay as they were. (The
+ *   backend may still carry out a cancelled request; only its answer is
+ *   dropped.) closeAfterSave also checks that the dialog is still open.
  * - Provided on the page, it lives as long as the page: when the page
  *   goes, an open dialog closes (and so cancels its request), and `saved`
  *   no longer runs.
@@ -125,10 +145,19 @@ export class DialogForm {
       nzContent: options.content,
       nzData: options.data,
       nzMaskClosable: false,
+      // Esc, the close button and the frame's 取消 (triggerCancel) come
+      // here as the dialog starts to close; returning nothing lets it close.
+      nzOnCancel: (content) => DialogFormContent.stopSending(content),
     });
     nameDialog(dialog, options.title);
     // A dialog left open after its page has gone would save for nothing.
-    const closeWithPage = this.destroyRef.onDestroy(() => dialog.destroy());
+    const closeWithPage = this.destroyRef.onDestroy(() => {
+      const content = dialog.getContentComponent();
+      if (content) {
+        DialogFormContent.stopSending(content);
+      }
+      dialog.destroy();
+    });
     dialog.afterClose.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((saved) => {
       closeWithPage();
       if (saved !== undefined) {

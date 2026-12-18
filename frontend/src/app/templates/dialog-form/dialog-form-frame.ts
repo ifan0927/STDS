@@ -54,7 +54,8 @@ export class DialogFormFrame {
 
   protected readonly ready = computed(() => this.state().kind === 'ready');
 
+  // As Esc and the close button do, so DialogForm sees the dialog start to close.
   protected close(): void {
-    this.dialog.destroy();
+    void this.dialog.triggerCancel();
   }
 }

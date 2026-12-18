@@ -5,7 +5,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { en_US, provideNzI18n } from 'ng-zorro-antd/i18n';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
-import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { Observable, Subject } from 'rxjs';
 
 import { FormSubmission, setEditable } from '../../core/form-submission';
@@ -76,6 +76,11 @@ class NoteDialog extends DialogFormContent<Note, string> {
       () => request(note),
       (result) => this.closeAfterSave(result),
     );
+  }
+
+  /** closeAfterSave from outside a send, as a late success callback would call it. */
+  closeLate(result: string): void {
+    this.closeAfterSave(result);
   }
 }
 
@@ -346,6 +351,47 @@ describe('DialogForm', () => {
     await closed();
     expect(answer.observed).toBe(false);
     answer.next('too late');
+    expect(saved).toEqual([]);
+  });
+
+  it.each([
+    ['取消', (shown: Element) => button(shown, '取消').click()],
+    ['Esc', () => pressEscape()],
+    [
+      'the close button',
+      (shown: Element) => shown.querySelector<HTMLElement>('.ant-modal-close')!.click(),
+    ],
+    ['the page going', () => fixture.destroy()],
+  ])('ignores a refusal that arrives while it closes after %s', async (_, close) => {
+    open();
+    const shown = await dialog();
+    button(shown, '儲存').click();
+    await fixture.whenStable();
+    const { answer } = requests[0];
+    close(shown);
+    // Cancelled the moment it starts to close, while it is still on screen.
+    expect(answer.observed).toBe(false);
+    expect(document.querySelector('.ant-modal')).toBe(shown);
+    answer.error(refused);
+    await fixture.whenStable();
+    // Nothing changed: no alert, no field error, the field still locked.
+    expect(shown.querySelector('nz-alert')).toBeNull();
+    expect(shown.querySelector('.ant-form-item-explain-error')).toBeNull();
+    expect(field(shown).disabled).toBe(true);
+    await closed();
+    expect(saved).toEqual([]);
+  });
+
+  it('does not close with a result once it is closing', async () => {
+    open();
+    const shown = await dialog();
+    const [opened] = fixture.debugElement.injector.get(NzModalService).openModals;
+    const content = opened.getContentComponent() as NoteDialog;
+    button(shown, '取消').click();
+    const close = vi.spyOn(opened, 'close');
+    content.closeLate('too late');
+    expect(close).not.toHaveBeenCalled();
+    await closed();
     expect(saved).toEqual([]);
   });
 

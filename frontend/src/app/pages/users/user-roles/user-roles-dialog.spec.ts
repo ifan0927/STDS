@@ -294,9 +294,15 @@ describe('UserRolesDialog', () => {
       const shown = await open(amy);
       const amySave = save(shown, amyId);
       button(shown, '取消')!.click();
-      // Still closing, so not cancelled yet.
-      expect(amySave.cancelled).toBe(false);
-      answer(amySave);
+      // Cancelled the moment it starts to close, while it is still on
+      // screen: the answer can no longer arrive.
+      expect(document.querySelector('.ant-modal')).toBe(shown);
+      expect(amySave.cancelled).toBe(true);
+      expect(() => answer(amySave)).toThrow('Cannot flush a cancelled request.');
+      await settle();
+      // Nothing changed: no alert, the boxes still locked.
+      expect(shown.querySelector('nz-alert')).toBeNull();
+      expect(checkbox(shown, '管理員').disabled).toBe(true);
       await closed();
       expect(saved).toEqual([]);
       expect(success).not.toHaveBeenCalled();

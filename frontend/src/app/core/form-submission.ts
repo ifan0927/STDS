@@ -8,11 +8,14 @@ import {
   untracked,
   WritableSignal,
 } from '@angular/core';
-import { AbstractControl, FormGroup } from '@angular/forms';
+import { FormGroup } from '@angular/forms';
 import { Observable, Subscription } from 'rxjs';
 
 import { IdempotentSubmission, outcomeUnknownReason } from './idempotency-key';
 import { readProblem, showProblemOnForm } from './problem';
+
+// Pages use it in applyEditable; they import it with FormSubmission.
+export { setEditable } from './set-editable';
 
 /** What FormSubmission uses of a form's IdempotentSubmission. */
 export type Resendable<Result> = Pick<
@@ -124,6 +127,8 @@ export class FormSubmission<Resent = unknown> {
   private readonly canSend: Signal<boolean>;
   /** The request in flight and the record it was sent for, so it can be cancelled. */
   private inFlight: { record: unknown; subscription: Subscription } | undefined;
+  /** Set by abandon(): nothing is sent any more. */
+  private abandoned = false;
 
   constructor(private readonly options: FormSubmissionOptions<Resent>) {
     const { record, canSave, idempotent } = options;
@@ -166,7 +171,7 @@ export class FormSubmission<Resent = unknown> {
    */
   send<Result>(request: () => Observable<Result>, saved: (result: Result) => void): void {
     // While the last create's outcome is unknown only resend() may send.
-    if (!this.canSend() || this.outcomeUnknown()) {
+    if (this.abandoned || !this.canSend() || this.outcomeUnknown()) {
       return;
     }
     if (!this.sentForRecord()) {
@@ -179,10 +184,20 @@ export class FormSubmission<Resent = unknown> {
   /** Sends the create whose outcome is unknown again, unchanged (IdempotentSubmission.resend). */
   resend(saved: (result: Resent) => void): void {
     const { idempotent } = this.options;
-    if (!idempotent || !this.canSend() || !this.outcomeUnknown()) {
+    if (this.abandoned || !idempotent || !this.canSend() || !this.outcomeUnknown()) {
       return;
     }
     this.run(idempotent.resend(), saved);
+  }
+
+  /**
+   * Stops for good: cancels the request in flight, dropping its answer (success or refusal),
+   * and sends nothing more. Nothing on screen changes: no error, the fields stay as they are.
+   * For a form going away but not destroyed yet: DialogForm calls it as its dialog starts to close.
+   */
+  abandon(): void {
+    this.abandoned = true;
+    this.cancel();
   }
 
   private run<Result>(request: Observable<Result>, saved: (result: Result) => void): void {
@@ -230,19 +245,5 @@ export class FormSubmission<Resent = unknown> {
   private cancel(): void {
     this.inFlight?.subscription.unsubscribe();
     this.inFlight = undefined;
-  }
-}
-
-/**
- * Enables or disables a control (or a whole form) only when its state
- * differs. enable() and disable() re-run the control's validators, which
- * drops the backend's errors on it; so applyEditable running again with
- * the same answer leaves those errors in place.
- */
-export function setEditable(control: AbstractControl, editable: boolean): void {
-  if (editable && control.disabled) {
-    control.enable();
-  } else if (!editable && control.enabled) {
-    control.disable();
   }
 }
