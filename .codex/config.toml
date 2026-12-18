@@ -26,6 +26,9 @@ extends = ":workspace"
 [permissions.stds.filesystem]
 "~/.ssh" = "deny"
 "~/.config/gh" = "deny"
+# Build caches that make check writes outside the repository (macOS paths).
+"~/Library/Caches/go-build" = "write"
+"~/Library/Caches/golangci-lint" = "write"
 
 [permissions.stds.filesystem.":workspace_roots"]
 ".env" = "deny"
