@@ -15,6 +15,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { Me } from '../../api/generated/client/model';
 import { menu } from '../../app.menu';
+import { routes } from '../../app.routes';
 import { CurrentUser } from '../../core/current-user';
 import { Shell } from './shell';
 
@@ -92,6 +93,19 @@ describe('Shell', () => {
     expect(name()).toBe('STDS');
     expect(shell.textContent).not.toContain('營運系統');
     expect(shell.querySelector('button[aria-label="展開選單"]')).not.toBeNull();
+  });
+
+  // Written out, not read from app.menu.ts: a mistyped path or action
+  // there must fail here.
+  it('links 人員管理 to /users when the backend allows platform.user.list', async () => {
+    const shell = await render({ ...amy, allowedActions: ['platform.user.list'] });
+    expect(shell.querySelector('nav a[href="/users"]')?.textContent).toContain('人員管理');
+  });
+
+  it.each(menu)('leads $label to a screen inside the shell ($path)', (entry) => {
+    const shellRoute = routes.find((route) => route.component === Shell);
+    const screens = (shellRoute?.children ?? []).map((route) => `/${route.path}`);
+    expect(screens).toContain(entry.path);
   });
 
   it.each(menu)(
