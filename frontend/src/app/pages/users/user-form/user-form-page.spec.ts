@@ -337,6 +337,46 @@ describe('UserFormPage', () => {
       again.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
     });
 
+    // One event, one alert (feedback.md): the reason goes into the warning.
+    it('shows the reason inside the warning, and the form error once the outcome is known', async () => {
+      save('/api/v1/users').error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      expect(page().querySelectorAll('nz-alert').length).toBe(1);
+      expect(page().querySelector('.ant-alert-error')).toBeNull();
+      expect(
+        page().querySelector('.ant-alert-warning .ant-alert-description')?.textContent,
+      ).toContain('無法連線到伺服器，請確認網路後再試一次。');
+
+      resend().flush(
+        {
+          type: 'about:blank',
+          title: '這個 email 已經有人使用。',
+          status: 409,
+          code: 'platform.user_email_taken',
+        },
+        { status: 409, statusText: 'Conflict', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().querySelector('.ant-alert-warning')).toBeNull();
+      expect(page().querySelector('.ant-alert-error')?.textContent).toContain(
+        '這個 email 已經有人使用。',
+      );
+    });
+
+    it('says inside the warning why a 403 to 重新送出 settles nothing', async () => {
+      save('/api/v1/users').error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      resend().flush(
+        { type: 'about:blank', title: '沒有權限', status: 403, code: 'platform.forbidden' },
+        { status: 403, statusText: 'Forbidden', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().querySelector('.ant-alert-error')).toBeNull();
+      expect(
+        page().querySelector('.ant-alert-warning .ant-alert-description')?.textContent,
+      ).toContain('目前無法確認上一次是否已儲存（您目前沒有此權限）。請回到清單確認。');
+    });
+
     it('stays read-only when the resend gets a 401', async () => {
       save('/api/v1/users').error(new ProgressEvent('error'));
       await harness.fixture.whenStable();

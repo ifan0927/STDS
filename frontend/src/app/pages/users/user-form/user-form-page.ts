@@ -139,7 +139,7 @@ export class UserFormPage {
   });
   // Both belong to the form of one id: moving to another person (the
   // router reuses this page) starts them afresh.
-  /** Messages for the top of the form, from the last failed save. */
+  /** The last failed save's messages: above the form, or in the outcome-unknown warning. */
   protected readonly formErrors = linkedSignal<string | undefined, string[]>({
     source: this.id,
     computation: () => [],

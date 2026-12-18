@@ -1,9 +1,7 @@
 <app-page-frame [title]="isNew() ? '新增人員' : '編輯人員'" [state]="state()">
   <ng-container *appPageBody>
     <app-panel width="form">
-      @for (message of formErrors(); track $index) {
-        <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
-      }
+      <!-- One alert per event: while the outcome is unknown, its reason is in the warning. -->
       @if (creation.outcomeUnknown()) {
         <nz-alert
           nzType="warning"
@@ -11,6 +9,10 @@
           nzMessage="無法確認是否已新增"
           [nzDescription]="outcomeUnknown"
         />
+      } @else {
+        @for (message of formErrors(); track $index) {
+          <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+        }
       }
       <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
         <nz-form-item>
@@ -63,6 +65,10 @@
 
 <!-- The only ways on while it is unknown whether the person was created. -->
 <ng-template #outcomeUnknown>
+  <!-- Why it is unknown: the last attempt's error, or why a 403 to 重新送出 settles nothing. -->
+  @for (message of formErrors(); track $index) {
+    <p>原因：{{ message }}</p>
+  }
   <p>
     伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。
   </p>
