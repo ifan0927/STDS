@@ -3,6 +3,7 @@ import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzEmptyModule } from 'ng-zorro-antd/empty';
 import { NzResultModule } from 'ng-zorro-antd/result';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
+import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { ViewState } from '../../core/view-state';
 
@@ -16,7 +17,7 @@ import { ViewState } from '../../core/view-state';
  */
 @Component({
   selector: 'app-view-state',
-  imports: [NzAlertModule, NzEmptyModule, NzResultModule, NzSpinModule],
+  imports: [NzAlertModule, NzEmptyModule, NzResultModule, NzSpinModule, NzTypographyModule],
   templateUrl: './view-state.html',
   styleUrl: './view-state.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
