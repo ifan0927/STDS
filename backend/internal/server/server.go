@@ -239,20 +239,29 @@ func invalidRequest(w http.ResponseWriter, r *http.Request, err error) {
 // generated handler, or "". The handler binds parameters (a page that is
 // not a number, an ID that is not a UUID, a missing header) before the
 // validator middleware runs, so these errors never reach the validator.
+// errors.As also finds them when they arrive wrapped.
 func generatedParamName(err error) string {
-	switch e := err.(type) {
-	case *apigen.InvalidParamFormatError:
-		return e.ParamName
-	case *apigen.RequiredParamError:
-		return e.ParamName
-	case *apigen.RequiredHeaderError:
-		return e.ParamName
-	case *apigen.TooManyValuesForParamError:
-		return e.ParamName
-	case *apigen.UnmarshalingParamError:
-		return e.ParamName
-	case *apigen.UnescapedCookieParamError:
-		return e.ParamName
+	var (
+		format   *apigen.InvalidParamFormatError
+		required *apigen.RequiredParamError
+		header   *apigen.RequiredHeaderError
+		tooMany  *apigen.TooManyValuesForParamError
+		unmarsh  *apigen.UnmarshalingParamError
+		cookie   *apigen.UnescapedCookieParamError
+	)
+	switch {
+	case errors.As(err, &format):
+		return format.ParamName
+	case errors.As(err, &required):
+		return required.ParamName
+	case errors.As(err, &header):
+		return header.ParamName
+	case errors.As(err, &tooMany):
+		return tooMany.ParamName
+	case errors.As(err, &unmarsh):
+		return unmarsh.ParamName
+	case errors.As(err, &cookie):
+		return cookie.ParamName
 	}
 	return ""
 }
