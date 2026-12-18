@@ -28,12 +28,14 @@ func newTestLoginServer(t *testing.T, pool *pgxpool.Pool, appEnv string, testLog
 	t.Helper()
 	box, _ := secretbox.FromBase64(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
 	handler, err := server.New(server.Config{
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Deps:   usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
-		Ready:  pool.Ping,
+		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Deps:           usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
+		Ready:          pool.Ping,
+		AllowedDomains: []string{"estate.tw"},
+		Users:          postgres.UserStore{Pool: pool},
 		Login: &server.LoginConfig{
-			BaseURL: "http://localhost:4200", AllowedDomains: []string{"estate.tw"},
-			Store: postgres.AuthStore{Pool: pool, Box: box},
+			BaseURL: "http://localhost:4200",
+			Store:   postgres.AuthStore{Pool: pool, Box: box},
 		},
 		AppEnv: appEnv, TestLogin: testLogin,
 	})

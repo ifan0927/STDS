@@ -21,6 +21,10 @@ type UserRecord struct {
 	UpdatedAt   time.Time
 }
 
+// UserStatus is domain.UserStatus. The api layer may use the domain only
+// for its error model (docs/adr/0013), so it names statuses through here.
+type UserStatus = domain.UserStatus
+
 // UserSortKey is a column the people list can be sorted by. The store
 // accepts only the keys below.
 type UserSortKey string
@@ -44,7 +48,7 @@ type UserFilter struct {
 	// ignoring case. Empty matches everyone.
 	Query string
 	// Status keeps only people with this status. Empty keeps everyone.
-	Status   domain.UserStatus
+	Status   UserStatus
 	Sort     UserSort
 	Page     int // 1-based
 	PageSize int // at least 1

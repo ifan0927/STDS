@@ -46,6 +46,7 @@ func authConfig(store platformapp.AuthStore, appEnv string, testLogin bool) serv
 	return server.Config{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
+		Users:  newMemUsers(platformapp.UserRecord{ID: "u1", Email: "u1@estate.tw", Active: true, LoggedIn: true}),
 		Ready:  func(context.Context) error { return nil },
 		Login:  &server.LoginConfig{BaseURL: "http://localhost:4200", Store: store},
 		AppEnv: appEnv, TestLogin: testLogin,

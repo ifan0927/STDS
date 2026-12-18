@@ -79,12 +79,13 @@ func run(logger *slog.Logger) error {
 
 	deps := usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now)
 	handler, err := server.New(server.Config{
-		Logger: logger,
-		Deps:   deps,
-		Ready:  pool.Ping,
+		Logger:         logger,
+		Deps:           deps,
+		AllowedDomains: allowed,
+		Users:          postgres.UserStore{Pool: pool},
+		Ready:          pool.Ping,
 		Login: &server.LoginConfig{
 			BaseURL:         baseURL,
-			AllowedDomains:  allowed,
 			BootstrapAdmins: splitList(os.Getenv("BOOTSTRAP_ADMIN_EMAILS")),
 			Provider:        provider,
 			Store:           postgres.AuthStore{Pool: pool, Box: box},

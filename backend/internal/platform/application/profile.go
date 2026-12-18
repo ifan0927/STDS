@@ -1,4 +1,3 @@
-// Package application holds the platform module's use cases.
 package application
 
 import (
@@ -10,25 +9,22 @@ import (
 // Profile describes the current actor and what they may do.
 type Profile struct {
 	UserID         string
+	Email          string
+	DisplayName    string
 	Roles          []usecase.Role
 	AllowedActions []usecase.Action
 }
 
-// Service exposes the platform module's use cases.
-type Service struct {
-	ViewProfile usecase.UseCase[struct{}, Profile]
-}
-
-// NewService builds the platform use cases.
-func NewService(deps *usecase.Deps) *Service {
-	return &Service{
-		ViewProfile: usecase.New(deps, usecase.ActionProfileView, usecase.NoAudit[struct{}, Profile](),
-			func(_ context.Context, c usecase.Call, _ struct{}) (Profile, error) {
-				return Profile{
-					UserID:         c.Actor.UserID,
-					Roles:          c.Actor.Roles,
-					AllowedActions: usecase.AllowedActions(c.Actor),
-				}, nil
-			}),
+func (u *userCases) viewProfile(ctx context.Context, c usecase.Call, _ struct{}) (Profile, error) {
+	r, err := u.store.UserByID(ctx, c.Actor.UserID)
+	if err != nil {
+		return Profile{}, err
 	}
+	return Profile{
+		UserID:         c.Actor.UserID,
+		Email:          r.Email,
+		DisplayName:    r.DisplayName,
+		Roles:          c.Actor.Roles,
+		AllowedActions: usecase.AllowedActions(c.Actor),
+	}, nil
 }

@@ -15,6 +15,7 @@ import (
 
 	"stds/backend/internal/apigen"
 	platformapi "stds/backend/internal/platform/api"
+	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/server"
 )
@@ -56,8 +57,12 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{logs: &bytes.Buffer{}}
 	handler, err := server.New(server.Config{
-		Logger:       slog.New(slog.NewJSONHandler(h.logs, nil)),
-		Deps:         usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
+		Logger: slog.New(slog.NewJSONHandler(h.logs, nil)),
+		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
+		Users: newMemUsers(
+			platformapp.UserRecord{ID: "u1", Email: "u1@estate.tw", DisplayName: "U1", Active: true, LoggedIn: true},
+			platformapp.UserRecord{ID: "u2", Email: "u2@estate.tw", DisplayName: "U2", Active: true, LoggedIn: true},
+		),
 		Ready:        func(context.Context) error { return h.ready },
 		Authenticate: authenticateFromHeader,
 	})

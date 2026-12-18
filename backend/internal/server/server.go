@@ -27,6 +27,11 @@ import (
 type Config struct {
 	Logger *slog.Logger
 	Deps   *usecase.Deps
+	// AllowedDomains are the Google Workspace domains allowed to log in.
+	// People can be created only with an email in one of them.
+	AllowedDomains []string
+	// Users stores the people administrators manage.
+	Users platformapp.UserStore
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
 	// Login serves /auth/login, /auth/callback, and /auth/logout and
@@ -44,7 +49,6 @@ type Config struct {
 // LoginConfig is the login configuration and the services login needs.
 type LoginConfig struct {
 	BaseURL         string   // public URL of the frontend, e.g. http://localhost:4200
-	AllowedDomains  []string // Workspace domains allowed to log in
 	BootstrapAdmins []string // emails eligible to become the first admin
 	Provider        platformapp.IdentityProvider
 	Store           platformapp.AuthStore
@@ -75,13 +79,16 @@ func New(cfg Config) (http.Handler, error) {
 	if err := CheckTestLogin(cfg.AppEnv, cfg.TestLogin); err != nil {
 		return nil, err
 	}
+	if cfg.Users == nil {
+		return nil, errors.New("server: no user store configured")
+	}
 	var auth *platformapi.Auth
 	if l := cfg.Login; l != nil {
 		auth = &platformapi.Auth{
 			// Sessions from the test login double are accepted only when it
 			// is enabled here.
 			App: platformapp.NewAuth(cfg.Deps, platformapp.AuthConfig{
-				AllowedDomains: l.AllowedDomains, BootstrapAdmins: l.BootstrapAdmins, TestSessions: cfg.TestLogin,
+				AllowedDomains: cfg.AllowedDomains, BootstrapAdmins: l.BootstrapAdmins, TestSessions: cfg.TestLogin,
 			}, l.Provider, l.Store),
 			BaseURL: l.BaseURL,
 			Logger:  cfg.Logger,
@@ -93,7 +100,7 @@ func New(cfg Config) (http.Handler, error) {
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(
-		handlers{Handlers: platformapi.Handlers{App: platformapp.NewService(cfg.Deps)}},
+		handlers{Handlers: platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)}},
 		nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  invalidRequest,

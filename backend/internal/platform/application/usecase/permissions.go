@@ -25,7 +25,14 @@ var roles = []Role{RoleAdmin, RoleScrivenerStaff, RoleLeasingStaff}
 
 // Use case actions: every one needs a row in the matrix.
 const (
-	ActionProfileView Action = "platform.profile.view"
+	ActionProfileView     Action = "platform.profile.view"
+	ActionUserList        Action = "platform.user.list"
+	ActionUserView        Action = "platform.user.view"
+	ActionUserCreate      Action = "platform.user.create"
+	ActionUserUpdate      Action = "platform.user.update" // the email and display name
+	ActionUserDeactivate  Action = "platform.user.deactivate"
+	ActionUserAssignRoles Action = "platform.user.assign_roles"
+	ActionRoleList        Action = "platform.role.list"
 )
 
 // AuditRule says whether an action's successful executions are audited.
@@ -56,7 +63,14 @@ type Permission struct {
 // matrix lists every use case action, who may perform it, and whether it is
 // audited. This file is a protected path: changes need the owner's review.
 var matrix = map[Action]Permission{
-	ActionProfileView: {AllActors: true, Audit: NotAudited},
+	ActionProfileView:     {AllActors: true, Audit: NotAudited},
+	ActionUserList:        {Roles: []Role{RoleAdmin}, Audit: NotAudited},
+	ActionUserView:        {Roles: []Role{RoleAdmin}, Audit: NotAudited},
+	ActionUserCreate:      {Roles: []Role{RoleAdmin}, Audit: Audited},
+	ActionUserUpdate:      {Roles: []Role{RoleAdmin}, Audit: Audited},
+	ActionUserDeactivate:  {Roles: []Role{RoleAdmin}, Audit: Audited},
+	ActionUserAssignRoles: {Roles: []Role{RoleAdmin}, Audit: Audited},
+	ActionRoleList:        {Roles: []Role{RoleAdmin}, Audit: NotAudited},
 }
 
 // Exempt operation actions: operations that run without a logged-in actor
