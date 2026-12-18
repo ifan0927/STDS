@@ -89,8 +89,12 @@ describe('UserFormPage', () => {
     return field(label).closest<HTMLElement>('nz-form-item')!;
   }
 
+  // Types as a person would: a disabled field takes no input.
   function type(label: string, value: string): void {
     const input = field(label);
+    if (input.disabled) {
+      return;
+    }
     input.value = value;
     input.dispatchEvent(new Event('input'));
   }
@@ -230,6 +234,50 @@ describe('UserFormPage', () => {
       await harness.fixture.whenStable();
       expect(resendButton()!.disabled).toBe(true);
       retry.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    // No change detection runs between the actions below: the page must
+    // lock itself when it sends, not when it next renders.
+    it('locks the fields the moment it sends, so the form keeps what was sent', async () => {
+      saveButton()!.click();
+      const first = http.expectOne('/api/v1/users');
+      expect(field('顯示名稱').disabled).toBe(true);
+      type('顯示名稱', 'Dan');
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      expect(page().textContent).toContain('無法確認是否已新增');
+      expect(field('顯示名稱').value).toBe('Cat');
+      const retry = resend();
+      expect(retry.request.body).toEqual({ email: 'cat@example.com', displayName: 'Cat' });
+      retry.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('sends once when 儲存 is pressed twice before the page renders', () => {
+      saveButton()!.click();
+      saveButton()!.click();
+      // expectOne fails if there were two requests (and two keys).
+      http
+        .expectOne('/api/v1/users')
+        .flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('resends once when 重新送出 is pressed twice before the page renders', async () => {
+      save('/api/v1/users').error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      resendButton()!.click();
+      resendButton()!.click();
+      http
+        .expectOne('/api/v1/users')
+        .flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('sends nothing when the form is submitted while the outcome is unknown', async () => {
+      save('/api/v1/users').error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      page().querySelector('form')!.dispatchEvent(new Event('submit'));
+      http.expectNone('/api/v1/users');
+      expect(page().textContent).toContain('無法確認是否已新增');
     });
 
     it('stays read-only when the resend is refused for lack of permission', async () => {

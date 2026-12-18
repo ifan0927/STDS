@@ -117,7 +117,20 @@ export class UserFormPage {
     effect(() => this.applyLocks());
   }
 
+  /**
+   * Whether a request may be sent now: the backend allows saving, and no
+   * request is in flight. Checked by save() and resend() themselves, not
+   * only by the buttons: a second click (or Enter) can arrive before the
+   * page renders the disabled button, and would send a second request,
+   * for a create with a second key.
+   */
+  private readonly canSend = computed(() => this.canSave() && !this.saving());
+
   protected save(): void {
+    // While the last create's outcome is unknown only 重新送出 may send.
+    if (!this.canSend() || this.creation.outcomeUnknown()) {
+      return;
+    }
     // getRawValue includes a locked email: the contract wants both fields.
     const details = this.form.getRawValue();
     const id = this.id();
@@ -126,6 +139,9 @@ export class UserFormPage {
 
   /** 重新送出: the create whose outcome is unknown, unchanged. */
   protected resend(): void {
+    if (!this.canSend() || !this.creation.outcomeUnknown()) {
+      return;
+    }
     this.send(this.creation.resend());
   }
 
@@ -143,6 +159,10 @@ export class UserFormPage {
 
   private send(request: Observable<unknown>): void {
     this.saving.set(true);
+    // Lock now, not at the effect's next run: until then the person could
+    // still type, and the form would show something other than what was
+    // sent (and what a resend sends).
+    this.applyLocks();
     this.formErrors.set([]);
     request.subscribe({
       next: () => {
