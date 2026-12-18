@@ -13,6 +13,9 @@
 //	TOKEN_ENCRYPTION_KEY    base64 32-byte key for stored refresh tokens
 //	AUTH_TEST_LOGIN         "true" enables the test login double (testlogin builds, non-production only)
 //	STATIC_DIR              built frontend to serve (optional; e.g. frontend/dist/stds/browser)
+//
+// With the test login double enabled, the Google settings may be left out
+// together: the server then runs without Google login (end-to-end tests).
 package main
 
 import (
@@ -27,6 +30,7 @@ import (
 	"syscall"
 	"time"
 
+	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/google"
 	"stds/backend/internal/platform/infrastructure/postgres"
@@ -51,11 +55,18 @@ func run(logger *slog.Logger) error {
 	testLogin := os.Getenv("AUTH_TEST_LOGIN") == "true"
 	baseURL := strings.TrimRight(os.Getenv("APP_BASE_URL"), "/")
 	allowed := splitList(os.Getenv("GOOGLE_ALLOWED_DOMAINS"))
-	if err := require(map[string]string{
+	clientID, clientSecret := os.Getenv("GOOGLE_CLIENT_ID"), os.Getenv("GOOGLE_CLIENT_SECRET")
+	required := map[string]string{
 		"APP_BASE_URL": baseURL, "DATABASE_URL": os.Getenv("DATABASE_URL"),
-		"GOOGLE_CLIENT_ID": os.Getenv("GOOGLE_CLIENT_ID"), "GOOGLE_CLIENT_SECRET": os.Getenv("GOOGLE_CLIENT_SECRET"),
 		"GOOGLE_ALLOWED_DOMAINS": strings.Join(allowed, ","), "TOKEN_ENCRYPTION_KEY": os.Getenv("TOKEN_ENCRYPTION_KEY"),
-	}); err != nil {
+	}
+	// Google is required unless only the test login double is used; server.New
+	// allows that only in testlogin builds with APP_ENV development or test.
+	useGoogle := !testLogin || clientID != "" || clientSecret != ""
+	if useGoogle {
+		required["GOOGLE_CLIENT_ID"], required["GOOGLE_CLIENT_SECRET"] = clientID, clientSecret
+	}
+	if err := require(required); err != nil {
 		return err
 	}
 
@@ -68,14 +79,16 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	provider, err := google.New(ctx, google.Config{
-		ClientID:       os.Getenv("GOOGLE_CLIENT_ID"),
-		ClientSecret:   os.Getenv("GOOGLE_CLIENT_SECRET"),
-		RedirectURL:    baseURL + "/auth/callback",
-		AllowedDomains: allowed,
-	})
-	if err != nil {
-		return err
+	var provider platformapp.IdentityProvider // nil: no Google login
+	if useGoogle {
+		if provider, err = google.New(ctx, google.Config{
+			ClientID:       clientID,
+			ClientSecret:   clientSecret,
+			RedirectURL:    baseURL + "/auth/callback",
+			AllowedDomains: allowed,
+		}); err != nil {
+			return err
+		}
 	}
 
 	deps := usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now)
@@ -109,7 +122,7 @@ func run(logger *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	logger.Info("listening", "addr", srv.Addr, "app_env", appEnv, "test_login", testLogin)
+	logger.Info("listening", "addr", srv.Addr, "app_env", appEnv, "test_login", testLogin, "google_login", useGoogle)
 
 	select {
 	case err := <-errc:

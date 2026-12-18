@@ -39,6 +39,10 @@ func (s *testSessionStore) TouchSession(context.Context, string, time.Time, time
 	return true, nil
 }
 
+// googleStub stands in for Google. These tests never reach it; a call
+// panics through the nil embedded interface.
+type googleStub struct{ platformapp.IdentityProvider }
+
 // authConfig returns a server configuration whose login reads sessions from
 // store. Whether test-login sessions are accepted is decided by server.New
 // from testLogin alone; the caller has no other way to set it.
@@ -48,7 +52,7 @@ func authConfig(store platformapp.AuthStore, appEnv string, testLogin bool) serv
 		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
 		Users:  newMemUsers(platformapp.UserRecord{ID: "u1", Email: "u1@estate.tw", Active: true, LoggedIn: true}),
 		Ready:  func(context.Context) error { return nil },
-		Login:  &server.LoginConfig{BaseURL: "http://localhost:4200", Store: store},
+		Login:  &server.LoginConfig{BaseURL: "http://localhost:4200", Provider: googleStub{}, Store: store},
 		AppEnv: appEnv, TestLogin: testLogin,
 	}
 }
@@ -75,5 +79,15 @@ func TestProductionConfigRefusesExistingTestSession(t *testing.T) {
 	}
 	if !store.revoked {
 		t.Error("test-login session not revoked")
+	}
+}
+
+// Only the test login double may run without Google (end-to-end tests); a
+// server that logs people in through Google must have it.
+func TestServerRefusesLoginWithoutGoogle(t *testing.T) {
+	cfg := authConfig(&testSessionStore{}, "production", false)
+	cfg.Login.Provider = nil
+	if _, err := server.New(cfg); err == nil {
+		t.Error("server.New without an identity provider or test login = nil error, want refusal")
 	}
 }

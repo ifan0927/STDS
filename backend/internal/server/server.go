@@ -55,8 +55,10 @@ type Config struct {
 type LoginConfig struct {
 	BaseURL         string   // public URL of the frontend, e.g. http://localhost:4200
 	BootstrapAdmins []string // emails eligible to become the first admin
-	Provider        platformapp.IdentityProvider
-	Store           platformapp.AuthStore
+	// Provider is Google. Nil runs the server without Google login, which
+	// New allows only together with TestLogin (end-to-end tests).
+	Provider platformapp.IdentityProvider
+	Store    platformapp.AuthStore
 }
 
 // CheckTestLogin refuses the test login double unless the binary was built
@@ -89,12 +91,19 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	var auth *platformapi.Auth
 	if l := cfg.Login; l != nil {
+		provider := l.Provider
+		if provider == nil {
+			if !cfg.TestLogin {
+				return nil, errors.New("server: login needs an identity provider unless the test login double is enabled")
+			}
+			provider = noProvider{}
+		}
 		auth = &platformapi.Auth{
 			// Sessions from the test login double are accepted only when it
 			// is enabled here.
 			App: platformapp.NewAuth(cfg.Deps, platformapp.AuthConfig{
 				AllowedDomains: cfg.AllowedDomains, BootstrapAdmins: l.BootstrapAdmins, TestSessions: cfg.TestLogin,
-			}, l.Provider, l.Store),
+			}, provider, l.Store),
 			BaseURL: l.BaseURL,
 			Logger:  cfg.Logger,
 		}
@@ -129,8 +138,10 @@ func New(cfg Config) (http.Handler, error) {
 	})
 	authenticate := cfg.Authenticate
 	if auth != nil {
-		mux.HandleFunc("GET /auth/login", auth.Login)
-		mux.HandleFunc("GET /auth/callback", auth.Callback)
+		if cfg.Login.Provider != nil {
+			mux.HandleFunc("GET /auth/login", auth.Login)
+			mux.HandleFunc("GET /auth/callback", auth.Callback)
+		}
 		mux.HandleFunc("POST /auth/logout", auth.Logout)
 		authenticate = auth.Authenticate
 	}
@@ -168,6 +179,24 @@ func New(cfg Config) (http.Handler, error) {
 	})
 
 	return platformapi.AccessLog(cfg.Logger, mux), nil
+}
+
+// noProvider stands in for Google when the server runs with only the test
+// login double. The Google login routes are not served then, so it is only
+// asked to confirm accounts of Google sessions already in the database; it
+// cannot, and such a session ends after the usual grace period.
+type noProvider struct{}
+
+var errNoProvider = errors.New("google login is not configured")
+
+func (noProvider) AuthURL(string, string, string, bool) string { return "" }
+
+func (noProvider) Exchange(context.Context, string, string, string) (platformapp.LoginResult, error) {
+	return platformapp.LoginResult{}, errNoProvider
+}
+
+func (noProvider) Verify(context.Context, string) error {
+	return fmt.Errorf("%w: %w", platformapp.ErrIdentityUnavailable, errNoProvider)
 }
 
 // validator checks requests against the contract before handlers run.
