@@ -14,7 +14,7 @@
           <nz-descriptions-item nzTitle="Email">{{ person.value().email }}</nz-descriptions-item>
         </nz-descriptions>
 
-        @for (message of formErrors(); track $index) {
+        @for (message of submission.formErrors(); track $index) {
           <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
         }
         <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
@@ -31,7 +31,15 @@
           </nz-form-item>
           <div nz-flex nzGap="small">
             @if (canSave()) {
-              <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
+              <button
+                nz-button
+                nzType="primary"
+                type="submit"
+                [nzLoading]="submission.saving()"
+                [disabled]="submission.saving()"
+              >
+                儲存
+              </button>
             }
             <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
           </div>

@@ -1,9 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { NzMessageService } from 'ng-zorro-antd/message';
 
 import type { User } from '../../../api/generated/client/model';
 import { UserRolesPage } from './user-roles-page';
@@ -15,6 +20,8 @@ class Elsewhere {}
 const amyId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0001';
 const bobId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0002';
 const selfId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0003';
+
+const problemHeaders = { 'Content-Type': 'application/problem+json' };
 
 const amy: User = {
   id: amyId,
@@ -77,6 +84,12 @@ describe('UserRolesPage', () => {
 
   function saveButton(): HTMLButtonElement | undefined {
     return [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === '儲存');
+  }
+
+  // Presses 儲存 and returns the request it sends for the person `id`.
+  function save(id: string): TestRequest {
+    saveButton()!.click();
+    return http.expectOne(`/api/v1/users/${id}/roles`);
   }
 
   it('shows the person and checks their current roles', async () => {
@@ -161,6 +174,107 @@ describe('UserRolesPage', () => {
     await open({ ...amy, allowedActions: [] });
     expect(checkbox('管理員').disabled).toBe(true);
     expect(saveButton()).toBeUndefined();
+  });
+
+  it('locks the boxes while saving, and unlocks them after a refusal', async () => {
+    await open(amy);
+    const request = save(amyId);
+    await harness.fixture.whenStable();
+    expect(checkbox('管理員').disabled).toBe(true);
+    request.flush(
+      { type: 'about:blank', title: '資料有誤', status: 422, code: 'platform.invalid_input' },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    expect(checkbox('管理員').disabled).toBe(false);
+  });
+
+  it('sends one request when 儲存 is pressed twice before the page renders', async () => {
+    await open(amy);
+    saveButton()!.click();
+    saveButton()!.click();
+    // expectOne fails if there were two requests.
+    http.expectOne(`/api/v1/users/${amyId}/roles`).flush(amy);
+    await harness.fixture.whenStable();
+  });
+
+  describe('a save for a person the page has left', () => {
+    const bob: User = {
+      ...amy,
+      id: bobId,
+      email: 'bob@example.com',
+      displayName: 'Bob',
+      roles: [],
+    };
+    const rolesRefused = {
+      type: 'about:blank',
+      title: '資料有誤',
+      status: 422,
+      code: 'platform.invalid_input',
+      errors: [{ field: 'roles', code: 'platform.role_unknown', message: '角色不存在' }],
+    };
+    let success: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+    });
+
+    // Bob's page as it should be: still there, editable, nothing from Amy's save.
+    async function expectBobUntouched(): Promise<void> {
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe(`/users/${bobId}/roles?q=a`);
+      expect(success).not.toHaveBeenCalled();
+      expect(page().textContent).toContain('bob@example.com');
+      expect(checkbox('管理員').checked).toBe(false);
+      expect(checkbox('管理員').disabled).toBe(false);
+      expect(page().querySelector('nz-alert')).toBeNull();
+      expect(page().querySelector('nz-form-item')!.textContent).not.toContain('角色不存在');
+    }
+
+    it('is cancelled when the page moves to another person', async () => {
+      await open(amy);
+      const amySave = save(amyId);
+      // The router reuses the page; the roles stay loaded.
+      await harness.navigateByUrl(`/users/${bobId}/roles?q=a`);
+      http.expectOne(`/api/v1/users/${bobId}`).flush(bob);
+      expect(amySave.cancelled).toBe(true);
+      await expectBobUntouched();
+    });
+
+    it.each([
+      ['a success', (amySave: TestRequest) => amySave.flush(amy)],
+      [
+        'a refusal',
+        (amySave: TestRequest) =>
+          amySave.flush(rolesRefused, {
+            status: 422,
+            statusText: 'Unprocessable',
+            headers: problemHeaders,
+          }),
+      ],
+    ])('drops %s that arrives after the move, before the page rendered', async (_, answer) => {
+      await open(amy);
+      const amySave = save(amyId);
+      await TestBed.inject(Router).navigateByUrl(`/users/${bobId}/roles?q=a`);
+      // The page has not rendered since, so it has not cancelled yet.
+      expect(amySave.cancelled).toBe(false);
+      answer(amySave);
+      // Renders now, which starts loading Bob.
+      TestBed.tick();
+      http.expectOne(`/api/v1/users/${bobId}`).flush(bob);
+      await expectBobUntouched();
+    });
+
+    it('neither navigates nor says 已儲存 once the person has left the page', async () => {
+      await open(amy);
+      const amySave = save(amyId);
+      await harness.navigateByUrl('/elsewhere');
+      // Its answer can no longer reach a page that is gone.
+      expect(amySave.cancelled).toBe(true);
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/elsewhere');
+      expect(success).not.toHaveBeenCalled();
+    });
   });
 
   // The generated client puts the id into the request's path as it is, so

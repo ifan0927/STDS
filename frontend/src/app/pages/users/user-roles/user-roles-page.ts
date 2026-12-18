@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -20,8 +13,10 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { PlatformService } from '../../../api/generated/client';
 import type { Role } from '../../../api/generated/client/model';
 import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
+import { fillOncePerRecord } from '../../../core/fill-once-per-record';
+import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { checkedPathParam } from '../../../core/path-param';
-import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
+import { serverErrors } from '../../../core/problem';
 import { viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
@@ -107,23 +102,26 @@ export class UserRolesPage {
   protected readonly form = new FormGroup({
     roles: new FormControl<Role[]>([], { nonNullable: true }),
   });
-  /** Messages for the top of the form, from the last failed save. */
-  protected readonly formErrors = signal<string[]>([]);
-  protected readonly saving = signal(false);
   protected readonly serverErrors = serverErrors;
 
+  /**
+   * Sends the boxes for the person on screen, and shows the answer: its
+   * `saving` and `formErrors` belong to that person, and moving to another
+   * one (the router reuses this page) or leaving cancels the request in
+   * flight (core/form-submission.ts has the rules).
+   */
+  protected readonly submission = new FormSubmission({
+    record: this.id,
+    form: this.form,
+    canSave: this.canSave,
+    // Locked while the submission says so, e.g. when the page is read-only.
+    applyEditable: (editable) => setEditable(this.form, editable),
+  });
+
   constructor() {
-    // Check the person's current roles once loaded; lock the boxes if read-only.
-    effect(() => {
-      if (this.person.hasValue()) {
-        this.form.setValue({ roles: this.person.value().roles });
-      }
-      if (this.canSave()) {
-        this.form.enable();
-      } else {
-        this.form.disable();
-      }
-    });
+    // Check the person's current roles once loaded; not again when they
+    // reload, which would undo the boxes the person changed.
+    fillOncePerRecord(this.id, this.person, ({ roles }) => this.form.setValue({ roles }));
   }
 
   protected save(): void {
@@ -132,18 +130,14 @@ export class UserRolesPage {
       return;
     }
     const { id } = this.person.value();
-    this.saving.set(true);
-    this.formErrors.set([]);
     // The full set of checked roles: the contract replaces, it does not add.
-    this.api.assignUserRoles(id, this.form.getRawValue()).subscribe({
-      next: () => {
+    const roles = this.form.getRawValue();
+    this.submission.send(
+      () => this.api.assignUserRoles(id, roles),
+      () => {
         this.message.success('已儲存');
         void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });
       },
-      error: (error: unknown) => {
-        this.saving.set(false);
-        this.formErrors.set(showProblemOnForm(this.form, readProblem(error)));
-      },
-    });
+    );
   }
 }
