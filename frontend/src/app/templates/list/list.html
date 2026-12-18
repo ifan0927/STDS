@@ -1,19 +1,23 @@
-<!-- Stays when the list fails to load, so the conditions can always change. -->
-<ng-content select="[listFilters]" />
+<app-panel>
+  <!-- Stays when the list fails to load, so the conditions can always change. -->
+  <ng-content select="[listFilters]" />
 
-@if (failure(); as failure) {
-  <app-view-state [state]="failure" />
-} @else {
-  <nz-table
-    [nzData]="rows()"
-    [nzFrontPagination]="false"
-    [nzTotal]="total()"
-    [nzPageIndex]="page()"
-    [nzPageSize]="pageSize()"
-    [nzLoading]="loading()"
-    [nzNoResult]="emptyText()"
-    (nzPageIndexChange)="pageChange.emit($event)"
-  >
-    <ng-container [appTableContent]="table().template" />
-  </nz-table>
-}
+  @if (failure(); as failure) {
+    <app-view-state [state]="failure" />
+  } @else {
+    <nz-table
+      nzSize="middle"
+      nzTableLayout="fixed"
+      [nzData]="rows()"
+      [nzFrontPagination]="false"
+      [nzTotal]="total()"
+      [nzPageIndex]="page()"
+      [nzPageSize]="pageSize()"
+      [nzLoading]="loading()"
+      [nzNoResult]="noResult()"
+      (nzPageIndexChange)="pageChange.emit($event)"
+    >
+      <ng-container [appTableContent]="table().template" />
+    </nz-table>
+  }
+</app-panel>

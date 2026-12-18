@@ -13,6 +13,7 @@ import { ViewState } from '../../core/view-state';
   selector: 'app-view-state',
   imports: [NzAlertModule, NzResultModule, NzSpinModule],
   templateUrl: './view-state.html',
+  styleUrl: './view-state.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ViewStateDisplay {

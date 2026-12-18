@@ -1,0 +1,6 @@
+/* The spinner sits in the middle of its block, not at its left edge. */
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 0;
+}

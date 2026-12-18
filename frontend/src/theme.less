@@ -1,0 +1,77 @@
+// STDS theme. The only file that defines colours and corner radii; see docs/adr/0019.
+// Steps are computed in OKLCH (even lightness steps, hue 264) and written as hex,
+// because Less cannot compute OKLCH. A step is not tuned by hand: changing one
+// means recomputing its scale and rechecking the contrasts in the skill's color.md.
+
+// 1. Primitives: raw steps. Only section 2 may use them.
+@stds-primary-50: #f3f7fe;
+@stds-primary-100: #e5edfe;
+@stds-primary-200: #ccddff;
+@stds-primary-300: #a7c4ff;
+@stds-primary-400: #76a2fe;
+@stds-primary-500: #5080eb;
+@stds-primary-600: #3461c9;
+@stds-primary-700: #254ba5;
+@stds-primary-800: #19377f;
+@stds-primary-900: #10275d;
+@stds-primary-950: #08173d;
+@stds-neutral-0: #ffffff;
+@stds-neutral-50: #f8fafe;
+@stds-neutral-100: #f2f4f9;
+@stds-neutral-150: #edeff3;
+@stds-neutral-200: #e6e8ec;
+@stds-neutral-300: #d5d7db;
+@stds-neutral-400: #acaeb2;
+@stds-neutral-500: #84868a;
+@stds-neutral-600: #616367;
+@stds-neutral-700: #46484b;
+@stds-neutral-800: #2c2e31;
+@stds-neutral-900: #191b1d;
+@stds-neutral-950: #0c0d10;
+
+// 2. Semantic: ng-zorro's theme variables, given our primitives. Components
+// take their colours from these; nothing here changes sizes or spacing.
+@import '../node_modules/ng-zorro-antd/ng-zorro-antd.less';
+
+// The one accent: primary buttons, links, the selected menu entry, focus.
+@primary-color: @stds-primary-600;
+@link-color: @stds-primary-600;
+@primary-1: @stds-primary-50;
+@primary-2: @stds-primary-100;
+@primary-3: @stds-primary-200;
+@primary-4: @stds-primary-300;
+@primary-5: @stds-primary-500;
+@primary-7: @stds-primary-700;
+
+// Text: 17:1, and 6:1 for secondary text, on the surface.
+@heading-color: @stds-neutral-950;
+@text-color: @stds-neutral-900;
+@text-color-secondary: @stds-neutral-600;
+
+// Surfaces: the page, and what sits on it (panels, sider, inputs, menus).
+@layout-body-background: @stds-neutral-150;
+@component-background: @stds-neutral-50;
+@layout-sider-background-light: @component-background;
+@layout-trigger-background-light: @component-background;
+@background-color-light: @stds-neutral-100;
+@background-color-base: @stds-neutral-150;
+@item-hover-bg: @background-color-base;
+
+// Lines.
+@border-color-base: @stds-neutral-300;
+@border-color-split: @stds-neutral-200;
+
+// Shape: one radius for controls and panels, a larger one for dialogs.
+// These two are the only non-colour values this file sets.
+@border-radius-base: 6px;
+@modal-border-radius: 8px;
+
+// The veil behind a dialog. At 45% the dialog stands 3:1 against it.
+@modal-mask-bg: fade(@stds-neutral-950, 45%);
+
+// 3. For template CSS, which cannot read Less variables.
+:root {
+  --stds-surface: @component-background;
+  --stds-line: @stds-neutral-300;
+  --stds-radius: @border-radius-base;
+}

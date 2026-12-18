@@ -4,7 +4,6 @@ import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzLayoutModule } from 'ng-zorro-antd/layout';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
-import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import { menu } from '../../app.menu';
 import { CurrentUser } from '../../core/current-user';
@@ -25,7 +24,6 @@ import { LogoutButton } from '../../layout/logout-button/logout-button';
     NzIconModule,
     NzLayoutModule,
     NzMenuModule,
-    NzTagModule,
     LogoutButton,
   ],
   templateUrl: './shell.html',

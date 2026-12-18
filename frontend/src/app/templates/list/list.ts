@@ -9,6 +9,7 @@ import {
 import { NzTableModule } from 'ng-zorro-antd/table';
 
 import { errorState } from '../../core/view-state';
+import { Panel } from '../panel/panel';
 import { ViewStateDisplay } from '../view-state/view-state';
 import { ListTable } from './list-table';
 import { TableContent } from './table-content';
@@ -31,7 +32,7 @@ import { TableContent } from './table-content';
  */
 @Component({
   selector: 'app-list',
-  imports: [NzTableModule, TableContent, ViewStateDisplay],
+  imports: [NzTableModule, Panel, TableContent, ViewStateDisplay],
   templateUrl: './list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -52,6 +53,11 @@ export class List {
   readonly pageChange = output<number>();
 
   protected readonly table = contentChild.required(ListTable);
+  /**
+   * The table's text when it has no rows. During the first load there are
+   * none yet either, and `emptyText` would claim that nothing matches.
+   */
+  protected readonly noResult = computed(() => (this.loading() ? '載入中' : this.emptyText()));
   /** What to show in place of the table; null while the table shows. */
   protected readonly failure = computed(() => {
     const error = this.error();

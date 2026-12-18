@@ -1,4 +1,4 @@
-<div nz-flex nzJustify="space-between" nzAlign="center">
+<div class="header" nz-flex nzJustify="space-between" nzAlign="center" nzGap="middle">
   <div nz-flex nzAlign="center" nzGap="small">
     <ng-content select="[pageScope]" />
     <h1>{{ title() }}</h1>
@@ -10,7 +10,11 @@
 </div>
 
 @if (state().kind === 'ready') {
-  <ng-container [ngTemplateOutlet]="body().template" />
+  <div class="body">
+    <ng-container [ngTemplateOutlet]="body().template" />
+  </div>
 } @else {
-  <app-view-state [state]="state()" />
+  <app-panel>
+    <app-view-state [state]="state()" />
+  </app-panel>
 }

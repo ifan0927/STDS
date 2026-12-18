@@ -1,0 +1,25 @@
+/* 16px between the header and the body. */
+.header {
+  margin-bottom: 16px;
+}
+
+/*
+  ng-zorro sets no size on a bare h1, so the browser's 28px and 0.5em bottom
+  margin would apply; the margin alone pushes the actions 7px below the title.
+*/
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 32px;
+}
+
+/*
+  The blocks of a page (panels, a list, a grid of panels) stack 24px apart.
+  One column that may shrink, so a wide table fits instead of growing past it.
+*/
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}

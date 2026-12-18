@@ -4,6 +4,7 @@ import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { ViewState } from '../../core/view-state';
+import { Panel } from '../panel/panel';
 import { ViewStateDisplay } from '../view-state/view-state';
 import { PageBody } from './page-body';
 
@@ -24,8 +25,9 @@ import { PageBody } from './page-body';
  */
 @Component({
   selector: 'app-page-frame',
-  imports: [NgTemplateOutlet, NzFlexModule, NzTypographyModule, ViewStateDisplay],
+  imports: [NgTemplateOutlet, NzFlexModule, NzTypographyModule, Panel, ViewStateDisplay],
   templateUrl: './page-frame.html',
+  styleUrl: './page-frame.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PageFrame {

@@ -2,7 +2,9 @@
 @let current = state();
 @switch (current.kind) {
   @case ('loading') {
-    <nz-spin nzSimple nzTip="載入中" />
+    <div class="loading">
+      <nz-spin nzSimple nzTip="載入中" />
+    </div>
   }
   @case ('empty') {
     <nz-result nzStatus="404" [nzTitle]="current.title" [nzSubTitle]="current.description" />

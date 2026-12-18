@@ -5,14 +5,41 @@
 
 /* As tall as the header beside it, so the menu starts below the header line. */
 .system-name {
-  height: 64px;
+  height: 48px;
   overflow: hidden;
-  color: #fff;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 64px;
-  text-align: center;
+  line-height: 48px;
+  /* Starts where the menu's entries start. */
+  padding-left: 24px;
   white-space: nowrap;
+}
+
+/* The folded sider is 80px wide: the short name sits in its middle. */
+.system-name.folded {
+  padding-left: 0;
+  text-align: center;
+}
+
+/*
+  A thin bar in the surface colour. Its content ends where the page's
+  content ends: 24px from the window's edge. A hairline separates it from the
+  page. Both colours come from theme.less.
+*/
+.header {
+  height: 48px;
+  padding: 0 24px;
+  background: var(--stds-surface);
+  border-bottom: 1px solid var(--stds-line);
+}
+
+.header-content {
+  height: 100%;
+}
+
+/* One hairline between the menu and everything to its right. */
+.sider {
+  border-right: 1px solid var(--stds-line);
 }
 
 .content {
