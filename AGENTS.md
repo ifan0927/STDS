@@ -39,6 +39,6 @@ For agents working in this repository. Only what cannot be read from the code or
 - One work item or story at a time.
 - When a coordinator delegates to you, do not start other agents.
 - Writing tests, and any work that touches a protected path, is done by Claude Code only.
-- Codex does read-only cross-review. It may implement work outside protected paths once `.codex/config.toml` has been verified on the machine, as listed in the pull request that added it.
+- Codex reviews only and never implements here: its file-editing tool ignores the read-only paths in `.codex/config.toml`. Start it with `codex -c default_permissions=stds-review`.
 - Cross-review is done by the other vendor's model and changes nothing. Check the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
 - While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.

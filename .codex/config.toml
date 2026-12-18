@@ -5,8 +5,13 @@
 # path, so protected directories are read-only here: an agent that needs to
 # change one stops and reports instead.
 #
-# Not covered: test files (*_test.go, *.spec.ts, *.e2e.ts) and the other
-# single files listed in .github/CODEOWNERS. Review guards those.
+# Known gap (verified on codex-cli 0.179.0): the read-only paths below stop
+# shell commands, but Codex's file-editing tool (apply_patch) still writes to
+# them. So Codex does not implement in this repository; it reviews only, with
+# the stds-review profile:  codex -c default_permissions=stds-review
+#
+# Not covered either: test files (*_test.go, *.spec.ts, *.e2e.ts) and the
+# other single files listed in .github/CODEOWNERS. Review guards those.
 # Do not set sandbox_mode here; it would take the place of the profile.
 
 default_permissions = "stds"
@@ -22,6 +27,8 @@ extends = ":workspace"
 
 [permissions.stds.filesystem.":workspace_roots"]
 ".env" = "deny"
+# Profiles that extend :workspace lose its built-in read-only .git and .codex.
+".git" = "read"
 "docs/rules" = "read"
 "api" = "read"
 "backend/migrations" = "read"
@@ -35,4 +42,18 @@ extends = ":workspace"
 "Makefile" = "read"
 
 [permissions.stds.network]
+enabled = false
+
+[permissions.stds-review]
+description = "Read-only review; no secrets; no network."
+extends = ":read-only"
+
+[permissions.stds-review.filesystem]
+"~/.ssh" = "deny"
+"~/.config/gh" = "deny"
+
+[permissions.stds-review.filesystem.":workspace_roots"]
+".env" = "deny"
+
+[permissions.stds-review.network]
 enabled = false
