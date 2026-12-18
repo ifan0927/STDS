@@ -33,9 +33,12 @@ describe('RowActions', () => {
 
   // jsdom computes no layout, but it does apply the template's styles:
   // a flex row that never wraps keeps every action on the row's one line.
+  // jsdom reports only what the styles declare, not CSS defaults.
   it('keeps the actions side by side on one line', async () => {
     const style = getComputedStyle(await render());
     expect(style.display).toBe('flex');
+    expect(style.flexDirection).toBe('row');
+    expect(style.flexWrap).toBe('nowrap');
     expect(style.whiteSpace).toBe('nowrap');
   });
 });

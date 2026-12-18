@@ -33,10 +33,12 @@ describe('FilterWidth', () => {
   });
 
   // In the filters' nz-flex row a control would otherwise grow or shrink
-  // with the row and lose its width.
+  // with the row and lose its width; a basis other than auto would take
+  // the width's place.
   it('keeps the width in a flex row', async () => {
     const control = await render();
     expect(control.style.flexGrow).toBe('0');
     expect(control.style.flexShrink).toBe('0');
+    expect(control.style.flexBasis).toBe('auto');
   });
 });

@@ -1,9 +1,13 @@
 /*
   A small link button has 7px of padding on each side; pulling the row left
   by the same amount lines the first action's text up with the header's.
+  flex-direction and flex-wrap are the defaults, stated so that the one-line
+  row is written down here (and a test can check it).
 */
 :host {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-left: -7px;
   white-space: nowrap;
