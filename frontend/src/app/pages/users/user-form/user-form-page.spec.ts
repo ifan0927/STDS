@@ -169,16 +169,19 @@ describe('UserFormPage', () => {
       first.error(new ProgressEvent('error'));
       await harness.fixture.whenStable();
 
-      // A definite answer: the first attempt saved nothing (ADR 0010).
+      // A definite answer: createUser refused, so the first attempt saved
+      // nothing (ADR 0010). The body is what the backend sends.
       resend().flush(
         {
           type: 'about:blank',
-          title: '資料有誤',
-          status: 422,
-          code: 'platform.invalid_input',
-          errors: [{ field: 'email', code: 'platform.email_taken', message: 'email 已被使用' }],
+          title: 'email 已被使用',
+          status: 409,
+          code: 'platform.user_email_taken',
+          errors: [
+            { field: 'email', code: 'platform.user_email_taken', message: 'email 已被使用' },
+          ],
         },
-        { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+        { status: 409, statusText: 'Conflict', headers: problemHeaders },
       );
       await harness.fixture.whenStable();
       expect(page().textContent).not.toContain('無法確認是否已新增');
@@ -191,6 +194,29 @@ describe('UserFormPage', () => {
       expect(next.request.body).toEqual({ email: 'cat2@example.com', displayName: 'Cat' });
       expect(next.request.headers.get('Idempotency-Key')).not.toBe(key);
       next.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('stays read-only when a proxy answers the resend with a code createUser never sends', async () => {
+      const first = save('/api/v1/users');
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      // A Problem, but not from createUser: the backend may not have seen it.
+      resend().flush(
+        { type: 'about:blank', title: 'Conflict', status: 409, code: 'gateway.conflict' },
+        { status: 409, statusText: 'Conflict', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().textContent).toContain('無法確認是否已新增');
+      expect(field('Email').disabled).toBe(true);
+      expect(saveButton()).toBeUndefined();
+
+      const again = resend();
+      expect(again.request.headers.get('Idempotency-Key')).toBe(
+        first.request.headers.get('Idempotency-Key'),
+      );
+      expect(again.request.body).toEqual(first.request.body);
+      again.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
     });
 
     it('stays read-only while the first attempt is still in progress', async () => {

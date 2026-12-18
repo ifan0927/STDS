@@ -12,21 +12,33 @@ type Outcome = 'unknown' | 'not saved';
 
 const networkFailure = new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') });
 
-function failure(status: number, code = 'platform.invalid_input'): HttpErrorResponse {
+// A Problem answer; `bodyStatus` is the Problem's own `status` field.
+function failure(status: number, code: string, bodyStatus = status): HttpErrorResponse {
   return new HttpErrorResponse({
     status,
-    error: { type: 'about:blank', title: '錯誤', status, code },
+    error: { type: 'about:blank', title: '錯誤', status: bodyStatus, code },
   });
 }
+
+// The codes the use case in these tests refuses with.
+const refusals = [
+  'platform.user_name_required',
+  'platform.user_email_invalid',
+  'platform.user_email_taken',
+  'platform.user_not_found',
+];
 
 // A submission whose requests are recorded and answered with `answer`.
 function setUp() {
   const sent: { body: Details; key: string }[] = [];
   const state = { answer: of('saved') as Observable<string> };
-  const submission = new IdempotentSubmission((body: Details, key: string) => {
-    sent.push({ body, key });
-    return state.answer;
-  });
+  const submission = new IdempotentSubmission(
+    (body: Details, key: string) => {
+      sent.push({ body, key });
+      return state.answer;
+    },
+    { refusals },
+  );
   const answerWith = (error: unknown) => (state.answer = throwError(() => error));
   const answerOk = () => (state.answer = of('saved'));
   return { submission, sent, answerWith, answerOk };
@@ -178,6 +190,30 @@ describe('IdempotentSubmission', () => {
     {
       answer: 'a 400 with a use-case code',
       error: failure(400, 'platform.user_email_invalid'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: "a proxy's 409 Problem with a code the backend never sends",
+      error: failure(409, 'gateway.conflict'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 422 platform code that is not the use case refusing',
+      error: failure(422, 'platform.invalid_input'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 409 Problem whose status is 422, with a use-case code',
+      error: failure(409, 'platform.user_name_required', 422),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 422 Problem whose status is 409, with a use-case code',
+      error: failure(422, 'platform.user_email_taken', 409),
       first: 'not saved',
       resend: 'unknown',
     },

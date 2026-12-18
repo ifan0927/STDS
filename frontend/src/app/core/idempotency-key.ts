@@ -11,12 +11,30 @@ interface Attempt<Body> {
 }
 
 /**
+ * The codes a create use case itself returns when it refuses, taken from
+ * the backend's domain codes that use case can return (its validation and
+ * its store's conflicts). Only these, on a resend, prove that the earlier
+ * attempt saved nothing; see outcomeIsUnknown.
+ */
+export interface UseCaseRefusals {
+  refusals: readonly string[];
+}
+
+/**
  * Sends a create form's submissions with an Idempotency-Key (ADR 0010).
- * Create one per form, with the request that takes the key:
+ * Create one per form, with the request that takes the key and the codes
+ * its use case refuses with:
  *
- *   private readonly creation = new IdempotentSubmission((body: UserDetails, key: string) =>
- *     this.api.createUser(body, { 'Idempotency-Key': key }),
+ *   private readonly creation = new IdempotentSubmission(
+ *     (body: UserDetails, key: string) => this.api.createUser(body, { 'Idempotency-Key': key }),
+ *     { refusals: createUserRefusals },
  *   );
+ *
+ * A form that copies this must list its own use case's refusal codes,
+ * taken from the backend's domain codes that use case can return (not the
+ * platform's codes, which are answered outside the use case). A code left
+ * out only keeps a resend's outcome unknown; a code listed wrongly could
+ * let a record be created twice.
  *
  * The rule: a submission whose outcome is unknown is resolved before
  * anything else is sent. When the backend gives no definite answer (see
@@ -35,11 +53,17 @@ interface Attempt<Body> {
  */
 export class IdempotentSubmission<Body, Result> {
   private readonly unresolved = signal<Attempt<Body> | null>(null);
+  private readonly refusals: ReadonlySet<string>;
 
   /** True while the last attempt may or may not have been saved. */
   readonly outcomeUnknown = computed(() => this.unresolved() !== null);
 
-  constructor(private readonly send: (body: Body, key: string) => Observable<Result>) {}
+  constructor(
+    private readonly send: (body: Body, key: string) => Observable<Result>,
+    { refusals }: UseCaseRefusals,
+  ) {
+    this.refusals = new Set(refusals);
+  }
 
   /** Sends `body` as a new submission, with a new key. */
   submit(body: Body): Observable<Result> {
@@ -64,30 +88,11 @@ export class IdempotentSubmission<Body, Result> {
       tap({
         next: () => this.unresolved.set(null),
         error: (error: unknown) =>
-          this.unresolved.set(outcomeIsUnknown(error, isResend) ? attempt : null),
+          this.unresolved.set(outcomeIsUnknown(error, isResend, this.refusals) ? attempt : null),
       }),
     );
   }
 }
-
-/**
- * Platform codes the backend answers before or outside the use case: the
- * login and permission checks, the router, the contract validator, the
- * Idempotency-Key checks themselves, and internal errors. None of them is
- * the use case refusing after it looked up the key, so none tells whether
- * an earlier attempt was saved. Mirrors the framework codes defined in
- * backend/internal/platform/domain/codes.go; a code added there that is
- * answered outside the use case must be added here.
- */
-const answeredOutsideTheUseCase: ReadonlySet<string> = new Set([
-  'platform.invalid_request',
-  'platform.route_not_found',
-  'platform.idempotency_key_reused',
-  'platform.idempotency_in_progress',
-  'platform.forbidden',
-  'platform.unauthenticated',
-  'platform.internal',
-]);
 
 /**
  * The statuses of a use case's refusals (domain.Kind in the backend:
@@ -104,16 +109,20 @@ const useCaseRefusalStatuses: ReadonlySet<number> = new Set([
  * Whether a failed request leaves it unknown if the backend saved it.
  * ADR 0010 fixes the backend's order: login check, permission check, then,
  * in one transaction, lock the key, look up a saved result, run the use
- * case; only successes are saved.
+ * case; only successes are saved. `refusals` are the codes the form's use
+ * case itself refuses with (UseCaseRefusals).
  *
- * | Answer                                 | First attempt | Resend    |
- * | -------------------------------------- | ------------- | --------- |
- * | no response (status 0)                 | unknown       | unknown   |
- * | not an HttpErrorResponse               | unknown       | unknown   |
- * | 5xx                                    | unknown       | unknown   |
- * | 409 `platform.idempotency_in_progress` | unknown       | unknown   |
- * | 404/409/422 Problem, use-case code     | not saved     | not saved |
- * | any other 4xx                          | not saved     | unknown   |
+ * | Answer                                       | First attempt | Resend    |
+ * | -------------------------------------------- | ------------- | --------- |
+ * | no response (status 0)                       | unknown       | unknown   |
+ * | not an HttpErrorResponse                     | unknown       | unknown   |
+ * | 5xx                                          | unknown       | unknown   |
+ * | 409 `platform.idempotency_in_progress`       | unknown       | unknown   |
+ * | 404/409/422 Problem, matching `status`,      | not saved     | not saved |
+ * |   code in `refusals`                         |               |           |
+ * | any other 4xx (including a Problem with a    | not saved     | unknown   |
+ * |   code not in `refusals`, or whose `status`  |               |           |
+ * |   differs from the HTTP status)              |               |           |
  *
  * Why each row:
  * - No response: the network dropped or the request was cut off; the
@@ -129,25 +138,33 @@ const useCaseRefusalStatuses: ReadonlySet<number> = new Set([
  *   attempt, and a refusal (from the backend, or from a proxy before it)
  *   means this one saved nothing.
  * - Resend, a use-case refusal: a 404, 409 or 422 whose body is a Problem
- *   with a code outside answeredOutsideTheUseCase comes from the use case,
- *   which runs only after the key lookup found no saved result. So the
- *   earlier attempt saved nothing.
+ *   with the same `status` and a code in `refusals` comes from the use
+ *   case, which runs only after the key lookup found no saved result. So
+ *   the earlier attempt saved nothing. The codes are an allowlist: a
+ *   denylist of the codes answered outside the use case cannot catch a
+ *   code it has never seen, such as a proxy's 409 `gateway.conflict` sent
+ *   before the request reaches the backend.
  * - Resend, any other 4xx: it does not prove the lookup ran. 401 and 403
  *   come before it; `platform.idempotency_key_reused` means a result is
  *   saved under the key; the contract validator (`invalid_request`) and the
  *   router (`route_not_found`) answer outside the use case, and the contract
- *   may have changed since the earlier attempt (a deploy); a proxy's 429 or
- *   an unreadable body may not come from the backend at all. (After a 401
- *   the interceptor loads /login, which drops this state: the person has to
+ *   may have changed since the earlier attempt (a deploy); a proxy's 409 or
+ *   429, an unreadable body, or a Problem whose `status` does not match the
+ *   response may not come from the backend at all. (After a 401 the
+ *   interceptor loads /login, which drops this state: the person has to
  *   check the list.)
  */
-function outcomeIsUnknown(error: unknown, isResend: boolean): boolean {
+function outcomeIsUnknown(
+  error: unknown,
+  isResend: boolean,
+  refusals: ReadonlySet<string>,
+): boolean {
   if (!(error instanceof HttpErrorResponse)) {
     return true;
   }
   const isClientError = error.status >= 400 && error.status < 500;
-  const code = Problem.safeParse(error.error).data?.code;
-  if (!isClientError || code === 'platform.idempotency_in_progress') {
+  const problem = Problem.safeParse(error.error).data;
+  if (!isClientError || problem?.code === 'platform.idempotency_in_progress') {
     return true;
   }
   if (!isResend) {
@@ -155,7 +172,8 @@ function outcomeIsUnknown(error: unknown, isResend: boolean): boolean {
   }
   const refusedByTheUseCase =
     useCaseRefusalStatuses.has(error.status) &&
-    code !== undefined &&
-    !answeredOutsideTheUseCase.has(code);
+    problem !== undefined &&
+    problem.status === error.status &&
+    refusals.has(problem.code);
   return !refusedByTheUseCase;
 }
