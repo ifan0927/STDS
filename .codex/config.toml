@@ -12,6 +12,10 @@
 # Cross-review uses the stds-review profile: start Codex, then choose
 # stds-review with /permissions. (Passing it with -c fails on 0.179.0.)
 #
+# Applies only when Codex is started directly. Paseo passes its own sandbox
+# setting (workspace-write for its auto mode), which overrides these
+# profiles, so Codex agents started by Paseo do not get these rules.
+#
 # Not covered: test files (*_test.go, *.spec.ts, *.e2e.ts) and the
 # other single files listed in .github/CODEOWNERS. Review guards those.
 # Do not set sandbox_mode here; it would take the place of the profile.
