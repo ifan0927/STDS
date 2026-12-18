@@ -95,16 +95,53 @@ describe('IdempotentSubmission', () => {
     expect(sent[1].key).not.toBe(sent[0].key);
   });
 
-  it('ends the unknown state on a 4xx, and the next submission uses a new key', () => {
+  it.each([
+    ['a 422', failure(422)],
+    ['a 409 email taken', failure(409, 'platform.user_email_taken')],
+    ['a 404', failure(404, 'platform.user_not_found')],
+  ])(
+    'ends the unknown state on %s to a resend, and the next submission uses a new key',
+    (_, error) => {
+      const { submission, sent, answerWith } = setUp();
+      answerWith(networkFailure);
+      run(submission.submit({ name: 'Cat' }));
+      answerWith(error);
+      run(submission.resend());
+      expect(submission.outcomeUnknown()).toBe(false);
+
+      run(submission.submit({ name: 'Cat Lin' }));
+      expect(sent[2].key).not.toBe(sent[0].key);
+    },
+  );
+
+  // The backend checks login and permission before it looks up the key
+  // (ADR 0010), so these refuse the resend, not the earlier attempt.
+  it.each([
+    ['a 401', failure(401, 'platform.unauthenticated')],
+    ['a 403', failure(403, 'platform.forbidden')],
+  ])('stays unknown on %s to a resend, and resends the same again', (_, error) => {
     const { submission, sent, answerWith } = setUp();
     answerWith(networkFailure);
     run(submission.submit({ name: 'Cat' }));
-    answerWith(failure(422));
+    answerWith(error);
     run(submission.resend());
+    expect(submission.outcomeUnknown()).toBe(true);
+
+    run(submission.resend());
+    expect(sent[2]).toEqual(sent[0]);
+  });
+
+  it.each([
+    ['a 401', failure(401, 'platform.unauthenticated')],
+    ['a 403', failure(403, 'platform.forbidden')],
+  ])('treats %s to a first attempt as definite: there is no earlier one', (_, error) => {
+    const { submission, sent, answerWith } = setUp();
+    answerWith(error);
+    run(submission.submit({ name: 'Cat' }));
     expect(submission.outcomeUnknown()).toBe(false);
 
-    run(submission.submit({ name: 'Cat Lin' }));
-    expect(sent[2].key).not.toBe(sent[0].key);
+    run(submission.submit({ name: 'Cat' }));
+    expect(sent[1].key).not.toBe(sent[0].key);
   });
 
   it('gives each form its own key', () => {

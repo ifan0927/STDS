@@ -211,6 +211,60 @@ describe('UserFormPage', () => {
       again.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
     });
 
+    it('stays read-only when the resend is refused for lack of permission', async () => {
+      const first = save('/api/v1/users');
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      // Permission is checked before the key (ADR 0010): the first attempt
+      // may still have created the person.
+      resend().flush(
+        { type: 'about:blank', title: '沒有權限', status: 403, code: 'platform.forbidden' },
+        { status: 403, statusText: 'Forbidden', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().textContent).toContain(
+        '目前無法確認上一次是否已儲存（您目前沒有此權限）。請回到清單確認。',
+      );
+      expect(page().textContent).toContain('無法確認是否已新增');
+      expect(field('Email').disabled).toBe(true);
+      expect(saveButton()).toBeUndefined();
+
+      const again = resend();
+      expect(again.request.headers.get('Idempotency-Key')).toBe(
+        first.request.headers.get('Idempotency-Key'),
+      );
+      again.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('stays read-only when the resend gets a 401', async () => {
+      save('/api/v1/users').error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      // In the app the interceptor loads /login as well; this page has none.
+      resend().flush(
+        { type: 'about:blank', title: '請先登入', status: 401, code: 'platform.unauthenticated' },
+        { status: 401, statusText: 'Unauthorized', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().textContent).toContain('無法確認是否已新增');
+      expect(field('Email').disabled).toBe(true);
+      expect(saveButton()).toBeUndefined();
+    });
+
+    it('lets the person correct the form after a 403 to the first attempt', async () => {
+      save('/api/v1/users').flush(
+        { type: 'about:blank', title: '沒有權限', status: 403, code: 'platform.forbidden' },
+        { status: 403, statusText: 'Forbidden', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      // A new key was refused: no earlier attempt exists, so nothing was saved.
+      expect(page().textContent).toContain('沒有權限');
+      expect(page().textContent).not.toContain('無法確認');
+      expect(field('Email').disabled).toBe(false);
+      expect(saveButton()).toBeDefined();
+    });
+
     it('treats a 5xx as unknown and offers the list to check', async () => {
       save('/api/v1/users').flush('<html>Bad Gateway</html>', {
         status: 502,
@@ -339,17 +393,15 @@ describe('UserFormPage', () => {
 
   it('says so when the person does not exist', async () => {
     await harness.navigateByUrl('/users/id-gone/edit');
-    http
-      .expectOne('/api/v1/users/id-gone')
-      .flush(
-        {
-          type: 'about:blank',
-          title: '找不到此人員',
-          status: 404,
-          code: 'platform.user_not_found',
-        },
-        { status: 404, statusText: 'Not Found', headers: problemHeaders },
-      );
+    http.expectOne('/api/v1/users/id-gone').flush(
+      {
+        type: 'about:blank',
+        title: '找不到此人員',
+        status: 404,
+        code: 'platform.user_not_found',
+      },
+      { status: 404, statusText: 'Not Found', headers: problemHeaders },
+    );
     await harness.fixture.whenStable();
     expect(page().textContent).toContain('找不到此人員');
     expect(page().querySelector('form')).toBeNull();

@@ -1,3 +1,4 @@
+import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -29,6 +30,15 @@ import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { pathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
+
+// A 403 to 重新送出 refuses the resend, not the first attempt: the
+// backend checks permission before it looks up the key (ADR 0010), so
+// nothing tells whether the person was created.
+const cannotCheckMessage = '目前無法確認上一次是否已儲存（您目前沒有此權限）。請回到清單確認。';
+
+function isForbidden(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === HttpStatusCode.Forbidden;
+}
 
 /**
  * 新增人員 (/users/new) and 編輯人員 (/users/:id/edit). The backend checks
@@ -140,7 +150,7 @@ export class UserFormPage {
         if (this.creation.outcomeUnknown()) {
           // The person may already exist: lock what was sent until it is resolved.
           this.form.disable();
-          this.formErrors.set([problem.message]);
+          this.formErrors.set([isForbidden(error) ? cannotCheckMessage : problem.message]);
           return;
         }
         // A definite answer: nothing was saved, so the person may correct the
