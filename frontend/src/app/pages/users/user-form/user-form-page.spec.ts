@@ -426,6 +426,84 @@ describe('UserFormPage', () => {
     expect(field('顯示名稱').value).toBe('Bob');
   });
 
+  describe('an answer for a form the person has left', () => {
+    const bob: User = { ...amy, id: 'id-bob', displayName: 'Bob' };
+    const nameRefused = {
+      type: 'about:blank',
+      title: '資料有誤',
+      status: 422,
+      code: 'platform.invalid_input',
+      errors: [{ field: 'displayName', code: 'platform.name_invalid', message: '名稱不正確' }],
+    };
+
+    // Bob's form as it should be: editable, no messages from Amy's save.
+    async function expectBobUntouched(): Promise<void> {
+      await harness.fixture.whenStable();
+      expect(field('顯示名稱').value).toBe('Bob');
+      expect(field('顯示名稱').disabled).toBe(false);
+      expect(saveButton()!.disabled).toBe(false);
+      expect(page().querySelector('nz-alert')).toBeNull();
+      expect(formItem('顯示名稱').textContent).not.toContain('名稱不正確');
+    }
+
+    it('is cancelled when the page moves to another person', async () => {
+      await edit(amy);
+      type('顯示名稱', 'Amy Lin');
+      const amySave = save('/api/v1/users/id-amy');
+      await edit(bob);
+      // Amy's answer can no longer reach Bob's form.
+      expect(amySave.cancelled).toBe(true);
+      await expectBobUntouched();
+    });
+
+    it('is dropped when it arrives after the address moved, before the page rendered', async () => {
+      await edit(amy);
+      type('顯示名稱', 'Amy Lin');
+      const amySave = save('/api/v1/users/id-amy');
+      await TestBed.inject(Router).navigateByUrl('/users/id-bob/edit');
+      // The page has not rendered since, so it has not cancelled yet.
+      expect(amySave.cancelled).toBe(false);
+      amySave.flush(nameRefused, {
+        status: 422,
+        statusText: 'Unprocessable',
+        headers: problemHeaders,
+      });
+      // Renders now, which starts loading Bob.
+      TestBed.tick();
+      http.expectOne('/api/v1/users/id-bob').flush(bob);
+      await expectBobUntouched();
+    });
+
+    it("leaves the last person's refusal behind", async () => {
+      await edit(amy);
+      save('/api/v1/users/id-amy').flush(nameRefused, {
+        status: 422,
+        statusText: 'Unprocessable',
+        headers: problemHeaders,
+      });
+      await harness.fixture.whenStable();
+      expect(page().querySelector('nz-alert')?.textContent).toContain('資料有誤');
+      await edit(bob);
+      await expectBobUntouched();
+    });
+
+    it('does not take the person away from the next new person', async () => {
+      await harness.navigateByUrl('/users/new');
+      type('Email', 'cat@example.com');
+      type('顯示名稱', 'Cat');
+      const catSave = save('/api/v1/users');
+      await harness.navigateByUrl('/users');
+      await harness.navigateByUrl('/users/new');
+      type('Email', 'dan@example.com');
+      type('顯示名稱', 'Dan');
+      // Cat's success would have navigated to the list, losing Dan.
+      expect(catSave.cancelled).toBe(true);
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/users/new');
+      expect(field('顯示名稱').value).toBe('Dan');
+    });
+  });
+
   it('locks the email of a person who has logged in', async () => {
     await edit(amy);
     expect(field('Email').disabled).toBe(true);

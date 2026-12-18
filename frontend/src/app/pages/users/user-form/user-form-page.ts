@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
-  signal,
+  linkedSignal,
+  untracked,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -17,7 +19,7 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { UserDetails } from '../../../api/generated/client/model';
@@ -91,9 +93,17 @@ export class UserFormPage {
     email: new FormControl('', { nonNullable: true }),
     displayName: new FormControl('', { nonNullable: true }),
   });
+  // Both belong to the form of one id: moving to another person (the
+  // router reuses this page) starts them afresh.
   /** Messages for the top of the form, from the last failed save. */
-  protected readonly formErrors = signal<string[]>([]);
-  protected readonly saving = signal(false);
+  protected readonly formErrors = linkedSignal<string | undefined, string[]>({
+    source: this.id,
+    computation: () => [],
+  });
+  /** Whether this form's request is in flight. */
+  protected readonly saving = linkedSignal({ source: this.id, computation: () => false });
+  /** The request in flight, so it can be cancelled; see constructor. */
+  private inFlight: Subscription | undefined;
   protected readonly serverErrors = serverErrors;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
@@ -115,6 +125,17 @@ export class UserFormPage {
     });
     // Lock and unlock the fields whenever anything applyLocks reads changes.
     effect(() => this.applyLocks());
+    // A response is handled only by the form that sent it. Moving to
+    // another person (/users/a/edit to /users/b/edit reuses this page) or
+    // leaving the page cancels the request in flight; otherwise its answer
+    // would show a's errors on b's fields, or a create's success would
+    // navigate away from the form the person has moved on to. (The backend
+    // may still carry out a cancelled request; only its answer is dropped.)
+    effect(() => {
+      this.id();
+      untracked(() => this.inFlight?.unsubscribe());
+    });
+    inject(DestroyRef).onDestroy(() => this.inFlight?.unsubscribe());
   }
 
   /**
@@ -164,13 +185,23 @@ export class UserFormPage {
     // sent (and what a resend sends).
     this.applyLocks();
     this.formErrors.set([]);
-    request.subscribe({
+    // The effect above cancels only when it next runs; an answer that
+    // arrives after the address moved but before that is dropped here.
+    const sentFor = this.id();
+    const isThisForm = () => this.id() === sentFor;
+    this.inFlight = request.subscribe({
       next: () => {
+        if (!isThisForm()) {
+          return;
+        }
         this.message.success('已儲存');
         // Back to the list as it was: the list passed its query parameters along.
         void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });
       },
       error: (error: unknown) => {
+        if (!isThisForm()) {
+          return;
+        }
         this.saving.set(false);
         // Unlocks the form only after a definite answer: nothing was saved,
         // so the person may correct it. Now, not at the effect's next run:
