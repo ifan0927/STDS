@@ -19,7 +19,7 @@ Reference files (read the ones the task needs):
 
 ## Project rules
 
-These are the project's rules (docs/adr/0004 and 0019). **None of them is checked by lint yet**: `make check` passing says nothing about them. Check them yourself with the commands under "Self-check" before reporting. (When phase 6.7 adds the lint rules, this section will say so.)
+These are the project's rules (docs/adr/0004 and 0019). `make check` enforces most of them: ESLint (`frontend/eslint.config.js`) covers `any`, backend calls outside the generated client, date/number formatting outside `core/format.ts`, styles and inline styles in pages and layout, and the 250-line limit; `frontend/scripts/check-ui-rules.mjs` covers style files in pages and layout, colours and component overrides in CSS, `src/styles.css`, page location, routes and `app-page-frame`, and screen copy; prettier checks formatting. The project's own failure messages say what to do instead. These checks cannot judge rules 1, 4 (beyond colours and overrides), 5 (beyond the page frame), 8 and 9, what `src/theme.less` sets (rule 2), colours in a template's inline styles, or whether a `class` needs CSS: check those yourself. The commands under "Self-check" remain a quick manual cross-check.
 
 1. Only ng-zorro-antd. No other UI library, no state library, no Tailwind.
 2. Colours, the two corner radii and the dimming behind dialogs come only from `src/theme.less` (`references/color.md`); it sets nothing else. Everywhere else: no colour values, and never change how a component looks: no radius, font size, shadow or border overrides on `.ant-*`, no `::ng-deep`, no global CSS in `src/styles.css`.
