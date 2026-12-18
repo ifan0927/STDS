@@ -168,6 +168,20 @@ describe('UserListPage', () => {
     expect(await answerList()).toMatchObject({ q });
   });
 
+  it('drops a search given more than once', async () => {
+    // As an array, `q` would pass the length check and go out twice.
+    await open(`/users?q=a&q=${'b'.repeat(listUsersQueryQMax)}`);
+    expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+    expect(searchBox().value).toBe('');
+  });
+
+  it('falls back to the defaults for the other parameters given more than once', async () => {
+    await open(
+      '/users?page=2&page=2&pageSize=50&pageSize=50&sort=-email&sort=-email&status=active&status=active',
+    );
+    expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+  });
+
   it('puts a search in the URL and starts again from page 1', async () => {
     await open('/users?page=3');
     await answerList();

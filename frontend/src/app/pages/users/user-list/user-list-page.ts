@@ -23,6 +23,7 @@ import {
   readUserListQuery,
   toRequestParams,
   toUrlParams,
+  UrlValue,
   UserListQuery,
 } from './user-list-query';
 import { userStatusLabels } from './user-status-labels';
@@ -59,12 +60,13 @@ export class UserListPage {
   private readonly message = inject(NzMessageService);
   protected readonly currentUser = inject(CurrentUser);
 
-  // The router binds each URL query parameter to the input of the same name.
-  readonly page = input<string>();
-  readonly pageSize = input<string>();
-  readonly sort = input<string>();
-  readonly q = input<string>();
-  readonly status = input<string>();
+  // The router binds each URL query parameter to the input of the same name;
+  // readUserListQuery checks them.
+  readonly page = input<UrlValue>();
+  readonly pageSize = input<UrlValue>();
+  readonly sort = input<UrlValue>();
+  readonly q = input<UrlValue>();
+  readonly status = input<UrlValue>();
 
   protected readonly query = computed(() =>
     readUserListQuery({

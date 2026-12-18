@@ -23,13 +23,19 @@ export interface UserListQuery {
   status: UserStatus | null;
 }
 
-/** The query parameters as the router hands them over: strings, or absent. */
+/**
+ * A query parameter as the router hands it over: absent, a string, or an
+ * array when the name repeats (`?q=a&q=b`).
+ */
+export type UrlValue = string | string[] | undefined;
+
+/** The list's query parameters, as the router hands them over. */
 export interface UserListUrlParams {
-  page?: string;
-  pageSize?: string;
-  sort?: string;
-  q?: string;
-  status?: string;
+  page?: UrlValue;
+  pageSize?: UrlValue;
+  sort?: UrlValue;
+  q?: UrlValue;
+  status?: UrlValue;
 }
 
 // The contract's defaults (generated from api/openapi.yaml).
@@ -44,12 +50,13 @@ export const userListDefaults: UserListQuery = {
 /** Reads the URL. A missing or hand-edited bad value falls back to the default. */
 export function readUserListQuery(url: UserListUrlParams): UserListQuery {
   return {
-    page: wholeNumber(url.page, 1, Number.MAX_SAFE_INTEGER) ?? userListDefaults.page,
-    pageSize: wholeNumber(url.pageSize, 1, listUsersQueryPageSizeMax) ?? userListDefaults.pageSize,
-    sort: readSort(url.sort),
+    page: wholeNumber(single(url.page), 1, Number.MAX_SAFE_INTEGER) ?? userListDefaults.page,
+    pageSize:
+      wholeNumber(single(url.pageSize), 1, listUsersQueryPageSizeMax) ?? userListDefaults.pageSize,
+    sort: readSort(single(url.sort)),
     // Longer than the contract allows, the backend would refuse the whole list.
-    q: atMost(url.q, listUsersQueryQMax) ?? userListDefaults.q,
-    status: oneOf(url.status, Object.values(UserStatus)) ?? userListDefaults.status,
+    q: atMost(single(url.q), listUsersQueryQMax) ?? userListDefaults.q,
+    status: oneOf(single(url.status), Object.values(UserStatus)) ?? userListDefaults.status,
   };
 }
 
@@ -73,6 +80,13 @@ export function toUrlParams(query: UserListQuery): Params {
 export function toRequestParams(query: UserListQuery): ListUsersParams {
   const { page, pageSize, sort, q, status } = query;
   return { page, pageSize, sort, ...(q ? { q } : {}), ...(status ? { status } : {}) };
+}
+
+// A repeated parameter is a bad value like any other: which one was meant
+// is unknown, and the checks below each take one string (`atMost` would
+// measure the array instead).
+function single(value: UrlValue): string | undefined {
+  return typeof value === 'string' ? value : undefined;
 }
 
 function wholeNumber(value: string | undefined, min: number, max: number): number | null {
