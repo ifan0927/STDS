@@ -112,3 +112,65 @@ func TestFirstLoginOfPreCreatedPersonIsRecorded(t *testing.T) {
 		t.Errorf("for a person created by their own login: audit entries = %d, emails = %d; want none", audits, emails)
 	}
 }
+
+// Deactivating a person ends their sessions for good: their cookie stops
+// working at once, they cannot log in while inactive, and even if they were
+// made active again (reactivation does not exist yet) the old cookie stays
+// dead; only a new login works.
+func TestDeactivatedPersonsSessionsNeverComeBack(t *testing.T) {
+	ctx := context.Background()
+	pool := openDB(t)
+	h := newTestLoginServer(t, pool, "test", true)
+	admin := testLogin(t, h, uniqueEmail("admin"))
+	email := uniqueEmail("leaver")
+	person := testLoginAs(t, h, email)
+	personID := userID(t, h, person)
+
+	if rec := serve(h, apiRequest(admin, http.MethodPost, "/users/"+personID+"/deactivate", "")); rec.Code != http.StatusOK {
+		t.Fatalf("deactivate = %d %s, want 200", rec.Code, rec.Body)
+	}
+	// The deactivation itself revoked the sessions, before any request of
+	// the person's could notice.
+	live := `SELECT count(*) FROM platform_session WHERE user_id = $1 AND revoked_at IS NULL`
+	if n := countRows(t, pool, live, personID); n != 0 {
+		t.Errorf("live sessions right after deactivation = %d, want 0", n)
+	}
+	if rec := getMe(h, person); rec.Code != http.StatusUnauthorized {
+		t.Errorf("GET /me with the old cookie after deactivation = %d, want 401", rec.Code)
+	}
+	if rec := postTestLogin(h, email); rec.Code != http.StatusForbidden {
+		t.Errorf("test login while inactive = %d %s, want 403", rec.Code, rec.Body)
+	}
+	if n := countRows(t, pool, live, personID); n != 0 {
+		t.Errorf("live sessions after a refused login = %d, want 0", n)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE platform_user SET is_active = true WHERE id = $1`, personID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := getMe(h, person); rec.Code != http.StatusUnauthorized {
+		t.Errorf("GET /me with the old cookie after reactivation = %d, want 401", rec.Code)
+	}
+	if rec := getMe(h, testLoginAs(t, h, email)); rec.Code != http.StatusOK {
+		t.Errorf("GET /me after a new login = %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
+// Roles are read on every request, so removing a role takes effect on the
+// person's next request with the same cookie.
+func TestRemovedRoleTakesEffectOnTheNextRequest(t *testing.T) {
+	h := newTestLoginServer(t, openDB(t), "test", true)
+	admin := testLogin(t, h, uniqueEmail("admin"))
+	person := testLogin(t, h, uniqueEmail("demoted"))
+	if rec := serve(h, apiRequest(person, http.MethodGet, "/users", "")); rec.Code != http.StatusOK {
+		t.Fatalf("GET /users as an administrator = %d %s, want 200", rec.Code, rec.Body)
+	}
+
+	path := "/users/" + userID(t, h, person) + "/roles"
+	if rec := serve(h, apiRequest(admin, http.MethodPut, path, `{"roles":[]}`)); rec.Code != http.StatusOK {
+		t.Fatalf("remove roles = %d %s, want 200", rec.Code, rec.Body)
+	}
+	if rec := serve(h, apiRequest(person, http.MethodGet, "/users", "")); rec.Code != http.StatusForbidden {
+		t.Errorf("GET /users after losing the admin role = %d %s, want 403", rec.Code, rec.Body)
+	}
+}

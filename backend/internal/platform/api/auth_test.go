@@ -659,6 +659,32 @@ func TestDeactivatedUserLosesSession(t *testing.T) {
 	}
 }
 
+// A deactivation that commits after a request's session check read the
+// person as active, but before the check's write, wins: the deactivation
+// revoked the session, so the request is not authenticated.
+func TestDeactivationDuringSessionCheckWins(t *testing.T) {
+	h := newAuthHarness()
+	c := sessionCookie(h.login(t))
+	actor, _ := h.whoAmI(c)
+
+	read := false
+	h.store.afterSessionRead = func() {
+		h.store.afterSessionRead, read = nil, true
+		// What the deactivation use case commits.
+		h.store.users[actor.UserID].Active = false
+		if err := h.store.RevokeUserSessions(inMemTx(context.Background()), actor.UserID, h.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, ok := h.whoAmI(c)
+	if !read {
+		t.Fatal("the deactivation did not run between the session check's read and its write")
+	}
+	if ok {
+		t.Error("request authenticated after a deactivation revoked its session")
+	}
+}
+
 func (h *authHarness) logout(c *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 	req.AddCookie(c)

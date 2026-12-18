@@ -100,6 +100,10 @@ type memAuthStore struct {
 	outbox []string
 	// outboxErr, when set, makes queueing an email fail.
 	outboxErr error
+	// afterSessionRead, when set, runs after SessionByTokenHash has read a
+	// session, before it returns: what happens there commits between a
+	// session check's read and its write.
+	afterSessionRead func()
 }
 
 func newMemAuthStore() *memAuthStore {
@@ -199,7 +203,11 @@ func (m *memAuthStore) CreateSession(ctx context.Context, hash []byte, s applica
 func (m *memAuthStore) SessionByTokenHash(_ context.Context, hash []byte) (application.Session, application.User, bool, error) {
 	for _, ms := range m.sessions {
 		if ms.hash == hex.EncodeToString(hash) {
-			return ms.s, *m.users[ms.s.UserID], true, nil
+			s, u := ms.s, *m.users[ms.s.UserID]
+			if m.afterSessionRead != nil {
+				m.afterSessionRead()
+			}
+			return s, u, true, nil
 		}
 	}
 	return application.Session{}, application.User{}, false, nil
