@@ -19,20 +19,24 @@ import { Params } from '@angular/router';
 export type UrlValue = string | string[] | undefined;
 
 /**
- * A whole number from `min` to `max`, written as plain decimal digits
- * (`-` allowed in front), or null.
+ * A whole number from `min` to `max`, written as decimal digits with an
+ * optional `+` or `-` in front (`+2`, `007`), or null.
  *
- * Number() alone would also take `0x10`, `1e2`, `2.0`, ` 2 ` and `+2`,
- * which the backend refuses: it reads plain decimal integers only.
+ * This is the syntax the backend reads (Go's strconv.ParseInt in base 10),
+ * so a link the backend would take is not reset to the default here.
+ * Number() alone would also take `0x10`, `1e2`, `2.0` and ` 2 `, which the
+ * backend refuses.
  */
 export function wholeNumber(value: UrlValue, min: number, max: number): number | null {
   const text = single(value);
-  if (text === undefined || !/^-?\d+$/.test(text)) {
+  if (text === undefined || !/^[+-]?\d+$/.test(text)) {
     return null;
   }
+  // `-0` is 0 to the backend; `+ 0` turns Number's -0 into 0, so a caller
+  // never gets a -0 (it prints as 0 but differs under Object.is).
+  const n = Number(text) + 0;
   // Past 2^53 a number is no longer exact: `9007199254740993` would read as
   // ...992, a different number than the one in the URL.
-  const n = Number(text);
   return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }
 

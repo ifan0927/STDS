@@ -11,6 +11,15 @@ describe('wholeNumber', () => {
     expect(wholeNumber('-3', -5, 5)).toBe(-3);
   });
 
+  // The backend (Go's strconv.ParseInt) reads these too, so a link that
+  // works there must not fall back to the default here.
+  it('reads a number with a sign or leading zeros, as the backend does', () => {
+    expect(wholeNumber('+2', 1, 100)).toBe(2);
+    expect(wholeNumber('007', 1, 100)).toBe(7);
+    expect(wholeNumber('+0', 0, 100)).toBe(0);
+    expect(wholeNumber('-0', 0, 100)).toBe(0);
+  });
+
   it('is null past the numbers it can hold exactly', () => {
     // 2^53 + 1: Number() would read it as 2^53, a different number.
     expect(wholeNumber('9007199254740993', 0, Number.MAX_VALUE)).toBeNull();
@@ -19,6 +28,8 @@ describe('wholeNumber', () => {
   it.each([
     ['missing', undefined],
     ['below the range', '0'],
+    ['below the range with a plus sign', '+0'],
+    ['below the range with a minus sign', '-0'],
     ['above the range', '101'],
     ['a fraction', '1.5'],
     ['not a number', 'two'],
@@ -28,7 +39,6 @@ describe('wholeNumber', () => {
     ['in exponent notation', '1e2'],
     ['with a decimal point', '2.0'],
     ['with spaces around it', ' 2 '],
-    ['with a plus sign', '+2'],
     ['a fraction that rounds to a whole number', '2.0000000000000001'],
     ['repeated', ['2', '2']],
   ])('is null when %s', (_, value) => {
