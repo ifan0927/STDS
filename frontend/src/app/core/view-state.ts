@@ -12,7 +12,12 @@ export type ViewState =
   /** The content itself. */
   | { kind: 'ready' }
   | { kind: 'loading' }
-  /** No data: e.g. the record does not exist. */
+  /** What the page shows does not exist: a deleted record, a wrong address. */
+  | { kind: 'notFound'; title: string; description?: string }
+  /**
+   * It exists, and has nothing in it yet: e.g. a lease with no payments.
+   * `title` says what is missing (尚無繳款紀錄); not an error.
+   */
   | { kind: 'empty'; title: string; description?: string }
   /** The person may not see this. */
   | { kind: 'forbidden' }
@@ -47,7 +52,7 @@ export interface Load {
  */
 export function viewStateFor(load: Load): ViewState {
   if (load.invalidAddress) {
-    return { kind: 'empty', ...load.invalidAddress };
+    return { kind: 'notFound', ...load.invalidAddress };
   }
   if (load.resources.some((resource) => resource.status() === 'loading')) {
     return { kind: 'loading' };
@@ -73,6 +78,6 @@ export function errorState(error: unknown): ViewState {
   }
   const { message } = readProblem(error);
   return status === HttpStatusCode.NotFound
-    ? { kind: 'empty', title: message }
+    ? { kind: 'notFound', title: message }
     : { kind: 'error', message };
 }

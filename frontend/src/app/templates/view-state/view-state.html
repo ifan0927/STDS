@@ -6,8 +6,19 @@
       <nz-spin nzSimple nzTip="載入中" />
     </div>
   }
-  @case ('empty') {
+  @case ('notFound') {
     <nz-result nzStatus="404" [nzTitle]="current.title" [nzSubTitle]="current.description" />
+  }
+  @case ('empty') {
+    <nz-empty [nzNotFoundContent]="emptyText" />
+    <!-- nz-empty puts this in a <p>: text and <br /> only. -->
+    <ng-template #emptyText>
+      {{ current.title }}
+      @if (current.description) {
+        <br />
+        {{ current.description }}
+      }
+    </ng-template>
   }
   @case ('forbidden') {
     <nz-result nzStatus="403" nzTitle="您沒有檢視此頁的權限" />

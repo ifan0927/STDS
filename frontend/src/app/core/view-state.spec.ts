@@ -59,21 +59,21 @@ describe('viewStateFor', () => {
     const person = resource('error', problemResponse(404, '找不到此人員'));
     const roles = resource('error', problemResponse(503, '系統忙碌中'));
     expect(viewStateFor({ resources: [person, roles] })).toEqual({
-      kind: 'empty',
+      kind: 'notFound',
       title: '找不到此人員',
     });
   });
 
-  it('shows an invalid address as empty, whatever the load says', () => {
-    const empty = { kind: 'empty', ...invalidAddress };
-    expect(viewStateFor({ invalidAddress, resources: [resource('idle')] })).toEqual(empty);
-    expect(viewStateFor({ invalidAddress, resources: [resource('loading')] })).toEqual(empty);
+  it('shows an invalid address as not found, whatever the load says', () => {
+    const notFound = { kind: 'notFound', ...invalidAddress };
+    expect(viewStateFor({ invalidAddress, resources: [resource('idle')] })).toEqual(notFound);
+    expect(viewStateFor({ invalidAddress, resources: [resource('loading')] })).toEqual(notFound);
     expect(
       viewStateFor({
         invalidAddress,
         resources: [resource('error', problemResponse(403, '沒有權限'))],
       }),
-    ).toEqual(empty);
+    ).toEqual(notFound);
   });
 });
 
@@ -82,9 +82,9 @@ describe('errorState', () => {
     expect(errorState(problemResponse(403, '沒有權限'))).toEqual({ kind: 'forbidden' });
   });
 
-  it("is empty on 404, titled with the backend's message", () => {
+  it("is not found on 404, titled with the backend's message", () => {
     expect(errorState(problemResponse(404, '找不到此人員'))).toEqual({
-      kind: 'empty',
+      kind: 'notFound',
       title: '找不到此人員',
     });
   });

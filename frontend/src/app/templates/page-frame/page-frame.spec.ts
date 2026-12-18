@@ -103,9 +103,14 @@ describe('PageFrame', () => {
   it.each<[string, ViewState, string[]]>([
     ['loading', { kind: 'loading' }, ['載入中']],
     [
-      'empty',
-      { kind: 'empty', title: '找不到此人員', description: '網址不正確。' },
+      'not found',
+      { kind: 'notFound', title: '找不到此人員', description: '網址不正確。' },
       ['找不到此人員', '網址不正確。'],
+    ],
+    [
+      'empty',
+      { kind: 'empty', title: '尚無繳款紀錄', description: '收到第一筆款項後會顯示在這裡。' },
+      ['尚無繳款紀錄', '收到第一筆款項後會顯示在這裡。'],
     ],
     ['forbidden', { kind: 'forbidden' }, ['您沒有檢視此頁的權限']],
     ['error', { kind: 'error', message: '系統忙碌中' }, ['系統忙碌中']],
@@ -114,7 +119,8 @@ describe('PageFrame', () => {
     for (const text of texts) {
       expect(frame.querySelector('app-view-state')?.textContent).toContain(text);
     }
-    expect(frame.querySelector('p')).toBeNull();
+    // The probe itself, not its <p>: nz-empty has a <p> of its own.
+    expect(frame.querySelector('app-body-probe')).toBeNull();
     expect(BodyProbe.created).toBe(0);
     expect(frame.querySelector('h1')?.textContent).toBe('人員管理');
     expect(frame.querySelector('[pageScope]')).not.toBeNull();
@@ -141,6 +147,18 @@ describe('PageFrame', () => {
     expect(element.querySelector('app-body-probe')).toBe(body);
     // A re-created form control would have run the validators again.
     expect(form.controls.email.errors).toEqual({ server: ['此 email 已被使用'] });
+  });
+
+  it('shows not found as a 404 result, and empty as an empty picture', async () => {
+    const notFound = await render({ state: { kind: 'notFound', title: '找不到此人員' } });
+    expect(notFound.querySelector('app-view-state nz-result')?.textContent).toContain(
+      '找不到此人員',
+    );
+    expect(notFound.querySelector('app-view-state nz-empty')).toBeNull();
+
+    const empty = await render({ state: { kind: 'empty', title: '尚無繳款紀錄' } });
+    expect(empty.querySelector('app-view-state nz-empty')?.textContent).toContain('尚無繳款紀錄');
+    expect(empty.querySelector('app-view-state nz-result')).toBeNull();
   });
 
   it('creates the body only once the page is ready', async () => {
