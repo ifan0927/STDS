@@ -1,12 +1,20 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { LogoutOutline, TeamOutline, UserOutline } from '@ant-design/icons-angular/icons';
+import {
+  LogoutOutline,
+  MenuFoldOutline,
+  MenuUnfoldOutline,
+  TeamOutline,
+  UserOutline,
+} from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { firstValueFrom } from 'rxjs';
 
 import type { Me } from '../../api/generated/client/model';
+import { menu } from '../../app.menu';
 import { CurrentUser } from '../../core/current-user';
 import { Shell } from './shell';
 
@@ -17,7 +25,13 @@ describe('Shell', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideNzIcons([LogoutOutline, TeamOutline, UserOutline]),
+        provideNzIcons([
+          LogoutOutline,
+          MenuFoldOutline,
+          MenuUnfoldOutline,
+          TeamOutline,
+          UserOutline,
+        ]),
       ],
     });
   });
@@ -62,5 +76,37 @@ describe('Shell', () => {
   it('hides 人員管理 when the backend does not allow the list', async () => {
     const text = await renderFor({ ...amy, roles: ['leasing_staff'], allowedActions: [] });
     expect(text).not.toContain('人員管理');
+  });
+
+  it('shows the system name above the menu, and STDS alone when the menu is folded', async () => {
+    const shell = await render(amy);
+    // The element right before the menu.
+    const name = () => shell.querySelector('nav')?.previousElementSibling?.textContent?.trim();
+    expect(name()).toBe('STDS 營運系統');
+
+    const fold = shell.querySelector<HTMLButtonElement>('button[aria-label="收合選單"]');
+    expect(fold).not.toBeNull();
+    fold?.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(name()).toBe('STDS');
+    expect(shell.textContent).not.toContain('營運系統');
+    expect(shell.querySelector('button[aria-label="展開選單"]')).not.toBeNull();
+  });
+
+  it.each(menu)(
+    'shows $label, linking to $path, when the backend allows $action',
+    async (entry) => {
+      const shell = await render({ ...amy, allowedActions: [entry.action] });
+      const link = shell.querySelector(`nav a[href="${entry.path}"]`);
+      expect(link?.textContent).toContain(entry.label);
+    },
+  );
+
+  it.each(menu)('hides $label when the backend does not allow $action', async (entry) => {
+    const others = menu.map((e) => e.action).filter((action) => action !== entry.action);
+    const shell = await render({ ...amy, allowedActions: others });
+    expect(shell.querySelector(`nav a[href="${entry.path}"]`)).toBeNull();
+    expect(shell.textContent).not.toContain(entry.label);
   });
 });

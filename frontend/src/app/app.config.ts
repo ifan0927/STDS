@@ -4,6 +4,8 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import {
   GoogleOutline,
   LogoutOutline,
+  MenuFoldOutline,
+  MenuUnfoldOutline,
   PlusOutline,
   TeamOutline,
   UserOutline,
@@ -23,6 +25,14 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([unauthorizedInterceptor])),
     provideNzI18n(zh_TW),
     // Only the icons the screens use, so the others stay out of the bundle.
-    provideNzIcons([GoogleOutline, LogoutOutline, PlusOutline, TeamOutline, UserOutline]),
+    provideNzIcons([
+      GoogleOutline,
+      LogoutOutline,
+      MenuFoldOutline,
+      MenuUnfoldOutline,
+      PlusOutline,
+      TeamOutline,
+      UserOutline,
+    ]),
   ],
 };

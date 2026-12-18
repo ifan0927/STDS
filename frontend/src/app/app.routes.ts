@@ -4,7 +4,7 @@ import { catchError, map, of } from 'rxjs';
 
 import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
-import { Shell } from './layout/shell/shell';
+import { Shell } from './templates/shell/shell';
 
 // Where each address leads. The backend decides the actions (on /me); the
 // guards only keep the screens consistent, the backend checks every request.

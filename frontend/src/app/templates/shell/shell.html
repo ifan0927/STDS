@@ -1,0 +1,46 @@
+<nz-layout class="shell">
+  <nz-sider nzCollapsible [(nzCollapsed)]="collapsed" [nzTrigger]="trigger">
+    <div class="system-name">{{ collapsed() ? 'STDS' : 'STDS 營運系統' }}</div>
+    <nav aria-label="主選單">
+      <ul nz-menu nzMode="inline" nzTheme="dark">
+        @for (entry of entries(); track entry.path) {
+          <li nz-menu-item nzMatchRouter>
+            <a [routerLink]="entry.path">
+              <nz-icon [nzType]="entry.icon" />
+              <span>{{ entry.label }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </nav>
+  </nz-sider>
+  <nz-layout>
+    <nz-header>
+      <div nz-flex nzJustify="flex-end" nzAlign="center" nzGap="middle">
+        <!-- A tag keeps the name readable on the header's dark background. -->
+        <nz-tag>
+          <nz-icon nzType="user" />
+          <span>{{ user.profile()?.displayName }}</span>
+        </nz-tag>
+        <app-logout-button />
+      </div>
+    </nz-header>
+    <nz-content class="content">
+      <main>
+        <router-outlet />
+      </main>
+    </nz-content>
+  </nz-layout>
+</nz-layout>
+
+<!--
+  The sider's own trigger is a bare div: it takes clicks but not the
+  keyboard focus, and has no name. This button gives it both. It has no
+  click handler of its own: its click (from the mouse, Enter or Space)
+  reaches the sider's trigger, which folds or unfolds the menu.
+-->
+<ng-template #trigger>
+  <button type="button" class="trigger" [attr.aria-label]="collapsed() ? '展開選單' : '收合選單'">
+    <nz-icon [nzType]="collapsed() ? 'menu-unfold' : 'menu-fold'" />
+  </button>
+</ng-template>

@@ -1,0 +1,31 @@
+/* The frame is at least as tall as the window; a longer page scrolls as a whole. */
+.shell {
+  min-height: 100vh;
+}
+
+/* As tall as the header beside it, so the menu starts below the header line. */
+.system-name {
+  height: 64px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 64px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.content {
+  padding: 24px;
+}
+
+/* Fills the sider's trigger bar and keeps its look: no button frame. */
+.trigger {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
