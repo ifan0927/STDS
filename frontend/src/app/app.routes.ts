@@ -80,5 +80,9 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: '**', redirectTo: '' },
+  // An address no route knows (an old bookmark, a typo): wherever / would send
+  // the person. Not redirectTo '': that redirect is relative, so the router
+  // does not apply /'s own redirect after it, and the person lands on the
+  // bare shell with no guard run.
+  { path: '**', redirectTo: home },
 ];
