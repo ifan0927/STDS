@@ -245,12 +245,20 @@ func loadContract(t *testing.T) contract {
 }
 
 // validate checks a response against the operation that req addresses and
-// returns that operation's ID.
+// returns that operation's ID. An error must also be a Problem whose status
+// is the response's and whose instance is the request ID: the schema
+// cannot relate the body to the response.
 func (c contract) validate(t *testing.T, req *http.Request, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	route, params, err := c.router.FindRoute(req)
 	if err != nil {
 		t.Fatalf("%s %s is not an operation of the contract: %v", req.Method, req.URL, err)
+	}
+	// ValidateResponse accepts HEAD responses and the statuses 301, 304,
+	// 307, and 308 without checking them. No operation returns those, so
+	// a test seeing one has gone wrong rather than passed.
+	if req.Method == http.MethodHead || (rec.Code >= 300 && rec.Code < 400) {
+		t.Fatalf("%s %s = %d, which the contract validator would not check", req.Method, req.URL, rec.Code)
 	}
 	in := &openapi3filter.ResponseValidationInput{
 		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: req, PathParams: params, Route: route},
@@ -261,6 +269,15 @@ func (c contract) validate(t *testing.T, req *http.Request, rec *httptest.Respon
 	}
 	if err := openapi3filter.ValidateResponse(context.Background(), in); err != nil {
 		t.Errorf("response does not match the contract: %v\nbody: %s", err, rec.Body)
+	}
+	if rec.Code >= 400 {
+		p := decodeProblem(t, rec)
+		if p.Status != rec.Code {
+			t.Errorf("problem status = %d, want the response status %d", p.Status, rec.Code)
+		}
+		if id := rec.Header().Get("X-Request-Id"); id == "" || p.Instance == nil || *p.Instance != id {
+			t.Errorf("problem instance = %v, want the request ID %q", p.Instance, id)
+		}
 	}
 	return route.Operation.OperationID
 }
@@ -312,6 +329,23 @@ func TestContract(t *testing.T) {
 					method, path, op.OperationID, exercised[op.OperationID])
 			}
 		}
+	}
+}
+
+// Every list parameter reaches the store: each value below differs from
+// its default, so a handler that drops any of them fails.
+func TestListParametersReachTheStore(t *testing.T) {
+	s := newContractServer(t)
+	_, rec := s.send(contractRequest{method: "GET", path: "/users?page=2&pageSize=1&sort=-createdAt&q=estate&status=active", actor: asAdmin})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body %s", rec.Code, rec.Body)
+	}
+	want := platformapp.UserFilter{
+		Query: "estate", Status: "active", Page: 2, PageSize: 1,
+		Sort: platformapp.UserSort{Key: platformapp.UserSortCreatedAt, Descending: true},
+	}
+	if s.users.lastFilter != want {
+		t.Errorf("store got filter %+v, want %+v", s.users.lastFilter, want)
 	}
 }
 
