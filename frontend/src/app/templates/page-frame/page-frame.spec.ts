@@ -1,6 +1,8 @@
 import { Component, computed, ResourceStatus, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { By } from '@angular/platform-browser';
+import { NzResultComponent } from 'ng-zorro-antd/result';
 
 import { ViewState, viewStateFor } from '../../core/view-state';
 import { PageBody } from './page-body';
@@ -62,6 +64,12 @@ describe('PageFrame', () => {
     if (changes.state) fixture.componentInstance.state.set(changes.state);
     await fixture.whenStable();
     return fixture.nativeElement as HTMLElement;
+  }
+
+  // The status the page's nz-result was given, or undefined without one.
+  function resultStatus(): string | undefined {
+    const result = fixture.debugElement.query(By.directive(NzResultComponent));
+    return (result?.componentInstance as NzResultComponent | undefined)?.nzStatus();
   }
 
   function isBefore(a: Element | null, b: Element | null): boolean {
@@ -155,10 +163,21 @@ describe('PageFrame', () => {
       '找不到此人員',
     );
     expect(notFound.querySelector('app-view-state nz-empty')).toBeNull();
+    // A 404, not just some result: its status and the picture it draws.
+    expect(resultStatus()).toBe('404');
+    expect(notFound.querySelector('app-view-state nz-result nz-result-not-found')).not.toBeNull();
 
     const empty = await render({ state: { kind: 'empty', title: '尚無繳款紀錄' } });
     expect(empty.querySelector('app-view-state nz-empty')?.textContent).toContain('尚無繳款紀錄');
     expect(empty.querySelector('app-view-state nz-result')).toBeNull();
+  });
+
+  it('shows forbidden as a 403 result', async () => {
+    const forbidden = await render({ state: { kind: 'forbidden' } });
+    expect(resultStatus()).toBe('403');
+    expect(
+      forbidden.querySelector('app-view-state nz-result nz-result-unauthorized'),
+    ).not.toBeNull();
   });
 
   it('creates the body only once the page is ready', async () => {
