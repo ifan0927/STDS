@@ -216,6 +216,20 @@ describe('FormSubmission', () => {
       expect(submission.outcomeUnknown()).toBe(false);
     });
 
+    it('resends nothing once the backend no longer allows saving', () => {
+      const create = creation();
+      const { canSave, form, submission } = setUp(create.submission);
+      submission.send(
+        () => create.submission.submit(form.getRawValue()),
+        (result) => saved.push(result),
+      );
+      requests[0].error(networkFailure);
+      expect(submission.outcomeUnknown()).toBe(true);
+      canSave.set(false);
+      submission.resend((result) => saved.push(result));
+      expect(requests).toHaveLength(1);
+    });
+
     it('resends nothing when no outcome is unknown', () => {
       const create = creation();
       const { submission } = setUp(create.submission);

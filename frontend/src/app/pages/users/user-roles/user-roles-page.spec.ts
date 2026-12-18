@@ -162,6 +162,44 @@ describe('UserRolesPage', () => {
     expect(rolesItem).toContain('角色不能同時指派');
   });
 
+  // The frame keeps the form while the same person reloads (viewStateFor);
+  // checking the boxes again would undo the change and drop the backend's error.
+  it('keeps the changed boxes and their error when the same person reloads', async () => {
+    await open(amy);
+    checkbox('租賃人員').click();
+    save(amyId).flush(
+      {
+        type: 'about:blank',
+        title: '資料有誤',
+        status: 422,
+        code: 'platform.invalid_input',
+        errors: [{ field: 'roles', code: 'platform.role_conflict', message: '角色不能同時指派' }],
+      },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    expect(page().querySelector('nz-form-item')!.textContent).toContain('角色不能同時指派');
+
+    // Nothing on this page reloads the person yet; the test reloads them
+    // as a page that does would.
+    const component = harness.routeDebugElement!.componentInstance as {
+      person: { reload(): boolean; status(): string };
+    };
+    expect(component.person.reload()).toBe(true);
+    // Renders, which sends the GET; whenStable would wait for its answer.
+    TestBed.tick();
+    expect(component.person.status()).toBe('reloading');
+    expect(page().querySelector('form')).not.toBeNull();
+    // A new object, as from the network: the same one would not count as a change.
+    http.expectOne(`/api/v1/users/${amyId}`).flush({ ...amy });
+    await harness.fixture.whenStable();
+    expect(component.person.status()).toBe('resolved');
+    expect(checkbox('管理員').checked).toBe(true);
+    expect(checkbox('租賃人員').checked).toBe(true);
+    expect(checkbox('租賃人員').disabled).toBe(false);
+    expect(page().querySelector('nz-form-item')!.textContent).toContain('角色不能同時指派');
+  });
+
   it('takes the person from the path, never from an ?id= query parameter', async () => {
     // open() expects GET /users/<amyId>; afterEach fails on any request for bob.
     await open(amy, `id=${bobId}`);
