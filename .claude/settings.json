@@ -24,7 +24,14 @@
     "failIfUnavailable": true,
     "enableWeakerNetworkIsolation": true,
     "filesystem": {
-      "denyWrite": ["./docs/rules"],
+      "denyWrite": ["./docs/rules", "./api", "./backend/migrations",
+                    "./backend/internal/platform/domain",
+                    "./.github", "./scripts/ci", "./.codex", "./AGENTS.md",
+                    "./Makefile", "./.gitattributes", "./mise.toml",
+                    "./backend/go.mod", "./backend/go.sum",
+                    "./backend/.golangci.yml",
+                    "./frontend/package.json", "./frontend/package-lock.json",
+                    "./frontend/eslint.config.js"],
       "denyRead": ["/Users/cheni-fan/.config/gh"]
     },
     "network": {
