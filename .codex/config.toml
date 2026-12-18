@@ -19,6 +19,11 @@
 default_permissions = "stds"
 approval_policy = "on-request"
 
+# Route sandboxed network traffic through Codex's proxy, which allows only
+# the domains listed under the profile. None are listed: no outside access.
+[features]
+network_proxy = true
+
 [permissions.stds]
 description = "Write inside the repository; protected paths read-only; no secrets; no network."
 extends = ":workspace"
@@ -46,10 +51,11 @@ extends = ":workspace"
 "AGENTS.md" = "read"
 "Makefile" = "read"
 
+# Tests start servers on localhost (httptest), which needs the network on.
+# Outside access stays blocked by the proxy; Claude Code's sandbox allows the
+# same local binding with allowLocalBinding.
 [permissions.stds.network]
-enabled = false
-# Tests start servers on localhost (httptest). Claude Code's sandbox allows
-# the same with allowLocalBinding.
+enabled = true
 allow_local_binding = true
 
 [permissions.stds-review]
