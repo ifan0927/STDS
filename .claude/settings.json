@@ -1,7 +1,19 @@
 {
   "permissions": {
     "disableBypassPermissionsMode": "disable",
-    "ask":  ["Edit(/docs/rules/**)"],
+    "ask":  ["Edit(/docs/rules/**)",
+             "Edit(/backend/internal/*/domain/**)",
+             "Edit(/backend/migrations/**)",
+             "Edit(/api/**)",
+             "Edit(/.github/**)", "Edit(/scripts/ci/**)",
+             "Edit(/.claude/**)", "Edit(/.codex/**)", "Edit(/AGENTS.md)",
+             "Edit(/Makefile)", "Edit(/.gitattributes)", "Edit(/mise.toml)",
+             "Edit(/backend/go.mod)", "Edit(/backend/go.sum)",
+             "Edit(/backend/.golangci.yml)",
+             "Edit(/backend/internal/platform/application/usecase/permissions.go)",
+             "Edit(/frontend/package.json)", "Edit(/frontend/package-lock.json)",
+             "Edit(/frontend/eslint.config.js)",
+             "Edit(**/*_test.go)", "Edit(**/*.spec.ts)", "Edit(**/*.e2e.ts)"],
     "deny": ["Read(~/.ssh/**)", "Read(.env)",
              "Read(~/.config/gh/**)",
              "Bash(gh pr merge *)"]

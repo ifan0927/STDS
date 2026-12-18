@@ -1,0 +1,45 @@
+# AGENTS.md
+
+For agents working in this repository. Only what cannot be read from the code or CI; for commands see `README.md` and `make help`.
+
+## How to work
+
+- Talk to the reviewer and write documents in Traditional Chinese. Identifiers, code comments and commit messages are in English.
+- Do only the item you were given. No refactoring on the side, no wider scope.
+- Ask when unsure, above all about business rules. Do not guess.
+- If the same problem is still unsolved after three attempts, stop and explain.
+- Build new features the way people management is built: backend in `backend/internal/platform/`, frontend in `frontend/src/app/pages/users/`.
+- Before changing a screen, read `.claude/skills/stds-ui-layout/SKILL.md`.
+- Architecture decisions are in `docs/adr/`. To change one, add a new ADR; do not rewrite an old one.
+
+## Commands
+
+- Run `make check` before pushing.
+- After changing `api/openapi.yaml`, SQL queries or migrations, run `make generate` and commit the generated files with the change.
+- Run `make ui-shots` from the repository root as a command on its own. Details: the skill's `references/screenshot-loop.md`.
+- `make test`, `make e2e` and `make db-reset` share one local database. Never run them in two worktrees at once.
+
+## Protected paths
+
+`.github/CODEOWNERS` is the list: business rules, test files, domain layers, migrations, OpenAPI, the permission matrix, CI and lint settings, dependency manifests, and agent settings (`.claude/`, `.codex/`, this file).
+
+- Ask before changing one. Say what you want to change and why.
+- If implementation turns out to need a change to a test, a rule or a migration, stop and report it first.
+- Never edit a merged migration. Add a new one.
+
+## Never
+
+- Push to `dev`, merge a PR, or deploy to production.
+- Read `.env`, credentials or real data files; connect to the production database.
+- Delete a test, loosen an assertion or add a skip to make CI pass.
+- Put a secret in code, settings or a commit.
+
+## Working with other agents
+
+- One work item or story at a time.
+- When a coordinator delegates to you, do not start other agents.
+- Writing tests, and any work that touches a protected path, is done by Claude Code only.
+- Codex may implement work outside protected paths. `.codex/config.toml` makes those paths read-only: if a write there is refused, stop and report it. Do not request escalation for it.
+- For cross-review, Codex runs under the `stds-review` permission profile (choose it with `/permissions`).
+- Cross-review is done by the other vendor's model and changes nothing. Check the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
+- While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.

@@ -1,0 +1,73 @@
+# Codex settings for this repository. Codex loads this file only when the
+# project is trusted on the machine.
+#
+# Counterpart of .claude/settings.json. Codex cannot ask before editing a
+# path, so protected directories are read-only here: an agent that needs to
+# change one stops and reports instead.
+#
+# Verified on codex-cli 0.179.0 with approvals off: the read-only paths
+# below stop both shell commands and the file-editing tool. An approval
+# granted in the session lets writes through, so never approve a write to
+# them, and never approve anything for the whole session.
+# Cross-review uses the stds-review profile: start Codex, then choose
+# stds-review with /permissions. (Passing it with -c fails on 0.179.0.)
+#
+# Not covered: test files (*_test.go, *.spec.ts, *.e2e.ts) and the
+# other single files listed in .github/CODEOWNERS. Review guards those.
+# Do not set sandbox_mode here; it would take the place of the profile.
+
+default_permissions = "stds"
+approval_policy = "on-request"
+
+# Route sandboxed network traffic through Codex's proxy, which allows only
+# the domains listed under the profile. None are listed: no outside access.
+[features]
+network_proxy = true
+
+[permissions.stds]
+description = "Write inside the repository; protected paths read-only; no secrets; no network."
+extends = ":workspace"
+
+[permissions.stds.filesystem]
+"~/.ssh" = "deny"
+"~/.config/gh" = "deny"
+# Build caches that make check writes outside the repository (macOS paths).
+"~/Library/Caches/go-build" = "write"
+"~/Library/Caches/golangci-lint" = "write"
+
+[permissions.stds.filesystem.":workspace_roots"]
+".env" = "deny"
+# Profiles that extend :workspace lose its built-in read-only .git and .codex.
+".git" = "read"
+"docs/rules" = "read"
+"api" = "read"
+"backend/migrations" = "read"
+# One line per module that has a domain layer.
+"backend/internal/platform/domain" = "read"
+".github" = "read"
+"scripts/ci" = "read"
+".claude" = "read"
+".codex" = "read"
+"AGENTS.md" = "read"
+"Makefile" = "read"
+
+# Tests start servers on localhost (httptest), which needs the network on.
+# Outside access stays blocked by the proxy; Claude Code's sandbox allows the
+# same local binding with allowLocalBinding.
+[permissions.stds.network]
+enabled = true
+allow_local_binding = true
+
+[permissions.stds-review]
+description = "Read-only review; no secrets; no network."
+extends = ":read-only"
+
+[permissions.stds-review.filesystem]
+"~/.ssh" = "deny"
+"~/.config/gh" = "deny"
+
+[permissions.stds-review.filesystem.":workspace_roots"]
+".env" = "deny"
+
+[permissions.stds-review.network]
+enabled = false
