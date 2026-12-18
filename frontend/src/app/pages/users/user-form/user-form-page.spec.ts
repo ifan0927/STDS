@@ -99,6 +99,16 @@ describe('UserFormPage', () => {
     return [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === '儲存');
   }
 
+  function resendButton(): HTMLButtonElement | undefined {
+    return [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === '重新送出');
+  }
+
+  // Presses 重新送出 and returns the request it sends.
+  function resend(): TestRequest {
+    resendButton()!.click();
+    return http.expectOne('/api/v1/users');
+  }
+
   // Presses 儲存 and returns the request it sends to `url`.
   function save(url: string): TestRequest {
     saveButton()!.click();
@@ -121,9 +131,15 @@ describe('UserFormPage', () => {
       first.error(new ProgressEvent('error'));
       await harness.fixture.whenStable();
       expect(page().textContent).toContain('無法連線到伺服器');
+      // The person may already exist: nothing can change until that is resolved.
+      expect(page().textContent).toContain('無法確認是否已新增');
+      expect(field('Email').disabled).toBe(true);
+      expect(field('顯示名稱').disabled).toBe(true);
+      expect(saveButton()).toBeUndefined();
 
-      const retry = save('/api/v1/users');
+      const retry = resend();
       expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+      expect(retry.request.body).toEqual(first.request.body);
       retry.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
       await harness.fixture.whenStable();
       // Back to the list it came from.
@@ -136,6 +152,78 @@ describe('UserFormPage', () => {
       const next = save('/api/v1/users');
       expect(next.request.headers.get('Idempotency-Key')).not.toBe(key);
       next.flush({ ...amy, id: 'id-dan' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('lets the person correct the form when the resend is refused, with a new key', async () => {
+      const first = save('/api/v1/users');
+      const key = first.request.headers.get('Idempotency-Key');
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      // A definite answer: the first attempt saved nothing (ADR 0010).
+      resend().flush(
+        {
+          type: 'about:blank',
+          title: '資料有誤',
+          status: 422,
+          code: 'platform.invalid_input',
+          errors: [{ field: 'email', code: 'platform.email_taken', message: 'email 已被使用' }],
+        },
+        { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().textContent).not.toContain('無法確認是否已新增');
+      expect(resendButton()).toBeUndefined();
+      expect(field('Email').disabled).toBe(false);
+      expect(formItem('Email').textContent).toContain('email 已被使用');
+
+      type('Email', 'cat2@example.com');
+      const next = save('/api/v1/users');
+      expect(next.request.body).toEqual({ email: 'cat2@example.com', displayName: 'Cat' });
+      expect(next.request.headers.get('Idempotency-Key')).not.toBe(key);
+      next.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('stays read-only while the first attempt is still in progress', async () => {
+      const first = save('/api/v1/users');
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      resend().flush(
+        {
+          type: 'about:blank',
+          title: '相同的請求正在處理中，請稍後再試',
+          status: 409,
+          code: 'platform.idempotency_in_progress',
+        },
+        { status: 409, statusText: 'Conflict', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(page().textContent).toContain('相同的請求正在處理中');
+      expect(page().textContent).toContain('無法確認是否已新增');
+      expect(field('Email').disabled).toBe(true);
+      expect(saveButton()).toBeUndefined();
+
+      const again = resend();
+      expect(again.request.headers.get('Idempotency-Key')).toBe(
+        first.request.headers.get('Idempotency-Key'),
+      );
+      again.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('treats a 5xx as unknown and offers the list to check', async () => {
+      save('/api/v1/users').flush('<html>Bad Gateway</html>', {
+        status: 502,
+        statusText: 'Bad Gateway',
+      });
+      await harness.fixture.whenStable();
+      expect(field('Email').disabled).toBe(true);
+      const back = [...page().querySelectorAll('a')].find(
+        (a) => a.textContent?.trim() === '回到清單確認',
+      );
+      back!.click();
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/users?page=2');
     });
 
     it('shows each field error next to its field and the title above the form', async () => {

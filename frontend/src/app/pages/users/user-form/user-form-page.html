@@ -8,6 +8,14 @@
   @for (message of formErrors(); track $index) {
     <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
   }
+  @if (creation.outcomeUnknown()) {
+    <nz-alert
+      nzType="warning"
+      nzShowIcon
+      nzMessage="無法確認是否已新增"
+      [nzDescription]="outcomeUnknown"
+    />
+  }
   <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
     <nz-form-item>
       <nz-form-label nzFor="email">Email</nz-form-label>
@@ -39,13 +47,26 @@
       </nz-form-control>
     </nz-form-item>
     <div nz-flex nzGap="small">
-      @if (canSave()) {
+      @if (canSave() && !creation.outcomeUnknown()) {
         <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
       }
       <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
     </div>
   </form>
 }
+
+<!-- The only ways on while it is unknown whether the person was created. -->
+<ng-template #outcomeUnknown>
+  <p>
+    伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。
+  </p>
+  <div nz-flex nzGap="small">
+    <button nz-button nzType="primary" type="button" [nzLoading]="saving()" (click)="resend()">
+      重新送出
+    </button>
+    <a nz-button routerLink="/users" queryParamsHandling="preserve">回到清單確認</a>
+  </div>
+</ng-template>
 
 <!-- Every message the backend gave for a field; nz-form-control passes its control. -->
 <ng-template #serverErrorTip let-control>

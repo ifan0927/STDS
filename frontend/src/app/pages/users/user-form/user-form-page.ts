@@ -16,14 +16,16 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
+import { Observable } from 'rxjs';
 
 import { PlatformService } from '../../../api/generated/client';
+import type { UserDetails } from '../../../api/generated/client/model';
 import {
   userDetailsDisplayNameMax,
   userDetailsEmailMax,
 } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { CurrentUser } from '../../../core/current-user';
-import { IdempotencyKey } from '../../../core/idempotency-key';
+import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { pathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
@@ -87,8 +89,11 @@ export class UserFormPage {
   protected readonly emailMax = userDetailsEmailMax;
   protected readonly displayNameMax = userDetailsDisplayNameMax;
 
-  // Sent with every attempt to create this person until one succeeds.
-  private readonly idempotencyKey = new IdempotencyKey();
+  // Creating sends an Idempotency-Key; while the outcome of an attempt is
+  // unknown, the form stays read-only and only 重新送出 sends (ADR 0010).
+  protected readonly creation = new IdempotentSubmission((details: UserDetails, key: string) =>
+    this.api.createUser(details, { 'Idempotency-Key': key }),
+  );
 
   constructor() {
     // Fill the form once the person has loaded, then lock what may not change.
@@ -112,22 +117,39 @@ export class UserFormPage {
     // getRawValue includes a locked email: the contract wants both fields.
     const details = this.form.getRawValue();
     const id = this.id();
-    const request =
-      id === undefined
-        ? this.api.createUser(details, { 'Idempotency-Key': this.idempotencyKey.current() })
-        : this.api.updateUser(id, details);
+    this.send(id === undefined ? this.creation.submit(details) : this.api.updateUser(id, details));
+  }
+
+  /** 重新送出: the create whose outcome is unknown, unchanged. */
+  protected resend(): void {
+    this.send(this.creation.resend());
+  }
+
+  private send(request: Observable<unknown>): void {
     this.saving.set(true);
     this.formErrors.set([]);
     request.subscribe({
       next: () => {
-        this.idempotencyKey.succeeded();
         this.message.success('已儲存');
         // Back to the list as it was: the list passed its query parameters along.
         void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });
       },
       error: (error: unknown) => {
         this.saving.set(false);
-        this.formErrors.set(showProblemOnForm(this.form, readProblem(error)));
+        const problem = readProblem(error);
+        if (this.creation.outcomeUnknown()) {
+          // The person may already exist: lock what was sent until it is resolved.
+          this.form.disable();
+          this.formErrors.set([problem.message]);
+          return;
+        }
+        // A definite answer: nothing was saved, so the person may correct the
+        // form. Only an unknown outcome locks a form that can save; unlock it
+        // before showing the messages, as enable() clears the fields' errors.
+        if (this.form.disabled) {
+          this.form.enable();
+        }
+        this.formErrors.set(showProblemOnForm(this.form, problem));
       },
     });
   }
