@@ -22,14 +22,19 @@ describe('Shell', () => {
     });
   });
 
-  // Logs `me` in, renders the shell, and returns its text.
-  async function renderFor(me: Me): Promise<string> {
+  // Logs `me` in and renders the shell.
+  async function render(me: Me): Promise<HTMLElement> {
     const loaded = firstValueFrom(TestBed.inject(CurrentUser).load());
     TestBed.inject(HttpTestingController).expectOne('/api/v1/me').flush(me);
     await loaded;
     const fixture = TestBed.createComponent(Shell);
     await fixture.whenStable();
-    return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  // Logs `me` in, renders the shell, and returns its text.
+  async function renderFor(me: Me): Promise<string> {
+    return (await render(me)).textContent ?? '';
   }
 
   const amy: Me = {
@@ -45,6 +50,13 @@ describe('Shell', () => {
     expect(text).toContain('Amy');
     expect(text).toContain('人員管理');
     expect(text).toContain('登出');
+  });
+
+  it('logs out with a plain form post to /auth/logout', async () => {
+    const form = (await render(amy)).querySelector('form');
+    expect(form?.getAttribute('method')).toBe('post');
+    expect(form?.getAttribute('action')).toBe('/auth/logout');
+    expect(form?.querySelector('button[type="submit"]')?.textContent).toContain('登出');
   });
 
   it('hides 人員管理 when the backend does not allow the list', async () => {

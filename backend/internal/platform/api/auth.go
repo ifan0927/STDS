@@ -135,7 +135,9 @@ func isProviderError(err error) bool {
 	return errors.As(err, &pe)
 }
 
-// Logout ends the current session.
+// Logout ends the current session and sends the browser to the frontend's
+// login page. The frontend logs out with a plain HTML form, so the answer
+// is a redirect the browser follows: 303 turns the POST into a GET.
 func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(SessionCookie); err == nil {
 		if _, err := a.App.EndSession.Execute(r.Context(), c.Value); err != nil {
@@ -144,7 +146,7 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.clearSessionCookie(w)
-	w.WriteHeader(http.StatusNoContent)
+	http.Redirect(w, r, a.BaseURL+"/login", http.StatusSeeOther)
 }
 
 // Authenticate puts the session's user into the request context as the

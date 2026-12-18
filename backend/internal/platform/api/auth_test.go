@@ -711,10 +711,38 @@ func TestLogoutRevokesSession(t *testing.T) {
 	c := sessionCookie(h.login(t))
 
 	rec := h.logout(c)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("logout = %d, want 204", rec.Code)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("logout = %d, want 303", rec.Code)
 	}
 	if _, ok := h.whoAmI(c); ok {
 		t.Error("session still valid after logout")
+	}
+}
+
+// The frontend logs out with a plain HTML form: the browser follows the
+// redirect to the login page and drops the session cookie.
+func TestLogoutSendsBrowserToLoginPage(t *testing.T) {
+	for name, loggedIn := range map[string]bool{"with a session": true, "without a session": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newAuthHarness()
+			cookie := &http.Cookie{Name: "unrelated", Value: "x"}
+			if loggedIn {
+				cookie = sessionCookie(h.login(t))
+			}
+			rec := h.logout(cookie)
+			if rec.Code != http.StatusSeeOther {
+				t.Errorf("logout = %d, want 303", rec.Code)
+			}
+			if got, want := rec.Header().Get("Location"), "http://localhost:4200/login"; got != want {
+				t.Errorf("Location = %q, want %q", got, want)
+			}
+			cleared := false
+			for _, c := range rec.Result().Cookies() {
+				cleared = cleared || (c.Name == api.SessionCookie && c.MaxAge < 0)
+			}
+			if !cleared {
+				t.Error("logout does not tell the browser to drop the session cookie")
+			}
+		})
 	}
 }

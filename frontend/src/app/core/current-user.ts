@@ -1,5 +1,4 @@
-import { HttpClient } from '@angular/common/http';
-import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Observable, of, tap } from 'rxjs';
 
 import { PlatformService } from '../api/generated/client';
@@ -15,8 +14,6 @@ import type { Me } from '../api/generated/client/model';
 @Injectable({ providedIn: 'root' })
 export class CurrentUser {
   private readonly api = inject(PlatformService);
-  private readonly http = inject(HttpClient);
-  private readonly document = inject(DOCUMENT);
   private readonly me = signal<Me | null>(null);
 
   /** The person, or null until load() has succeeded. */
@@ -34,18 +31,5 @@ export class CurrentUser {
   /** Whether the backend currently allows this person the action. */
   can(action: string): boolean {
     return this.me()?.allowedActions.includes(action) ?? false;
-  }
-
-  /**
-   * Ends the session, then loads the login page afresh so nothing about
-   * this person stays in memory.
-   *
-   * /auth/logout belongs to the login flow, not the API contract, so it is
-   * the one call made with HttpClient instead of the generated client.
-   */
-  logout(): Observable<void> {
-    return this.http
-      .post<void>('/auth/logout', null)
-      .pipe(tap(() => this.document.location.assign('/login')));
   }
 }

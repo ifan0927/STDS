@@ -1,30 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzIconModule } from 'ng-zorro-antd/icon';
-import { NzMessageService } from 'ng-zorro-antd/message';
 
-import { CurrentUser } from '../../core/current-user';
-import { readProblem } from '../../core/problem';
-
-/** Ends the session; on success the browser lands on /login. */
+/**
+ * Ends the session; the browser then lands on /login.
+ *
+ * /auth/logout belongs to the login flow, not the API contract, so it is a
+ * form post instead of a call through the generated client. Do not import
+ * Angular's forms modules here: they would take over the form's submit.
+ */
 @Component({
   selector: 'app-logout-button',
   imports: [NzButtonModule, NzIconModule],
   templateUrl: './logout-button.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class LogoutButton {
-  private readonly user = inject(CurrentUser);
-  private readonly message = inject(NzMessageService);
-  protected readonly busy = signal(false);
-
-  protected logout(): void {
-    this.busy.set(true);
-    this.user.logout().subscribe({
-      error: (error: unknown) => {
-        this.busy.set(false);
-        this.message.error(readProblem(error).message);
-      },
-    });
-  }
-}
+export class LogoutButton {}
