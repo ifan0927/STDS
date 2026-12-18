@@ -10,7 +10,7 @@
           [nzDescription]="outcomeUnknown"
         />
       } @else {
-        @for (message of formErrors(); track $index) {
+        @for (message of submission.formErrors(); track $index) {
           <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
         }
       }
@@ -50,8 +50,8 @@
               nz-button
               nzType="primary"
               type="submit"
-              [nzLoading]="saving()"
-              [disabled]="saving()"
+              [nzLoading]="submission.saving()"
+              [disabled]="submission.saving()"
             >
               儲存
             </button>
@@ -66,7 +66,7 @@
 <!-- The only ways on while it is unknown whether the person was created. -->
 <ng-template #outcomeUnknown>
   <!-- Why it is unknown: the last attempt's error, or why a 403 to 重新送出 settles nothing. -->
-  @for (message of formErrors(); track $index) {
+  @for (message of submission.formErrors(); track $index) {
     <p>原因：{{ message }}</p>
   }
   <p>
@@ -77,8 +77,8 @@
       nz-button
       nzType="primary"
       type="button"
-      [nzLoading]="saving()"
-      [disabled]="saving()"
+      [nzLoading]="submission.saving()"
+      [disabled]="submission.saving()"
       (click)="resend()"
     >
       重新送出

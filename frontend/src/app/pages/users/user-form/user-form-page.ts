@@ -1,16 +1,6 @@
-import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  DestroyRef,
-  effect,
-  inject,
-  linkedSignal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -18,7 +8,6 @@ import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { Observable, Subscription } from 'rxjs';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { UserDetails } from '../../../api/generated/client/model';
@@ -28,18 +17,15 @@ import {
   userDetailsEmailMax,
 } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { CurrentUser } from '../../../core/current-user';
+import { fillOncePerRecord } from '../../../core/fill-once-per-record';
+import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { checkedPathParam } from '../../../core/path-param';
-import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
+import { serverErrors } from '../../../core/problem';
 import { viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
-
-// A 403 to 重新送出 refuses the resend, not the first attempt: the
-// backend checks permission before it looks up the key (ADR 0010), so
-// nothing tells whether the person was created.
-const cannotCheckMessage = '目前無法確認上一次是否已儲存（您目前沒有此權限）。請回到清單確認。';
 
 /**
  * The codes createUser refuses with: its validation (domain.ValidateNewUser
@@ -61,10 +47,6 @@ const createUserRefusals = [
 
 // An address whose id the contract does not accept: never sent (core/path-param.ts).
 const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
-
-function isForbidden(error: unknown): boolean {
-  return error instanceof HttpErrorResponse && error.status === HttpStatusCode.Forbidden;
-}
 
 /**
  * 新增人員 (/users/new) and 編輯人員 (/users/:id/edit). The backend checks
@@ -137,17 +119,6 @@ export class UserFormPage {
     email: new FormControl('', { nonNullable: true }),
     displayName: new FormControl('', { nonNullable: true }),
   });
-  // Both belong to the form of one id: moving to another person (the
-  // router reuses this page) starts them afresh.
-  /** The last failed save's messages: above the form, or in the outcome-unknown warning. */
-  protected readonly formErrors = linkedSignal<string | undefined, string[]>({
-    source: this.id,
-    computation: () => [],
-  });
-  /** Whether this form's request is in flight. */
-  protected readonly saving = linkedSignal({ source: this.id, computation: () => false });
-  /** The request in flight, so it can be cancelled; see constructor. */
-  private inFlight: Subscription | undefined;
   protected readonly serverErrors = serverErrors;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
@@ -160,125 +131,63 @@ export class UserFormPage {
     { refusals: createUserRefusals },
   );
 
+  /**
+   * Sends the form for the person on screen, and shows the answer: its
+   * `saving` and `formErrors` belong to that person, and moving to another
+   * one (the router reuses this page) or leaving cancels the request in
+   * flight (core/form-submission.ts has the rules).
+   */
+  protected readonly submission = new FormSubmission({
+    record: this.id,
+    form: this.form,
+    canSave: this.canSave,
+    idempotent: this.creation,
+    // Nothing may change while the submission says so; the email also not
+    // once the backend has locked it.
+    applyEditable: (editable) => {
+      setEditable(this.form.controls.displayName, editable);
+      setEditable(this.form.controls.email, editable && !this.emailLocked());
+    },
+  });
+
   constructor() {
-    // Fill the form once the person has loaded.
-    effect(() => {
-      if (this.person.hasValue()) {
-        const { email, displayName } = this.person.value();
-        this.form.setValue({ email, displayName });
-      }
-    });
-    // Lock and unlock the fields whenever anything applyLocks reads changes.
-    effect(() => this.applyLocks());
-    // A response is handled only by the form that sent it. Moving to
-    // another person (/users/a/edit to /users/b/edit reuses this page) or
-    // leaving the page cancels the request in flight; otherwise its answer
-    // would show a's errors on b's fields, or a create's success would
-    // navigate away from the form the person has moved on to. (The backend
-    // may still carry out a cancelled request; only its answer is dropped.)
-    effect(() => {
-      this.id();
-      untracked(() => this.inFlight?.unsubscribe());
-    });
-    inject(DestroyRef).onDestroy(() => this.inFlight?.unsubscribe());
+    // Fill the form once the person has loaded; not again when they reload,
+    // which would overwrite what the person typed and the backend's errors.
+    fillOncePerRecord(this.id, this.person, ({ email, displayName }) =>
+      this.form.setValue({ email, displayName }),
+    );
   }
 
-  /**
-   * Whether a request may be sent now: the backend allows saving, and no
-   * request is in flight. Checked by save() and resend() themselves, not
-   * only by the buttons: a second click (or Enter) can arrive before the
-   * page renders the disabled button, and would send a second request,
-   * for a create with a second key.
-   */
-  private readonly canSend = computed(() => this.canSave() && !this.saving());
-
   protected save(): void {
-    // While the last create's outcome is unknown only 重新送出 may send.
-    if (!this.canSend() || this.creation.outcomeUnknown()) {
-      return;
-    }
     // getRawValue includes a locked email: the contract wants both fields.
     const details = this.form.getRawValue();
     if (this.isNew()) {
-      this.send(this.creation.submit(details));
+      // Refused while the last create's outcome is unknown: only 重新送出 may send.
+      this.submission.send(
+        () => this.creation.submit(details),
+        () => this.saved(),
+      );
       return;
     }
     // Only a valid id reaches the API; canSave is false without one anyway.
     const id = this.id();
     if (id !== undefined) {
-      this.send(this.api.updateUser(id, details));
+      this.submission.send(
+        () => this.api.updateUser(id, details),
+        () => this.saved(),
+      );
     }
   }
 
   /** 重新送出: the create whose outcome is unknown, unchanged. */
   protected resend(): void {
-    if (!this.canSend() || !this.creation.outcomeUnknown()) {
-      return;
-    }
-    this.send(this.creation.resend());
+    this.submission.resend(() => this.saved());
   }
 
-  /**
-   * Which fields may change. None while a request is in flight (the form
-   * must show what is being sent: a resend sends exactly that), none while
-   * its outcome is unknown, none when the backend does not allow saving;
-   * and not a locked email.
-   */
-  private applyLocks(): void {
-    const editable = this.canSave() && !this.saving() && !this.creation.outcomeUnknown();
-    setEditable(this.form.controls.displayName, editable);
-    setEditable(this.form.controls.email, editable && !this.emailLocked());
-  }
-
-  private send(request: Observable<unknown>): void {
-    this.saving.set(true);
-    // Lock now, not at the effect's next run: until then the person could
-    // still type, and the form would show something other than what was
-    // sent (and what a resend sends).
-    this.applyLocks();
-    this.formErrors.set([]);
-    // The effect above cancels only when it next runs; an answer that
-    // arrives after the address moved but before that is dropped here.
-    const sentFor = this.id();
-    const isThisForm = () => this.id() === sentFor;
-    this.inFlight = request.subscribe({
-      next: () => {
-        if (!isThisForm()) {
-          return;
-        }
-        this.message.success('已儲存');
-        // Back to the list as it was: the list passed its query parameters along.
-        void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });
-      },
-      error: (error: unknown) => {
-        if (!isThisForm()) {
-          return;
-        }
-        this.saving.set(false);
-        // Unlocks the form only after a definite answer: nothing was saved,
-        // so the person may correct it. Now, not at the effect's next run:
-        // enabling a field drops its errors, so it must come before
-        // showProblemOnForm puts the backend's errors on the fields.
-        this.applyLocks();
-        const problem = readProblem(error);
-        if (this.creation.outcomeUnknown()) {
-          // The person may already exist: the form keeps what was sent, locked.
-          this.formErrors.set([isForbidden(error) ? cannotCheckMessage : problem.message]);
-          return;
-        }
-        this.formErrors.set(showProblemOnForm(this.form, problem));
-      },
-    });
-  }
-}
-
-// enable() and disable() re-run the control's validators, which drops the
-// backend's errors on it. So a control changes only when its state differs,
-// and the effect running applyLocks again leaves those errors in place.
-function setEditable(control: AbstractControl, editable: boolean): void {
-  if (editable && control.disabled) {
-    control.enable();
-  } else if (!editable && control.enabled) {
-    control.disable();
+  /** After a save: a short message, and back to the list as it was. */
+  private saved(): void {
+    this.message.success('已儲存');
+    // The list passed its query parameters along.
+    void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });
   }
 }

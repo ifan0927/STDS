@@ -629,6 +629,41 @@ describe('UserFormPage', () => {
     expect(saveButton()!.disabled).toBe(false);
   });
 
+  // The frame keeps the form while the same person reloads (viewStateFor);
+  // filling it again would overwrite the edit and drop the backend's error.
+  it("keeps the person's edit and its field error when the same person reloads", async () => {
+    await edit(amy);
+    type('顯示名稱', 'Amy Lin');
+    save(`/api/v1/users/${amyId}`).flush(
+      {
+        type: 'about:blank',
+        title: '資料有誤',
+        status: 422,
+        code: 'platform.invalid_input',
+        errors: [{ field: 'displayName', code: 'platform.name_invalid', message: '名稱不正確' }],
+      },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).toContain('名稱不正確');
+
+    // Nothing on this page reloads the person yet; the test reloads them
+    // as a page that does (e.g. after a row action) would.
+    const component = harness.routeDebugElement!.componentInstance as {
+      person: { reload(): boolean };
+    };
+    expect(component.person.reload()).toBe(true);
+    // Renders, which sends the GET; whenStable would wait for its answer.
+    TestBed.tick();
+    expect(page().querySelector('form')).not.toBeNull();
+    // A new object, as from the network: the same one would not count as a change.
+    http.expectOne(`/api/v1/users/${amyId}`).flush({ ...amy });
+    await harness.fixture.whenStable();
+    expect(field('顯示名稱').value).toBe('Amy Lin');
+    expect(formItem('顯示名稱').textContent).toContain('名稱不正確');
+    expect(field('顯示名稱').disabled).toBe(false);
+  });
+
   it('shows an error for the locked email above the form', async () => {
     await edit(amy);
     save(`/api/v1/users/${amyId}`).flush(
