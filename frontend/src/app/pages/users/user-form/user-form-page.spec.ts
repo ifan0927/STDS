@@ -269,9 +269,12 @@ describe('UserFormPage', () => {
     });
   });
 
-  it('stays a create page when the address has an ?id= query parameter', async () => {
-    await harness.navigateByUrl('/users/new?id=id-amy');
-    // An `id` taken from the query would load that person and save with PUT.
+  it.each([
+    ['an ?id= query parameter', '/users/new?id=id-amy'],
+    ['an ;id= matrix parameter', '/users/new;id=id-amy'],
+  ])('stays a create page when the address has %s', async (_, url) => {
+    await harness.navigateByUrl(url);
+    // An `id` taken from elsewhere would load that person and save with PUT.
     http.expectNone('/api/v1/users/id-amy');
     expect(page().querySelector('h1')?.textContent).toBe('新增人員');
     type('Email', 'cat@example.com');
@@ -281,8 +284,12 @@ describe('UserFormPage', () => {
     request.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
   });
 
-  it('edits the person in the path, never one named by an ?id= query parameter', async () => {
-    await harness.navigateByUrl('/users/id-amy/edit?id=id-bob');
+  it.each([
+    ['an ?id= query parameter', '/users/id-amy/edit?id=id-bob'],
+    ['an ;id= matrix parameter', '/users/id-amy;id=id-bob/edit'],
+    ['an ;id= matrix parameter on the last segment', '/users/id-amy/edit;id=id-bob'],
+  ])('edits the person in the path, never one named by %s', async (_, url) => {
+    await harness.navigateByUrl(url);
     http.expectOne('/api/v1/users/id-amy').flush(amy);
     await harness.fixture.whenStable();
     const request = save('/api/v1/users/id-amy');
