@@ -1,0 +1,119 @@
+<div nz-flex nzJustify="space-between" nzAlign="center">
+  <h1>人員管理</h1>
+  @if (currentUser.can('platform.user.create')) {
+    <!-- The form returns to this list with the same query parameters. -->
+    <a nz-button nzType="primary" routerLink="/users/new" queryParamsHandling="preserve">
+      <nz-icon nzType="plus" />
+      新增人員
+    </a>
+  }
+</div>
+
+@if (users.error(); as error) {
+  <app-load-error [error]="error" />
+} @else {
+  <div nz-flex nzGap="middle" nzWrap="wrap">
+    <nz-input-search nzEnterButton="搜尋" (nzSearch)="search($event.value)">
+      <input
+        nz-input
+        type="search"
+        aria-label="搜尋名稱或 Email"
+        placeholder="名稱或 Email"
+        [value]="query().q"
+        [attr.maxlength]="searchMaxLength"
+      />
+    </nz-input-search>
+    <nz-segmented
+      aria-label="狀態"
+      [nzOptions]="statusOptions"
+      [ngModel]="query().status ?? ''"
+      (ngModelChange)="filterByStatus($event)"
+    />
+  </div>
+
+  <nz-table
+    [nzData]="rows()"
+    [nzFrontPagination]="false"
+    [nzTotal]="total()"
+    [nzPageIndex]="query().page"
+    [nzPageSize]="query().pageSize"
+    [nzLoading]="users.isLoading()"
+    nzNoResult="沒有符合條件的人員"
+    (nzPageIndexChange)="goToPage($event)"
+  >
+    <thead>
+      <tr>
+        <th
+          [nzSortFn]="true"
+          [nzSortDirections]="sortDirections"
+          [nzSortOrder]="sortOrder('displayName')"
+          (nzSortOrderChange)="sortBy('displayName', $event)"
+        >
+          名稱
+        </th>
+        <th
+          [nzSortFn]="true"
+          [nzSortDirections]="sortDirections"
+          [nzSortOrder]="sortOrder('email')"
+          (nzSortOrderChange)="sortBy('email', $event)"
+        >
+          Email
+        </th>
+        <th>狀態</th>
+        <th>角色</th>
+        <th
+          [nzSortFn]="true"
+          [nzSortDirections]="sortDirections"
+          [nzSortOrder]="sortOrder('createdAt')"
+          (nzSortOrderChange)="sortBy('createdAt', $event)"
+        >
+          建立時間
+        </th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (user of rows(); track user.id) {
+        <tr>
+          <td>{{ user.displayName }}</td>
+          <td>{{ user.email }}</td>
+          <td>{{ statusLabels[user.status] }}</td>
+          <td>{{ rolesOf(user) }}</td>
+          <td>{{ formatDateTime(user.createdAt) }}</td>
+          <td>
+            <!-- Only the actions the backend allows on this person. -->
+            @if (allows(user, 'platform.user.update')) {
+              <a
+                nz-button
+                nzType="link"
+                [routerLink]="['/users', user.id, 'edit']"
+                queryParamsHandling="preserve"
+                >編輯</a
+              >
+            }
+            @if (allows(user, 'platform.user.assign_roles')) {
+              <a
+                nz-button
+                nzType="link"
+                [routerLink]="['/users', user.id, 'roles']"
+                queryParamsHandling="preserve"
+                >角色</a
+              >
+            }
+            @if (allows(user, 'platform.user.deactivate')) {
+              <button
+                nz-button
+                nzType="link"
+                nzDanger
+                type="button"
+                (click)="confirmDeactivate(user)"
+              >
+                停用
+              </button>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </nz-table>
+}

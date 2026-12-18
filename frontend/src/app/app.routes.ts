@@ -39,7 +39,8 @@ export const routes: Routes = [
       {
         path: 'users',
         title: '人員管理 | STDS',
-        loadComponent: () => import('./pages/users/users-page').then((m) => m.UsersPage),
+        loadComponent: () =>
+          import('./pages/users/user-list/user-list-page').then((m) => m.UserListPage),
       },
     ],
   },

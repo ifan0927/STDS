@@ -1,0 +1,282 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { PlusOutline } from '@ant-design/icons-angular/icons';
+import { provideNzIcons } from 'ng-zorro-antd/icon';
+import { firstValueFrom } from 'rxjs';
+
+import type { Me, User, UserAction } from '../../../api/generated/client/model';
+import { CurrentUser } from '../../../core/current-user';
+import { UserListPage } from './user-list-page';
+
+@Component({ template: '' })
+class Elsewhere {}
+
+const admin: Me = {
+  userId: 'u0',
+  email: 'boss@example.com',
+  displayName: 'Boss',
+  roles: ['admin'],
+  allowedActions: ['platform.user.list', 'platform.user.create'],
+};
+
+function person(name: string, allowedActions: UserAction[]): User {
+  return {
+    id: `id-${name}`,
+    email: `${name.toLowerCase()}@example.com`,
+    displayName: name,
+    status: 'active',
+    roles: ['admin', 'leasing_staff'],
+    createdAt: '2026-12-18T03:35:00Z',
+    allowedActions,
+    emailEditable: false,
+  };
+}
+
+const problem403 = {
+  status: 403,
+  statusText: 'Forbidden',
+  headers: { 'Content-Type': 'application/problem+json' },
+};
+
+describe('UserListPage', () => {
+  let http: HttpTestingController;
+  let harness: RouterTestingHarness;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            { path: 'users', component: UserListPage },
+            { path: '**', component: Elsewhere },
+          ],
+          withComponentInputBinding(),
+        ),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideNzIcons([PlusOutline]),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  // Logs `me` in, opens `url`, and answers the role names.
+  async function open(url: string, me: Me = admin): Promise<void> {
+    const loaded = firstValueFrom(TestBed.inject(CurrentUser).load());
+    http.expectOne('/api/v1/me').flush(me);
+    await loaded;
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    http.expectOne('/api/v1/roles').flush({
+      items: [
+        { code: 'admin', name: '管理員' },
+        { code: 'leasing_staff', name: '租賃人員' },
+      ],
+    });
+  }
+
+  // Answers the next GET /users with `users` and returns its query parameters.
+  // A click starts a navigation, then the request, so this waits for it.
+  async function answerList(
+    users: User[] = [],
+    total = users.length,
+  ): Promise<Record<string, string | null>> {
+    const request = await vi.waitFor(() => http.expectOne((r) => r.url === '/api/v1/users'));
+    request.flush({ items: users, page: 1, pageSize: 20, total });
+    await harness.fixture.whenStable();
+    const params = request.request.params;
+    return Object.fromEntries(params.keys().map((key) => [key, params.get(key)]));
+  }
+
+  function page(): HTMLElement {
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  function buttonsIn(row: Element): string[] {
+    return [...row.querySelectorAll('td:last-child a, td:last-child button')].map(
+      (b) => b.textContent?.trim() ?? '',
+    );
+  }
+
+  function clickText(root: ParentNode, selector: string, text: string): void {
+    const element = [...root.querySelectorAll<HTMLElement>(selector)].find(
+      (e) => e.textContent?.trim() === text,
+    );
+    if (!element) throw new Error(`no ${selector} with text ${text}`);
+    element.click();
+  }
+
+  // The confirmation dialog, once it is open; it renders outside the page.
+  async function confirmDialog(): Promise<Element> {
+    return vi.waitFor(() => {
+      const dialog = document.querySelector('.ant-modal-confirm');
+      if (!dialog) throw new Error('no confirmation dialog');
+      return dialog;
+    });
+  }
+
+  afterEach(() => http.verify());
+
+  it('requests the page, sort, search, and status in the URL', async () => {
+    await open('/users?page=2&pageSize=50&sort=-createdAt&q=amy&status=active');
+    expect(await answerList()).toEqual({
+      page: '2',
+      pageSize: '50',
+      sort: '-createdAt',
+      q: 'amy',
+      status: 'active',
+    });
+  });
+
+  it('requests the contract defaults when the URL has none', async () => {
+    await open('/users');
+    expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+  });
+
+  it('falls back to the defaults for values the contract does not allow', async () => {
+    await open('/users?page=0&pageSize=500&sort=password&status=deleted');
+    expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+  });
+
+  it('puts a search in the URL and starts again from page 1', async () => {
+    await open('/users?page=3');
+    await answerList();
+    const box = page().querySelector<HTMLInputElement>('input[aria-label="搜尋名稱或 Email"]');
+    box!.value = ' bob ';
+    clickText(page(), 'button', '搜尋');
+    expect(await answerList()).toMatchObject({ page: '1', q: 'bob' });
+    expect(TestBed.inject(Router).url).toBe('/users?q=bob');
+  });
+
+  it('puts the status filter in the URL', async () => {
+    await open('/users');
+    await answerList();
+    const filter = page().querySelector('nz-segmented');
+    expect(filter?.getAttribute('aria-label')).toBe('狀態');
+    expect(filter?.getAttribute('role')).toBe('radiogroup');
+    clickText(page(), 'nz-segmented label', '已停用');
+    expect(await answerList()).toMatchObject({ status: 'inactive' });
+    expect(TestBed.inject(Router).url).toBe('/users?status=inactive');
+  });
+
+  it('puts the sort in the URL when a column header is clicked', async () => {
+    await open('/users');
+    await answerList([person('Amy', [])]);
+    clickText(page(), 'th', '建立時間');
+    expect(await answerList([person('Amy', [])])).toMatchObject({ sort: 'createdAt' });
+    expect(TestBed.inject(Router).url).toBe('/users?sort=createdAt');
+
+    clickText(page(), 'th', '建立時間');
+    expect(await answerList()).toMatchObject({ sort: '-createdAt' });
+    expect(TestBed.inject(Router).url).toBe('/users?sort=-createdAt');
+  });
+
+  it('puts the page in the URL', async () => {
+    await open('/users?q=a');
+    await answerList([person('Amy', [])], 45);
+    page().querySelector<HTMLElement>('nz-pagination li[title="2"]')!.click();
+    expect(await answerList()).toMatchObject({ page: '2', q: 'a' });
+    expect(TestBed.inject(Router).url).toBe('/users?page=2&q=a');
+  });
+
+  it('shows on each row exactly the buttons its allowedActions allow', async () => {
+    await open('/users');
+    await answerList([
+      person('Amy', []),
+      person('Bob', ['platform.user.update']),
+      person('Cat', [
+        'platform.user.update',
+        'platform.user.assign_roles',
+        'platform.user.deactivate',
+      ]),
+    ]);
+    const rows = page().querySelectorAll('tbody tr');
+    expect([...rows].map(buttonsIn)).toEqual([[], ['編輯'], ['編輯', '角色', '停用']]);
+  });
+
+  it('shows the people with role names and the creation time in Taiwan time', async () => {
+    await open('/users');
+    await answerList([person('Amy', [])]);
+    const cells = [...page().querySelectorAll('tbody td')].map((td) => td.textContent?.trim());
+    expect(cells.slice(0, 5)).toEqual([
+      'Amy',
+      'amy@example.com',
+      '有效',
+      '管理員、租賃人員',
+      '2026/12/18 11:35',
+    ]);
+  });
+
+  it('shows 新增人員 only when the backend allows creating people', async () => {
+    await open('/users', { ...admin, allowedActions: ['platform.user.list'] });
+    await answerList();
+    expect(page().textContent).not.toContain('新增人員');
+  });
+
+  it('shows 新增人員 when the backend allows creating people', async () => {
+    await open('/users');
+    await answerList();
+    expect(page().textContent).toContain('新增人員');
+  });
+
+  it('says so when no one matches', async () => {
+    await open('/users?q=nobody');
+    await answerList([]);
+    expect(page().textContent).toContain('沒有符合條件的人員');
+  });
+
+  it('shows the no-permission result on 403', async () => {
+    await open('/users');
+    http
+      .expectOne((r) => r.url === '/api/v1/users')
+      .flush(
+        { type: 'about:blank', title: '沒有權限', status: 403, code: 'platform.forbidden' },
+        problem403,
+      );
+    await harness.fixture.whenStable();
+    expect(page().textContent).toContain('您沒有檢視此頁的權限');
+    expect(page().querySelector('nz-table')).toBeNull();
+  });
+
+  it('shows the Problem title when loading fails', async () => {
+    await open('/users');
+    http
+      .expectOne((r) => r.url === '/api/v1/users')
+      .flush(
+        { type: 'about:blank', title: '系統忙碌中', status: 503, code: 'platform.unavailable' },
+        { ...problem403, status: 503, statusText: 'Unavailable' },
+      );
+    await harness.fixture.whenStable();
+    expect(page().querySelector('nz-alert')?.textContent).toContain('系統忙碌中');
+  });
+
+  it('deactivates only after the person confirms, then reloads the page', async () => {
+    await open('/users?page=2');
+    await answerList([person('Bob', ['platform.user.deactivate'])], 21);
+
+    clickText(page(), 'tbody button', '停用');
+    const dialog = await confirmDialog();
+    expect(dialog.textContent).toContain('確定要停用 Bob 嗎？');
+    expect(dialog.textContent).toContain('停用後此人會立即被登出。');
+    http.expectNone('/api/v1/users/id-Bob/deactivate');
+
+    clickText(dialog, 'button', '停用');
+    const deactivate = http.expectOne('/api/v1/users/id-Bob/deactivate');
+    expect(deactivate.request.method).toBe('POST');
+    deactivate.flush({ ...person('Bob', []), status: 'inactive' });
+    expect(await answerList()).toMatchObject({ page: '2' });
+  });
+
+  it('does not deactivate when the person cancels', async () => {
+    await open('/users');
+    await answerList([person('Bob', ['platform.user.deactivate'])]);
+    clickText(page(), 'tbody button', '停用');
+    clickText(await confirmDialog(), 'button', '取消');
+    await vi.waitFor(() => expect(document.querySelector('.ant-modal-confirm')).toBeNull());
+    http.expectNone('/api/v1/users/id-Bob/deactivate');
+  });
+});

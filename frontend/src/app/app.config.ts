@@ -4,6 +4,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import {
   GoogleOutline,
   LogoutOutline,
+  PlusOutline,
   TeamOutline,
   UserOutline,
 } from '@ant-design/icons-angular/icons';
@@ -21,6 +22,6 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([unauthorizedInterceptor])),
     provideNzI18n(zh_TW),
     // Only the icons the screens use, so the others stay out of the bundle.
-    provideNzIcons([GoogleOutline, LogoutOutline, TeamOutline, UserOutline]),
+    provideNzIcons([GoogleOutline, LogoutOutline, PlusOutline, TeamOutline, UserOutline]),
   ],
 };

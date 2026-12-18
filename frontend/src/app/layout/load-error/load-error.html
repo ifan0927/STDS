@@ -1,0 +1,11 @@
+@switch (status()) {
+  @case (403) {
+    <nz-result nzStatus="403" nzTitle="您沒有檢視此頁的權限" />
+  }
+  @case (404) {
+    <nz-result nzStatus="404" [nzTitle]="message()" />
+  }
+  @default {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="message()" />
+  }
+}
