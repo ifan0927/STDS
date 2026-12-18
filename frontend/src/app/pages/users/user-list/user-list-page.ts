@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationExtras, Router, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
@@ -101,6 +101,25 @@ export class UserListPage {
   /** The search box's maxlength, from the contract. */
   protected readonly searchMaxLength = listUsersQueryQMax;
 
+  constructor() {
+    // A page past the end, e.g. after deactivating the only person on the
+    // last page of a filtered list: show the new last page rather than
+    // 沒有符合條件的人員 for a list that has people (with no one at all,
+    // total 0, that message is right). Replacing the URL keeps Back from
+    // returning to the empty page.
+    effect(() => {
+      if (!this.users.hasValue()) {
+        return;
+      }
+      const { items, total } = this.users.value();
+      const { page, pageSize } = this.query();
+      const lastPage = Math.ceil(total / pageSize);
+      if (items.length === 0 && total > 0 && page > lastPage) {
+        this.show({ ...this.query(), page: lastPage }, { replaceUrl: true });
+      }
+    });
+  }
+
   /** Whether the backend allows `action` on this person; the only source of row buttons. */
   protected allows(user: User, action: UserAction): boolean {
     return user.allowedActions.includes(action);
@@ -164,7 +183,11 @@ export class UserListPage {
   }
 
   // Changing the list means changing the URL; the query and the request follow.
-  private show(query: UserListQuery): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: toUrlParams(query) });
+  private show(query: UserListQuery, extras: NavigationExtras = {}): void {
+    void this.router.navigate([], {
+      ...extras,
+      relativeTo: this.route,
+      queryParams: toUrlParams(query),
+    });
   }
 }

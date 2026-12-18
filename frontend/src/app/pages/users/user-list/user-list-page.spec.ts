@@ -1,5 +1,7 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideLocationMocks } from '@angular/common/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
@@ -58,6 +60,8 @@ describe('UserListPage', () => {
         ),
         provideHttpClient(),
         provideHttpClientTesting(),
+        // A browser history that tests can go Back in.
+        provideLocationMocks(),
         provideNzIcons([PlusOutline]),
       ],
     });
@@ -227,6 +231,40 @@ describe('UserListPage', () => {
     await open('/users?q=nobody');
     await answerList([]);
     expect(page().textContent).toContain('沒有符合條件的人員');
+  });
+
+  it('moves to the new last page when the last person on a page is deactivated', async () => {
+    await open('/users');
+    await answerList([person('Amy', [])], 21);
+    await harness.navigateByUrl('/users?page=2&status=active');
+    await answerList([person('Bob', ['platform.user.deactivate'])], 21);
+
+    clickText(page(), 'tbody button', '停用');
+    clickText(await confirmDialog(), 'button', '停用');
+    http.expectOne('/api/v1/users/id-Bob/deactivate').flush(person('Bob', []));
+    // Page 2 is now past the end: 20 people fit on page 1. (Not answerList:
+    // its whenStable would wait for the request the correction starts.)
+    const reload = await vi.waitFor(() => http.expectOne((r) => r.url === '/api/v1/users'));
+    expect(reload.request.params.get('page')).toBe('2');
+    reload.flush({ items: [], page: 2, pageSize: 20, total: 20 });
+    expect(await answerList([person('Amy', [])], 20)).toMatchObject({
+      page: '1',
+      status: 'active',
+    });
+    expect(TestBed.inject(Router).url).toBe('/users?status=active');
+    expect(page().textContent).not.toContain('沒有符合條件的人員');
+
+    // The empty page was replaced in the history: Back goes to the list before it.
+    const location = TestBed.inject(Location);
+    location.back();
+    expect(location.path()).toBe('/users');
+  });
+
+  it('stays on a page past the end when no one matches at all', async () => {
+    await open('/users?page=2&q=nobody');
+    await answerList([], 0);
+    expect(page().textContent).toContain('沒有符合條件的人員');
+    expect(TestBed.inject(Router).url).toBe('/users?page=2&q=nobody');
   });
 
   it('shows the no-permission result on 403', async () => {
