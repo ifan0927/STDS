@@ -1,0 +1,259 @@
+# Templates and how pages use them
+
+All paths are under `frontend/src/app/`. Each template's doc comment is the authority; this file shows the usage and the reasons that are easy to get wrong. Examples use `@if`/`@for`, `input()`, signals and standalone imports, as the code base does.
+
+| Template | Selector | Gives |
+|---|---|---|
+| `templates/shell/` | `app-shell` | sider, header, content padding |
+| `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
+| `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
+| `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
+| `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
+| `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
+
+## Page frame
+
+```html
+<app-page-frame title="房客管理" [subtitle]="countText()" [state]="state()">
+  <a pageActions nz-button nzType="primary" routerLink="/tenants/new">
+    <nz-icon nzType="plus" />
+    新增房客
+  </a>
+  <ng-container *appPageBody>
+    <!-- templates only: app-list, app-panel -->
+  </ng-container>
+</app-page-frame>
+```
+
+- `title` is the page's only `<h1>`. `subtitle` is a count or scope, built in the component: `共 ${total} 筆`.
+- `state` comes from `viewStateFor(...)` in `core/view-state.ts`; while it is not `ready` the frame shows it in a panel and the body does not exist.
+- Two or more actions: wrap them in one element so they project together: `<div pageActions nz-flex nzGap="small">…</div>`.
+- The body's direct children are templates: `app-list`, `app-panel`, `app-grid`. The frame stacks them 24px apart. Text, alerts, forms and descriptions go inside an `app-panel`.
+
+## Panel
+
+```html
+<app-panel width="form">
+  @for (message of formErrors(); track $index) {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+  }
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">…</form>
+</app-panel>
+```
+
+```html
+<app-panel title="基本資料">
+  <nz-descriptions [nzColumn]="{ xxl: 3, xl: 2, lg: 2, md: 1, sm: 1, xs: 1 }">
+    <nz-descriptions-item nzTitle="承租人">{{ lease().tenantName }}</nz-descriptions-item>
+    <nz-descriptions-item nzTitle="月租金">{{ formatMoney(lease().rent) }}</nz-descriptions-item>
+    <nz-descriptions-item nzTitle="地址" [nzSpan]="2">{{ lease().address }}</nz-descriptions-item>
+  </nz-descriptions>
+</app-panel>
+<app-panel title="繳款紀錄">…</app-panel>
+```
+
+- Inputs: `title?: string`, `width: 'full' | 'form' | 'form-wide'` (default `full`). `form` and `form-wide` narrow the panel itself.
+- Panels are spaced by what holds them (the page frame's body, or a grid); a page adds nothing between them.
+- Actions of one panel, right of its title:
+
+```html
+<app-panel title="租約 A-1024">
+  <ng-container *appPanelActions>
+    <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease().id, 'edit']">編輯</a>
+  </ng-container>
+  <nz-descriptions [nzColumn]="2">…</nz-descriptions>
+</app-panel>
+```
+- The panel's body is a one-column grid with `minmax(0, 1fr)`. Keep it: with a flex column, a wide table grows past the panel.
+
+## Grid
+
+```html
+<ng-container *appPageBody>
+  <app-grid>
+    <app-grid-item [span]="8">
+      <app-panel title="房間">…</app-panel>
+    </app-grid-item>
+    <app-grid-item [span]="16">
+      <app-panel title="租約 A-1024">…</app-panel>
+    </app-grid-item>
+
+    <app-grid-item [span]="8"><app-panel title="承租人">…</app-panel></app-grid-item>
+    <app-grid-item [span]="8"><app-panel title="出租人">…</app-panel></app-grid-item>
+    <app-grid-item [span]="8"><app-panel title="代管人員">…</app-panel></app-grid-item>
+  </app-grid>
+
+  <app-panel title="繳款紀錄">…</app-panel>
+</ng-container>
+```
+
+- `span` is one of 6, 8, 12, 16, 18, 24 (`GridSpan`); anything else does not compile. Items wrap to the next row when a row is full.
+- One panel (or one `app-list`) per item. The panel inside a grid item keeps `width="full"`.
+- The page imports `Grid`, `GridItem`, `Panel` (and `PanelActions` when used).
+- The grid collapses to one column by its own width (a container query at 880px), not the window's, so it behaves the same with the menu folded or unfolded. Do not add breakpoints in pages.
+- No page uses the grid yet, so no screenshot shows it. The first page that does adds shots at 1280 and at about 1000 wide, to show both arrangements.
+
+## List
+
+```html
+<app-list
+  [rows]="rows()"
+  [total]="total()"
+  [page]="query().page"
+  [pageSize]="query().pageSize"
+  [loading]="leases.isLoading()"
+  [error]="leases.error()"
+  emptyText="沒有符合條件的租約"
+  (pageChange)="goToPage($event)"
+>
+  <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
+    <nz-input-search appFilterWidth="lg" nzEnterButton="搜尋" (nzSearch)="search($event.value)">
+      <input nz-input type="search" aria-label="搜尋承租人或門牌" placeholder="承租人或門牌" [value]="query().q" />
+    </nz-input-search>
+    <nz-select
+      appFilterWidth="sm"
+      nzAllowClear
+      nzPlaceHolder="狀態"
+      aria-label="狀態"
+      [nzOptions]="statusOptions"
+      [ngModel]="query().status"
+      (ngModelChange)="filterByStatus($event)"
+    />
+  </div>
+
+  <ng-container *appListTable>
+    <thead>
+      <tr>
+        <th nzWidth="176px">承租人</th>
+        <th nzEllipsis>地址</th>
+        <th nzWidth="96px">狀態</th>
+        <th nzWidth="120px">起租日</th>
+        <th nzWidth="120px" nzAlign="right">月租金</th>
+        <th nzWidth="112px">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (lease of rows(); track lease.id) {
+        <tr>
+          <td>{{ lease.tenantName }}</td>
+          <td nzEllipsis [title]="lease.address">{{ lease.address }}</td>
+          <td>
+            <nz-tag [nzColor]="statusColors[lease.status]">{{ statusLabels[lease.status] }}</nz-tag>
+          </td>
+          <td>{{ formatDate(lease.startDate) }}</td>
+          <td nzAlign="right">{{ formatMoney(lease.rent) }}</td>
+          <td>
+            <app-row-actions>
+              @if (allows(lease, 'leasing.lease.update')) {
+                <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease.id, 'edit']">編輯</a>
+              }
+              @if (allows(lease, 'leasing.lease.terminate')) {
+                <button nz-button nzType="link" nzSize="small" nzDanger type="button" (click)="confirmTerminate(lease)">
+                  終止
+                </button>
+              }
+            </app-row-actions>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </ng-container>
+</app-list>
+```
+
+(The lease fields are an illustration; `pages/users/user-list/` is the real, working example.)
+
+- `app-list` brings its own panel: do not wrap it in `app-panel`.
+- The filters element keeps the `listFilters` attribute and the four `nz-flex` settings shown. `appFilterWidth` goes on the control itself.
+- The page imports `FilterWidth`, `RowActions`, `List`, `ListTable` and the ng-zorro modules it uses (`NzTagModule`, `NzSelectModule`…).
+- Format functions are exposed as fields: `protected readonly formatMoney = formatMoney;`.
+- Status colours sit next to the labels, typed by the status:
+
+```ts
+export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'error' | 'default'> = {
+  active: 'success',
+  pendingSignature: 'warning',
+  overdue: 'error',
+  ended: 'default',
+};
+```
+
+- `app-row-actions` exists because a link button carries 7px of side padding; the template pulls the row left so the first action's text starts under the `操作` header. Use `nzSize="small"` link buttons for every action, `<a>` for navigation and `<button type="button">` for actions.
+- More than three actions:
+
+```html
+<app-row-actions>
+  <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease.id]">檢視</a>
+  <button nz-button nzType="link" nzSize="small" type="button" nz-dropdown [nzDropdownMenu]="more">更多</button>
+</app-row-actions>
+<nz-dropdown-menu #more="nzDropdownMenu">
+  <ul nz-menu>
+    <li nz-menu-item (click)="renew(lease)">續約</li>
+    <li nz-menu-item nzDanger (click)="confirmTerminate(lease)">終止</li>
+  </ul>
+</nz-dropdown-menu>
+```
+
+## Forms (no form template yet)
+
+Until a form template exists, a form page is `app-page-frame` + `app-panel width="form"` + `nz-form`; `pages/users/user-form/` is the working example, including field errors from the backend, form errors, and the outcome-unknown lock. Two columns:
+
+```html
+<app-panel width="form-wide">
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <div nz-row [nzGutter]="24">
+      <div nz-col [nzSpan]="12">
+        <nz-form-item>
+          <nz-form-label nzFor="startDate" nzRequired>起租日</nz-form-label>
+          <nz-form-control [nzErrorTip]="serverErrorTip">
+            <input nz-input id="startDate" formControlName="startDate" />
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzSpan]="12">…</div>
+      <div nz-col [nzSpan]="24">
+        <nz-form-item>
+          <nz-form-label nzFor="note">備註</nz-form-label>
+          <nz-form-control><textarea nz-input id="note" rows="3" formControlName="note"></textarea></nz-form-control>
+        </nz-form-item>
+      </div>
+    </div>
+    <div nz-flex nzGap="small">
+      <button nz-button nzType="primary" type="submit" [nzLoading]="saving()" [disabled]="saving()">儲存</button>
+      <a nz-button routerLink="/leases" queryParamsHandling="preserve">返回清單</a>
+    </div>
+  </form>
+</app-panel>
+```
+
+When the form template is built it should own: the panel and width, the alert area, the button row, and the lock; pages keep the fields.
+
+## Confirm
+
+```ts
+protected confirmDeactivate(user: User): void {
+  this.modal.confirm({
+    nzTitle: `確定要停用 ${user.displayName} 嗎？`,
+    nzContent: '停用後此人會立即被登出。',
+    nzOkText: '停用',
+    nzOkDanger: true,
+    nzCancelText: '取消',
+    nzOnOk: () => this.deactivate(user),
+  });
+}
+```
+
+## ng-zorro 22 facts that bite
+
+Checked against ng-zorro-antd 22.2.1's type definitions and stylesheet.
+
+- `nz-flex`'s `nzAlign` has no `baseline`; the build fails. Use `center`.
+- The dropdown module is `NzDropdownModule` (lower-case d). `nz-input-group` is gone: use `nz-input-search` or `nz-input-wrapper`.
+- `nzEllipsis` and `nzWidth` only hold in a fixed-layout table; `app-list` sets `nzTableLayout="fixed"`.
+- `nzFrontPagination` defaults to true; `app-list` sets it false. Do not use a bare `nz-table` for backend-paged data.
+- A bare `h1` gets no font size from ng-zorro, only a bottom margin.
+- `nz-spin` with `nzSimple` does not show `nzTip`.
+- `nz-card` has `nzBordered` and `nzSize`, no `nzVariant`.
+- Icons render only if registered in `app.config.ts` (`provideNzIcons`); an unregistered icon is an empty gap in the screenshot and an error in the console.
+- Date pickers need a date adapter (`provideNzDateFnsAdapter()` and the `date-fns` package). The project has neither yet: the first date picker needs the reviewer's approval for the dependency.
+- Components are OnPush: state a template reads must be signals (or inputs).
