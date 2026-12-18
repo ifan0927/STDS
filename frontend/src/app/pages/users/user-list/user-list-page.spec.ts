@@ -11,7 +11,10 @@ import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { firstValueFrom } from 'rxjs';
 
 import type { Me, User, UserAction } from '../../../api/generated/client/model';
-import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform.zod';
+import {
+  listUsersQueryPageMax,
+  listUsersQueryQMax,
+} from '../../../api/generated/zod/platform/platform.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { UserListPage } from './user-list-page';
 
@@ -149,6 +152,16 @@ describe('UserListPage', () => {
   it('falls back to the defaults for values the contract does not allow', async () => {
     await open('/users?page=0&pageSize=500&sort=password&status=deleted');
     expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+  });
+
+  it('falls back to the first page beyond the last page the contract allows', async () => {
+    await open(`/users?page=${listUsersQueryPageMax + 1}`);
+    expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+  });
+
+  it('keeps the last page the contract allows', async () => {
+    await open(`/users?page=${listUsersQueryPageMax}`);
+    expect(await answerList()).toMatchObject({ page: String(listUsersQueryPageMax) });
   });
 
   it('drops a search longer than the contract allows', async () => {

@@ -2,8 +2,12 @@ import { Params } from '@angular/router';
 
 import { ListUsersParams, ListUsersSort, UserStatus } from '../../../api/generated/client/model';
 import {
+  listUsersQueryPageDefault,
+  listUsersQueryPageMax,
+  listUsersQueryPageMin,
   listUsersQueryPageSizeDefault,
   listUsersQueryPageSizeMax,
+  listUsersQueryPageSizeMin,
   listUsersQueryQMax,
   listUsersQuerySortDefault,
 } from '../../../api/generated/zod/platform/platform.zod';
@@ -40,7 +44,7 @@ export interface UserListUrlParams {
 
 // The contract's defaults (generated from api/openapi.yaml).
 export const userListDefaults: UserListQuery = {
-  page: 1,
+  page: listUsersQueryPageDefault,
   pageSize: listUsersQueryPageSizeDefault,
   sort: listUsersQuerySortDefault,
   q: '',
@@ -50,9 +54,13 @@ export const userListDefaults: UserListQuery = {
 /** Reads the URL. A missing or hand-edited bad value falls back to the default. */
 export function readUserListQuery(url: UserListUrlParams): UserListQuery {
   return {
-    page: wholeNumber(single(url.page), 1, Number.MAX_SAFE_INTEGER) ?? userListDefaults.page,
+    // Outside the contract's range, the backend would refuse the whole list.
+    page:
+      wholeNumber(single(url.page), listUsersQueryPageMin, listUsersQueryPageMax) ??
+      userListDefaults.page,
     pageSize:
-      wholeNumber(single(url.pageSize), 1, listUsersQueryPageSizeMax) ?? userListDefaults.pageSize,
+      wholeNumber(single(url.pageSize), listUsersQueryPageSizeMin, listUsersQueryPageSizeMax) ??
+      userListDefaults.pageSize,
     sort: readSort(single(url.sort)),
     // Longer than the contract allows, the backend would refuse the whole list.
     q: atMost(single(url.q), listUsersQueryQMax) ?? userListDefaults.q,
