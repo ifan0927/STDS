@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "ask":  ["Edit(/docs/rules/**)"],
+    "deny": ["Read(~/.ssh/**)", "Read(.env)",
+             "Read(~/.config/gh/**)",
+             "Bash(gh pr merge *)"]
+  },
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true,
+    "enableWeakerNetworkIsolation": true,
+    "filesystem": {
+      "denyWrite": ["./docs/rules"],
+      "denyRead": ["/Users/cheni-fan/.config/gh"]
+    },
+    "network": {
+      "allowLocalBinding": true
+    }
+  }
+}
