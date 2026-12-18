@@ -7,6 +7,9 @@ interface Details {
   name: string;
 }
 
+/** What an answer says about the attempt it answers. */
+type Outcome = 'unknown' | 'not saved';
+
 const networkFailure = new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') });
 
 function failure(status: number, code = 'platform.invalid_input'): HttpErrorResponse {
@@ -65,18 +68,6 @@ describe('IdempotentSubmission', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it.each([
-    ['a 500', failure(500, 'platform.internal')],
-    ['a gateway timeout', new HttpErrorResponse({ status: 504, error: '<html>' })],
-    ['an error that is not an HTTP response', new Error('unreadable answer')],
-    ['idempotency_in_progress', failure(409, 'platform.idempotency_in_progress')],
-  ])('treats %s as unknown', (_, error) => {
-    const { submission, answerWith } = setUp();
-    answerWith(error);
-    run(submission.submit({ name: 'Cat' }));
-    expect(submission.outcomeUnknown()).toBe(true);
-  });
-
   it('stays unknown while the first attempt is still in progress', () => {
     const { submission, sent, answerWith } = setUp();
     answerWith(networkFailure);
@@ -95,11 +86,151 @@ describe('IdempotentSubmission', () => {
     expect(sent[1].key).not.toBe(sent[0].key);
   });
 
-  it.each([
-    ['a 422', failure(422)],
-    ['a 409 email taken', failure(409, 'platform.user_email_taken')],
-    ['a 404', failure(404, 'platform.user_not_found')],
-  ])(
+  // Every kind of failed answer, and what it means after a first attempt
+  // (a new key) and after a resend (the key of an attempt whose outcome is
+  // unknown). The rule and the reason for each row: outcomeIsUnknown.
+  const answers: { answer: string; error: unknown; first: Outcome; resend: Outcome }[] = [
+    { answer: 'no response', error: networkFailure, first: 'unknown', resend: 'unknown' },
+    {
+      answer: 'an error that is not an HTTP response',
+      error: new Error('unreadable answer'),
+      first: 'unknown',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 500',
+      error: failure(500, 'platform.internal'),
+      first: 'unknown',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a gateway timeout',
+      error: new HttpErrorResponse({ status: 504, error: '<html>' }),
+      first: 'unknown',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 409 idempotency_in_progress',
+      error: failure(409, 'platform.idempotency_in_progress'),
+      first: 'unknown',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 422 field error',
+      error: failure(422, 'platform.user_name_required'),
+      first: 'not saved',
+      resend: 'not saved',
+    },
+    {
+      answer: 'a 409 email taken',
+      error: failure(409, 'platform.user_email_taken'),
+      first: 'not saved',
+      resend: 'not saved',
+    },
+    {
+      answer: 'a 404 user not found',
+      error: failure(404, 'platform.user_not_found'),
+      first: 'not saved',
+      resend: 'not saved',
+    },
+    {
+      answer: 'a 401',
+      error: failure(401, 'platform.unauthenticated'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 403',
+      error: failure(403, 'platform.forbidden'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: "a proxy's 429",
+      error: new HttpErrorResponse({ status: 429, error: 'Too Many Requests' }),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 404 route_not_found',
+      error: failure(404, 'platform.route_not_found'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: "a 422 invalid_request from the contract's validator",
+      error: failure(422, 'platform.invalid_request'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 422 idempotency_key_reused',
+      error: failure(422, 'platform.idempotency_key_reused'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 409 whose body is not a Problem',
+      error: new HttpErrorResponse({ status: 409, error: '<html>Conflict</html>' }),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 400 with a use-case code',
+      error: failure(400, 'platform.user_email_invalid'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+  ];
+  const where = (attempt: 'first' | 'resend', outcome: Outcome) =>
+    answers.filter((row) => row[attempt] === outcome).map((row) => [row.answer, row.error]);
+
+  it.each(where('first', 'unknown'))(
+    'keeps %s to a first attempt unknown, and resends the same',
+    (_, error) => {
+      const { submission, sent, answerWith } = setUp();
+      answerWith(error);
+      run(submission.submit({ name: 'Cat' }));
+      expect(submission.outcomeUnknown()).toBe(true);
+      expect(() => submission.submit({ name: 'Cat Lin' })).toThrow();
+
+      run(submission.resend());
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+    },
+  );
+
+  it.each(where('first', 'not saved'))(
+    'treats %s to a first attempt as definite, and the next submission uses a new key',
+    (_, error) => {
+      const { submission, sent, answerWith } = setUp();
+      answerWith(error);
+      run(submission.submit({ name: 'Cat' }));
+      expect(submission.outcomeUnknown()).toBe(false);
+
+      run(submission.submit({ name: 'Cat Lin' }));
+      expect(sent[1].key).not.toBe(sent[0].key);
+    },
+  );
+
+  it.each(where('resend', 'unknown'))(
+    'keeps %s to a resend unknown, and resends the same again',
+    (_, error) => {
+      const { submission, sent, answerWith } = setUp();
+      answerWith(networkFailure);
+      run(submission.submit({ name: 'Cat' }));
+      answerWith(error);
+      run(submission.resend());
+      expect(submission.outcomeUnknown()).toBe(true);
+      expect(() => submission.submit({ name: 'Cat Lin' })).toThrow();
+
+      run(submission.resend());
+      expect(sent).toHaveLength(3);
+      expect(sent[2]).toEqual(sent[0]);
+    },
+  );
+
+  it.each(where('resend', 'not saved'))(
     'ends the unknown state on %s to a resend, and the next submission uses a new key',
     (_, error) => {
       const { submission, sent, answerWith } = setUp();
@@ -113,36 +244,6 @@ describe('IdempotentSubmission', () => {
       expect(sent[2].key).not.toBe(sent[0].key);
     },
   );
-
-  // The backend checks login and permission before it looks up the key
-  // (ADR 0010), so these refuse the resend, not the earlier attempt.
-  it.each([
-    ['a 401', failure(401, 'platform.unauthenticated')],
-    ['a 403', failure(403, 'platform.forbidden')],
-  ])('stays unknown on %s to a resend, and resends the same again', (_, error) => {
-    const { submission, sent, answerWith } = setUp();
-    answerWith(networkFailure);
-    run(submission.submit({ name: 'Cat' }));
-    answerWith(error);
-    run(submission.resend());
-    expect(submission.outcomeUnknown()).toBe(true);
-
-    run(submission.resend());
-    expect(sent[2]).toEqual(sent[0]);
-  });
-
-  it.each([
-    ['a 401', failure(401, 'platform.unauthenticated')],
-    ['a 403', failure(403, 'platform.forbidden')],
-  ])('treats %s to a first attempt as definite: there is no earlier one', (_, error) => {
-    const { submission, sent, answerWith } = setUp();
-    answerWith(error);
-    run(submission.submit({ name: 'Cat' }));
-    expect(submission.outcomeUnknown()).toBe(false);
-
-    run(submission.submit({ name: 'Cat' }));
-    expect(sent[1].key).not.toBe(sent[0].key);
-  });
 
   it('gives each form its own key', () => {
     const first = setUp();

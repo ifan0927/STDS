@@ -28,10 +28,10 @@ interface Attempt<Body> {
  * the same key, for which the backend returns the saved result if the
  * first attempt went through. Or the person leaves to check the list.
  *
- * A definite answer ends that (see outcomeIsUnknown): on success the
- * record exists; on a refusal nothing was saved (the backend keeps only
- * successes), so the person may correct the form and the next submit()
- * uses a new key.
+ * A definite answer ends that: on success the record exists; on a
+ * refusal that outcomeIsUnknown counts as definite, nothing was saved (the
+ * backend keeps only successes), so the person may correct the form and
+ * the next submit() uses a new key.
  */
 export class IdempotentSubmission<Body, Result> {
   private readonly unresolved = signal<Attempt<Body> | null>(null);
@@ -71,40 +71,91 @@ export class IdempotentSubmission<Body, Result> {
 }
 
 /**
+ * Platform codes the backend answers before or outside the use case: the
+ * login and permission checks, the router, the contract validator, the
+ * Idempotency-Key checks themselves, and internal errors. None of them is
+ * the use case refusing after it looked up the key, so none tells whether
+ * an earlier attempt was saved. Mirrors the framework codes defined in
+ * backend/internal/platform/domain/codes.go; a code added there that is
+ * answered outside the use case must be added here.
+ */
+const answeredOutsideTheUseCase: ReadonlySet<string> = new Set([
+  'platform.invalid_request',
+  'platform.route_not_found',
+  'platform.idempotency_key_reused',
+  'platform.idempotency_in_progress',
+  'platform.forbidden',
+  'platform.unauthenticated',
+  'platform.internal',
+]);
+
+/**
+ * The statuses of a use case's refusals (domain.Kind in the backend:
+ * invalid 422, not found 404, conflict 409). Only these can say that the
+ * use case ran and refused; 401 and 403 come before the key lookup.
+ */
+const useCaseRefusalStatuses: ReadonlySet<number> = new Set([
+  HttpStatusCode.NotFound,
+  HttpStatusCode.Conflict,
+  HttpStatusCode.UnprocessableEntity,
+]);
+
+/**
  * Whether a failed request leaves it unknown if the backend saved it.
+ * ADR 0010 fixes the backend's order: login check, permission check, then,
+ * in one transaction, lock the key, look up a saved result, run the use
+ * case; only successes are saved.
  *
- * Unknown after any attempt: status 0 (no response at all: the network
- * dropped, or the request was cut off), any 5xx (a proxy or gateway may
- * give up with 502/503/504 while the backend goes on and saves; a 500 says
- * something failed, not that nothing was saved), errors that are not HTTP
- * responses (e.g. an answer that could not be read), and 409
- * `platform.idempotency_in_progress` (an attempt with this key is still
- * running and may yet be saved).
+ * | Answer                                 | First attempt | Resend    |
+ * | -------------------------------------- | ------------- | --------- |
+ * | no response (status 0)                 | unknown       | unknown   |
+ * | not an HttpErrorResponse               | unknown       | unknown   |
+ * | 5xx                                    | unknown       | unknown   |
+ * | 409 `platform.idempotency_in_progress` | unknown       | unknown   |
+ * | 404/409/422 Problem, use-case code     | not saved     | not saved |
+ * | any other 4xx                          | not saved     | unknown   |
  *
- * Any other 4xx answers a first attempt definitely: its key is new, so
- * there is no earlier attempt, and the refusal means nothing was saved.
- *
- * A resend asks about the earlier attempt, and a 4xx answers that only if
- * the backend gave it after looking up the key. ADR 0010 fixes the order:
- * login check, permission check, then, in one transaction, lock the key,
- * look up a saved result, run the use case. A 401 (the session ended) or a
- * 403 (the permission was removed since) comes before the lookup and says
- * nothing about the earlier attempt, so the outcome stays unknown. (After
- * a 401 the interceptor loads /login, which drops this state: the person
- * has to check the list.) Every other 4xx resolves it as not saved: the
- * use case refused after the lookup found no saved result (422 field
- * errors, 409 `platform.user_email_taken`, 404), or the refusal depends
- * only on the request (contract checks), which is the same request as the
- * earlier attempt, so that was refused too.
+ * Why each row:
+ * - No response: the network dropped or the request was cut off; the
+ *   backend may have received it and saved.
+ * - Not an HTTP response (e.g. an answer that could not be read): the
+ *   request may have gone through.
+ * - 5xx: a proxy or gateway may give up (502/503/504) while the backend
+ *   goes on and saves; a 500 says something failed, not that nothing was
+ *   saved.
+ * - In progress: an attempt with this key is still running and may yet be
+ *   saved.
+ * - First attempt, any other 4xx: the key is new, so there is no earlier
+ *   attempt, and a refusal (from the backend, or from a proxy before it)
+ *   means this one saved nothing.
+ * - Resend, a use-case refusal: a 404, 409 or 422 whose body is a Problem
+ *   with a code outside answeredOutsideTheUseCase comes from the use case,
+ *   which runs only after the key lookup found no saved result. So the
+ *   earlier attempt saved nothing.
+ * - Resend, any other 4xx: it does not prove the lookup ran. 401 and 403
+ *   come before it; `platform.idempotency_key_reused` means a result is
+ *   saved under the key; the contract validator (`invalid_request`) and the
+ *   router (`route_not_found`) answer outside the use case, and the contract
+ *   may have changed since the earlier attempt (a deploy); a proxy's 429 or
+ *   an unreadable body may not come from the backend at all. (After a 401
+ *   the interceptor loads /login, which drops this state: the person has to
+ *   check the list.)
  */
 function outcomeIsUnknown(error: unknown, isResend: boolean): boolean {
-  if (!(error instanceof HttpErrorResponse) || error.status < 400 || error.status >= 500) {
+  if (!(error instanceof HttpErrorResponse)) {
     return true;
   }
-  if (Problem.safeParse(error.error).data?.code === 'platform.idempotency_in_progress') {
+  const isClientError = error.status >= 400 && error.status < 500;
+  const code = Problem.safeParse(error.error).data?.code;
+  if (!isClientError || code === 'platform.idempotency_in_progress') {
     return true;
   }
-  const beforeKeyLookup =
-    error.status === HttpStatusCode.Unauthorized || error.status === HttpStatusCode.Forbidden;
-  return isResend && beforeKeyLookup;
+  if (!isResend) {
+    return false;
+  }
+  const refusedByTheUseCase =
+    useCaseRefusalStatuses.has(error.status) &&
+    code !== undefined &&
+    !answeredOutsideTheUseCase.has(code);
+  return !refusedByTheUseCase;
 }
