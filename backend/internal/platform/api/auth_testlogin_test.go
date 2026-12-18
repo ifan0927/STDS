@@ -3,6 +3,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"stds/backend/internal/apigen"
 	"stds/backend/internal/platform/api"
 	"stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
@@ -47,6 +49,22 @@ func TestTestLoginCreatesAMarkedSession(t *testing.T) {
 	}
 	if len(h.store.sessions) != 1 || h.store.sessions[0].s.Provider != application.SessionProviderTest {
 		t.Errorf("sessions = %+v, want one marked as created by the double", h.store.sessions)
+	}
+}
+
+// The double grants only roles that exist: an unknown one, once stored,
+// would break every response that lists roles. It refuses the login
+// without creating anything.
+func TestTestLoginRefusesUnknownRole(t *testing.T) {
+	h := newAuthHarness(acceptTestSessions)
+	rec := h.testLogin(`{"email":"boss@estate.tw","roles":["admin","boss"]}`)
+	var p apigen.Problem
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || rec.Code != http.StatusUnprocessableEntity ||
+		p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Code != "platform.role_unknown" || (*p.Errors)[0].Field != "roles[1]" {
+		t.Errorf("test login with an unknown role = %d %s, want 422 platform.role_unknown at roles[1]", rec.Code, rec.Body)
+	}
+	if len(h.store.users) != 0 || len(h.store.sessions) != 0 || sessionCookie(rec) != nil {
+		t.Errorf("users = %d, sessions = %d, cookie = %v; want none", len(h.store.users), len(h.store.sessions), sessionCookie(rec))
 	}
 }
 

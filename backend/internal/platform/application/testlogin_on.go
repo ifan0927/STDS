@@ -4,6 +4,8 @@ package application
 
 import (
 	"context"
+	"slices"
+	"strconv"
 
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/domain"
@@ -36,6 +38,9 @@ func newTestLogin(deps *usecase.Deps, f *authFlows) TestLogin {
 	return TestLogin{Login: usecase.NewExempt(deps, usecase.ActionLoginTest,
 		usecase.NoAudit[TestLoginInput, string](), usecase.NoPrepare[TestLoginInput],
 		func(ctx context.Context, c usecase.Call, in TestLoginInput) (string, error) {
+			if err := checkTestLoginRoles(in.Roles); err != nil {
+				return "", err
+			}
 			email := domain.NormalizeEmail(in.Email)
 			user, err := f.loginUser(ctx, Identity{
 				Subject: "test:" + email, Email: email, EmailVerified: true, Name: in.Name,
@@ -57,4 +62,20 @@ func newTestLogin(deps *usecase.Deps, f *authFlows) TestLogin {
 			}
 			return token, nil
 		})}
+}
+
+// checkTestLoginRoles refuses roles that do not exist. The double grants
+// roles directly, without the role assignment rules, and an unknown role
+// once stored would break every response that lists roles.
+func checkTestLoginRoles(roles []usecase.Role) error {
+	var errs domain.Errors
+	for i, role := range roles {
+		if !slices.Contains(usecase.Roles(), role) {
+			errs = append(errs, domain.AtField(domain.ErrRoleUnknown, "roles["+strconv.Itoa(i)+"]"))
+		}
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	return nil
 }
