@@ -4,17 +4,30 @@ import { expect, test, type ApiMap, type ApiReply } from './harness';
 // 指派角色, the dialog form opened from a row of 人員管理 (/users).
 
 const target = peoplePage.items[0];
+const personPath = `GET /api/v1/users/${target.id}`;
 const assignPath = `PUT /api/v1/users/${target.id}/roles`;
 const list = { ...loggedIn, 'GET /api/v1/users': { json: peoplePage } } satisfies ApiMap;
 
 const cases: readonly {
   state: string;
+  /** The person the dialog loads afresh; the row's person by default. */
+  person?: ApiReply;
   roles?: ApiReply;
   save?: ApiReply;
   waitFor: string;
 }[] = [
   { state: 'ready', waitFor: '.ant-modal input[type="checkbox"]' },
   { state: 'loading', roles: 'pending', waitFor: '.ant-modal .ant-spin-spinning' },
+  {
+    state: 'roles-error',
+    roles: problem(500, '系統暫時無法處理您的要求，請稍後再試。', 'internal'),
+    waitFor: '.ant-modal .ant-alert-error',
+  },
+  {
+    state: 'not-found',
+    person: problem(404, '找不到此人員', 'platform.user_not_found'),
+    waitFor: '.ant-modal .ant-result',
+  },
   {
     state: 'field-error',
     save: problem(422, '資料有誤，請修正後再儲存。', 'platform.role_unknown', [
@@ -29,15 +42,16 @@ const cases: readonly {
   },
 ];
 
-for (const { state, roles, save, waitFor } of cases) {
+for (const { state, person, roles, save, waitFor } of cases) {
   test(`user roles dialog ${state}`, async ({ page, api, shot }) => {
     api(list);
     await page.goto('/users');
     const row = page.locator('tbody tr', { hasText: target.email });
     await expect(row).toBeVisible();
-    // What the dialog itself asks for: its role list, and the save.
+    // What the dialog itself asks for: the person, its role list, and the save.
     api({
       ...list,
+      [personPath]: person ?? { json: target },
       ...(roles ? { 'GET /api/v1/roles': roles } : {}),
       ...(save ? { [assignPath]: save } : {}),
     });
