@@ -54,3 +54,16 @@ describe('the first screen', () => {
     expect(url).toBe('/login');
   });
 });
+
+describe('the login page', () => {
+  // A 401 loads /login as a full page; an API call here could 401 again and loop.
+  it('calls no API', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/login');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    TestBed.inject(HttpTestingController).expectNone((request) => request.url.startsWith('/api/'));
+  });
+});
