@@ -36,35 +36,51 @@ export function readProblem(error: unknown): ProblemMessage {
 }
 
 /**
- * Puts each field error on the matching form control as the `server` error,
- * holding the backend's message. Angular drops it when the person edits the
- * field, because editing re-runs the control's own validators.
+ * Puts the field errors on the matching form controls as the `server`
+ * error: every backend message for that field, in order. Angular drops it
+ * when the person edits the field, because editing re-runs the control's
+ * own validators.
  *
  * Returns the messages to show above the form: the Problem's message, then
  * any field error that matches no control, so no message is ever lost.
  */
 export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): string[] {
   const unmatched: string[] = [];
+  // Collected first, so a field with several errors keeps them all, and a
+  // second failed save replaces the first one's messages instead of adding.
+  const messagesByControl = new Map<AbstractControl, string[]>();
   for (const { field, message } of problem.fieldErrors) {
     const control = form.get(toControlPath(field));
     if (control) {
-      control.setErrors({ ...control.errors, server: message });
-      control.markAsTouched();
+      messagesByControl.set(control, [...(messagesByControl.get(control) ?? []), message]);
     } else {
       unmatched.push(message);
     }
+  }
+  for (const [control, messages] of messagesByControl) {
+    // Touched first: setErrors announces the new status, and a form field
+    // shows its error only for a control already touched or edited.
+    control.markAsTouched();
+    control.setErrors({ ...control.errors, server: messages });
   }
   return [problem.message, ...unmatched];
 }
 
 /**
- * The backend's message that showProblemOnForm put on this control, or ''
- * when there is none. Templates show it as the field's error:
- * `<nz-form-control [nzErrorTip]="serverError(form.controls.email)">`.
+ * The backend's messages that showProblemOnForm put on this control, or []
+ * when there are none. Templates show them as the field's error tip:
+ *
+ *   <nz-form-control [nzErrorTip]="serverErrorTip">
+ *   <ng-template #serverErrorTip let-control>
+ *     @for (message of serverErrors(control); track $index) { <div>{{ message }}</div> }
+ *   </ng-template>
+ *
+ * nz-form-control passes its own control as `let-control`, so one template
+ * serves every field of the form.
  */
-export function serverError(control: AbstractControl): string {
-  const message: unknown = control.errors?.['server'];
-  return typeof message === 'string' ? message : '';
+export function serverErrors(control: AbstractControl): string[] {
+  const messages: unknown = control.errors?.['server'];
+  return Array.isArray(messages) ? messages.filter((m): m is string => typeof m === 'string') : [];
 }
 
 // The backend writes array items as `items[0].amount`; Angular finds the

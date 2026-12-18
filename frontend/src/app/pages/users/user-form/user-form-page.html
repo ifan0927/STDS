@@ -12,7 +12,7 @@
     <nz-form-item>
       <nz-form-label nzFor="email">Email</nz-form-label>
       <nz-form-control
-        [nzErrorTip]="serverError(form.controls.email)"
+        [nzErrorTip]="serverErrorTip"
         [nzExtra]="emailLocked() ? '已登入過的人員，email 隨 Google 帳號同步，無法修改' : ''"
       >
         <!-- attr.maxlength: a plain HTML limit, not an Angular validator. -->
@@ -28,7 +28,7 @@
     </nz-form-item>
     <nz-form-item>
       <nz-form-label nzFor="displayName">顯示名稱</nz-form-label>
-      <nz-form-control [nzErrorTip]="serverError(form.controls.displayName)">
+      <nz-form-control [nzErrorTip]="serverErrorTip">
         <input
           nz-input
           id="displayName"
@@ -46,3 +46,10 @@
     </div>
   </form>
 }
+
+<!-- Every message the backend gave for a field; nz-form-control passes its control. -->
+<ng-template #serverErrorTip let-control>
+  @for (message of serverErrors(control); track $index) {
+    <div>{{ message }}</div>
+  }
+</ng-template>

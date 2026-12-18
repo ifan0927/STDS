@@ -21,7 +21,7 @@ import { NzSpinModule } from 'ng-zorro-antd/spin';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { Role } from '../../../api/generated/client/model';
-import { readProblem, serverError, showProblemOnForm } from '../../../core/problem';
+import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
 
 /**
@@ -81,7 +81,7 @@ export class UserRolesPage {
   /** Messages for the top of the form, from the last failed save. */
   protected readonly formErrors = signal<string[]>([]);
   protected readonly saving = signal(false);
-  protected readonly serverError = serverError;
+  protected readonly serverErrors = serverErrors;
 
   constructor() {
     // Check the person's current roles once loaded; lock the boxes if read-only.

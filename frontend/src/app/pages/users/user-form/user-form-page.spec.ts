@@ -154,6 +154,31 @@ describe('UserFormPage', () => {
       expect(formItem('顯示名稱').textContent).not.toContain('email 已被使用');
       expect(page().querySelector('nz-alert')?.textContent).toContain('資料有誤');
     });
+
+    it('shows every error on the same field, and one for no field above the form', async () => {
+      save('/api/v1/users').flush(
+        {
+          type: 'about:blank',
+          title: '資料有誤',
+          status: 422,
+          code: 'platform.invalid_input',
+          errors: [
+            { field: 'email', code: 'platform.email_invalid', message: 'email 格式不正確' },
+            { field: 'roles', code: 'platform.role_unknown', message: '角色不存在' },
+            { field: 'email', code: 'platform.email_domain', message: 'email 網域不允許' },
+          ],
+        },
+        { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(formItem('Email').textContent).toContain('email 格式不正確');
+      expect(formItem('Email').textContent).toContain('email 網域不允許');
+      const alerts = [...page().querySelectorAll('nz-alert')].map((a) => a.textContent);
+      expect(alerts).toEqual([
+        expect.stringContaining('資料有誤'),
+        expect.stringContaining('角色不存在'),
+      ]);
+    });
   });
 
   it('locks the email of a person who has logged in', async () => {

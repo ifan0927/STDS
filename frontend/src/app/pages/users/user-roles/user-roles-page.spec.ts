@@ -118,6 +118,32 @@ describe('UserRolesPage', () => {
     expect(TestBed.inject(Router).url).toBe('/users/u0/roles?q=a');
   });
 
+  it('shows every error the backend gives for the roles under the boxes', async () => {
+    await open(amy);
+    saveButton()!.click();
+    http.expectOne('/api/v1/users/id-amy/roles').flush(
+      {
+        type: 'about:blank',
+        title: '資料有誤',
+        status: 422,
+        code: 'platform.invalid_input',
+        errors: [
+          { field: 'roles', code: 'platform.role_unknown', message: '角色不存在' },
+          { field: 'roles', code: 'platform.role_conflict', message: '角色不能同時指派' },
+        ],
+      },
+      {
+        status: 422,
+        statusText: 'Unprocessable',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+    await harness.fixture.whenStable();
+    const rolesItem = page().querySelector('nz-form-item')!.textContent;
+    expect(rolesItem).toContain('角色不存在');
+    expect(rolesItem).toContain('角色不能同時指派');
+  });
+
   it('is read-only when the backend does not allow assigning roles', async () => {
     await open({ ...amy, allowedActions: [] });
     expect(checkbox('管理員').disabled).toBe(true);

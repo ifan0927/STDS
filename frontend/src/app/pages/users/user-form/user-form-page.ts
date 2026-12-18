@@ -25,7 +25,7 @@ import {
 } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { IdempotencyKey } from '../../../core/idempotency-key';
-import { readProblem, serverError, showProblemOnForm } from '../../../core/problem';
+import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
 
 /**
@@ -82,7 +82,7 @@ export class UserFormPage {
   /** Messages for the top of the form, from the last failed save. */
   protected readonly formErrors = signal<string[]>([]);
   protected readonly saving = signal(false);
-  protected readonly serverError = serverError;
+  protected readonly serverErrors = serverErrors;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
   protected readonly displayNameMax = userDetailsDisplayNameMax;

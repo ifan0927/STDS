@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
 
-import { readProblem, serverError, showProblemOnForm } from './problem';
+import { readProblem, serverErrors, showProblemOnForm } from './problem';
 
 function problemResponse(body: object): HttpErrorResponse {
   return new HttpErrorResponse({
@@ -64,11 +64,38 @@ describe('showProblemOnForm', () => {
       ],
     });
 
-    expect(form.controls.email.errors).toEqual({ server: 'email 已被使用' });
+    expect(form.controls.email.errors).toEqual({ server: ['email 已被使用'] });
     expect(form.controls.email.touched).toBe(true);
-    expect(form.get('items.0.amount')?.errors).toEqual({ server: '金額必須大於 0' });
+    expect(form.get('items.0.amount')?.errors).toEqual({ server: ['金額必須大於 0'] });
     expect(form.invalid).toBe(true);
     expect(messages).toEqual(['資料有誤']);
+  });
+
+  it('keeps every error on the same field, in order', () => {
+    const form = userForm();
+    const messages = showProblemOnForm(form, {
+      message: '資料有誤',
+      fieldErrors: [
+        { field: 'email', message: 'email 格式不正確' },
+        { field: 'roles', message: '角色不存在' },
+        { field: 'email', message: 'email 網域不允許' },
+      ],
+    });
+    expect(serverErrors(form.controls.email)).toEqual(['email 格式不正確', 'email 網域不允許']);
+    expect(messages).toEqual(['資料有誤', '角色不存在']);
+  });
+
+  it('replaces the messages of an earlier failed save', () => {
+    const form = userForm();
+    showProblemOnForm(form, {
+      message: '資料有誤',
+      fieldErrors: [{ field: 'email', message: 'email 已被使用' }],
+    });
+    showProblemOnForm(form, {
+      message: '資料有誤',
+      fieldErrors: [{ field: 'email', message: 'email 格式不正確' }],
+    });
+    expect(serverErrors(form.controls.email)).toEqual(['email 格式不正確']);
   });
 
   it('shows a field error that matches no control above the form', () => {
@@ -91,18 +118,18 @@ describe('showProblemOnForm', () => {
   });
 });
 
-describe('serverError', () => {
-  it('is the message showProblemOnForm put on the control', () => {
+describe('serverErrors', () => {
+  it('are the messages showProblemOnForm put on the control', () => {
     const form = new FormGroup({ email: new FormControl('') });
     showProblemOnForm(form, {
       message: '資料有誤',
       fieldErrors: [{ field: 'email', message: 'email 已被使用' }],
     });
-    expect(serverError(form.controls.email)).toBe('email 已被使用');
+    expect(serverErrors(form.controls.email)).toEqual(['email 已被使用']);
   });
 
-  it('is empty for a control without one', () => {
+  it('are empty for a control without one', () => {
     const control = new FormControl('', { validators: Validators.required });
-    expect(serverError(control)).toBe('');
+    expect(serverErrors(control)).toEqual([]);
   });
 });
