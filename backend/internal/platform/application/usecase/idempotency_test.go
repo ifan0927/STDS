@@ -61,6 +61,34 @@ func TestIdempotentResendChecksCurrentPermission(t *testing.T) {
 	}
 }
 
+// An AllActors action has no role to lose, but a resend still passes the
+// checks before the key is looked at: the same person gets the saved
+// result, and a caller who is not logged in gets nothing.
+func TestIdempotentResendOfAllActorsActionChecksActorAgain(t *testing.T) {
+	e := newEnv()
+	uc := e.ownWriter()
+	first, err := uc.ExecuteIdempotent(context.Background(), nobody, "k1", "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := uc.ExecuteIdempotent(context.Background(), nobody, "k1", "r1")
+	if err != nil || again != first || e.runs != 1 {
+		t.Errorf("resend by the same actor = %+v, %v after %d runs; want %+v from the first run only", again, err, e.runs, first)
+	}
+	txsBefore := e.db.committed().txs
+
+	out, err := uc.ExecuteIdempotent(context.Background(), usecase.Actor{}, "k1", "r1")
+
+	if !isCode(err, domain.ErrUnauthenticated) || out != (receipt{}) {
+		t.Errorf("resend without a UserID = %+v, %v; want nothing and unauthenticated", out, err)
+	}
+	if got := e.db.committed(); got.txs != txsBefore || e.runs != 1 {
+		t.Errorf("transactions = %d (was %d), body runs = %d; want the refusal before any transaction", got.txs, txsBefore, e.runs)
+	}
+	assertNoMisuse(t, e.db)
+}
+
 // While the first request is running, a second one with the same key is
 // refused instead of running the use case again.
 func TestIdempotentConcurrentResendDoesNotRunAgain(t *testing.T) {

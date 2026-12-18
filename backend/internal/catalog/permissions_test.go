@@ -28,8 +28,9 @@ var (
 
 func validAuditRule(r usecase.AuditRule) bool { return r == usecase.Audited || r == usecase.NotAudited }
 
-// TestPermissionMatrixIsWellFormed checks the matrix on its own: declared
-// roles only, and an explicit audit rule for every action.
+// TestPermissionMatrixIsWellFormed checks the matrix on its own: every
+// action says who may perform it in exactly one way (declared roles, or
+// AllActors) and declares an explicit audit rule.
 func TestPermissionMatrixIsWellFormed(t *testing.T) {
 	roles := usecase.Roles()
 	if len(roles) == 0 {
@@ -55,8 +56,9 @@ func TestPermissionMatrixIsWellFormed(t *testing.T) {
 		if !validAuditRule(p.Audit) {
 			t.Errorf("action %s: must declare Audited or NotAudited", action)
 		}
-		if len(p.Roles) == 0 {
-			t.Errorf("action %s: no role may perform it", action)
+		if p.AllActors == (len(p.Roles) != 0) {
+			t.Errorf("action %s: must set exactly one of Roles (non-empty) and AllActors, got Roles=%v AllActors=%v",
+				action, p.Roles, p.AllActors)
 		}
 		for i, r := range p.Roles {
 			if !slices.Contains(roles, r) {
@@ -74,10 +76,11 @@ func TestPermissionMatrixIsWellFormed(t *testing.T) {
 
 // TestPermissionMatrix runs every use case once per kind of actor, through
 // Execute and ExecuteIdempotent, and checks that it admits exactly the
-// roles the matrix lists. The actors come from the declared role list plus
-// a role that appears nowhere, not from the matrix rows. It also checks
-// that each action has exactly one use case, audited as the matrix
-// declares.
+// actors the matrix names: the listed roles, or every logged-in actor for
+// an AllActors row. The actors come from the declared role list plus a
+// role that appears nowhere, not from the matrix rows; an actor who is not
+// logged in is refused whatever the row says. It also checks that each
+// action has exactly one use case, audited as the matrix declares.
 func TestPermissionMatrix(t *testing.T) {
 	matrix := usecase.Matrix()
 	candidates := append(usecase.Roles(), "role_in_no_matrix_row")
@@ -101,15 +104,24 @@ func TestPermissionMatrix(t *testing.T) {
 		}
 
 		for name, probe := range probes {
-			if err := probe(context.Background(), d, usecase.Actor{UserID: "nobody"}); !isForbidden(err) {
+			for _, roles := range [][]usecase.Role{nil, usecase.Roles()} {
+				if err := probe(context.Background(), d, usecase.Actor{Roles: roles}); !isCode(err, domain.ErrUnauthenticated) {
+					t.Errorf("use case %s, %s: actor without a UserID and roles %v got %v, want unauthenticated", d.Action, name, roles, err)
+				}
+			}
+			err := probe(context.Background(), d, usecase.Actor{UserID: "nobody"})
+			switch want := p.AllActors; {
+			case want && !errors.Is(err, usecase.ErrProbeReachedTx):
+				t.Errorf("use case %s, %s: actor without roles got %v, want allowed", d.Action, name, err)
+			case !want && !isCode(err, domain.ErrForbidden):
 				t.Errorf("use case %s, %s: actor without roles got %v, want forbidden", d.Action, name, err)
 			}
 			for _, r := range candidates {
 				err := probe(context.Background(), d, usecase.Actor{UserID: "u", Roles: []usecase.Role{r}})
-				switch want := slices.Contains(p.Roles, r); {
+				switch want := p.AllActors || slices.Contains(p.Roles, r); {
 				case want && !errors.Is(err, usecase.ErrProbeReachedTx):
 					t.Errorf("use case %s, %s, role %s: got %v, want allowed", d.Action, name, r, err)
-				case !want && !isForbidden(err):
+				case !want && !isCode(err, domain.ErrForbidden):
 					t.Errorf("use case %s, %s, role %s: got %v, want forbidden", d.Action, name, r, err)
 				}
 			}
@@ -123,7 +135,8 @@ func TestPermissionMatrix(t *testing.T) {
 	}
 }
 
-func isForbidden(err error) bool {
+// isCode reports whether err is exactly one domain error with code.
+func isCode(err error, code domain.Code) bool {
 	errs := domain.AsErrors(err)
-	return len(errs) == 1 && errs[0].Code == domain.ErrForbidden
+	return len(errs) == 1 && errs[0].Code == code
 }

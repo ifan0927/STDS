@@ -2,7 +2,8 @@
 //
 // Every use case is built with New and invoked with Execute or
 // ExecuteIdempotent, which always:
-//  1. check the actor's permission for the use case's Action,
+//  1. check that the actor is logged in and permitted to perform the use
+//     case's Action,
 //  2. run the use case inside one transaction,
 //  3. write an audit entry in the same transaction when the action is audited.
 //
@@ -27,7 +28,8 @@ import (
 	"stds/backend/internal/platform/domain"
 )
 
-// Actor is the authenticated person performing a use case.
+// Actor is the authenticated person performing a use case. An Actor with
+// an empty UserID is not logged in, and every use case refuses it.
 type Actor struct {
 	UserID string
 	Roles  []Role
@@ -137,7 +139,9 @@ func (a Audit[In, Out]) write(ctx context.Context, w AuditWriter, call Call, act
 	})
 }
 
-// UseCase is a permission-checked, transactional, optionally audited operation.
+// UseCase is a permission-checked, transactional, optionally audited
+// operation. It runs only for a logged-in actor (platform.unauthenticated
+// otherwise) whom the matrix allows (platform.forbidden otherwise).
 type UseCase[In, Out any] struct {
 	deps   *Deps
 	action Action
@@ -179,10 +183,10 @@ func (u UseCase[In, Out]) Execute(ctx context.Context, actor Actor, in In) (Out,
 }
 
 // ExecuteIdempotent runs the use case for actor at most once per key. The
-// permission check comes first, on every call, so a resend is judged by the
-// actor's current roles. Then, in one transaction, it locks the key, runs
-// the use case, and saves the result under the key. The key therefore
-// exists exactly when the use case's own changes are committed:
+// login and permission checks come first, on every call, so a resend is
+// judged by the actor's current roles. Then, in one transaction, it locks
+// the key, runs the use case, and saves the result under the key. The key
+// therefore exists exactly when the use case's own changes are committed:
 //
 //   - a resend after a success returns the saved result and runs nothing;
 //   - a resend while the first call is still running fails with
@@ -200,7 +204,12 @@ func (u UseCase[In, Out]) ExecuteIdempotent(ctx context.Context, actor Actor, ke
 
 func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string, in In) (Out, error) {
 	var zero Out
-	if !Allowed(actor.Roles, u.action) {
+	// Not logged in is a different answer from not permitted, and it comes
+	// first whatever the action's row says.
+	if actor.UserID == "" {
+		return zero, domain.New(domain.ErrUnauthenticated)
+	}
+	if !Allowed(actor, u.action) {
 		return zero, domain.New(domain.ErrForbidden)
 	}
 	if u.invalid != nil {
@@ -258,8 +267,8 @@ type Descriptor struct {
 	probe   func(ctx context.Context, actor Actor, key *string) error
 }
 
-// ErrProbeReachedTx is returned by Probe when the actor passed the
-// permission check and execution reached the transaction.
+// ErrProbeReachedTx is returned by Probe when the actor passed the login
+// and permission checks and execution reached the transaction.
 var ErrProbeReachedTx = errors.New("usecase: probe reached transaction")
 
 type probeTx struct{}
@@ -268,7 +277,7 @@ func (probeTx) InTx(context.Context, func(context.Context) error) error { return
 
 // Probe executes the described use case for actor without running its body:
 // the transaction is replaced by one that stops immediately. It returns
-// ErrProbeReachedTx when the permission check passed.
+// ErrProbeReachedTx when the login and permission checks passed.
 func Probe(ctx context.Context, d Descriptor, actor Actor) error { return d.probe(ctx, actor, nil) }
 
 // ProbeIdempotent is Probe through ExecuteIdempotent.

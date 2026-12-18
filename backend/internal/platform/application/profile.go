@@ -27,7 +27,7 @@ func NewService(deps *usecase.Deps) *Service {
 				return Profile{
 					UserID:         c.Actor.UserID,
 					Roles:          c.Actor.Roles,
-					AllowedActions: usecase.AllowedActions(c.Actor.Roles),
+					AllowedActions: usecase.AllowedActions(c.Actor),
 				}, nil
 			}),
 	}

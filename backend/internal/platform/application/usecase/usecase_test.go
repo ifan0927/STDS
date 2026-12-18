@@ -15,7 +15,7 @@ var fixedNow = time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+8", 8*3600)
 
 var (
 	admin  = usecase.Actor{UserID: "u1", Roles: []usecase.Role{usecase.RoleAdmin}}
-	nobody = usecase.Actor{UserID: "u2"}
+	nobody = usecase.Actor{UserID: "u2"} // logged in, holds no role
 )
 
 // env is one database with the dependencies built on it.
@@ -56,6 +56,18 @@ func (e *env) writer() usecase.UseCase[string, receipt] {
 		})
 }
 
+// ownWriter is writer for an AllActors action, which is not audited.
+func (e *env) ownWriter() usecase.UseCase[string, receipt] {
+	return usecase.New(e.deps, usecase.ActionTestOwn, usecase.NoAudit[string, receipt](),
+		func(ctx context.Context, _ usecase.Call, in string) (receipt, error) {
+			e.runs++
+			if err := e.db.insert(ctx, in); err != nil {
+				return receipt{}, err
+			}
+			return receipt{Row: in, Run: e.runs}, nil
+		})
+}
+
 func isCode(err error, code domain.Code) bool {
 	errs := domain.AsErrors(err)
 	return len(errs) == 1 && errs[0].Code == code
@@ -81,6 +93,55 @@ func TestExecuteRejectsActorWithoutPermission(t *testing.T) {
 	}
 	if got := e.db.committed(); e.runs != 0 || got.txs != 0 {
 		t.Errorf("body runs = %d, transactions = %d; want neither", e.runs, got.txs)
+	}
+}
+
+// An AllActors action runs for a logged-in actor who holds no role.
+func TestExecuteAllowsEveryLoggedInActorWhenActionIsAllActors(t *testing.T) {
+	e := newEnv()
+	uc := e.ownWriter()
+
+	out, err := uc.Execute(context.Background(), nobody, "r1")
+
+	if err != nil || out != (receipt{Row: "r1", Run: 1}) {
+		t.Fatalf("Execute() = %+v, %v; want the first run's receipt", out, err)
+	}
+	if got := e.db.committed(); !slices.Equal(got.rows, []string{"r1"}) || got.txs != 1 {
+		t.Errorf("rows = %v in %d transactions, want [r1] in 1", got.rows, got.txs)
+	}
+	assertNoMisuse(t, e.db)
+}
+
+// An actor without a UserID is not logged in: no use case runs for it,
+// whatever the action's row or the roles the actor claims.
+func TestExecuteRejectsActorWithoutUserID(t *testing.T) {
+	tests := []struct {
+		name  string
+		build func(*env) usecase.UseCase[string, receipt]
+		actor usecase.Actor
+	}{
+		{"AllActors action", (*env).ownWriter, usecase.Actor{}},
+		{"AllActors action, actor claims a role", (*env).ownWriter, usecase.Actor{Roles: admin.Roles}},
+		{"action listing the actor's role", (*env).writer, usecase.Actor{Roles: admin.Roles}},
+		{"action not listing the actor", (*env).writer, usecase.Actor{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv()
+			uc := tt.build(e)
+
+			_, err := uc.Execute(context.Background(), tt.actor, "r1")
+			if !isCode(err, domain.ErrUnauthenticated) {
+				t.Errorf("Execute: err = %v, want %s", err, domain.ErrUnauthenticated.ID())
+			}
+			_, err = uc.ExecuteIdempotent(context.Background(), tt.actor, "k1", "r1")
+			if !isCode(err, domain.ErrUnauthenticated) {
+				t.Errorf("ExecuteIdempotent: err = %v, want %s", err, domain.ErrUnauthenticated.ID())
+			}
+			if got := e.db.committed(); e.runs != 0 || got.txs != 0 {
+				t.Errorf("body runs = %d, transactions = %d; want neither", e.runs, got.txs)
+			}
+		})
 	}
 }
 
@@ -258,36 +319,48 @@ func TestAllowed(t *testing.T) {
 	clerk := []usecase.Role{usecase.RoleTestClerk}
 	tests := []struct {
 		name   string
+		userID string
 		roles  []usecase.Role
 		action usecase.Action
 		want   bool
 	}{
-		{"listed role", clerk, usecase.ActionTestRead, true},
-		{"role listed for another action only", clerk, usecase.ActionTestWrite, false},
-		{"one of several roles is listed", []usecase.Role{"stranger", usecase.RoleAdmin}, usecase.ActionTestWrite, true},
-		{"role that is in no matrix row", []usecase.Role{"stranger"}, usecase.ActionTestRead, false},
-		{"no roles", nil, usecase.ActionTestRead, false},
-		{"action that is not in the matrix", []usecase.Role{usecase.RoleAdmin}, "platform.test.missing", false},
-		{"exempt action is not a permission", []usecase.Role{usecase.RoleAdmin}, usecase.ActionTestExempt, false},
+		{"listed role", "u", clerk, usecase.ActionTestRead, true},
+		{"role listed for another action only", "u", clerk, usecase.ActionTestWrite, false},
+		{"one of several roles is listed", "u", []usecase.Role{"stranger", usecase.RoleAdmin}, usecase.ActionTestWrite, true},
+		{"role that is in no matrix row", "u", []usecase.Role{"stranger"}, usecase.ActionTestRead, false},
+		{"no roles", "u", nil, usecase.ActionTestRead, false},
+		{"action that is not in the matrix", "u", []usecase.Role{usecase.RoleAdmin}, "platform.test.missing", false},
+		{"exempt action is not a permission", "u", []usecase.Role{usecase.RoleAdmin}, usecase.ActionTestExempt, false},
+		{"AllActors action, no roles", "u", nil, usecase.ActionTestOwn, true},
+		{"AllActors action, a role listed nowhere", "u", []usecase.Role{"stranger"}, usecase.ActionTestOwn, true},
+		{"AllActors action, not logged in", "", nil, usecase.ActionTestOwn, false},
+		{"listed role, not logged in", "", clerk, usecase.ActionTestRead, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := usecase.Allowed(tt.roles, tt.action); got != tt.want {
-				t.Errorf("Allowed(%v, %s) = %v, want %v", tt.roles, tt.action, got, tt.want)
+			actor := usecase.Actor{UserID: tt.userID, Roles: tt.roles}
+			if got := usecase.Allowed(actor, tt.action); got != tt.want {
+				t.Errorf("Allowed(%+v, %s) = %v, want %v", actor, tt.action, got, tt.want)
 			}
 		})
 	}
 }
 
 func TestAllowedActions(t *testing.T) {
-	if got := usecase.AllowedActions(nil); len(got) != 0 {
-		t.Errorf("no roles: got %v, want none", got)
+	// The AllActors rows: the real one and this package's test row.
+	open := []usecase.Action{usecase.ActionProfileView, usecase.ActionTestOwn}
+
+	if got := usecase.AllowedActions(usecase.Actor{Roles: admin.Roles}); len(got) != 0 {
+		t.Errorf("not logged in: got %v, want none", got)
 	}
-	got := usecase.AllowedActions([]usecase.Role{usecase.RoleTestClerk})
-	if want := []usecase.Action{usecase.ActionTestRead}; !slices.Equal(got, want) {
+	if got := usecase.AllowedActions(nobody); !slices.Equal(got, open) {
+		t.Errorf("no roles: got %v, want only the AllActors actions %v", got, open)
+	}
+	got := usecase.AllowedActions(usecase.Actor{UserID: "u3", Roles: []usecase.Role{usecase.RoleTestClerk}})
+	if want := append(slices.Clone(open), usecase.ActionTestRead); !slices.Equal(got, want) {
 		t.Errorf("clerk: got %v, want %v", got, want)
 	}
-	if got := usecase.AllowedActions(admin.Roles); !slices.Contains(got, usecase.ActionProfileView) || !slices.IsSorted(got) {
+	if got := usecase.AllowedActions(admin); !slices.Contains(got, usecase.ActionProfileView) || !slices.IsSorted(got) {
 		t.Errorf("admin: got %v, want a sorted list that includes %s", got, usecase.ActionProfileView)
 	}
 }
@@ -310,6 +383,9 @@ func TestProbe(t *testing.T) {
 		}
 		if err := probe(context.Background(), d, nobody); !isCode(err, domain.ErrForbidden) {
 			t.Errorf("%s: actor without permission got %v, want forbidden", name, err)
+		}
+		if err := probe(context.Background(), d, usecase.Actor{Roles: admin.Roles}); !isCode(err, domain.ErrUnauthenticated) {
+			t.Errorf("%s: actor without a UserID got %v, want unauthenticated", name, err)
 		}
 	}
 	if got := e.db.committed(); e.runs != 0 || got.txs != 0 {

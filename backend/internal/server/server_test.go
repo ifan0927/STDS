@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,27 @@ func TestGetMe(t *testing.T) {
 	}
 }
 
+// A logged-in person without any role may still view their own profile
+// (docs/adr/0015); the frontend shows them as pending activation.
+func TestGetMeWithoutRoles(t *testing.T) {
+	h := newHarness(t)
+	rec := h.do(http.MethodGet, "/api/v1/me", "u2:")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
+	}
+	var me apigen.Me
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+		t.Fatal(err)
+	}
+	if me.UserId != "u2" || me.Roles == nil || len(me.Roles) != 0 {
+		t.Errorf("me = %+v, want user u2 with an empty role list", me)
+	}
+	if want := []string{"platform.profile.view"}; !slices.Equal(me.AllowedActions, want) {
+		t.Errorf("allowedActions = %v, want %v", me.AllowedActions, want)
+	}
+}
+
 func TestErrorsAreProblems(t *testing.T) {
 	tests := []struct {
 		name, target, actor string
@@ -115,7 +137,6 @@ func TestErrorsAreProblems(t *testing.T) {
 		code                string
 	}{
 		{"not logged in", "/api/v1/me", "", http.StatusUnauthorized, "platform.unauthenticated"},
-		{"no permission", "/api/v1/me", "u2:", http.StatusForbidden, "platform.forbidden"},
 		{"unknown route", "/api/v1/nope", "u1:admin", http.StatusNotFound, "platform.route_not_found"},
 	}
 	for _, tt := range tests {

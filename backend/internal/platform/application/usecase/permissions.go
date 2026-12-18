@@ -40,16 +40,22 @@ const (
 	NotAudited
 )
 
-// Permission is one row of the matrix.
+// Permission is one row of the matrix. A row says who may perform the
+// action in exactly one way: a non-empty Roles list, or AllActors.
 type Permission struct {
-	Roles []Role // roles allowed to perform the action
-	Audit AuditRule
+	// Roles are the roles allowed to perform the action.
+	Roles []Role
+	// AllActors allows every logged-in person, whatever roles they hold,
+	// including none. It is not a role: it cannot be assigned to anyone or
+	// stored in the database.
+	AllActors bool
+	Audit     AuditRule
 }
 
 // matrix lists every use case action, who may perform it, and whether it is
 // audited. This file is a protected path: changes need the owner's review.
 var matrix = map[Action]Permission{
-	ActionProfileView: {Roles: []Role{RoleAdmin}, Audit: NotAudited},
+	ActionProfileView: {AllActors: true, Audit: NotAudited},
 }
 
 // Exempt operation actions: operations that run without a logged-in actor
@@ -99,21 +105,30 @@ var exemptions = map[Action]Exemption{
 	ActionAdminBootstrap: {Kind: ExemptSystem, Audit: Audited, Actor: "system:bootstrap"},
 }
 
-// Allowed reports whether any of roles may perform action.
-func Allowed(roles []Role, action Action) bool {
-	for _, r := range matrix[action].Roles {
-		if slices.Contains(roles, r) {
+// Allowed reports whether actor may perform action: the action's row is
+// AllActors, or lists one of the actor's roles. An actor without a UserID
+// is not logged in and may perform nothing.
+func Allowed(actor Actor, action Action) bool {
+	if actor.UserID == "" {
+		return false
+	}
+	p := matrix[action]
+	if p.AllActors {
+		return true
+	}
+	for _, r := range p.Roles {
+		if slices.Contains(actor.Roles, r) {
 			return true
 		}
 	}
 	return false
 }
 
-// AllowedActions lists the actions roles may perform, sorted.
-func AllowedActions(roles []Role) []Action {
+// AllowedActions lists the actions actor may perform, sorted.
+func AllowedActions(actor Actor) []Action {
 	var out []Action
 	for a := range matrix {
-		if Allowed(roles, a) {
+		if Allowed(actor, a) {
 			out = append(out, a)
 		}
 	}
@@ -129,7 +144,8 @@ func Roles() []Role { return slices.Clone(roles) }
 func Matrix() map[Action]Permission {
 	out := make(map[Action]Permission, len(matrix))
 	for a, p := range matrix {
-		out[a] = Permission{Roles: slices.Clone(p.Roles), Audit: p.Audit}
+		p.Roles = slices.Clone(p.Roles)
+		out[a] = p
 	}
 	return out
 }

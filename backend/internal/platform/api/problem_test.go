@@ -62,4 +62,17 @@ func TestProblemTreatsUndefinedCodeAsInternal(t *testing.T) {
 	}
 }
 
+// A refused permission check is a 403 problem. No route can be refused
+// this way while the only use case is open to every logged-in person, so
+// the conversion is checked here instead of through the server.
+func TestProblemForForbidden(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+
+	p := api.ProblemFrom(req, domain.New(domain.ErrForbidden))
+
+	if p.Code != "platform.forbidden" || p.Status != http.StatusForbidden || p.Title == "" {
+		t.Errorf("problem = %+v, want code platform.forbidden status 403 with title", p)
+	}
+}
+
 var errTokenBroken = errors.New("broken")
