@@ -43,6 +43,27 @@ describe('viewStateFor', () => {
     });
   });
 
+  it('is loading while one of several loads, even when another has failed', () => {
+    const person = resource('error', problemResponse(503, '系統忙碌中'));
+    const roles = resource('loading');
+    expect(viewStateFor({ resources: [person, roles] })).toEqual({ kind: 'loading' });
+
+    roles.status.set('resolved');
+    expect(viewStateFor({ resources: [person, roles] })).toEqual({
+      kind: 'error',
+      message: '系統忙碌中',
+    });
+  });
+
+  it('shows the first failure of several', () => {
+    const person = resource('error', problemResponse(404, '找不到此人員'));
+    const roles = resource('error', problemResponse(503, '系統忙碌中'));
+    expect(viewStateFor({ resources: [person, roles] })).toEqual({
+      kind: 'empty',
+      title: '找不到此人員',
+    });
+  });
+
   it('shows an invalid address as empty, whatever the load says', () => {
     const empty = { kind: 'empty', ...invalidAddress };
     expect(viewStateFor({ invalidAddress, resources: [resource('idle')] })).toEqual(empty);
