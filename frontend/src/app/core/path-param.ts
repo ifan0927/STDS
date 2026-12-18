@@ -73,10 +73,7 @@ export type CheckedPathParam<T> =
  * Call it in a field initializer:
  * `private readonly id = checkedPathParam('id', GetUserParams.shape.id);`
  */
-export function checkedPathParam<T>(
-  name: string,
-  schema: ZodType<T>,
-): Signal<CheckedPathParam<T>> {
+export function checkedPathParam<T>(name: string, schema: ZodType<T>): Signal<CheckedPathParam<T>> {
   const raw = pathParam(name);
   return computed(() => {
     const value = raw();
