@@ -10,6 +10,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
+| `templates/confirm-dialog/` | none: the `ConfirmDialog` service | the question before a row or record action, then its request and its message |
 
 ## Page frame
 
@@ -230,18 +231,28 @@ When the form template is built it should own: the panel and width, the alert ar
 
 ## Confirm
 
+`templates/confirm-dialog/` is a service, not a component: the page provides `ConfirmDialog` and imports `NzModalModule`. Never call `NzModalService.confirm` in a page.
+
 ```ts
+@Component({ imports: [NzModalModule, /* … */], providers: [ConfirmDialog], /* … */ })
+
+private readonly confirmDialog = inject(ConfirmDialog);
+
 protected confirmDeactivate(user: User): void {
-  this.modal.confirm({
-    nzTitle: `確定要停用 ${user.displayName} 嗎？`,
-    nzContent: '停用後此人會立即被登出。',
-    nzOkText: '停用',
-    nzOkDanger: true,
-    nzCancelText: '取消',
-    nzOnOk: () => this.deactivate(user),
+  this.confirmDialog.open({
+    question: `確定要停用 ${user.displayName} 嗎？`,
+    consequence: '停用後此人會立即被登出。',
+    verb: '停用',
+    destructive: true,
+    request: () => this.api.deactivateUser(user.id),
+    success: `已停用 ${user.displayName}`,
+    done: () => this.users.reload(),
   });
 }
 ```
+
+- The dialog closes on OK. `ConfirmDialog` sends the request and shows the success or failure message; the page does not.
+- `pages/users/user-list/` is the working example.
 
 ## ng-zorro 22 facts that bite
 

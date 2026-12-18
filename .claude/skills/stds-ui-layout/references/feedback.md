@@ -12,7 +12,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | It is unknown whether a save happened | `nz-alert nzType="warning"` above the form with the two ways on; fields locked | see `IdempotentSubmission` |
 | A page or a list failed to load | the state in place of the content (`app-view-state`, or `app-list`'s `error`) | nothing else to show |
 | A row action failed | `NzMessageService.error(readProblem(error).message)` | there is no form to put it on |
-| Before something that cannot be undone, or that affects another person | `NzModalService.confirm` | worth one interruption |
+| Before something that cannot be undone, or that affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
 | Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |
 
 Never: an error in a message that disappears when the person must act on it; a success in an alert that stays; a dialog that only says something failed; two mechanisms for one event.
@@ -21,9 +21,9 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 
 ## Confirming
 
-- Always `NzModalService.confirm`. Not `nz-popconfirm`: it has no room for the consequence and puts the confirming button next to the one just clicked.
+- Always `ConfirmDialog` (`templates/confirm-dialog/`; usage in `templates.md`), never `NzModalService.confirm` in a page. Not `nz-popconfirm`: it has no room for the consequence and puts the confirming button next to the one just clicked.
 - Title: a question naming the object: `確定要停用 王小明 嗎？`. Content: the consequence in one sentence: `停用後此人會立即被登出。`.
-- OK button: the verb (`停用`), with `nzOkDanger: true` when destructive; never `確定`. Cancel: `取消`.
+- OK button: the verb (`停用`), with `destructive: true` when the action destroys something or affects another person; never `確定`. Cancel: `取消`.
 - Do not confirm what can be undone or what merely navigates.
 
 ## Page, dialog or drawer
