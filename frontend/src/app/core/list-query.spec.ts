@@ -7,12 +7,29 @@ describe('wholeNumber', () => {
     expect(wholeNumber('100', 1, 100)).toBe(100);
   });
 
+  it('reads a negative number when the range allows it', () => {
+    expect(wholeNumber('-3', -5, 5)).toBe(-3);
+  });
+
+  it('is null past the numbers it can hold exactly', () => {
+    // 2^53 + 1: Number() would read it as 2^53, a different number.
+    expect(wholeNumber('9007199254740993', 0, Number.MAX_VALUE)).toBeNull();
+  });
+
   it.each([
     ['missing', undefined],
     ['below the range', '0'],
     ['above the range', '101'],
     ['a fraction', '1.5'],
     ['not a number', 'two'],
+    ['empty', ''],
+    // Number() reads each of these as a whole number; the backend refuses them.
+    ['hexadecimal', '0x10'],
+    ['in exponent notation', '1e2'],
+    ['with a decimal point', '2.0'],
+    ['with spaces around it', ' 2 '],
+    ['with a plus sign', '+2'],
+    ['a fraction that rounds to a whole number', '2.0000000000000001'],
     ['repeated', ['2', '2']],
   ])('is null when %s', (_, value) => {
     expect(wholeNumber(value, 1, 100)).toBeNull();

@@ -18,11 +18,22 @@ import { Params } from '@angular/router';
  */
 export type UrlValue = string | string[] | undefined;
 
-/** A whole number from `min` to `max`, or null. */
+/**
+ * A whole number from `min` to `max`, written as plain decimal digits
+ * (`-` allowed in front), or null.
+ *
+ * Number() alone would also take `0x10`, `1e2`, `2.0`, ` 2 ` and `+2`,
+ * which the backend refuses: it reads plain decimal integers only.
+ */
 export function wholeNumber(value: UrlValue, min: number, max: number): number | null {
   const text = single(value);
+  if (text === undefined || !/^-?\d+$/.test(text)) {
+    return null;
+  }
+  // Past 2^53 a number is no longer exact: `9007199254740993` would read as
+  // ...992, a different number than the one in the URL.
   const n = Number(text);
-  return text !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : null;
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }
 
 /**
