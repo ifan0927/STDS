@@ -66,12 +66,21 @@ export type UrlParamValue = string | number | boolean | null;
 /**
  * The query parameters for the URL: each field of `query` that differs
  * from `defaults`. Defaults are left out to keep links short.
+ *
+ * A field must not use `null` as a non-default value when its default is
+ * not `null` (e.g. default `status: 'active'`, and `null` meaning 全部):
+ * the router drops a `null` parameter, so the URL would read back as the
+ * default. Encoding such a value is left to the first list that needs it.
  */
 // A mapped type, not Record<string, UrlParamValue>: an interface such as
 // UserListQuery has no index signature, so it would not match a Record.
-export function toUrlParams<T extends { [K in keyof T]: UrlParamValue }>(
+// `-?` makes an optional field (`q?: string`, so possibly undefined) fail:
+// every field must have a value to compare. NoInfer takes T from `query`
+// alone, so `defaults` must have every field of it; the loop walks the keys
+// of `defaults`, and a field it lacks would be dropped without a word.
+export function toUrlParams<T extends { [K in keyof T]-?: UrlParamValue }>(
   query: T,
-  defaults: T,
+  defaults: NoInfer<T>,
 ): Params {
   const params: Params = {};
   for (const key of Object.keys(defaults) as (keyof T & string)[]) {

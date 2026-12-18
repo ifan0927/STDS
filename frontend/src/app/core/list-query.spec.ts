@@ -86,7 +86,9 @@ describe('toUrlParams', () => {
   });
 
   it('keeps every value that differs from the default', () => {
-    expect(toUrlParams({ page: 2, sort: 'email', q: 'amy', status: 'active' }, defaults)).toEqual({
+    // Typed as a whole query, as a list's query is: T comes from `query` alone.
+    const query: typeof defaults = { page: 2, sort: 'email', q: 'amy', status: 'active' };
+    expect(toUrlParams(query, defaults)).toEqual({
       page: 2,
       q: 'amy',
       status: 'active',
@@ -101,6 +103,15 @@ describe('toUrlParams', () => {
     expect(toUrlParams(dates, dates)).toEqual({});
     // @ts-expect-error -- an array would become a repeated parameter.
     expect(toUrlParams(tags, tags)).toEqual({});
+  });
+
+  it('takes only a query whose every field has a value and a default', () => {
+    const search: { q?: string } = { q: 'Amy' };
+    // Checked by the type checker (npm run typecheck): each line must not compile.
+    // @ts-expect-error -- q has no default, so it would be dropped from the URL.
+    expect(toUrlParams({ page: 2, q: 'Amy' }, { page: 1 })).toEqual({ page: 2 });
+    // @ts-expect-error -- an optional field may be undefined, which is no parameter.
+    expect(toUrlParams(search, search)).toEqual({});
   });
 });
 
