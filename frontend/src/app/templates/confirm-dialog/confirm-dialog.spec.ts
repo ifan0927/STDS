@@ -206,14 +206,20 @@ describe('ConfirmDialog', () => {
     const mistakes = [
       // @ts-expect-error The OK text is the verb, never 確定.
       accepted({ ...options, verb: '確定' }),
+      // @ts-expect-error The OK text is never empty: ng-zorro would show its own.
+      accepted({ ...options, verb: '' }),
       // @ts-expect-error The title is a question.
       accepted({ ...options, question: '停用 Bob' }),
+      // @ts-expect-error A question ends in a full-width ？, not a half-width ?.
+      accepted({ ...options, question: '確定要停用 Bob 嗎?' }),
       // @ts-expect-error The consequence is one sentence, ending in 。.
       accepted({ ...options, consequence: '會被登出' }),
       // @ts-expect-error The success message says what happened: 已….
       accepted({ ...options, success: '成功' }),
     ];
     expect(accepted(options).verb).toBe('停用');
-    expect(mistakes).toHaveLength(4);
+    // Any question that ends in ？, not only one ending in 嗎？.
+    expect(accepted({ ...options, question: '是否停用 Bob？' }).question).toBe('是否停用 Bob？');
+    expect(mistakes).toHaveLength(6);
   });
 });

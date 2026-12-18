@@ -9,15 +9,25 @@ import { readProblem } from '../../core/problem';
 /**
  * What one confirmation asks and does. The texts follow feedback.md
  * ("Confirming") and zh-tw-copy.md; their types catch the usual slips.
- * `Verb` is the OK text as written, so the compiler can refuse `確定`.
+ * `Verb` is the OK text as written, so the compiler can refuse `確定` and
+ * the empty text. It is inferred from `verb`: let it be. Naming the type
+ * argument as a wide type (`ConfirmDialogOptions<string>`, or a variable
+ * typed `string`) turns that check off; that is misuse, not a gap to
+ * close at run time.
  */
 export interface ConfirmDialogOptions<Verb extends string> {
-  /** A question naming the object: `確定要停用 ${name} 嗎？`. */
-  question: `${string}嗎？`;
+  /**
+   * A question naming the object, ending in a full-width question mark:
+   * `確定要停用 ${name} 嗎？`, `是否停用 ${name}？`.
+   */
+  question: `${string}？`;
   /** The consequence, in one sentence: `停用後此人會立即被登出。`. */
   consequence: `${string}。`;
-  /** The OK button's text: the action's verb (`停用`), never `確定`. Cancel is always `取消`. */
-  verb: Verb extends '確定' ? never : Verb;
+  /**
+   * The OK button's text: the action's verb (`停用`), never `確定`, and
+   * never empty (ng-zorro would show its own OK text). Cancel is always `取消`.
+   */
+  verb: Verb extends '確定' | '' ? never : Verb;
   /** Whether the action destroys something or affects another person: a red OK button. */
   destructive: boolean;
   /** The request, sent only when the person presses OK. */
