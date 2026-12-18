@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -106,21 +106,15 @@ export class UserFormPage {
   );
 
   constructor() {
-    // Fill the form once the person has loaded, then lock what may not change.
+    // Fill the form once the person has loaded.
     effect(() => {
       if (this.person.hasValue()) {
         const { email, displayName } = this.person.value();
         this.form.setValue({ email, displayName });
       }
-      if (this.canSave()) {
-        this.form.enable();
-      } else {
-        this.form.disable();
-      }
-      if (this.emailLocked()) {
-        this.form.controls.email.disable();
-      }
     });
+    // Lock and unlock the fields whenever anything applyLocks reads changes.
+    effect(() => this.applyLocks());
   }
 
   protected save(): void {
@@ -135,6 +129,18 @@ export class UserFormPage {
     this.send(this.creation.resend());
   }
 
+  /**
+   * Which fields may change. None while a request is in flight (the form
+   * must show what is being sent: a resend sends exactly that), none while
+   * its outcome is unknown, none when the backend does not allow saving;
+   * and not a locked email.
+   */
+  private applyLocks(): void {
+    const editable = this.canSave() && !this.saving() && !this.creation.outcomeUnknown();
+    setEditable(this.form.controls.displayName, editable);
+    setEditable(this.form.controls.email, editable && !this.emailLocked());
+  }
+
   private send(request: Observable<unknown>): void {
     this.saving.set(true);
     this.formErrors.set([]);
@@ -146,21 +152,30 @@ export class UserFormPage {
       },
       error: (error: unknown) => {
         this.saving.set(false);
+        // Unlocks the form only after a definite answer: nothing was saved,
+        // so the person may correct it. Now, not at the effect's next run:
+        // enabling a field drops its errors, so it must come before
+        // showProblemOnForm puts the backend's errors on the fields.
+        this.applyLocks();
         const problem = readProblem(error);
         if (this.creation.outcomeUnknown()) {
-          // The person may already exist: lock what was sent until it is resolved.
-          this.form.disable();
+          // The person may already exist: the form keeps what was sent, locked.
           this.formErrors.set([isForbidden(error) ? cannotCheckMessage : problem.message]);
           return;
-        }
-        // A definite answer: nothing was saved, so the person may correct the
-        // form. Only an unknown outcome locks a form that can save; unlock it
-        // before showing the messages, as enable() clears the fields' errors.
-        if (this.form.disabled) {
-          this.form.enable();
         }
         this.formErrors.set(showProblemOnForm(this.form, problem));
       },
     });
+  }
+}
+
+// enable() and disable() re-run the control's validators, which drops the
+// backend's errors on it. So a control changes only when its state differs,
+// and the effect running applyLocks again leaves those errors in place.
+function setEditable(control: AbstractControl, editable: boolean): void {
+  if (editable && control.disabled) {
+    control.enable();
+  } else if (!editable && control.enabled) {
+    control.disable();
   }
 }

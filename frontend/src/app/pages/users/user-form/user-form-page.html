@@ -48,7 +48,15 @@
     </nz-form-item>
     <div nz-flex nzGap="small">
       @if (canSave() && !creation.outcomeUnknown()) {
-        <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
+        <button
+          nz-button
+          nzType="primary"
+          type="submit"
+          [nzLoading]="saving()"
+          [disabled]="saving()"
+        >
+          儲存
+        </button>
       }
       <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
     </div>
@@ -61,7 +69,14 @@
     伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。
   </p>
   <div nz-flex nzGap="small">
-    <button nz-button nzType="primary" type="button" [nzLoading]="saving()" (click)="resend()">
+    <button
+      nz-button
+      nzType="primary"
+      type="button"
+      [nzLoading]="saving()"
+      [disabled]="saving()"
+      (click)="resend()"
+    >
       重新送出
     </button>
     <a nz-button routerLink="/users" queryParamsHandling="preserve">回到清單確認</a>

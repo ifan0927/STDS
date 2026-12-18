@@ -211,6 +211,27 @@ describe('UserFormPage', () => {
       again.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
     });
 
+    it('locks the form while the request is in flight, so it shows what a resend sends', async () => {
+      const first = save('/api/v1/users');
+      await harness.fixture.whenStable();
+      // A change typed now would not be in the request, nor in a resend.
+      expect(field('Email').disabled).toBe(true);
+      expect(field('顯示名稱').disabled).toBe(true);
+      expect(saveButton()!.disabled).toBe(true);
+
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      resendButton()!.click();
+      const retry = http.expectOne('/api/v1/users');
+      expect(retry.request.body).toEqual({
+        email: field('Email').value,
+        displayName: field('顯示名稱').value,
+      });
+      await harness.fixture.whenStable();
+      expect(resendButton()!.disabled).toBe(true);
+      retry.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+    });
+
     it('stays read-only when the resend is refused for lack of permission', async () => {
       const first = save('/api/v1/users');
       first.error(new ProgressEvent('error'));
@@ -382,6 +403,33 @@ describe('UserFormPage', () => {
     request.flush({ ...amy, displayName: 'Amy Lin' });
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/users');
+  });
+
+  it('locks the form while saving changes, then unlocks what may change after a refusal', async () => {
+    await edit(amy);
+    type('顯示名稱', 'Amy Lin');
+    const request = save('/api/v1/users/id-amy');
+    await harness.fixture.whenStable();
+    expect(field('顯示名稱').disabled).toBe(true);
+    expect(saveButton()!.disabled).toBe(true);
+
+    request.flush(
+      {
+        type: 'about:blank',
+        title: '資料有誤',
+        status: 422,
+        code: 'platform.invalid_input',
+        errors: [{ field: 'displayName', code: 'platform.name_invalid', message: '名稱不正確' }],
+      },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    expect(field('顯示名稱').disabled).toBe(false);
+    expect(field('顯示名稱').value).toBe('Amy Lin');
+    expect(formItem('顯示名稱').textContent).toContain('名稱不正確');
+    // Locked by the backend (emailEditable), not by the request.
+    expect(field('Email').disabled).toBe(true);
+    expect(saveButton()!.disabled).toBe(false);
   });
 
   it('is read-only when the backend does not allow updating the person', async () => {
