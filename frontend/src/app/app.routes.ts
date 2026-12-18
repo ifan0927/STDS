@@ -15,14 +15,13 @@ import { Shell } from './templates/shell/shell';
 //   /users            platform.user.list     /login      /
 //   /users/new        platform.user.create   /login      /
 //   /users/:id/edit   platform.user.view     /login      /
-//   /users/:id/roles  platform.user.view     /login      /
 //   /                 picks the first screen: /users with platform.user.list,
 //                     otherwise /pending; /login when logged out
 //
-// The edit and roles pages open read-only when the person's row lacks the
-// update or assign_roles action. Sending a person to / cannot loop: / picks
-// /users only with the action /users needs (peopleList), and /pending needs
-// only a session.
+// The edit page opens read-only when the person's row lacks the update
+// action; 指派角色 is a dialog on /users, not an address of its own.
+// Sending a person to / cannot loop: / picks /users only with the action
+// /users needs (peopleList), and /pending needs only a session.
 
 const peopleList = 'platform.user.list';
 
@@ -78,13 +77,6 @@ export const routes: Routes = [
         title: '編輯人員 | STDS',
         canActivate: [requireAction('platform.user.view')],
         loadComponent: userForm,
-      },
-      {
-        path: 'users/:id/roles',
-        title: '指派角色 | STDS',
-        canActivate: [requireAction('platform.user.view')],
-        loadComponent: () =>
-          import('./pages/users/user-roles/user-roles-page').then((m) => m.UserRolesPage),
       },
     ],
   },

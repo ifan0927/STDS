@@ -99,7 +99,6 @@ describe('the routing table', () => {
     ['/users',          '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/users/new',      '/login',   '/pending', '/pending', '/users/new',      '/users'],
     ['/users/u2/edit',  '/login',   '/pending', '/pending', '/users/u2/edit',  '/users'],
-    ['/users/u2/roles', '/login',   '/pending', '/pending', '/users/u2/roles', '/users'],
   ];
 
   for (const [address, ...landings] of table) {
