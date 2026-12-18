@@ -225,9 +225,34 @@ func invalidRequest(w http.ResponseWriter, r *http.Request, err error) {
 	if field == "" && errors.As(err, &reqErr) && reqErr.Parameter != nil {
 		field = reqErr.Parameter.Name
 	}
+	if field == "" {
+		field = generatedParamName(err)
+	}
 	if field != "" {
 		platformapi.WriteProblem(w, r, domain.AtField(domain.ErrInvalidRequest, field))
 		return
 	}
 	platformapi.WriteProblem(w, r, domain.New(domain.ErrInvalidRequest))
+}
+
+// generatedParamName returns the parameter named by an error of the
+// generated handler, or "". The handler binds parameters (a page that is
+// not a number, an ID that is not a UUID, a missing header) before the
+// validator middleware runs, so these errors never reach the validator.
+func generatedParamName(err error) string {
+	switch e := err.(type) {
+	case *apigen.InvalidParamFormatError:
+		return e.ParamName
+	case *apigen.RequiredParamError:
+		return e.ParamName
+	case *apigen.RequiredHeaderError:
+		return e.ParamName
+	case *apigen.TooManyValuesForParamError:
+		return e.ParamName
+	case *apigen.UnmarshalingParamError:
+		return e.ParamName
+	case *apigen.UnescapedCookieParamError:
+		return e.ParamName
+	}
+	return ""
 }
