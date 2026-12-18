@@ -121,6 +121,30 @@ func TestConcurrentFirstLoginsClaimOnce(t *testing.T) {
 	}
 }
 
+// A queued first-login email waits unsent; nothing sends it yet.
+func TestQueueFirstLoginEmail(t *testing.T) {
+	s := newAuthStore(t)
+	ctx, now := context.Background(), time.Now().UTC().Truncate(time.Microsecond)
+	email := uniqueID("outbox") + "@estate.tw"
+	u, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueFirstLoginEmail(ctx, u.ID, now); err != nil {
+		t.Fatal(err)
+	}
+
+	var kind string
+	var createdAt time.Time
+	var sentAt *time.Time
+	if err := s.Pool.QueryRow(ctx, `SELECT kind, created_at, sent_at FROM platform_email_outbox WHERE user_id = $1`, u.ID).Scan(&kind, &createdAt, &sentAt); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "user_first_login" || !createdAt.Equal(now) || sentAt != nil {
+		t.Errorf("queued email = %s at %v, sent at %v; want user_first_login at %v, not sent", kind, createdAt, sentAt, now)
+	}
+}
+
 // A pre-created person keeps the name the administrator gave at the first
 // login and after it, including a later rename by an administrator.
 func TestLoginKeepsTheAdministratorsName(t *testing.T) {

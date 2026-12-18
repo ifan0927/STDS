@@ -23,6 +23,9 @@ var approvedExemptions = map[usecase.Action]usecase.Exemption{
 	usecase.ActionLoginTest: {Kind: usecase.ExemptUnauthenticated, Audit: usecase.NotAudited},
 	// System initialization: the first administrator.
 	usecase.ActionAdminBootstrap: {Kind: usecase.ExemptSystem, Audit: usecase.Audited, Actor: "system:bootstrap"},
+	// The first login of a person an administrator added, recorded by the
+	// login.
+	usecase.ActionUserFirstLogin: {Kind: usecase.ExemptSystem, Audit: usecase.Audited, Actor: "system:login"},
 }
 
 func TestExemptionsAreTheApprovedList(t *testing.T) {

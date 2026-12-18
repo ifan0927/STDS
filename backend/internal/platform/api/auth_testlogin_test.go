@@ -3,6 +3,7 @@
 package api_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -67,5 +68,33 @@ func TestTestLoginRefusesInactivePerson(t *testing.T) {
 	}
 	if len(h.store.sessions) != 1 {
 		t.Errorf("sessions = %d, want only the one from before the deactivation", len(h.store.sessions))
+	}
+}
+
+// The double records the first login of a person an administrator added
+// like the Google login does, in its own transaction: when the email cannot
+// be queued, nothing of the login is kept.
+func TestTestLoginRecordsFirstLoginOfPreCreatedPerson(t *testing.T) {
+	h := newAuthHarness(acceptTestSessions)
+	pre := h.store.addUser("new@estate.tw", true)
+	login := `{"email":"new@estate.tw","roles":["admin"]}`
+
+	h.store.outboxErr = errors.New("outbox unavailable")
+	if rec := h.testLogin(login); rec.Code != http.StatusInternalServerError {
+		t.Errorf("test login with the outbox down = %d %s, want 500", rec.Code, rec.Body)
+	}
+	if len(h.store.subjects) != 0 || len(h.store.users[pre.ID].Roles) != 0 || len(h.audit) != 0 || len(h.store.sessions) != 0 {
+		t.Errorf("links = %v, roles = %v, audit = %+v, sessions = %d; want nothing",
+			h.store.subjects, h.store.users[pre.ID].Roles, h.audit, len(h.store.sessions))
+	}
+
+	h.store.outboxErr = nil
+	for _, body := range []string{login, login, `{"email":"brand-new@estate.tw"}`} {
+		if rec := h.testLogin(body); rec.Code != http.StatusNoContent {
+			t.Fatalf("test login %s = %d %s, want 204", body, rec.Code, rec.Body)
+		}
+	}
+	if len(h.audit) != 1 || h.audit[0] != h.firstLoginEntry(pre.ID) || !slices.Equal(h.store.outbox, []string{pre.ID}) {
+		t.Errorf("audit = %+v, outbox = %v; want only the first login of %s", h.audit, h.store.outbox, pre.ID)
 	}
 }

@@ -96,6 +96,10 @@ type memAuthStore struct {
 	nextID   int
 	// bootstrapped is the user who became the first admin, "" before that.
 	bootstrapped string
+	// outbox holds the queued first-login emails, by user ID.
+	outbox []string
+	// outboxErr, when set, makes queueing an email fail.
+	outboxErr error
 }
 
 func newMemAuthStore() *memAuthStore {
@@ -156,6 +160,17 @@ func (m *memAuthStore) GrantRole(ctx context.Context, userID string, role usecas
 	if u := m.users[userID]; !slices.Contains(u.Roles, role) {
 		u.Roles = append(u.Roles, role)
 	}
+	return nil
+}
+
+func (m *memAuthStore) QueueFirstLoginEmail(ctx context.Context, userID string, _ time.Time) error {
+	if err := requireTx(ctx); err != nil {
+		return err
+	}
+	if m.outboxErr != nil {
+		return m.outboxErr
+	}
+	m.outbox = append(m.outbox, userID)
 	return nil
 }
 
@@ -254,12 +269,13 @@ type memSnapshot struct {
 	sessions     []memSession
 	nextID       int
 	bootstrapped string
+	outbox       []string
 }
 
 func (m *memAuthStore) snapshot() memSnapshot {
 	s := memSnapshot{
 		users: map[string]application.User{}, subjects: maps.Clone(m.subjects), tokens: maps.Clone(m.tokens),
-		nextID: m.nextID, bootstrapped: m.bootstrapped,
+		nextID: m.nextID, bootstrapped: m.bootstrapped, outbox: slices.Clone(m.outbox),
 	}
 	for id, u := range m.users {
 		c := *u
@@ -277,7 +293,7 @@ func (m *memAuthStore) restore(s memSnapshot) {
 	for id, u := range s.users {
 		m.users[id] = &u
 	}
-	m.subjects, m.tokens, m.nextID, m.bootstrapped = s.subjects, s.tokens, s.nextID, s.bootstrapped
+	m.subjects, m.tokens, m.nextID, m.bootstrapped, m.outbox = s.subjects, s.tokens, s.nextID, s.bootstrapped, s.outbox
 	m.sessions = nil
 	for _, ms := range s.sessions {
 		m.sessions = append(m.sessions, &ms)

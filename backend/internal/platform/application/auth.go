@@ -106,6 +106,12 @@ type AuthStore interface {
 	ClaimAdminBootstrap(ctx context.Context, userID string, now time.Time) (bool, error)
 	GrantRole(ctx context.Context, userID string, role usecase.Role, now time.Time) error
 
+	// QueueFirstLoginEmail queues an email telling the administrators that
+	// userID, a person an administrator added, logged in for the first
+	// time. Nothing sends it yet; its recipients are the administrators
+	// active when it is sent.
+	QueueFirstLoginEmail(ctx context.Context, userID string, now time.Time) error
+
 	// SaveRefreshToken encrypts and stores the user's provider refresh token.
 	SaveRefreshToken(ctx context.Context, userID, token string, now time.Time) error
 	// RefreshToken returns the stored token, or "" when there is none.

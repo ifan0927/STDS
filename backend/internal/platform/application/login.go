@@ -86,8 +86,9 @@ type Auth struct {
 func NewAuth(deps *usecase.Deps, cfg AuthConfig, provider IdentityProvider, store AuthStore) *Auth {
 	f := &authFlows{cfg: cfg, provider: provider, store: store}
 	f.bootstrap = usecase.NewExempt(deps, usecase.ActionAdminBootstrap,
-		usecase.AuditTarget(func(u User, _ struct{}) (string, string) { return "user", u.ID }),
-		usecase.NoPrepare[User], f.grantBootstrapAdmin)
+		auditLoginUser(), usecase.NoPrepare[User], f.grantBootstrapAdmin)
+	f.firstLogin = usecase.NewExempt(deps, usecase.ActionUserFirstLogin,
+		auditLoginUser(), usecase.NoPrepare[User], f.recordFirstLogin)
 	return &Auth{
 		BeginLogin: usecase.NewExempt(deps, usecase.ActionLoginBegin,
 			usecase.NoAudit[bool, LoginStart](), usecase.NoPrepare[bool], f.beginLogin),
@@ -101,6 +102,12 @@ func NewAuth(deps *usecase.Deps, cfg AuthConfig, provider IdentityProvider, stor
 	}
 }
 
+// auditLoginUser audits a system operation of a login, with the person who
+// logged in as the target.
+func auditLoginUser() usecase.Audit[User, struct{}] {
+	return usecase.AuditTarget(func(u User, _ struct{}) (string, string) { return "user", u.ID })
+}
+
 // authFlows holds the bodies of the operations in Auth.
 type authFlows struct {
 	cfg      AuthConfig
@@ -109,6 +116,9 @@ type authFlows struct {
 	// bootstrap grants the first administrator. It is a system operation
 	// run inside the login's transaction.
 	bootstrap usecase.Exempt[User, struct{}]
+	// firstLogin records the first login of a person an administrator
+	// added. It is a system operation run inside the login's transaction.
+	firstLogin usecase.Exempt[User, struct{}]
 }
 
 func (f *authFlows) beginLogin(_ context.Context, _ usecase.Call, forceConsent bool) (LoginStart, error) {
@@ -133,7 +143,8 @@ func (f *authFlows) exchangeCode(ctx context.Context, _ usecase.Call, in LoginCa
 }
 
 // createSession records the login in one transaction: the user, the first
-// administrator if this is the bootstrap, the refresh token, the session.
+// login of a person an administrator added, the first administrator if this
+// is the bootstrap, the refresh token, the session.
 func (f *authFlows) createSession(ctx context.Context, c usecase.Call, result LoginResult) (string, error) {
 	user, err := f.loginUser(ctx, result.Identity, c.Now)
 	if err != nil {
@@ -163,17 +174,28 @@ func (f *authFlows) createSession(ctx context.Context, c usecase.Call, result Lo
 	return token, nil
 }
 
-// loginUser finds or creates the user who logs in and refuses an inactive
-// one.
+// loginUser finds or creates the user who logs in, refuses an inactive
+// one, and records the first login of a person an administrator added.
 func (f *authFlows) loginUser(ctx context.Context, id Identity, now time.Time) (User, error) {
-	user, _, err := f.store.UpsertLoginUser(ctx, id, now)
+	user, claimed, err := f.store.UpsertLoginUser(ctx, id, now)
 	if err != nil {
 		return User{}, err
 	}
 	if !user.Active {
 		return User{}, domain.New(domain.ErrUserInactive)
 	}
+	if claimed {
+		if _, err := f.firstLogin.Execute(ctx, user); err != nil {
+			return User{}, err
+		}
+	}
 	return user, nil
+}
+
+// recordFirstLogin queues the email that tells the administrators about
+// the first login. The framework audits it as system:login.
+func (f *authFlows) recordFirstLogin(ctx context.Context, c usecase.Call, user User) (struct{}, error) {
+	return struct{}{}, f.store.QueueFirstLoginEmail(ctx, user.ID, c.Now)
 }
 
 // errBootstrapDone ends grantBootstrapAdmin without a grant or an audit

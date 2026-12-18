@@ -45,16 +45,29 @@ func newTestLoginServer(t *testing.T, pool *pgxpool.Pool, appEnv string, testLog
 	return handler
 }
 
-// testLogin logs in through the test login double and returns the cookies.
+// testLogin logs in through the test login double as an administrator and
+// returns the cookies.
 func testLogin(t *testing.T, h http.Handler, email string) []*http.Cookie {
 	t.Helper()
-	body, _ := json.Marshal(map[string]any{"email": email, "name": "E2E", "roles": []string{"admin"}})
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/auth/test-login", bytes.NewReader(body)))
+	return testLoginAs(t, h, email, "admin")
+}
+
+// testLoginAs logs in through the test login double with roles and returns
+// the cookies.
+func testLoginAs(t *testing.T, h http.Handler, email string, roles ...string) []*http.Cookie {
+	t.Helper()
+	rec := postTestLogin(h, email, roles...)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("test login = %d %s", rec.Code, rec.Body)
 	}
 	return rec.Result().Cookies()
+}
+
+func postTestLogin(h http.Handler, email string, roles ...string) *httptest.ResponseRecorder {
+	body, _ := json.Marshal(map[string]any{"email": email, "name": "E2E", "roles": roles})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/auth/test-login", bytes.NewReader(body)))
+	return rec
 }
 
 func getMe(h http.Handler, cookies []*http.Cookie) *httptest.ResponseRecorder {

@@ -89,7 +89,8 @@ const (
 	ActionLoginTest      Action = "platform.login.test" // test login double; built only with the testlogin tag
 	ActionSessionResolve Action = "platform.session.resolve"
 	ActionSessionEnd     Action = "platform.session.end"
-	ActionAdminBootstrap Action = "platform.admin.bootstrap" // grants the first administrator
+	ActionAdminBootstrap Action = "platform.admin.bootstrap"  // grants the first administrator
+	ActionUserFirstLogin Action = "platform.user.first_login" // a person an administrator added logs in for the first time
 )
 
 // ExemptKind says why an operation has no permission check.
@@ -99,8 +100,9 @@ const (
 	// ExemptUnauthenticated: the caller is not logged in, or presents only
 	// a session token (logging in, checking a session, logging out).
 	ExemptUnauthenticated ExemptKind = "unauthenticated"
-	// ExemptSystem: the system acts by itself to initialize the
-	// installation; no person asked for the change.
+	// ExemptSystem: the system acts by itself, e.g. to initialize the
+	// installation or to record what a login caused; no person asked for
+	// the change.
 	ExemptSystem ExemptKind = "system"
 )
 
@@ -125,6 +127,7 @@ var exemptions = map[Action]Exemption{
 	ActionSessionResolve: {Kind: ExemptUnauthenticated, Audit: NotAudited},
 	ActionSessionEnd:     {Kind: ExemptUnauthenticated, Audit: NotAudited},
 	ActionAdminBootstrap: {Kind: ExemptSystem, Audit: Audited, Actor: "system:bootstrap"},
+	ActionUserFirstLogin: {Kind: ExemptSystem, Audit: Audited, Actor: "system:login"},
 }
 
 // Allowed reports whether actor may perform action: the action's row is

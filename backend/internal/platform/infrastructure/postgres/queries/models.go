@@ -34,6 +34,20 @@ type PlatformAuditLog struct {
 	TargetID string
 }
 
+// 待寄送的 email 通知，每個事件一列，與事件在同一個交易寫入。目前還沒有寄送程式，資料只會累積、不會寄出；日後的寄送程式讀取尚未寄出的列，寄出後填入 sent_at。收件人在寄送時才決定（當時仍有效的管理員），因此不存收件人。這不是業務資料，沒有 source_system／legacy_id
+type PlatformEmailOutbox struct {
+	// 流水號，由資料庫產生，依寫入順序遞增
+	ID int64
+	// 通知種類：user_first_login 為管理員預先建立的人員第一次登入，通知管理員
+	Kind string
+	// 通知所說的人員
+	UserID string
+	// 事件發生時間（UTC）
+	CreatedAt time.Time
+	// 寄出時間（UTC）；NULL 表示尚未寄出
+	SentAt *time.Time
+}
+
 // Google refresh token，用來定期確認 Google 帳號仍有效（帳號停用後登入狀態隨之失效）
 type PlatformGoogleToken struct {
 	// 使用者

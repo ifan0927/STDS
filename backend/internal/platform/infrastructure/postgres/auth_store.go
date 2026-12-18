@@ -98,6 +98,15 @@ func (s AuthStore) GrantRole(ctx context.Context, userID string, role usecase.Ro
 	return nil
 }
 
+// QueueFirstLoginEmail implements application.AuthStore.
+func (s AuthStore) QueueFirstLoginEmail(ctx context.Context, userID string, now time.Time) error {
+	err := s.queries(ctx).QueueEmail(ctx, queries.QueueEmailParams{Kind: "user_first_login", UserID: userID, CreatedAt: now})
+	if err != nil {
+		return fmt.Errorf("postgres: queue first login email: %w", err)
+	}
+	return nil
+}
+
 // SaveRefreshToken implements application.AuthStore.
 func (s AuthStore) SaveRefreshToken(ctx context.Context, userID, token string, now time.Time) error {
 	err := s.queries(ctx).SaveRefreshToken(ctx, queries.SaveRefreshTokenParams{

@@ -266,6 +266,98 @@ func TestLoginOutsideBootstrapListGrantsNothing(t *testing.T) {
 	}
 }
 
+// noBootstrapAdmins keeps the first-administrator grant out of tests that
+// count audit entries.
+func noBootstrapAdmins(c *application.AuthConfig) { c.BootstrapAdmins = nil }
+
+// firstLoginEntry is the audit entry of userID's first login.
+func (h *authHarness) firstLoginEntry(userID string) usecase.AuditEntry {
+	return usecase.AuditEntry{
+		OccurredAt: h.now, ActorID: "system:login", Action: usecase.ActionUserFirstLogin, TargetType: "user", TargetID: userID,
+	}
+}
+
+// The first login of a person an administrator added is audited and queues
+// an email to the administrators, in the login's transaction; later logins
+// are not first logins.
+func TestFirstLoginOfPreCreatedPersonIsRecorded(t *testing.T) {
+	h := newAuthHarness(noBootstrapAdmins)
+	pre := h.store.addUser("boss@estate.tw", true)
+
+	actor, ok := h.whoAmI(sessionCookie(h.login(t)))
+	if !ok || actor.UserID != pre.ID {
+		t.Fatalf("actor = %+v (ok=%v), want the pre-created person %s", actor, ok, pre.ID)
+	}
+	if len(h.audit) != 1 || h.audit[0] != h.firstLoginEntry(pre.ID) {
+		t.Errorf("audit = %+v, want one first login of %s by system:login", h.audit, pre.ID)
+	}
+	if !slices.Equal(h.store.outbox, []string{pre.ID}) {
+		t.Errorf("outbox = %v, want one email about %s", h.store.outbox, pre.ID)
+	}
+
+	if _, ok := h.whoAmI(sessionCookie(h.login(t))); !ok {
+		t.Fatal("second login failed")
+	}
+	if len(h.audit) != 1 || len(h.store.outbox) != 1 {
+		t.Errorf("after a second login: audit = %+v, outbox = %v; want nothing new", h.audit, h.store.outbox)
+	}
+}
+
+// A person nobody added beforehand is created by their first login; that
+// is not the first login of a pre-created person.
+func TestLoginOfNewPersonIsNotRecordedAsFirstLogin(t *testing.T) {
+	h := newAuthHarness(noBootstrapAdmins)
+	for range 2 {
+		if _, ok := h.whoAmI(sessionCookie(h.login(t))); !ok {
+			t.Fatal("login failed")
+		}
+	}
+	if len(h.audit) != 0 || len(h.store.outbox) != 0 {
+		t.Errorf("audit = %+v, outbox = %v; want neither", h.audit, h.store.outbox)
+	}
+}
+
+// An inactive pre-created person cannot log in, and nothing of the attempt
+// is kept: no link to the Google account, audit entry, email, or session.
+func TestInactivePreCreatedPersonLeavesNoTrace(t *testing.T) {
+	h := newAuthHarness(noBootstrapAdmins)
+	h.store.addUser("boss@estate.tw", false)
+
+	rec := h.login(t)
+	if !strings.HasSuffix(rec.Header().Get("Location"), "error=platform.user_inactive") || sessionCookie(rec) != nil {
+		t.Errorf("redirect = %q, want user_inactive and no session", rec.Header().Get("Location"))
+	}
+	if len(h.store.subjects) != 0 || len(h.audit) != 0 || len(h.store.outbox) != 0 || len(h.store.sessions) != 0 {
+		t.Errorf("links = %v, audit = %+v, outbox = %v, sessions = %d; want nothing",
+			h.store.subjects, h.audit, h.store.outbox, len(h.store.sessions))
+	}
+}
+
+// When the email cannot be queued the whole login rolls back, so the next
+// login is still the person's first.
+func TestFirstLoginRollsBackWhenTheEmailCannotBeQueued(t *testing.T) {
+	h := newAuthHarness(noBootstrapAdmins)
+	pre := h.store.addUser("boss@estate.tw", true)
+	h.store.outboxErr = errors.New("outbox unavailable")
+
+	rec := h.login(t)
+	if !strings.HasSuffix(rec.Header().Get("Location"), "error=platform.login_failed") || sessionCookie(rec) != nil {
+		t.Errorf("redirect = %q, want login_failed and no session", rec.Header().Get("Location"))
+	}
+	if len(h.store.subjects) != 0 || len(h.store.tokens) != 0 || len(h.audit) != 0 || len(h.store.sessions) != 0 {
+		t.Errorf("links = %v, tokens = %d, audit = %+v, sessions = %d; want nothing",
+			h.store.subjects, len(h.store.tokens), h.audit, len(h.store.sessions))
+	}
+
+	h.store.outboxErr = nil
+	if _, ok := h.whoAmI(sessionCookie(h.login(t))); !ok {
+		t.Fatal("login after the outbox recovered failed")
+	}
+	if len(h.audit) != 1 || h.audit[0] != h.firstLoginEntry(pre.ID) || !slices.Equal(h.store.outbox, []string{pre.ID}) {
+		t.Errorf("audit = %+v, outbox = %v; want the first login of %s recorded once", h.audit, h.store.outbox, pre.ID)
+	}
+}
+
 func TestCallbackRejections(t *testing.T) {
 	tests := []struct {
 		name  string
