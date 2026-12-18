@@ -18,10 +18,10 @@ import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-query';
 import { readProblem } from '../../../core/problem';
-import { errorState } from '../../../core/view-state';
+import { List } from '../../../templates/list/list';
+import { ListTable } from '../../../templates/list/list-table';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import {
   readSort,
   readUserListQuery,
@@ -50,9 +50,10 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
+    List,
+    ListTable,
     PageBody,
     PageFrame,
-    ViewStateDisplay,
   ],
   templateUrl: './user-list-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,7 +106,6 @@ export class UserListPage {
   // Sortable headers switch between these two; see sortBy.
   protected readonly sortDirections: NzTableSortOrder[] = ['ascend', 'descend'];
   protected readonly formatDateTime = formatDateTime;
-  protected readonly errorState = errorState;
   /** The search box's maxlength, from the contract. */
   protected readonly searchMaxLength = listUsersQueryQMax;
 
