@@ -1,0 +1,105 @@
+import { DestroyRef, inject, Injectable } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzModalService } from 'ng-zorro-antd/modal';
+import { Observable } from 'rxjs';
+
+import { readProblem } from '../../core/problem';
+
+/**
+ * What one confirmation asks and does. The texts follow feedback.md
+ * ("Confirming") and zh-tw-copy.md; their types catch the usual slips.
+ * `Verb` is the OK text as written, so the compiler can refuse `確定`.
+ */
+export interface ConfirmDialogOptions<Verb extends string> {
+  /** A question naming the object: `確定要停用 ${name} 嗎？`. */
+  question: `${string}嗎？`;
+  /** The consequence, in one sentence: `停用後此人會立即被登出。`. */
+  consequence: `${string}。`;
+  /** The OK button's text: the action's verb (`停用`), never `確定`. Cancel is always `取消`. */
+  verb: Verb extends '確定' ? never : Verb;
+  /** Whether the action destroys something or affects another person: a red OK button. */
+  destructive: boolean;
+  /** The request, sent only when the person presses OK. */
+  request: () => Observable<unknown>;
+  /** The short message after it succeeded: `已停用 ${name}`. */
+  success: `已${string}`;
+  /** What the page does after the success message, e.g. reload its list. */
+  done: () => void;
+}
+
+/**
+ * Asks before a row or record action, then runs it and shows its answer:
+ * the one way every confirmation looks and behaves, so pages only say
+ * what to ask and what to send. Provide it on the page, which also
+ * imports NzModalModule (that is where NzModalService comes from):
+ *
+ *   @Component({ imports: [NzModalModule, ...], providers: [ConfirmDialog], ... })
+ *   export class ThingListPage {
+ *     private readonly confirmDialog = inject(ConfirmDialog);
+ *
+ *     protected confirmDeactivate(thing: Thing): void {
+ *       this.confirmDialog.open({
+ *         question: `確定要停用 ${thing.name} 嗎？`,
+ *         consequence: '停用後此人會立即被登出。',
+ *         verb: '停用',
+ *         destructive: true,
+ *         request: () => this.api.deactivateThing(thing.id),
+ *         success: `已停用 ${thing.name}`,
+ *         done: () => this.things.reload(),
+ *       });
+ *     }
+ *   }
+ *
+ * The rules:
+ *
+ * - The dialog is ng-zorro's confirm with its default width; cancel reads
+ *   `取消` on every screen, so it is not an option.
+ * - Nothing is sent until OK. Cancel, the close button and Esc send
+ *   nothing: `request` is not even called, so it may do work of its own.
+ * - The dialog closes as soon as OK is pressed; the list behind it is what
+ *   shows the result.
+ * - Success: the page's short message (NzMessageService.success), then
+ *   `done`. Failure: the backend's message (NzMessageService.error with
+ *   readProblem). There is no form to put it on, and a dialog that only
+ *   says something failed is one interruption too many (feedback.md).
+ * - Provided on the page, it lives as long as the page (its DestroyRef is
+ *   the page's). When the page goes, an open dialog closes and a request
+ *   in flight is cancelled: its answer would show a message and reload a
+ *   list that is no longer on screen. (The backend may still carry out a
+ *   cancelled request; only its answer is dropped.)
+ */
+@Injectable()
+export class ConfirmDialog {
+  private readonly modal = inject(NzModalService);
+  private readonly message = inject(NzMessageService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  open<Verb extends string>(options: ConfirmDialogOptions<Verb>): void {
+    const dialog = this.modal.confirm({
+      nzTitle: options.question,
+      nzContent: options.consequence,
+      nzOkText: options.verb,
+      nzOkDanger: options.destructive,
+      nzCancelText: '取消',
+      // Returns nothing, so the dialog closes at once (see the class).
+      nzOnOk: () => this.run(options),
+    });
+    // A dialog left open after its page has gone would send for nothing.
+    const closeWithPage = this.destroyRef.onDestroy(() => dialog.destroy());
+    dialog.afterClose.subscribe(() => closeWithPage());
+  }
+
+  private run<Verb extends string>(options: ConfirmDialogOptions<Verb>): void {
+    options
+      .request()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.message.success(options.success);
+          options.done();
+        },
+        error: (error: unknown) => this.message.error(readProblem(error).message),
+      });
+  }
+}
