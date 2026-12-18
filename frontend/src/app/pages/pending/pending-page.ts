@@ -6,8 +6,9 @@ import { NzResultModule } from 'ng-zorro-antd/result';
 import { LogoutButton } from '../../layout/logout-button/logout-button';
 
 /**
- * 待開通: shown to a person who is logged in but has no role yet. Only an
- * administrator can give them one.
+ * 待開通: shown to a person who is logged in but has nothing to use yet,
+ * either no role at all or only roles whose screens do not exist yet. Only
+ * an administrator can change that.
  */
 @Component({
   selector: 'app-pending-page',
