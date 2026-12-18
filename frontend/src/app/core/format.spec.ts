@@ -33,6 +33,18 @@ describe('formatDate', () => {
     expect(formatDate('2027-01-01')).toBe('2027-01-01');
   });
 
+  describe('on a computer west of UTC', () => {
+    // Node reads TZ again whenever it changes; unstubAllEnvs restores it.
+    beforeEach(() => vi.stubEnv('TZ', 'America/Los_Angeles'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('keeps the date, which new Date() would move to the day before', () => {
+      // The time zone took effect: read as UTC midnight, it is 31 December here.
+      expect(new Date('2027-01-01').getDate()).toBe(31);
+      expect(formatDate('2027-01-01')).toBe('2027-01-01');
+    });
+  });
+
   it('shows a value that is not a calendar date as it is', () => {
     expect(formatDate('2026-02-30')).toBe('2026-02-30');
     expect(formatDate('not a date')).toBe('not a date');
@@ -52,6 +64,10 @@ describe('formatMoney', () => {
 
   it('shows zero as $0', () => {
     expect(formatMoney(0)).toBe('$0');
+  });
+
+  it('shows minus zero as $0, without a sign', () => {
+    expect(formatMoney(-0)).toBe('$0');
   });
 
   it('puts the minus sign before the $', () => {
