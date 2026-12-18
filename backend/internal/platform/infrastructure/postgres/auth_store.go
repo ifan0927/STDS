@@ -22,29 +22,43 @@ type AuthStore struct {
 	Box  *secretbox.Box // encrypts provider refresh tokens
 }
 
-// UpsertLoginUser implements application.AuthStore.
-func (s AuthStore) UpsertLoginUser(ctx context.Context, id application.Identity, now time.Time) (application.User, error) {
+// UpsertLoginUser implements application.AuthStore. It matches by subject
+// first; otherwise it claims a pre-created user with this email that has
+// no subject yet; otherwise it creates the user. Only a created user takes
+// the provider's name. The unique email and subject decide between
+// concurrent first logins: the later one finds no row to claim or insert
+// and fails.
+func (s AuthStore) UpsertLoginUser(ctx context.Context, id application.Identity, now time.Time) (application.User, bool, error) {
 	q := s.queries(ctx)
 	email := domain.NormalizeEmail(id.Email)
-	// Match by subject first; otherwise claim a pre-created user with this
-	// email that has no subject yet; otherwise create the user. Only a
-	// created user takes the provider's name.
+	claimed := false
 	userID, err := q.UpdateUserBySubject(ctx, queries.UpdateUserBySubjectParams{
 		GoogleSubject: id.Subject, Email: email, Now: now,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		userID, err = q.InsertOrClaimUser(ctx, queries.InsertOrClaimUserParams{
+		userID, err = q.ClaimPreCreatedUser(ctx, queries.ClaimPreCreatedUserParams{
+			GoogleSubject: id.Subject, Email: email, Now: now,
+		})
+		claimed = err == nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		userID, err = q.InsertLoginUser(ctx, queries.InsertLoginUserParams{
 			Email: email, GoogleSubject: id.Subject, DisplayName: id.Name, Now: now,
 		})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		// The email belongs to a user linked to a different Google account.
-		return application.User{}, domain.New(domain.ErrLoginFailed)
+		// The email belongs to a user linked to a different Google account,
+		// or a concurrent first login linked or created the user first.
+		return application.User{}, false, domain.New(domain.ErrLoginFailed)
 	}
 	if err != nil {
-		return application.User{}, fmt.Errorf("postgres: upsert login user: %w", err)
+		return application.User{}, false, fmt.Errorf("postgres: upsert login user: %w", err)
 	}
-	return userByID(ctx, q, userID)
+	u, err := userByID(ctx, q, userID)
+	if err != nil {
+		return application.User{}, false, err
+	}
+	return u, claimed, nil
 }
 
 // queries runs on the transaction in ctx, or on the pool.

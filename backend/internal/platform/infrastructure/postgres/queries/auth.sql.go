@@ -31,6 +31,30 @@ func (q *Queries) ClaimAdminBootstrap(ctx context.Context, arg ClaimAdminBootstr
 	return result.RowsAffected(), nil
 }
 
+const claimPreCreatedUser = `-- name: ClaimPreCreatedUser :one
+UPDATE platform_user
+SET google_subject = $1::text, updated_at = $2
+WHERE email = $3 AND google_subject IS NULL
+RETURNING id
+`
+
+type ClaimPreCreatedUserParams struct {
+	GoogleSubject string
+	Now           time.Time
+	Email         string
+}
+
+// Links the person an administrator added with this email, who has no
+// Google account yet, keeping the display name the administrator gave.
+// Returns no row when there is no such person. A concurrent claim of the
+// same person waits for this one and then finds the row already linked.
+func (q *Queries) ClaimPreCreatedUser(ctx context.Context, arg ClaimPreCreatedUserParams) (string, error) {
+	row := q.db.QueryRow(ctx, claimPreCreatedUser, arg.GoogleSubject, arg.Now, arg.Email)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createSession = `-- name: CreateSession :exec
 INSERT INTO platform_session (token_hash, user_id, provider, created_at, expires_at, last_seen_at, verified_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -76,29 +100,26 @@ func (q *Queries) GrantRole(ctx context.Context, arg GrantRoleParams) error {
 	return err
 }
 
-const insertOrClaimUser = `-- name: InsertOrClaimUser :one
+const insertLoginUser = `-- name: InsertLoginUser :one
 INSERT INTO platform_user (email, google_subject, display_name, created_at, updated_at)
 VALUES ($1, $2::text, $3, $4, $4)
-ON CONFLICT (email) DO UPDATE
-    SET google_subject = EXCLUDED.google_subject,
-        updated_at     = EXCLUDED.updated_at
-    WHERE platform_user.google_subject IS NULL
+ON CONFLICT DO NOTHING
 RETURNING id
 `
 
-type InsertOrClaimUserParams struct {
+type InsertLoginUserParams struct {
 	Email         string
 	GoogleSubject string
 	DisplayName   string
 	Now           time.Time
 }
 
-// Creates the user with the Google account's name, or links a user with
-// this email that has no Google account yet, keeping the display name an
-// administrator gave. Returns no row when the email belongs to another
-// account.
-func (q *Queries) InsertOrClaimUser(ctx context.Context, arg InsertOrClaimUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertOrClaimUser,
+// Creates the user with the Google account's name. Returns no row when a
+// user already has this email or this Google account: the email belongs to
+// a user linked to a different Google account, or a concurrent login
+// created the user first.
+func (q *Queries) InsertLoginUser(ctx context.Context, arg InsertLoginUserParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertLoginUser,
 		arg.Email,
 		arg.GoogleSubject,
 		arg.DisplayName,

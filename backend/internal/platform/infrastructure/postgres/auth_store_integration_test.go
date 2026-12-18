@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,22 +35,24 @@ func TestUpsertLoginUser(t *testing.T) {
 	ctx, now := context.Background(), time.Now().UTC()
 	email := uniqueID("u") + "@estate.tw"
 
-	first, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A"}, now)
-	if err != nil || !first.Active || len(first.Roles) != 0 || first.Name != "A" {
-		t.Fatalf("first login = %+v, %v; want active user without roles", first, err)
+	first, claimed, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A"}, now)
+	if err != nil || claimed || !first.Active || len(first.Roles) != 0 || first.Name != "A" {
+		t.Fatalf("first login = %+v, claimed=%v, %v; want a created active user without roles", first, claimed, err)
 	}
 	// Later logins keep the stored name: administrators manage it.
-	again, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A2"}, now)
-	if err != nil || again.ID != first.ID || again.Name != "A" {
-		t.Fatalf("second login = %+v, %v; want same user keeping the name A", again, err)
+	again, claimed, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A2"}, now)
+	if err != nil || claimed || again.ID != first.ID || again.Name != "A" {
+		t.Fatalf("second login = %+v, claimed=%v, %v; want same user keeping the name A, not claimed", again, claimed, err)
 	}
 
 	// Another Google account with the same email must not take the user over.
-	if _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "other-" + email, Email: email}, now); !isCode(err, domain.ErrLoginFailed) {
-		t.Errorf("takeover attempt = %v, want platform.login_failed", err)
+	if _, claimed, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "other-" + email, Email: email}, now); claimed || !isCode(err, domain.ErrLoginFailed) {
+		t.Errorf("takeover attempt = claimed=%v, %v; want platform.login_failed", claimed, err)
 	}
 }
 
+// The first login of a person an administrator added claims that person;
+// later logins, and other Google accounts with the same email, do not.
 func TestUpsertLoginUserClaimsPreCreatedUser(t *testing.T) {
 	s := newAuthStore(t)
 	ctx, now := context.Background(), time.Now().UTC()
@@ -58,10 +61,63 @@ func TestUpsertLoginUserClaimsPreCreatedUser(t *testing.T) {
 	if err := s.Pool.QueryRow(ctx, `INSERT INTO platform_user (email, created_at, updated_at) VALUES ($1, $2, $2) RETURNING id`, email, now).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
+	login := application.Identity{Subject: "sub-" + email, Email: email}
 
-	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
-	if err != nil || u.ID != id {
-		t.Errorf("login = %+v, %v; want the pre-created user %s", u, err, id)
+	u, claimed, err := s.UpsertLoginUser(ctx, login, now)
+	if err != nil || !claimed || u.ID != id {
+		t.Errorf("first login = %+v, claimed=%v, %v; want the pre-created user %s, claimed", u, claimed, err, id)
+	}
+	if u, claimed, err := s.UpsertLoginUser(ctx, login, now); err != nil || claimed || u.ID != id {
+		t.Errorf("second login = %+v, claimed=%v, %v; want the same user, not claimed", u, claimed, err)
+	}
+	other := application.Identity{Subject: "other-" + email, Email: email}
+	if _, claimed, err := s.UpsertLoginUser(ctx, other, now); claimed || !isCode(err, domain.ErrLoginFailed) {
+		t.Errorf("another account with the email = claimed=%v, %v; want platform.login_failed", claimed, err)
+	}
+}
+
+// When the same person logs in for the first time from several browsers at
+// once, exactly one login claims the pre-created person; the others either
+// fail or find the person already linked.
+func TestConcurrentFirstLoginsClaimOnce(t *testing.T) {
+	s := newAuthStore(t)
+	ctx, now := context.Background(), time.Now().UTC()
+	email := uniqueID("race") + "@estate.tw"
+	if _, err := s.Pool.Exec(ctx, `INSERT INTO platform_user (email, created_at, updated_at) VALUES ($1, $2, $2)`, email, now); err != nil {
+		t.Fatal(err)
+	}
+	login := application.Identity{Subject: "sub-" + email, Email: email}
+
+	claims := make([]bool, 5)
+	errs := make([]error, len(claims))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range claims {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs[i] = postgres.TxRunner{Pool: s.Pool}.InTx(ctx, func(ctx context.Context) error {
+				var err error
+				_, claims[i], err = s.UpsertLoginUser(ctx, login, now)
+				return err
+			})
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	n := 0
+	for i, claimed := range claims {
+		if claimed {
+			n++
+		}
+		if errs[i] != nil && !isCode(errs[i], domain.ErrLoginFailed) {
+			t.Errorf("login %d = %v, want success or platform.login_failed", i, errs[i])
+		}
+	}
+	if n != 1 {
+		t.Errorf("logins that claimed the pre-created person = %d, want exactly 1", n)
 	}
 }
 
@@ -78,14 +134,14 @@ func TestLoginKeepsTheAdministratorsName(t *testing.T) {
 	}
 	login := application.Identity{Subject: "sub-" + email, Email: email, Name: "Google Name"}
 
-	first, err := s.UpsertLoginUser(ctx, login, now)
+	first, _, err := s.UpsertLoginUser(ctx, login, now)
 	if err != nil || first.ID != pre.ID || first.Name != "王小明" {
 		t.Fatalf("first login = %+v, %v; want the pre-created user %s keeping the name 王小明", first, err, pre.ID)
 	}
 	if err := users.UpdateUserDetails(ctx, pre.ID, domain.UserDetails{Email: email, DisplayName: "王大明"}, now); err != nil {
 		t.Fatal(err)
 	}
-	later, err := s.UpsertLoginUser(ctx, login, now)
+	later, _, err := s.UpsertLoginUser(ctx, login, now)
 	if err != nil || later.ID != pre.ID || later.Name != "王大明" {
 		t.Errorf("later login = %+v, %v; want the renamed user keeping the name 王大明", later, err)
 	}
@@ -96,12 +152,12 @@ func TestLoginSyncsTheEmailOfALinkedUser(t *testing.T) {
 	s := newAuthStore(t)
 	ctx, now := context.Background(), time.Now().UTC()
 	email := uniqueID("sync") + "@estate.tw"
-	first, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A"}, now)
+	first, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email, Name: "A"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	changed := uniqueID("synced") + "@estate.tw"
-	again, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: changed, Name: "A"}, now)
+	again, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: changed, Name: "A"}, now)
 	if err != nil || again.ID != first.ID || again.Email != changed {
 		t.Errorf("login with a changed email = %+v, %v; want user %s with email %s", again, err, first.ID, changed)
 	}
@@ -111,7 +167,7 @@ func TestRolesTokensAndSessions(t *testing.T) {
 	s := newAuthStore(t)
 	ctx, now := context.Background(), time.Now().UTC()
 	email := uniqueID("r") + "@estate.tw"
-	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
+	u, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +196,7 @@ func TestRolesTokensAndSessions(t *testing.T) {
 	}
 
 	otherEmail := uniqueID("bystander") + "@estate.tw"
-	other, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + otherEmail, Email: otherEmail}, now)
+	other, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + otherEmail, Email: otherEmail}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +247,7 @@ func TestTouchSession(t *testing.T) {
 	s := newAuthStore(t)
 	ctx, now := context.Background(), time.Now().UTC().Truncate(time.Microsecond)
 	email := uniqueID("touch") + "@estate.tw"
-	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
+	u, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +297,7 @@ func TestSessionMaxAgeIsEnforcedByDatabase(t *testing.T) {
 	s := newAuthStore(t)
 	ctx, now := context.Background(), time.Now().UTC()
 	email := uniqueID("maxage") + "@estate.tw"
-	u, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
+	u, _, err := s.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + email, Email: email}, now)
 	if err != nil {
 		t.Fatal(err)
 	}

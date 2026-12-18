@@ -94,8 +94,11 @@ type AuthStore interface {
 	// with no roles. It records the subject and syncs the email of a user
 	// already linked to the subject. The provider's name becomes the
 	// display name only of a user it creates; an existing display name is
-	// managed by administrators and never overwritten.
-	UpsertLoginUser(ctx context.Context, id Identity, now time.Time) (User, error)
+	// managed by administrators and never overwritten. claimed reports that
+	// this login linked a user an administrator added, i.e. it is that
+	// person's first login. It fails with domain.ErrLoginFailed when the
+	// email belongs to a user linked to another account.
+	UpsertLoginUser(ctx context.Context, id Identity, now time.Time) (u User, claimed bool, err error)
 	// ClaimAdminBootstrap records that userID becomes the first
 	// administrator. It returns false when the bootstrap has already
 	// happened, even if that administrator was later deactivated or lost the

@@ -323,7 +323,7 @@ func newListFixture(t *testing.T, s application.UserStore, auth postgres.AuthSto
 	f.inactive = createUser(t, s, f.token+"-c@estate.tw", f.token+" Bob", base)
 
 	login := application.Identity{Subject: "sub-" + f.active.Email, Email: f.active.Email, Name: f.active.DisplayName}
-	if _, err := auth.UpsertLoginUser(ctx, login, base); err != nil {
+	if _, _, err := auth.UpsertLoginUser(ctx, login, base); err != nil {
 		t.Fatal(err)
 	}
 	// Never logged in, then deactivated: inactive wins over pending.

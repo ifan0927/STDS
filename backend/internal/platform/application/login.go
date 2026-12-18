@@ -135,7 +135,7 @@ func (f *authFlows) exchangeCode(ctx context.Context, _ usecase.Call, in LoginCa
 // createSession records the login in one transaction: the user, the first
 // administrator if this is the bootstrap, the refresh token, the session.
 func (f *authFlows) createSession(ctx context.Context, c usecase.Call, result LoginResult) (string, error) {
-	user, err := f.store.UpsertLoginUser(ctx, result.Identity, c.Now)
+	user, _, err := f.store.UpsertLoginUser(ctx, result.Identity, c.Now)
 	if err != nil {
 		return "", err
 	}

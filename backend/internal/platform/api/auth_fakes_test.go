@@ -112,14 +112,14 @@ func (m *memAuthStore) addUser(email string, active bool, roles ...usecase.Role)
 }
 
 // UpsertLoginUser matches PostgreSQL: by subject, then a user with this
-// email not yet linked to a Google account; a user linked to another
-// account cannot be taken over.
-func (m *memAuthStore) UpsertLoginUser(ctx context.Context, id application.Identity, _ time.Time) (application.User, error) {
+// email not yet linked to a Google account (a claim), then a new user; a
+// user linked to another account cannot be taken over.
+func (m *memAuthStore) UpsertLoginUser(ctx context.Context, id application.Identity, _ time.Time) (application.User, bool, error) {
 	if err := requireTx(ctx); err != nil {
-		return application.User{}, err
+		return application.User{}, false, err
 	}
 	if uid, ok := m.subjects[id.Subject]; ok {
-		return *m.users[uid], nil
+		return *m.users[uid], false, nil
 	}
 	for _, u := range m.users {
 		if u.Email != domain.NormalizeEmail(id.Email) {
@@ -127,15 +127,15 @@ func (m *memAuthStore) UpsertLoginUser(ctx context.Context, id application.Ident
 		}
 		for _, linked := range m.subjects {
 			if linked == u.ID {
-				return application.User{}, domain.New(domain.ErrLoginFailed)
+				return application.User{}, false, domain.New(domain.ErrLoginFailed)
 			}
 		}
 		m.subjects[id.Subject] = u.ID
-		return *u, nil
+		return *u, true, nil
 	}
 	u := m.addUser(domain.NormalizeEmail(id.Email), true)
 	m.subjects[id.Subject] = u.ID
-	return *u, nil
+	return *u, false, nil
 }
 
 func (m *memAuthStore) ClaimAdminBootstrap(ctx context.Context, userID string, _ time.Time) (bool, error) {

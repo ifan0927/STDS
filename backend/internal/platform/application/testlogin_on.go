@@ -34,7 +34,7 @@ func newTestLogin(deps *usecase.Deps, store AuthStore) TestLogin {
 		usecase.NoAudit[TestLoginInput, string](), usecase.NoPrepare[TestLoginInput],
 		func(ctx context.Context, c usecase.Call, in TestLoginInput) (string, error) {
 			email := domain.NormalizeEmail(in.Email)
-			user, err := store.UpsertLoginUser(ctx, Identity{
+			user, _, err := store.UpsertLoginUser(ctx, Identity{
 				Subject: "test:" + email, Email: email, EmailVerified: true, Name: in.Name,
 			}, c.Now)
 			if err != nil {

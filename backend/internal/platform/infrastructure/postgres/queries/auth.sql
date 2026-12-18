@@ -6,17 +6,24 @@ SET email = @email, updated_at = @now
 WHERE google_subject = @google_subject::text
 RETURNING id;
 
--- name: InsertOrClaimUser :one
--- Creates the user with the Google account's name, or links a user with
--- this email that has no Google account yet, keeping the display name an
--- administrator gave. Returns no row when the email belongs to another
--- account.
+-- name: ClaimPreCreatedUser :one
+-- Links the person an administrator added with this email, who has no
+-- Google account yet, keeping the display name the administrator gave.
+-- Returns no row when there is no such person. A concurrent claim of the
+-- same person waits for this one and then finds the row already linked.
+UPDATE platform_user
+SET google_subject = @google_subject::text, updated_at = @now
+WHERE email = @email AND google_subject IS NULL
+RETURNING id;
+
+-- name: InsertLoginUser :one
+-- Creates the user with the Google account's name. Returns no row when a
+-- user already has this email or this Google account: the email belongs to
+-- a user linked to a different Google account, or a concurrent login
+-- created the user first.
 INSERT INTO platform_user (email, google_subject, display_name, created_at, updated_at)
 VALUES (@email, @google_subject::text, @display_name, @now, @now)
-ON CONFLICT (email) DO UPDATE
-    SET google_subject = EXCLUDED.google_subject,
-        updated_at     = EXCLUDED.updated_at
-    WHERE platform_user.google_subject IS NULL
+ON CONFLICT DO NOTHING
 RETURNING id;
 
 -- name: UserWithRoles :one
