@@ -1,0 +1,10 @@
+/*
+  A small link button has 7px of padding on each side; pulling the row left
+  by the same amount lines the first action's text up with the header's.
+*/
+:host {
+  display: flex;
+  gap: 8px;
+  margin-left: -7px;
+  white-space: nowrap;
+}

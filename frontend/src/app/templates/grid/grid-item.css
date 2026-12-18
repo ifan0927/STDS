@@ -1,0 +1,13 @@
+/* A grid of its own, so the panel inside is as tall as the row. */
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: span var(--span);
+}
+
+/* A grid narrower than 880px has no room for columns: every item takes a whole row. */
+@container (max-width: 879.98px) {
+  :host {
+    grid-column: 1 / -1;
+  }
+}

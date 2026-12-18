@@ -1,0 +1,10 @@
+/*
+  A container, so its items can follow the grid's own width (the window
+  minus the menu) instead of the window's.
+*/
+:host {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 24px;
+  container-type: inline-size;
+}

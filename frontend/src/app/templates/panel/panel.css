@@ -1,0 +1,36 @@
+/*
+  Every region of the screen is separated the same way: one hairline in the
+  theme's line colour. No shadows, and never a line plus a shadow.
+
+  A grid of its own, so the card fills the panel when a row of a page's
+  grid makes the panel taller than its content.
+*/
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--stds-line);
+  border-radius: var(--stds-radius);
+}
+
+/*
+  Blocks inside a panel are 16px apart. One column that may shrink
+  (minmax(0, 1fr)): a wide table then fits the panel instead of growing past it.
+*/
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/*
+  A form's panel is only as wide as its fields may be: 640px (or 960px for
+  two columns) plus the card's padding and the outline. Wider fields are
+  hard to scan, and a full-width panel would be mostly empty.
+*/
+:host(.form) {
+  max-width: 690px;
+}
+
+:host(.form-wide) {
+  max-width: 1010px;
+}
