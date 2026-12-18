@@ -5,6 +5,8 @@ const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
 
 module.exports = defineConfig([
+  // Generated from api/openapi.yaml by orval (`npm run generate`); not hand-written.
+  { ignores: ['src/app/api/generated/'] },
   {
     files: ['**/*.ts'],
     extends: [

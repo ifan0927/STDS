@@ -75,3 +75,4 @@ test-run: # Runs all tests against TEST_DATABASE_URL, which must be migrated
 generate: ## Regenerate all derived files
 	cd backend && go generate ./...
 	cd backend && go tool sqlc generate
+	cd frontend && npm run generate
