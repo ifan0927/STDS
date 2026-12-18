@@ -21,10 +21,10 @@ For agents working in this repository. Only what cannot be read from the code or
 
 ## Protected paths
 
-`.github/CODEOWNERS` is the list: business rules, test files, domain layers, migrations, OpenAPI, the permission matrix, CI and lint settings, dependency manifests, and agent settings (`.claude/`, `.codex/`, this file).
+`.github/CODEOWNERS` is the list: business rules, test files, domain layers, migrations, OpenAPI, the permission matrix, CI and lint settings, dependency manifests, and agent settings (`.claude/`, this file). The reviewer must approve any pull request that touches one.
 
-- Ask before changing one. Say what you want to change and why.
-- If implementation turns out to need a change to a test, a rule or a migration, stop and report it first.
+- Change one only when the item needs it, and list every protected path you changed, with the reason, in the pull request description.
+- If implementation turns out to need a change to a test the reviewer already approved, a business rule or a merged migration, stop and report it first.
 - Never edit a merged migration. Add a new one.
 
 ## Never
@@ -38,8 +38,8 @@ For agents working in this repository. Only what cannot be read from the code or
 
 - One work item or story at a time.
 - When a coordinator delegates to you, do not start other agents.
-- Writing tests, and any work that touches a protected path, is done by Claude Code only.
-- Codex may implement work outside protected paths. `.codex/config.toml` makes those paths read-only: if a write there is refused, stop and report it. Do not request escalation for it.
-- For cross-review, Codex runs under the `stds-review` permission profile (choose it with `/permissions`).
-- Cross-review is done by the other vendor's model and changes nothing. Check the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
+- Either Claude Code or Codex may implement. The reviewer is always the other vendor's model, in its own worktree; it reports findings and changes nothing.
+- Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
+- Open pull requests with `gh`. Read unresolved review comments with `gh api repos/{owner}/{repo}/pulls/{number}/comments`; `gh pr view --comments` does not show inline comments.
+- This file sets no sandbox: each machine decides its own isolation. Nothing here is a permission to read secrets or to work outside the repository.
 - While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.
