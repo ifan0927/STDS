@@ -2,7 +2,7 @@
   <ng-container *appPageBody>
     <app-panel width="form">
       <!-- One alert per event: while the outcome is unknown, its reason is in the warning. -->
-      @if (creation.outcomeUnknown()) {
+      @if (submission.outcomeUnknown()) {
         <nz-alert
           nzType="warning"
           nzShowIcon
@@ -45,7 +45,7 @@
           </nz-form-control>
         </nz-form-item>
         <div nz-flex nzGap="small">
-          @if (canSave() && !creation.outcomeUnknown()) {
+          @if (canSave() && !submission.outcomeUnknown()) {
             <button
               nz-button
               nzType="primary"
