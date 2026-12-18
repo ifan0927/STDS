@@ -1,34 +1,40 @@
 <app-page-frame title="指派角色" [state]="state()">
-  <!-- The frame creates its body while loading too: the person may not be there yet. -->
-  @if (person.hasValue()) {
-    <nz-descriptions [nzColumn]="1">
-      <nz-descriptions-item nzTitle="名稱">{{ person.value().displayName }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="Email">{{ person.value().email }}</nz-descriptions-item>
-    </nz-descriptions>
+  <ng-container *appPageBody>
+    <!--
+      Once ready, the person has loaded: this page's route always has an id.
+      The guard is for the compiler (value() may be undefined) and for a
+      route without one, where roles alone would make the page ready.
+    -->
+    @if (person.hasValue()) {
+      <nz-descriptions [nzColumn]="1">
+        <nz-descriptions-item nzTitle="名稱">{{ person.value().displayName }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="Email">{{ person.value().email }}</nz-descriptions-item>
+      </nz-descriptions>
 
-    @for (message of formErrors(); track $index) {
-      <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+      @for (message of formErrors(); track $index) {
+        <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+      }
+      <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+        <nz-form-item>
+          <nz-form-label id="roles-label">角色</nz-form-label>
+          <nz-form-control [nzErrorTip]="serverErrorTip">
+            <nz-checkbox-group
+              role="group"
+              aria-labelledby="roles-label"
+              formControlName="roles"
+              [nzOptions]="roleOptions()"
+            />
+          </nz-form-control>
+        </nz-form-item>
+        <div nz-flex nzGap="small">
+          @if (canSave()) {
+            <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
+          }
+          <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
+        </div>
+      </form>
     }
-    <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
-      <nz-form-item>
-        <nz-form-label id="roles-label">角色</nz-form-label>
-        <nz-form-control [nzErrorTip]="serverErrorTip">
-          <nz-checkbox-group
-            role="group"
-            aria-labelledby="roles-label"
-            formControlName="roles"
-            [nzOptions]="roleOptions()"
-          />
-        </nz-form-control>
-      </nz-form-item>
-      <div nz-flex nzGap="small">
-        @if (canSave()) {
-          <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
-        }
-        <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
-      </div>
-    </form>
-  }
+  </ng-container>
 </app-page-frame>
 
 <!-- Every message the backend gave for a field; nz-form-control passes its control. -->

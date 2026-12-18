@@ -23,6 +23,7 @@ import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod'
 import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { viewStateFor } from '../../../core/view-state';
+import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 
 // An address whose id the contract does not accept: never sent (core/path-param.ts).
@@ -44,6 +45,7 @@ const personNotFound = { title: '找不到此人員', description: '網址中的
     NzDescriptionsModule,
     NzFlexModule,
     NzFormModule,
+    PageBody,
     PageFrame,
   ],
   templateUrl: './user-roles-page.html',

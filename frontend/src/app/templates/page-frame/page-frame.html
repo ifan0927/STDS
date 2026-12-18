@@ -10,7 +10,7 @@
 </div>
 
 @if (state().kind === 'ready') {
-  <ng-content />
+  <ng-container [ngTemplateOutlet]="body().template" />
 } @else {
   <app-view-state [state]="state()" />
 }

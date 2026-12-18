@@ -32,6 +32,7 @@ import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { viewStateFor } from '../../../core/view-state';
+import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 
 // A 403 to 重新送出 refuses the resend, not the first attempt: the
@@ -78,6 +79,7 @@ function isForbidden(error: unknown): boolean {
     NzFlexModule,
     NzFormModule,
     NzInputModule,
+    PageBody,
     PageFrame,
   ],
   templateUrl: './user-form-page.html',

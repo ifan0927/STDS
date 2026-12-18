@@ -18,6 +18,7 @@ import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { readProblem } from '../../../core/problem';
 import { errorState } from '../../../core/view-state';
+import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import {
@@ -49,6 +50,7 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
+    PageBody,
     PageFrame,
     ViewStateDisplay,
   ],

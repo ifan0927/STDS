@@ -2,15 +2,25 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ViewState } from '../../core/view-state';
+import { PageBody } from './page-body';
 import { PageFrame } from './page-frame';
 
+// A body that counts how often it is created.
+@Component({ selector: 'app-body-probe', template: '<p>頁面內容</p>' })
+class BodyProbe {
+  static created = 0;
+  constructor() {
+    BodyProbe.created++;
+  }
+}
+
 @Component({
-  imports: [PageFrame],
+  imports: [PageFrame, PageBody, BodyProbe],
   template: `
     <app-page-frame title="人員管理" [subtitle]="subtitle()" [state]="state()">
       <span pageScope>全部物件</span>
       <button pageActions type="button">新增人員</button>
-      <p>頁面內容</p>
+      <ng-container *appPageBody><app-body-probe /></ng-container>
     </app-page-frame>
   `,
 })
@@ -21,6 +31,10 @@ class Host {
 
 describe('PageFrame', () => {
   let fixture: ComponentFixture<Host>;
+
+  beforeEach(() => {
+    BodyProbe.created = 0;
+  });
 
   async function render(changes: { subtitle?: string; state?: ViewState } = {}) {
     fixture = TestBed.createComponent(Host);
@@ -81,15 +95,19 @@ describe('PageFrame', () => {
       expect(frame.querySelector('app-view-state')?.textContent).toContain(text);
     }
     expect(frame.querySelector('p')).toBeNull();
+    expect(BodyProbe.created).toBe(0);
     expect(frame.querySelector('h1')?.textContent).toBe('人員管理');
     expect(frame.querySelector('[pageScope]')).not.toBeNull();
     expect(frame.querySelector('[pageActions]')).not.toBeNull();
   });
 
-  it('shows the body again once the page is ready', async () => {
+  it('creates the body only once the page is ready', async () => {
     const frame = await render({ state: { kind: 'loading' } });
+    expect(BodyProbe.created).toBe(0);
+
     fixture.componentInstance.state.set({ kind: 'ready' });
     await fixture.whenStable();
+    expect(BodyProbe.created).toBe(1);
     expect(frame.querySelector('p')?.textContent).toBe('頁面內容');
     expect(frame.textContent).not.toContain('載入中');
   });
