@@ -61,6 +61,10 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 	cd backend && go test -short ./...
 	cd backend && go test -short -tags testlogin ./...
 	cd frontend && npm run lint
+# UI rules lint cannot see (CSS, page files, screen copy); see the script's header.
+	cd frontend && node scripts/check-ui-rules.mjs
+# Hand-written frontend sources; orval formats its own output.
+	cd frontend && npx prettier --check --log-level warn src e2e scripts '*.ts' '*.js' '!src/app/api/generated/**'
 	cd frontend && npm run typecheck
 	cd frontend && npm test
 
