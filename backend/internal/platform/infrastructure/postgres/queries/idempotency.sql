@@ -1,5 +1,7 @@
 -- name: TryLockIdempotencyKey :one
--- Transaction-level advisory lock on a hash of the actor and key.
+-- Transaction-level advisory lock on a hash of the actor and key. Hashes
+-- use the single-bigint key form; fixed locks use the two-integer form
+-- (users.sql: LockAdmins), so the two never collide.
 SELECT pg_try_advisory_xact_lock(
     hashtextextended('platform_idempotency_key/' || @actor_id::text || '/' || @key::text, 0))::boolean AS locked;
 

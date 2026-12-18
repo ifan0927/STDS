@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
@@ -175,6 +177,86 @@ func TestLockUserByIDReadsRolesAfterWaiting(t *testing.T) {
 	r := <-waited // the waiter's queries end by ctx's deadline at the latest
 	if want := []usecase.Role{usecase.RoleLeasingStaff}; r.err != nil || !slices.Equal(r.roles, want) {
 		t.Errorf("LockUserByID() after waiting = %v, %v; want %v", r.roles, r.err, want)
+	}
+}
+
+// repeatableRead begins REPEATABLE READ transactions. Every statement in
+// one sees the same snapshot, so what tests running in parallel commit
+// meanwhile does not show in it.
+type repeatableRead struct{ pool *pgxpool.Pool }
+
+func (r repeatableRead) Begin(ctx context.Context) (pgx.Tx, error) {
+	return r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+}
+
+// CountActiveAdmins counts the people who have logged in, are not
+// deactivated, and hold the admin role. Other tests share the database, so
+// this one works in a single snapshot, compares the count with the count
+// before its own changes, and rolls them back.
+func TestCountActiveAdmins(t *testing.T) {
+	auth := newAuthStore(t)
+	s := postgres.UserStore{Pool: auth.Pool}
+	now := time.Now().UTC()
+	errRollBack := errors.New("roll back")
+
+	err := postgres.TxRunner{Pool: repeatableRead{auth.Pool}}.InTx(context.Background(), func(ctx context.Context) error {
+		base, err := s.CountActiveAdmins(ctx)
+		if err != nil {
+			return err
+		}
+		admin, err := s.CreateUser(ctx, domain.UserDetails{Email: uniqueID("count-admin") + "@estate.tw", DisplayName: "Admin"}, now)
+		if err != nil {
+			return err
+		}
+		staff, err := s.CreateUser(ctx, domain.UserDetails{Email: uniqueID("count-staff") + "@estate.tw", DisplayName: "Staff"}, now)
+		if err != nil {
+			return err
+		}
+		steps := []struct {
+			name   string
+			change func() error
+			want   int
+		}{
+			{"a pending administrator", func() error {
+				return s.ReplaceUserRoles(ctx, admin.ID, []usecase.Role{usecase.RoleAdmin}, now)
+			}, base},
+			{"the administrator logs in", func() error {
+				_, _, err := auth.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + admin.Email, Email: admin.Email}, now)
+				return err
+			}, base + 1},
+			{"an active person without the admin role", func() error {
+				if _, _, err := auth.UpsertLoginUser(ctx, application.Identity{Subject: "sub-" + staff.Email, Email: staff.Email}, now); err != nil {
+					return err
+				}
+				return s.ReplaceUserRoles(ctx, staff.ID, []usecase.Role{usecase.RoleLeasingStaff}, now)
+			}, base + 1},
+			{"the administrator is deactivated", func() error { return s.DeactivateUser(ctx, admin.ID, now) }, base},
+		}
+		for _, step := range steps {
+			if err := step.change(); err != nil {
+				return fmt.Errorf("%s: %w", step.name, err)
+			}
+			if got, err := s.CountActiveAdmins(ctx); err != nil || got != step.want {
+				t.Errorf("after %s: CountActiveAdmins() = %d, %v; want %d", step.name, got, err, step.want)
+			}
+		}
+		return errRollBack
+	})
+	if !errors.Is(err, errRollBack) {
+		t.Fatal(err)
+	}
+}
+
+// The administrators lock lasts until the end of a transaction, so it is
+// refused outside one.
+func TestLockAdminsNeedsATransaction(t *testing.T) {
+	s := newUserStore(t)
+	if err := s.LockAdmins(context.Background()); err == nil {
+		t.Error("LockAdmins() outside a transaction succeeded")
+	}
+	err := postgres.TxRunner{Pool: openPool(t)}.InTx(context.Background(), s.LockAdmins)
+	if err != nil {
+		t.Errorf("LockAdmins() in a transaction = %v", err)
 	}
 }
 

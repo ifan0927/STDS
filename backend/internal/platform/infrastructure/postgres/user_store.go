@@ -162,6 +162,36 @@ func (s UserStore) RevokeUserSessions(ctx context.Context, id string, now time.T
 	return nil
 }
 
+// LockAdmins implements application.UserStore with a transaction-level
+// advisory lock on a fixed key (queries/users.sql lists the keys).
+// PostgreSQL releases it when the transaction ends, however it ends.
+//
+// Row locks cannot do this job. The changes to serialize are those that
+// shrink the set of active administrators, and they lock different rows;
+// locking every administrator's row as well would still miss people who
+// become administrators meanwhile, and would make unrelated changes to
+// those people wait. One lock that stands for the set is enough.
+func (s UserStore) LockAdmins(ctx context.Context) error {
+	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
+	if !ok {
+		// Outside a transaction the lock would end with the statement.
+		return errors.New("postgres: admins locked outside a transaction")
+	}
+	if err := queries.New(tx).LockAdmins(ctx); err != nil {
+		return fmt.Errorf("postgres: lock admins: %w", err)
+	}
+	return nil
+}
+
+// CountActiveAdmins implements application.UserStore.
+func (s UserStore) CountActiveAdmins(ctx context.Context) (int, error) {
+	n, err := s.queries(ctx).CountActiveAdmins(ctx, string(usecase.RoleAdmin))
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count active admins: %w", err)
+	}
+	return int(n), nil
+}
+
 // queries runs on the transaction in ctx, or on the pool.
 func (s UserStore) queries(ctx context.Context) *queries.Queries {
 	return queries.New(Conn(ctx, s.Pool))

@@ -23,6 +23,7 @@ var (
 	ErrUserInactiveRoles         = Define("platform.user_inactive_roles", KindConflict, "已停用的人員不能指派角色")
 	ErrRoleUnknown               = Define("platform.role_unknown", KindInvalid, "沒有這個角色")
 	ErrUserSelfAdminRemoval      = Define("platform.user_self_admin_removal", KindInvalid, "不能移除自己的管理員角色")
+	ErrLastAdmin                 = Define("platform.last_admin", KindConflict, "系統至少需要一位有效的管理員")
 )
 
 // Input field names used in field errors.
@@ -122,8 +123,8 @@ func ValidateUserUpdate(status UserStatus, current, next UserDetails, allowedDom
 }
 
 // CheckDeactivation allows deactivating anyone but yourself who is not
-// already inactive. Together with ValidateRoleAssignment this keeps at
-// least one active administrator.
+// already inactive. Deactivating an active administrator must also pass
+// CheckAdminsRemain.
 func CheckDeactivation(t UserTarget) error {
 	switch {
 	case t.Self:
@@ -138,7 +139,8 @@ func CheckDeactivation(t UserTarget) error {
 // roles and returns it sorted and without duplicates. Every role must be in
 // assignable; an empty set removes all roles. An inactive person's roles
 // cannot be changed, and administrators cannot remove AdminRole from
-// themselves.
+// themselves. Removing AdminRole from an active administrator must also
+// pass CheckAdminsRemain.
 func ValidateRoleAssignment(t UserTarget, current, next, assignable []string) ([]string, error) {
 	if !rolesAssignable(t.Status) {
 		return nil, New(ErrUserInactiveRoles)
@@ -158,6 +160,26 @@ func ValidateRoleAssignment(t UserTarget, current, next, assignable []string) ([
 	roles := slices.Clone(next)
 	slices.Sort(roles)
 	return slices.Compact(roles), nil
+}
+
+// IsActiveAdmin reports whether a person with status and roles counts as
+// an active administrator. A pending administrator does not count: they
+// may never log in.
+func IsActiveAdmin(status UserStatus, roles []string) bool {
+	return status == UserActive && slices.Contains(roles, AdminRole)
+}
+
+// CheckAdminsRemain allows a change that takes someone out of the active
+// administrators (removing their admin role or deactivating them) only if
+// remaining, the number of active administrators after the change, is at
+// least one. Without one, nobody could manage people any more. The self
+// rules above are not enough: two administrators could each remove the
+// other at the same time.
+func CheckAdminsRemain(remaining int) error {
+	if remaining < 1 {
+		return New(ErrLastAdmin)
+	}
+	return nil
 }
 
 // UserCommand is something an administrator can do to a person.

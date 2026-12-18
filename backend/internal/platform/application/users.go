@@ -83,4 +83,13 @@ type UserStore interface {
 	ReplaceUserRoles(ctx context.Context, id string, roles []usecase.Role, now time.Time) error
 	// RevokeUserSessions ends every session of the user.
 	RevokeUserSessions(ctx context.Context, id string, now time.Time) error
+	// LockAdmins takes the administrators lock, held until the transaction
+	// in ctx ends. Every change that can take someone out of the active
+	// administrators takes it, so such changes run one after the other. It
+	// fails when ctx has no transaction.
+	LockAdmins(ctx context.Context) error
+	// CountActiveAdmins counts the active administrators
+	// (domain.IsActiveAdmin). Call it only after LockAdmins in the same
+	// transaction; see userCases.keepAnAdmin.
+	CountActiveAdmins(ctx context.Context) (int, error)
 }

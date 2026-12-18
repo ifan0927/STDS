@@ -120,6 +120,21 @@ func (m *memUsers) ReplaceUserRoles(_ context.Context, id string, roles []usecas
 
 func (m *memUsers) RevokeUserSessions(context.Context, string, time.Time) error { return nil }
 
+// LockAdmins has nothing to wait for: requests run one at a time.
+func (m *memUsers) LockAdmins(context.Context) error { return nil }
+
+func (m *memUsers) CountActiveAdmins(context.Context) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, u := range m.users {
+		if slices.Contains(u.Roles, usecase.RoleAdmin) && domain.DeriveUserStatus(u.Active, u.LoggedIn) == domain.UserActive {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // memKeys is an in-memory usecase.IdempotencyStore for the HTTP tests.
 // Requests run one at a time, so the lock is always free.
 type memKeys struct {

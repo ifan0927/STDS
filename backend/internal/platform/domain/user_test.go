@@ -214,3 +214,40 @@ func TestAvailableUserCommands(t *testing.T) {
 		})
 	}
 }
+
+func TestIsActiveAdmin(t *testing.T) {
+	tests := []struct {
+		name   string
+		status domain.UserStatus
+		roles  []string
+		want   bool
+	}{
+		{"active administrator", domain.UserActive, []string{"admin", "leasing_staff"}, true},
+		{"active, not an administrator", domain.UserActive, []string{"leasing_staff"}, false},
+		{"pending administrator", domain.UserPending, []string{"admin"}, false},
+		{"inactive administrator", domain.UserInactive, []string{"admin"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := domain.IsActiveAdmin(tt.status, tt.roles); got != tt.want {
+				t.Errorf("IsActiveAdmin(%s, %v) = %v, want %v", tt.status, tt.roles, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckAdminsRemain(t *testing.T) {
+	tests := []struct {
+		remaining int
+		wantErr   []fieldErr
+	}{
+		{2, nil},
+		{1, nil},
+		{0, []fieldErr{{domain.ErrLastAdmin, ""}}},
+	}
+	for _, tt := range tests {
+		if err := domain.CheckAdminsRemain(tt.remaining); !slices.Equal(fieldErrs(err), tt.wantErr) {
+			t.Errorf("CheckAdminsRemain(%d) = %v, want %v", tt.remaining, err, tt.wantErr)
+		}
+	}
+}

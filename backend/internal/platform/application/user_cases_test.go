@@ -44,7 +44,7 @@ func newEnv(t *testing.T) *env {
 	db.add(adminUser, pendingUser, activeUser, inactiveUser)
 	t.Cleanup(func() {
 		if m := db.misused(); len(m) > 0 {
-			t.Errorf("database used outside a transaction: %v", m)
+			t.Errorf("database misused: %v", m)
 		}
 	})
 	deps := usecase.NewDeps(db, db, db, func() time.Time { return now })
@@ -377,6 +377,66 @@ func TestAssignRolesRefusals(t *testing.T) {
 			after := e.db.committed()
 			if !equalUsers(before, after.users) || len(after.audit) != 0 {
 				t.Errorf("a refused role assignment changed the people or wrote audit %v", after.audit)
+			}
+		})
+	}
+}
+
+// At least one active administrator always remains. The actor's roles are
+// those read when the request started; here another administrator has
+// since removed the actor's admin role, so otherAdmin is the last active
+// administrator. A pending administrator does not count.
+func TestLastActiveAdminIsKept(t *testing.T) {
+	otherAdmin := application.UserRecord{ID: "other-admin", Email: "other@estate.tw", DisplayName: "Other", Active: true, LoggedIn: true, Roles: []usecase.Role{usecase.RoleAdmin}, CreatedAt: created}
+	demotedActor, pendingAdmin := adminUser, pendingUser
+	demotedActor.Roles = nil
+	pendingAdmin.Roles = []usecase.Role{usecase.RoleAdmin}
+
+	assign := func(id string, roles ...usecase.Role) func(*env) error {
+		return func(e *env) error {
+			_, err := e.app.AssignRoles.Execute(context.Background(), admin, application.RoleAssignment{ID: id, Roles: roles})
+			return err
+		}
+	}
+	deactivate := func(id string) func(*env) error {
+		return func(e *env) error {
+			_, err := e.app.DeactivateUser.Execute(context.Background(), admin, id)
+			return err
+		}
+	}
+	tests := []struct {
+		name    string
+		run     func(*env) error
+		refused bool // with platform.last_admin
+	}{
+		{"remove the last active administrator's admin role", assign(otherAdmin.ID, usecase.RoleLeasingStaff), true},
+		{"deactivate the last active administrator", deactivate(otherAdmin.ID), true},
+		{"keep the last active administrator's admin role", assign(otherAdmin.ID, usecase.RoleAdmin, usecase.RoleLeasingStaff), false},
+		{"remove a pending administrator's admin role", assign(pendingAdmin.ID), false},
+		{"deactivate a pending administrator", deactivate(pendingAdmin.ID), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.db.add(otherAdmin, demotedActor, pendingAdmin)
+			before := e.db.committed().users
+			err := tt.run(e)
+			if !tt.refused {
+				if err != nil {
+					t.Errorf("error = %v, want none", err)
+				}
+				return
+			}
+			wantCode(t, err, domain.ErrLastAdmin, "")
+			if after := e.db.committed(); !equalUsers(before, after.users) || len(after.audit) != 0 {
+				t.Errorf("a refused change changed the people or wrote audit %v", after.audit)
+			}
+
+			// While the actor is still an administrator, they remain.
+			e = newEnv(t)
+			e.db.add(otherAdmin)
+			if err := tt.run(e); err != nil {
+				t.Errorf("with two active administrators: error = %v, want none", err)
 			}
 		})
 	}

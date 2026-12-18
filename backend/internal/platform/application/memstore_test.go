@@ -23,7 +23,9 @@ import (
 //   - every call, reads included, must come with the context of a
 //     transaction that is still open, because use cases do all their work
 //     inside one. Anything else fails and is recorded in misuse, so a body
-//     using the wrong context cannot go unnoticed.
+//     using the wrong context cannot go unnoticed;
+//   - CountActiveAdmins fails, recorded in misuse too, unless LockAdmins
+//     was called earlier in the same transaction.
 //
 // It implements usecase.TxRunner, AuditWriter, IdempotencyStore, and
 // application.UserStore. ListUsers filters by status and pages, ordered by
@@ -65,8 +67,9 @@ func (s memState) clone() memState {
 }
 
 type memTx struct {
-	state memState
-	open  bool
+	state        memState
+	open         bool
+	adminsLocked bool // LockAdmins was called in this transaction
 }
 
 type memTxKey struct{}
@@ -95,9 +98,18 @@ func (db *memStore) InTx(ctx context.Context, fn func(context.Context) error) (e
 	return fn(context.WithValue(ctx, memTxKey{}, tx))
 }
 
-// tx locks the database and returns the open transaction in ctx; the
-// caller must call db.mu.Unlock.
+// tx locks the database and returns the state of the open transaction in
+// ctx; the caller must call db.mu.Unlock.
 func (db *memStore) tx(ctx context.Context, what string) (*memState, error) {
+	tx, err := db.openTx(ctx, what)
+	if err != nil {
+		return nil, err
+	}
+	return &tx.state, nil
+}
+
+// openTx is tx returning the transaction itself.
+func (db *memStore) openTx(ctx context.Context, what string) (*memTx, error) {
 	db.mu.Lock()
 	tx, ok := ctx.Value(memTxKey{}).(*memTx)
 	switch {
@@ -106,7 +118,7 @@ func (db *memStore) tx(ctx context.Context, what string) (*memState, error) {
 	case !tx.open:
 		db.misuse = append(db.misuse, what+": the context's transaction has ended")
 	default:
-		return &tx.state, nil
+		return tx, nil
 	}
 	return nil, errors.New("memStore: " + db.misuse[len(db.misuse)-1])
 }
@@ -232,6 +244,41 @@ func (db *memStore) RevokeUserSessions(ctx context.Context, id string, _ time.Ti
 	}
 	s.sessions[id] = 0
 	return nil
+}
+
+// LockAdmins implements application.UserStore. Tests run one use case at
+// a time, so there is nothing to wait for; the transaction only records
+// that it holds the lock.
+func (db *memStore) LockAdmins(ctx context.Context) error {
+	tx, err := db.openTx(ctx, "lock admins")
+	defer db.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	tx.adminsLocked = true
+	return nil
+}
+
+// CountActiveAdmins implements application.UserStore. Counting without
+// the lock is misuse: a concurrent change could make the count wrong
+// before the transaction commits.
+func (db *memStore) CountActiveAdmins(ctx context.Context) (int, error) {
+	tx, err := db.openTx(ctx, "count active admins")
+	defer db.mu.Unlock()
+	if err != nil {
+		return 0, err
+	}
+	if !tx.adminsLocked {
+		db.misuse = append(db.misuse, "count active admins: LockAdmins not called first")
+		return 0, errors.New("memStore: " + db.misuse[len(db.misuse)-1])
+	}
+	n := 0
+	for _, u := range tx.state.users {
+		if slices.Contains(u.Roles, usecase.RoleAdmin) && domain.DeriveUserStatus(u.Active, u.LoggedIn) == domain.UserActive {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // Write implements usecase.AuditWriter.

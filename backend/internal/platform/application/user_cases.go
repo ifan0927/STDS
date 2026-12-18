@@ -128,6 +128,11 @@ func (u *userCases) deactivateUser(ctx context.Context, c usecase.Call, id strin
 	if err := domain.CheckDeactivation(targetOf(c.Actor, r)); err != nil {
 		return UserView{}, err
 	}
+	if domain.IsActiveAdmin(statusOf(r), roleCodes(r.Roles)) {
+		if err := u.keepAnAdmin(ctx); err != nil {
+			return UserView{}, err
+		}
+	}
 	if err := u.store.DeactivateUser(ctx, r.ID, c.Now); err != nil {
 		return UserView{}, err
 	}
@@ -142,14 +147,44 @@ func (u *userCases) assignRoles(ctx context.Context, c usecase.Call, in RoleAssi
 	if err != nil {
 		return UserView{}, err
 	}
-	roles, err := domain.ValidateRoleAssignment(targetOf(c.Actor, r), roleCodes(r.Roles), roleCodes(in.Roles), roleCodes(usecase.Roles()))
+	current := roleCodes(r.Roles)
+	roles, err := domain.ValidateRoleAssignment(targetOf(c.Actor, r), current, roleCodes(in.Roles), roleCodes(usecase.Roles()))
 	if err != nil {
 		return UserView{}, err
+	}
+	if domain.IsActiveAdmin(statusOf(r), current) && !domain.IsActiveAdmin(statusOf(r), roles) {
+		if err := u.keepAnAdmin(ctx); err != nil {
+			return UserView{}, err
+		}
 	}
 	if err := u.store.ReplaceUserRoles(ctx, r.ID, toRoles(roles), c.Now); err != nil {
 		return UserView{}, err
 	}
 	return u.viewUser(ctx, c, r.ID)
+}
+
+// keepAnAdmin is called, with the person's row locked, before a change
+// takes that person out of the active administrators. It refuses the
+// change unless another active administrator remains.
+//
+// Two such changes at once, say two administrators removing each other's
+// admin role, lock different rows, so each would count the other as still
+// an administrator and both would pass. Every such change therefore takes
+// the same lock first and counts only once it holds it; the count then
+// includes what the previous holder committed. Counting before locking
+// would bring the race back. Changes that cannot take anyone out of the
+// active administrators do not take the lock, so they never wait for it.
+// A change locks its own person before this lock and no one after it, so
+// the two kinds of lock cannot deadlock.
+func (u *userCases) keepAnAdmin(ctx context.Context) error {
+	if err := u.store.LockAdmins(ctx); err != nil {
+		return err
+	}
+	n, err := u.store.CountActiveAdmins(ctx)
+	if err != nil {
+		return err
+	}
+	return domain.CheckAdminsRemain(n - 1) // n includes the person
 }
 
 // userCommandActions maps the commands of domain.AvailableUserCommands to

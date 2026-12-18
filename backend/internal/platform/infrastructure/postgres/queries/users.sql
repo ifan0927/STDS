@@ -75,3 +75,21 @@ WHERE user_id = @user_id AND role <> ALL (@roles::text[]);
 INSERT INTO platform_user_role (user_id, role, granted_at)
 SELECT @user_id::uuid, unnest(@roles::text[]), @granted_at::timestamptz
 ON CONFLICT (user_id, role) DO NOTHING;
+
+-- name: LockAdmins :exec
+-- The administrators lock: a transaction-level advisory lock on a fixed
+-- key; see UserStore.LockAdmins. The application's advisory lock keys:
+--   (1, 1)            the administrators lock (this query)
+--   one bigint hash   an idempotency key (idempotency.sql)
+-- Fixed locks use the two-integer form, the first integer naming the
+-- module (1 = platform). PostgreSQL keeps two-integer and single-bigint
+-- keys apart, so no hash can ever take a fixed lock.
+SELECT pg_advisory_xact_lock(1, 1);
+
+-- name: CountActiveAdmins :one
+-- Active administrators as in domain.IsActiveAdmin: not deactivated,
+-- logged in, and holding @role, the admin role.
+SELECT count(*)
+FROM platform_user u
+JOIN platform_user_role r ON r.user_id = u.id AND r.role = @role
+WHERE u.is_active AND u.google_subject IS NOT NULL;

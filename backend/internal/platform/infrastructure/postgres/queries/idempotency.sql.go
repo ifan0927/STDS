@@ -70,7 +70,9 @@ type TryLockIdempotencyKeyParams struct {
 	Key     string
 }
 
-// Transaction-level advisory lock on a hash of the actor and key.
+// Transaction-level advisory lock on a hash of the actor and key. Hashes
+// use the single-bigint key form; fixed locks use the two-integer form
+// (users.sql: LockAdmins), so the two never collide.
 func (q *Queries) TryLockIdempotencyKey(ctx context.Context, arg TryLockIdempotencyKeyParams) (bool, error) {
 	row := q.db.QueryRow(ctx, tryLockIdempotencyKey, arg.ActorID, arg.Key)
 	var locked bool

@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const countActiveAdmins = `-- name: CountActiveAdmins :one
+SELECT count(*)
+FROM platform_user u
+JOIN platform_user_role r ON r.user_id = u.id AND r.role = $1
+WHERE u.is_active AND u.google_subject IS NOT NULL
+`
+
+// Active administrators as in domain.IsActiveAdmin: not deactivated,
+// logged in, and holding @role, the admin role.
+func (q *Queries) CountActiveAdmins(ctx context.Context, role string) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAdmins, role)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT count(*)
 FROM platform_user u
@@ -170,6 +186,24 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAdmins = `-- name: LockAdmins :exec
+SELECT pg_advisory_xact_lock(1, 1)
+`
+
+// The administrators lock: a transaction-level advisory lock on a fixed
+// key; see UserStore.LockAdmins. The application's advisory lock keys:
+//
+//	(1, 1)            the administrators lock (this query)
+//	one bigint hash   an idempotency key (idempotency.sql)
+//
+// Fixed locks use the two-integer form, the first integer naming the
+// module (1 = platform). PostgreSQL keeps two-integer and single-bigint
+// keys apart, so no hash can ever take a fixed lock.
+func (q *Queries) LockAdmins(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAdmins)
+	return err
 }
 
 const lockUser = `-- name: LockUser :one
