@@ -7,6 +7,8 @@ For agents working in this repository. Only what cannot be read from the code or
 - Talk to the reviewer and write documents in Traditional Chinese. Identifiers, code comments and commit messages are in English.
 - Do only the item you were given. No refactoring on the side, no wider scope.
 - Ask when unsure, above all about business rules. Do not guess.
+- Work that is out of scope, or that must wait for a design or business decision, goes in `docs/deferred.md`: add a line with its trigger and mention it in the pull request. Do not do it on the side.
+- When a pull request resolves an entry in `docs/deferred.md`, delete that line in the same pull request.
 - If the same problem is still unsolved after three attempts, stop and explain.
 - Build new features the way people management is built: backend in `backend/internal/platform/`, frontend in `frontend/src/app/pages/users/`.
 - Before changing a screen, read `.claude/skills/stds-ui-layout/SKILL.md`.
