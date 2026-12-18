@@ -1,13 +1,4 @@
-<h1>{{ isNew() ? '新增人員' : '編輯人員' }}</h1>
-
-@if (invalidId()) {
-  <!-- Never sent to the API (core/path-param.ts): not a person's id. -->
-  <nz-result nzStatus="404" nzTitle="找不到此人員" nzSubTitle="網址中的人員識別碼不正確。" />
-} @else if (person.isLoading()) {
-  <nz-spin nzSimple nzTip="載入中" />
-} @else if (person.error(); as error) {
-  <app-view-state [state]="errorState(error)" />
-} @else {
+<app-page-frame [title]="isNew() ? '新增人員' : '編輯人員'" [state]="state()">
   @for (message of formErrors(); track $index) {
     <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
   }
@@ -64,7 +55,7 @@
       <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
     </div>
   </form>
-}
+</app-page-frame>
 
 <!-- The only ways on while it is unknown whether the person was created. -->
 <ng-template #outcomeUnknown>

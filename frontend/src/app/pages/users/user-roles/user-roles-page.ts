@@ -16,16 +16,17 @@ import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { NzResultModule } from 'ng-zorro-antd/result';
-import { NzSpinModule } from 'ng-zorro-antd/spin';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { Role } from '../../../api/generated/client/model';
 import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
 import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
-import { errorState } from '../../../core/view-state';
-import { ViewStateDisplay } from '../../../templates/view-state/view-state';
+import { viewStateFor } from '../../../core/view-state';
+import { PageFrame } from '../../../templates/page-frame/page-frame';
+
+// An address whose id the contract does not accept: never sent (core/path-param.ts).
+const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
 
 /**
  * 指派角色 (/users/:id/roles): replaces the person's roles with the boxes
@@ -43,9 +44,7 @@ import { ViewStateDisplay } from '../../../templates/view-state/view-state';
     NzDescriptionsModule,
     NzFlexModule,
     NzFormModule,
-    NzResultModule,
-    NzSpinModule,
-    ViewStateDisplay,
+    PageFrame,
   ],
   templateUrl: './user-roles-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,7 +67,7 @@ export class UserRolesPage {
     return param.status === 'valid' ? param.value : undefined;
   });
   /** An address whose id the contract does not accept: shown as not found. */
-  protected readonly invalidId = computed(() => this.idParam().status === 'invalid');
+  private readonly invalidId = computed(() => this.idParam().status === 'invalid');
 
   // Both stay idle (nothing to load) for an invalid id: the page sends no
   // request at all, and without a loaded person 儲存 never shows.
@@ -81,8 +80,14 @@ export class UserRolesPage {
     stream: () => this.api.listRoles(),
   });
 
-  protected readonly loading = computed(() => this.person.isLoading() || this.roles.isLoading());
-  protected readonly loadError = computed(() => this.person.error() ?? this.roles.error());
+  /** What the frame shows instead of the person and the form, until both have loaded. */
+  protected readonly state = computed(() =>
+    viewStateFor({
+      invalidAddress: this.invalidId() ? personNotFound : undefined,
+      loading: this.person.isLoading() || this.roles.isLoading(),
+      error: this.person.error() ?? this.roles.error(),
+    }),
+  );
   /** One checkbox per role GET /roles lists, labelled with its name. */
   protected readonly roleOptions = computed<NzCheckboxOption[]>(() =>
     this.roles.hasValue()
@@ -103,7 +108,6 @@ export class UserRolesPage {
   protected readonly formErrors = signal<string[]>([]);
   protected readonly saving = signal(false);
   protected readonly serverErrors = serverErrors;
-  protected readonly errorState = errorState;
 
   constructor() {
     // Check the person's current roles once loaded; lock the boxes if read-only.

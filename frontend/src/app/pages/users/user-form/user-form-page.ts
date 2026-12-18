@@ -18,8 +18,6 @@ import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { NzResultModule } from 'ng-zorro-antd/result';
-import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { Observable, Subscription } from 'rxjs';
 
 import { PlatformService } from '../../../api/generated/client';
@@ -33,8 +31,8 @@ import { CurrentUser } from '../../../core/current-user';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
-import { errorState } from '../../../core/view-state';
-import { ViewStateDisplay } from '../../../templates/view-state/view-state';
+import { viewStateFor } from '../../../core/view-state';
+import { PageFrame } from '../../../templates/page-frame/page-frame';
 
 // A 403 to 重新送出 refuses the resend, not the first attempt: the
 // backend checks permission before it looks up the key (ADR 0010), so
@@ -59,6 +57,9 @@ const createUserRefusals = [
   'platform.user_name_invalid',
 ] as const;
 
+// An address whose id the contract does not accept: never sent (core/path-param.ts).
+const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
+
 function isForbidden(error: unknown): boolean {
   return error instanceof HttpErrorResponse && error.status === HttpStatusCode.Forbidden;
 }
@@ -77,9 +78,7 @@ function isForbidden(error: unknown): boolean {
     NzFlexModule,
     NzFormModule,
     NzInputModule,
-    NzResultModule,
-    NzSpinModule,
-    ViewStateDisplay,
+    PageFrame,
   ],
   templateUrl: './user-form-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -104,13 +103,21 @@ export class UserFormPage {
   });
   protected readonly isNew = computed(() => this.idParam().status === 'absent');
   /** An edit address whose id the contract does not accept: shown as not found. */
-  protected readonly invalidId = computed(() => this.idParam().status === 'invalid');
+  private readonly invalidId = computed(() => this.idParam().status === 'invalid');
 
   // Stays idle (nothing to load) on /users/new and for an invalid id.
   protected readonly person = rxResource({
     params: () => this.id(),
     stream: ({ params: id }) => this.api.getUser(id),
   });
+  /** What the frame shows instead of the form, until the person has loaded. */
+  protected readonly state = computed(() =>
+    viewStateFor({
+      invalidAddress: this.invalidId() ? personNotFound : undefined,
+      loading: this.person.isLoading(),
+      error: this.person.error(),
+    }),
+  );
 
   /** Whether the backend allows saving; without it the form is read-only. */
   protected readonly canSave = computed(() =>
@@ -139,7 +146,6 @@ export class UserFormPage {
   /** The request in flight, so it can be cancelled; see constructor. */
   private inFlight: Subscription | undefined;
   protected readonly serverErrors = serverErrors;
-  protected readonly errorState = errorState;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
   protected readonly displayNameMax = userDetailsDisplayNameMax;
