@@ -30,7 +30,7 @@
 </div>
 
 @if (users.error(); as error) {
-  <app-load-error [error]="error" />
+  <app-view-state [state]="errorState(error)" />
 } @else {
   <nz-table
     [nzData]="rows()"

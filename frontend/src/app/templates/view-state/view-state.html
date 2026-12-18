@@ -1,0 +1,16 @@
+<!-- A local name, so each case knows which kind of state it has. -->
+@let current = state();
+@switch (current.kind) {
+  @case ('loading') {
+    <nz-spin nzSimple nzTip="載入中" />
+  }
+  @case ('empty') {
+    <nz-result nzStatus="404" [nzTitle]="current.title" [nzSubTitle]="current.description" />
+  }
+  @case ('forbidden') {
+    <nz-result nzStatus="403" nzTitle="您沒有檢視此頁的權限" />
+  }
+  @case ('error') {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="current.message" />
+  }
+}

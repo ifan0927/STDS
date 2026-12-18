@@ -17,7 +17,8 @@ import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform
 import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { readProblem } from '../../../core/problem';
-import { LoadError } from '../../../layout/load-error/load-error';
+import { errorState } from '../../../core/view-state';
+import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import {
   readSort,
   readUserListQuery,
@@ -47,7 +48,7 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
-    LoadError,
+    ViewStateDisplay,
   ],
   templateUrl: './user-list-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -100,6 +101,7 @@ export class UserListPage {
   // Sortable headers switch between these two; see sortBy.
   protected readonly sortDirections: NzTableSortOrder[] = ['ascend', 'descend'];
   protected readonly formatDateTime = formatDateTime;
+  protected readonly errorState = errorState;
   /** The search box's maxlength, from the contract. */
   protected readonly searchMaxLength = listUsersQueryQMax;
 

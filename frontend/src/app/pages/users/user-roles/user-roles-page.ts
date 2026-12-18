@@ -24,7 +24,8 @@ import type { Role } from '../../../api/generated/client/model';
 import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
 import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
-import { LoadError } from '../../../layout/load-error/load-error';
+import { errorState } from '../../../core/view-state';
+import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 
 /**
  * 指派角色 (/users/:id/roles): replaces the person's roles with the boxes
@@ -44,7 +45,7 @@ import { LoadError } from '../../../layout/load-error/load-error';
     NzFormModule,
     NzResultModule,
     NzSpinModule,
-    LoadError,
+    ViewStateDisplay,
   ],
   templateUrl: './user-roles-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -102,6 +103,7 @@ export class UserRolesPage {
   protected readonly formErrors = signal<string[]>([]);
   protected readonly saving = signal(false);
   protected readonly serverErrors = serverErrors;
+  protected readonly errorState = errorState;
 
   constructor() {
     // Check the person's current roles once loaded; lock the boxes if read-only.

@@ -6,7 +6,7 @@
 } @else if (person.isLoading()) {
   <nz-spin nzSimple nzTip="載入中" />
 } @else if (person.error(); as error) {
-  <app-load-error [error]="error" />
+  <app-view-state [state]="errorState(error)" />
 } @else {
   @for (message of formErrors(); track $index) {
     <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />

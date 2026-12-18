@@ -6,7 +6,7 @@
 } @else if (loading()) {
   <nz-spin nzSimple nzTip="載入中" />
 } @else if (loadError(); as error) {
-  <app-load-error [error]="error" />
+  <app-view-state [state]="errorState(error)" />
 } @else if (person.hasValue()) {
   <nz-descriptions [nzColumn]="1">
     <nz-descriptions-item nzTitle="名稱">{{ person.value().displayName }}</nz-descriptions-item>

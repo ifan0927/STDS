@@ -33,7 +33,8 @@ import { CurrentUser } from '../../../core/current-user';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
-import { LoadError } from '../../../layout/load-error/load-error';
+import { errorState } from '../../../core/view-state';
+import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 
 // A 403 to 重新送出 refuses the resend, not the first attempt: the
 // backend checks permission before it looks up the key (ADR 0010), so
@@ -78,7 +79,7 @@ function isForbidden(error: unknown): boolean {
     NzInputModule,
     NzResultModule,
     NzSpinModule,
-    LoadError,
+    ViewStateDisplay,
   ],
   templateUrl: './user-form-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -138,6 +139,7 @@ export class UserFormPage {
   /** The request in flight, so it can be cancelled; see constructor. */
   private inFlight: Subscription | undefined;
   protected readonly serverErrors = serverErrors;
+  protected readonly errorState = errorState;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
   protected readonly displayNameMax = userDetailsDisplayNameMax;
