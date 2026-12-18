@@ -113,6 +113,6 @@ fi
 echo "e2e: running Playwright $pw_version in $image ($platform)"
 docker run --rm --init --ipc=host --platform "$platform" \
 	--add-host=host.docker.internal:host-gateway \
-	--user "$(id -u):$(id -g)" -e HOME=/tmp -e CI -e E2E_BASE_URL="$base_url" \
+	--user "$(id -u):$(id -g)" -e HOME=/tmp -e CI -e E2E_BASE_URL="$base_url" -e E2E_IN_CONTAINER=1 \
 	-v "$root/frontend:/work" -w /work \
 	"$image" node_modules/.bin/playwright test "$@"

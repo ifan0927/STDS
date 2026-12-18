@@ -7,6 +7,17 @@ import { defineConfig, devices } from '@playwright/test';
 const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:18080';
 const inCI = Boolean(process.env['CI']);
 
+// Screenshots are compared with, and written as, baselines only in the
+// official Docker image (docs/adr/0017); scripts/e2e.sh marks its
+// container. Anywhere else a run would compare against, or write, the
+// wrong rendering.
+if (!process.env['E2E_IN_CONTAINER']) {
+  throw new Error(
+    'The end-to-end tests run only in the Playwright Docker image: ' +
+      'use `make e2e`, or `make e2e-update-snapshots` to write screenshot baselines.',
+  );
+}
+
 export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results/e2e',
@@ -35,6 +46,9 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        // Full Chromium rather than the default headless shell, which
+        // ignores the flag below.
+        channel: 'chromium',
         launchOptions: {
           // The forms create Idempotency-Keys with crypto.randomUUID, which
           // browsers offer only on https or localhost. From the container
