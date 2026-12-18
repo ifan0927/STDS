@@ -24,15 +24,19 @@ func (h Handlers) GetMe(ctx context.Context, _ apigen.GetMeRequestObject) (apige
 	}
 	return apigen.GetMe200JSONResponse{
 		UserId:         p.UserID,
-		Roles:          toStrings(p.Roles),
-		AllowedActions: toStrings(p.AllowedActions),
+		Email:          p.Email,
+		DisplayName:    p.DisplayName,
+		Roles:          convertStrings[string](p.Roles),
+		AllowedActions: convertStrings[string](p.AllowedActions),
 	}, nil
 }
 
-func toStrings[T ~string](in []T) []string {
-	out := make([]string, len(in))
+// convertStrings converts between string types. The result is never nil,
+// so an empty list is sent as [], not null.
+func convertStrings[To ~string, From ~string](in []From) []To {
+	out := make([]To, len(in))
 	for i, v := range in {
-		out[i] = string(v)
+		out[i] = To(v)
 	}
 	return out
 }

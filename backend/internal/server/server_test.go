@@ -109,6 +109,9 @@ func TestGetMe(t *testing.T) {
 	if me.UserId != "u1" || len(me.Roles) != 1 || me.Roles[0] != "admin" {
 		t.Errorf("me = %+v, want user u1 with role admin", me)
 	}
+	if me.Email != "u1@estate.tw" || me.DisplayName != "U1" {
+		t.Errorf("me = %+v, want the stored email and display name", me)
+	}
 	if len(me.AllowedActions) == 0 {
 		t.Error("allowedActions is empty for admin")
 	}
@@ -142,6 +145,7 @@ func TestErrorsAreProblems(t *testing.T) {
 		code                string
 	}{
 		{"not logged in", "/api/v1/me", "", http.StatusUnauthorized, "platform.unauthenticated"},
+		{"no permission", "/api/v1/users", "u2:", http.StatusForbidden, "platform.forbidden"},
 		{"unknown route", "/api/v1/nope", "u1:admin", http.StatusNotFound, "platform.route_not_found"},
 	}
 	for _, tt := range tests {

@@ -25,7 +25,187 @@ paths:
                 $ref: "#/components/schemas/Me"
         default:
           $ref: "#/components/responses/Problem"
+  /users:
+    get:
+      operationId: listUsers
+      tags: [platform]
+      summary: 人員清單
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sort
+          in: query
+          description: 排序欄位；開頭加 - 表示由大到小。排序值相同時依識別碼排序
+          schema:
+            type: string
+            enum: [email, -email, displayName, -displayName, createdAt, -createdAt]
+            default: email
+        - $ref: "#/components/parameters/Query"
+        - name: status
+          in: query
+          description: 只列出此狀態的人員；省略時列出全部
+          schema:
+            $ref: "#/components/schemas/UserStatus"
+      responses:
+        "200":
+          description: 一頁人員
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createUser
+      tags: [platform]
+      summary: 預先建立人員，此人第一次登入時即可使用
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserDetails"
+      responses:
+        "201":
+          description: 建立的人員；以相同 Idempotency-Key 重送時回傳同一位人員
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: getUser
+      tags: [platform]
+      summary: 一位人員
+      responses:
+        "200":
+          description: 人員
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateUser
+      tags: [platform]
+      summary: 修改人員的 email 與顯示名稱；email 只能在此人第一次登入前修改
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserDetails"
+      responses:
+        "200":
+          description: 修改後的人員
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+  /users/{id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: deactivateUser
+      tags: [platform]
+      summary: 停用人員，並立即登出此人所有的 session
+      responses:
+        "200":
+          description: 停用後的人員
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+  /users/{id}/roles:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: assignUserRoles
+      tags: [platform]
+      summary: 以完整的角色清單取代人員目前的角色
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleAssignment"
+      responses:
+        "200":
+          description: 指派後的人員
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+  /roles:
+    get:
+      operationId: listRoles
+      tags: [platform]
+      summary: 可指派的角色
+      responses:
+        "200":
+          description: 所有可指派的角色
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: 頁碼，從 1 開始
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      description: 每頁筆數
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Query:
+      name: q
+      in: query
+      description: 搜尋文字；不分大小寫，比對 email 與顯示名稱的任一部分
+      schema:
+        type: string
+        maxLength: 100
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    UserId:
+      name: id
+      in: path
+      required: true
+      description: 人員識別碼
+      schema:
+        type: string
+        format: uuid
   responses:
     Problem:
       description: 錯誤
@@ -37,11 +217,17 @@ components:
     Me:
       type: object
       additionalProperties: false
-      required: [userId, roles, allowedActions]
+      required: [userId, email, displayName, roles, allowedActions]
       properties:
         userId:
           type: string
           description: 使用者識別碼
+        email:
+          type: string
+          description: email
+        displayName:
+          type: string
+          description: 顯示名稱
         roles:
           type: array
           items:
@@ -52,6 +238,114 @@ components:
           items:
             type: string
           description: 目前允許的操作，前端依此顯示按鈕
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, status, roles, createdAt, allowedActions, emailEditable]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 人員識別碼
+        email:
+          type: string
+          description: 公司 Google Workspace 的 email
+        displayName:
+          type: string
+          description: 顯示名稱
+        status:
+          $ref: "#/components/schemas/UserStatus"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+          description: 目前的角色
+        createdAt:
+          type: string
+          format: date-time
+          description: 建立時間
+        allowedActions:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserAction"
+          description: 目前登入者現在可以對此人員執行的操作，前端依此顯示按鈕
+        emailEditable:
+          type: boolean
+          description: 修改時是否可以改 email（只有尚未登入過的人員可以），前端依此決定 email 欄位能否編輯
+    UserStatus:
+      type: string
+      enum: [pending, active, inactive]
+      description: |
+        人員狀態：
+        - pending：已建立，尚未登入過
+        - active：已登入過，未停用
+        - inactive：已停用，無法登入
+    UserAction:
+      type: string
+      enum: [platform.user.update, platform.user.deactivate, platform.user.assign_roles]
+      description: 對一位人員的操作
+    Role:
+      type: string
+      enum: [admin, scrivener_staff, leasing_staff]
+      description: 角色代碼
+    UserList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        page:
+          type: integer
+          description: 頁碼
+        pageSize:
+          type: integer
+          description: 每頁筆數
+        total:
+          type: integer
+          description: 符合條件的總筆數
+    UserDetails:
+      type: object
+      additionalProperties: false
+      required: [email, displayName]
+      properties:
+        email:
+          type: string
+          description: 公司 Google Workspace 的 email；不分大小寫
+        displayName:
+          type: string
+          description: 顯示名稱，前後空白會去除
+    RoleAssignment:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+          description: 完整的角色清單；空清單表示移除所有角色
+    RoleList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoleInfo"
+    RoleInfo:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code:
+          $ref: "#/components/schemas/Role"
+        name:
+          type: string
+          description: 角色名稱
     Problem:
       type: object
       description: RFC 9457 Problem Details，擴充 code 與 errors

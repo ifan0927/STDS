@@ -10,15 +10,111 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for Role.
+const (
+	Admin          Role = "admin"
+	LeasingStaff   Role = "leasing_staff"
+	ScrivenerStaff Role = "scrivener_staff"
+)
+
+// Valid indicates whether the value is a known member of the Role enum.
+func (e Role) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case LeasingStaff:
+		return true
+	case ScrivenerStaff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserAction.
+const (
+	PlatformUserAssignRoles UserAction = "platform.user.assign_roles"
+	PlatformUserDeactivate  UserAction = "platform.user.deactivate"
+	PlatformUserUpdate      UserAction = "platform.user.update"
+)
+
+// Valid indicates whether the value is a known member of the UserAction enum.
+func (e UserAction) Valid() bool {
+	switch e {
+	case PlatformUserAssignRoles:
+		return true
+	case PlatformUserDeactivate:
+		return true
+	case PlatformUserUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserStatus.
+const (
+	Active   UserStatus = "active"
+	Inactive UserStatus = "inactive"
+	Pending  UserStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the UserStatus enum.
+func (e UserStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Inactive:
+		return true
+	case Pending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListUsersParamsSort.
+const (
+	CreatedAt        ListUsersParamsSort = "createdAt"
+	DisplayName      ListUsersParamsSort = "displayName"
+	Email            ListUsersParamsSort = "email"
+	MinusCreatedAt   ListUsersParamsSort = "-createdAt"
+	MinusDisplayName ListUsersParamsSort = "-displayName"
+	MinusEmail       ListUsersParamsSort = "-email"
+)
+
+// Valid indicates whether the value is a known member of the ListUsersParamsSort enum.
+func (e ListUsersParamsSort) Valid() bool {
+	switch e {
+	case CreatedAt:
+		return true
+	case DisplayName:
+		return true
+	case Email:
+		return true
+	case MinusCreatedAt:
+		return true
+	case MinusDisplayName:
+		return true
+	case MinusEmail:
+		return true
+	default:
+		return false
+	}
+}
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -33,6 +129,12 @@ type FieldError struct {
 type Me struct {
 	// AllowedActions 目前允許的操作，前端依此顯示按鈕
 	AllowedActions []string `json:"allowedActions"`
+
+	// DisplayName 顯示名稱
+	DisplayName string `json:"displayName"`
+
+	// Email email
+	Email string `json:"email"`
 
 	// Roles 角色
 	Roles []string `json:"roles"`
@@ -63,11 +165,168 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Role 角色代碼
+type Role string
+
+// RoleAssignment defines model for RoleAssignment.
+type RoleAssignment struct {
+	// Roles 完整的角色清單；空清單表示移除所有角色
+	Roles []Role `json:"roles"`
+}
+
+// RoleInfo defines model for RoleInfo.
+type RoleInfo struct {
+	// Code 角色代碼
+	Code Role `json:"code"`
+
+	// Name 角色名稱
+	Name string `json:"name"`
+}
+
+// RoleList defines model for RoleList.
+type RoleList struct {
+	Items []RoleInfo `json:"items"`
+}
+
+// User defines model for User.
+type User struct {
+	// AllowedActions 目前登入者現在可以對此人員執行的操作，前端依此顯示按鈕
+	AllowedActions []UserAction `json:"allowedActions"`
+
+	// CreatedAt 建立時間
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DisplayName 顯示名稱
+	DisplayName string `json:"displayName"`
+
+	// Email 公司 Google Workspace 的 email
+	Email string `json:"email"`
+
+	// EmailEditable 修改時是否可以改 email（只有尚未登入過的人員可以），前端依此決定 email 欄位能否編輯
+	EmailEditable bool `json:"emailEditable"`
+
+	// Id 人員識別碼
+	Id openapi_types.UUID `json:"id"`
+
+	// Roles 目前的角色
+	Roles []Role `json:"roles"`
+
+	// Status 人員狀態：
+	// - pending：已建立，尚未登入過
+	// - active：已登入過，未停用
+	// - inactive：已停用，無法登入
+	Status UserStatus `json:"status"`
+}
+
+// UserAction 對一位人員的操作
+type UserAction string
+
+// UserDetails defines model for UserDetails.
+type UserDetails struct {
+	// DisplayName 顯示名稱，前後空白會去除
+	DisplayName string `json:"displayName"`
+
+	// Email 公司 Google Workspace 的 email；不分大小寫
+	Email string `json:"email"`
+}
+
+// UserList defines model for UserList.
+type UserList struct {
+	Items []User `json:"items"`
+
+	// Page 頁碼
+	Page int `json:"page"`
+
+	// PageSize 每頁筆數
+	PageSize int `json:"pageSize"`
+
+	// Total 符合條件的總筆數
+	Total int `json:"total"`
+}
+
+// UserStatus 人員狀態：
+// - pending：已建立，尚未登入過
+// - active：已登入過，未停用
+// - inactive：已停用，無法登入
+type UserStatus string
+
+// IdempotencyKey defines model for IdempotencyKey.
+type IdempotencyKey = string
+
+// Page defines model for Page.
+type Page = int
+
+// PageSize defines model for PageSize.
+type PageSize = int
+
+// Query defines model for Query.
+type Query = string
+
+// UserId defines model for UserId.
+type UserId = openapi_types.UUID
+
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	// Page 頁碼，從 1 開始
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// PageSize 每頁筆數
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// Sort 排序欄位；開頭加 - 表示由大到小。排序值相同時依識別碼排序
+	Sort *ListUsersParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Q 搜尋文字；不分大小寫，比對 email 與顯示名稱的任一部分
+	Q *Query `form:"q,omitempty" json:"q,omitempty"`
+
+	// Status 只列出此狀態的人員；省略時列出全部
+	Status *UserStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListUsersParamsSort defines parameters for ListUsers.
+type ListUsersParamsSort string
+
+// CreateUserParams defines parameters for CreateUser.
+type CreateUserParams struct {
+	// IdempotencyKey 冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
+type CreateUserJSONRequestBody = UserDetails
+
+// UpdateUserJSONRequestBody defines body for UpdateUser for application/json ContentType.
+type UpdateUserJSONRequestBody = UserDetails
+
+// AssignUserRolesJSONRequestBody defines body for AssignUserRoles for application/json ContentType.
+type AssignUserRolesJSONRequestBody = RoleAssignment
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetMe 目前登入者與其允許的操作
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListRoles 可指派的角色
+	// (GET /roles)
+	ListRoles(w http.ResponseWriter, r *http.Request)
+	// ListUsers 人員清單
+	// (GET /users)
+	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// CreateUser 預先建立人員，此人第一次登入時即可使用
+	// (POST /users)
+	CreateUser(w http.ResponseWriter, r *http.Request, params CreateUserParams)
+	// GetUser 一位人員
+	// (GET /users/{id})
+	GetUser(w http.ResponseWriter, r *http.Request, id UserId)
+	// UpdateUser 修改人員的 email 與顯示名稱；email 只能在此人第一次登入前修改
+	// (PUT /users/{id})
+	UpdateUser(w http.ResponseWriter, r *http.Request, id UserId)
+	// DeactivateUser 停用人員，並立即登出此人所有的 session
+	// (POST /users/{id}/deactivate)
+	DeactivateUser(w http.ResponseWriter, r *http.Request, id UserId)
+	// AssignUserRoles 以完整的角色清單取代人員目前的角色
+	// (PUT /users/{id}/roles)
+	AssignUserRoles(w http.ResponseWriter, r *http.Request, id UserId)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -84,6 +343,254 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRoles operation middleware
+func (siw *ServerInterfaceWrapper) ListRoles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateUser operation middleware
+func (siw *ServerInterfaceWrapper) CreateUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateUserParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateUser(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUser operation middleware
+func (siw *ServerInterfaceWrapper) GetUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUser(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateUser operation middleware
+func (siw *ServerInterfaceWrapper) UpdateUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateUser(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeactivateUser operation middleware
+func (siw *ServerInterfaceWrapper) DeactivateUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeactivateUser(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignUserRoles operation middleware
+func (siw *ServerInterfaceWrapper) AssignUserRoles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignUserRoles(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -214,6 +721,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/users", wrapper.CreateUser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users/{id}", wrapper.GetUser)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/users/{id}", wrapper.UpdateUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/users/{id}/deactivate", wrapper.DeactivateUser)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/users/{id}/roles", wrapper.AssignUserRoles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/roles", wrapper.ListRoles)
 
 	return m
 }
@@ -258,11 +772,307 @@ func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeRespons
 	return err
 }
 
+type ListRolesRequestObject struct {
+}
+
+type ListRolesResponseObject interface {
+	VisitListRolesResponse(w http.ResponseWriter) error
+}
+
+type ListRoles200JSONResponse RoleList
+
+func (response ListRoles200JSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRolesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRolesdefaultApplicationProblemPlusJSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsersRequestObject struct {
+	Params ListUsersParams
+}
+
+type ListUsersResponseObject interface {
+	VisitListUsersResponse(w http.ResponseWriter) error
+}
+
+type ListUsers200JSONResponse UserList
+
+func (response ListUsers200JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUsersdefaultApplicationProblemPlusJSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserRequestObject struct {
+	Params CreateUserParams
+	Body   *CreateUserJSONRequestBody
+}
+
+type CreateUserResponseObject interface {
+	VisitCreateUserResponse(w http.ResponseWriter) error
+}
+
+type CreateUser201JSONResponse User
+
+func (response CreateUser201JSONResponse) VisitCreateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateUserdefaultApplicationProblemPlusJSONResponse) VisitCreateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserRequestObject struct {
+	Id UserId `json:"id"`
+}
+
+type GetUserResponseObject interface {
+	VisitGetUserResponse(w http.ResponseWriter) error
+}
+
+type GetUser200JSONResponse User
+
+func (response GetUser200JSONResponse) VisitGetUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetUserdefaultApplicationProblemPlusJSONResponse) VisitGetUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateUserRequestObject struct {
+	Id   UserId `json:"id"`
+	Body *UpdateUserJSONRequestBody
+}
+
+type UpdateUserResponseObject interface {
+	VisitUpdateUserResponse(w http.ResponseWriter) error
+}
+
+type UpdateUser200JSONResponse User
+
+func (response UpdateUser200JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateUserdefaultApplicationProblemPlusJSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateUserRequestObject struct {
+	Id UserId `json:"id"`
+}
+
+type DeactivateUserResponseObject interface {
+	VisitDeactivateUserResponse(w http.ResponseWriter) error
+}
+
+type DeactivateUser200JSONResponse User
+
+func (response DeactivateUser200JSONResponse) VisitDeactivateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeactivateUserdefaultApplicationProblemPlusJSONResponse) VisitDeactivateUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignUserRolesRequestObject struct {
+	Id   UserId `json:"id"`
+	Body *AssignUserRolesJSONRequestBody
+}
+
+type AssignUserRolesResponseObject interface {
+	VisitAssignUserRolesResponse(w http.ResponseWriter) error
+}
+
+type AssignUserRoles200JSONResponse User
+
+func (response AssignUserRoles200JSONResponse) VisitAssignUserRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignUserRolesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AssignUserRolesdefaultApplicationProblemPlusJSONResponse) VisitAssignUserRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetMe 目前登入者與其允許的操作
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListRoles 可指派的角色
+	// (GET /roles)
+	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
+	// ListUsers 人員清單
+	// (GET /users)
+	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// CreateUser 預先建立人員，此人第一次登入時即可使用
+	// (POST /users)
+	CreateUser(ctx context.Context, request CreateUserRequestObject) (CreateUserResponseObject, error)
+	// GetUser 一位人員
+	// (GET /users/{id})
+	GetUser(ctx context.Context, request GetUserRequestObject) (GetUserResponseObject, error)
+	// UpdateUser 修改人員的 email 與顯示名稱；email 只能在此人第一次登入前修改
+	// (PUT /users/{id})
+	UpdateUser(ctx context.Context, request UpdateUserRequestObject) (UpdateUserResponseObject, error)
+	// DeactivateUser 停用人員，並立即登出此人所有的 session
+	// (POST /users/{id}/deactivate)
+	DeactivateUser(ctx context.Context, request DeactivateUserRequestObject) (DeactivateUserResponseObject, error)
+	// AssignUserRoles 以完整的角色清單取代人員目前的角色
+	// (PUT /users/{id}/roles)
+	AssignUserRoles(ctx context.Context, request AssignUserRolesRequestObject) (AssignUserRolesResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -331,28 +1141,255 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListRoles operation middleware
+func (sh *strictHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
+	var request ListRolesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRoles(ctx, request.(ListRolesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRolesResponseObject); ok {
+		if err := validResponse.VisitListRolesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUsers operation middleware
+func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	var request ListUsersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUsers(ctx, request.(ListUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
+		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateUser operation middleware
+func (sh *strictHandler) CreateUser(w http.ResponseWriter, r *http.Request, params CreateUserParams) {
+	var request CreateUserRequestObject
+
+	request.Params = params
+
+	var body CreateUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateUser(ctx, request.(CreateUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateUserResponseObject); ok {
+		if err := validResponse.VisitCreateUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUser operation middleware
+func (sh *strictHandler) GetUser(w http.ResponseWriter, r *http.Request, id UserId) {
+	var request GetUserRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUser(ctx, request.(GetUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUserResponseObject); ok {
+		if err := validResponse.VisitGetUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateUser operation middleware
+func (sh *strictHandler) UpdateUser(w http.ResponseWriter, r *http.Request, id UserId) {
+	var request UpdateUserRequestObject
+
+	request.Id = id
+
+	var body UpdateUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateUser(ctx, request.(UpdateUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateUserResponseObject); ok {
+		if err := validResponse.VisitUpdateUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeactivateUser operation middleware
+func (sh *strictHandler) DeactivateUser(w http.ResponseWriter, r *http.Request, id UserId) {
+	var request DeactivateUserRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeactivateUser(ctx, request.(DeactivateUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeactivateUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeactivateUserResponseObject); ok {
+		if err := validResponse.VisitDeactivateUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AssignUserRoles operation middleware
+func (sh *strictHandler) AssignUserRoles(w http.ResponseWriter, r *http.Request, id UserId) {
+	var request AssignUserRolesRequestObject
+
+	request.Id = id
+
+	var body AssignUserRolesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AssignUserRoles(ctx, request.(AssignUserRolesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AssignUserRoles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AssignUserRolesResponseObject); ok {
+		if err := validResponse.VisitAssignUserRolesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"lhu+//hwN50anfpvAAAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
