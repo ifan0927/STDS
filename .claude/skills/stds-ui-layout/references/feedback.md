@@ -1,0 +1,79 @@
+# Feedback, dialogs and errors
+
+One mechanism per purpose. If a situation is not in these tables, ask before inventing a new way to say something.
+
+## Which mechanism
+
+| Situation | Use | Why |
+|---|---|---|
+| An action succeeded | `NzMessageService.success('已儲存')`: top of the window, gone in a few seconds | a confirmation, nothing to do |
+| A field's value is not accepted | text under that field (`nzErrorTip`) | next to its cause |
+| A save failed for a reason not tied to one field | `nz-alert nzType="error" nzShowIcon` above the form, inside the panel; stays | the person reads it while fixing |
+| It is unknown whether a save happened | `nz-alert nzType="warning"` above the form with the two ways on; fields locked | see `IdempotentSubmission` |
+| A page or a list failed to load | the state in place of the content (`app-view-state`, or `app-list`'s `error`) | nothing else to show |
+| A row action failed | `NzMessageService.error(readProblem(error).message)` | there is no form to put it on |
+| Before something that cannot be undone, or that affects another person | `NzModalService.confirm` | worth one interruption |
+| Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |
+
+Never: an error in a message that disappears when the person must act on it; a success in an alert that stays; a dialog that only says something failed; two mechanisms for one event.
+
+Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `user-form-outcome-unknown`, `people-list-action-failed`, `people-list-error`, `people-list-confirm` in `frontend/ui-shots/latest/`.
+
+## Confirming
+
+- Always `NzModalService.confirm`. Not `nz-popconfirm`: it has no room for the consequence and puts the confirming button next to the one just clicked.
+- Title: a question naming the object: `確定要停用 王小明 嗎？`. Content: the consequence in one sentence: `停用後此人會立即被登出。`.
+- OK button: the verb (`停用`), with `nzOkDanger: true` when destructive; never `確定`. Cancel: `取消`.
+- Do not confirm what can be undone or what merely navigates.
+
+## Page, dialog or drawer
+
+| Use | When |
+|---|---|
+| A page (the default) | creating anything; editing more than four fields; any form that can end in "outcome unknown"; anything worth a link or the back button |
+| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: 指派角色, 改備註, 指派負責人 |
+| A drawer (`nz-drawer`) | looking at a record's details without leaving a list; read-only or one small action |
+
+- Never open a dialog from a dialog, or a drawer from a dialog.
+- A dialog's title names the action and the object: `指派角色：王小明`. Footer: `取消`, then the primary verb (`儲存`), ng-zorro's order and alignment.
+- Errors inside a dialog follow the same rules as on a page: under the field, or an alert at the top of the dialog's body. The dialog stays open until the save succeeds.
+- Width: ng-zorro's defaults (416 for a confirm, 520 for a form). Corner radius and the dimming behind come from the theme; do not set either.
+- There is no dialog-form template yet. The first dialog form needs one (width, alert area, footer, saving state); build it under `templates/` before the page.
+
+## Errors on forms
+
+Who decides what is wrong: the backend, always. The frontend shows the backend's messages where they belong, and may catch a short, fixed list of mistakes earlier.
+
+### The kinds
+
+| # | Kind | Text comes from | Shown | Appears | Goes away |
+|---|---|---|---|---|---|
+| 1 | Prevented | — | cannot be entered: `maxlength`, input type, a select instead of free text, a disabled option | — | — |
+| 2 | Contract check: required | fixed text: `請填寫{欄位}` | under the field | on save | as soon as the field has a value |
+| 3 | Contract check: format (email, phone, number, date) | fixed text: `{欄位}格式不正確`, with an example in `nzExtra` | under the field | when the person leaves the field, if it is not empty | as soon as the value is valid |
+| 4 | Contract check: range (min, max of a number or date) | fixed text: `{欄位}不可小於 {min}` and the like | under the field | when the person leaves the field | as soon as the value is valid |
+| 5 | Backend, about a field | the backend (`Problem.errors`) | under the field (`showProblemOnForm`, `serverErrors`) | after a save | when the person edits that field |
+| 6 | Backend, about the request | the backend (`Problem.title`) | alert above the form | after a save | on the next save |
+| 7 | Outcome unknown | fixed text on the page | warning alert, form locked | after a save with no clear answer | when a resend gets a clear answer |
+
+Rules that hold for all of them:
+
+- Kinds 2 to 4 may only repeat what the API contract states (`required`, `minLength`, `format`, `pattern`, `minimum`, `maximum`), read from the generated zod schemas under `api/generated/zod`. If the contract does not state it, the frontend does not check it: add it to the contract, do not hand-write a rule in a page. Business rules (allowed domains, duplicates, dates that depend on other records) are kind 5 or 6 only.
+- The fixed texts of kinds 2 to 4 live in one place in `core/`, not in pages. **That helper does not exist yet**; until it does, pages use kind 1 and kinds 5 to 7 only, as `pages/users/user-form/` does. Do not build per-page validators in the meantime.
+- Never show an error on a field the person has not left or tried to save. No message on focus, none while they are still typing the first time.
+- An empty required field is not an error until save: leaving it empty on the way through the form is not a mistake.
+- Once a field shows an error, recheck it on every change, so the message disappears the moment it is fixed.
+- Save with client-side errors: do not send; move focus to the first field with an error.
+- The save button is disabled only while a request is in flight, never because the form is incomplete: a disabled button cannot say what is missing.
+- A message says what to do, in the words of the label: `請填寫顯示名稱`, `Email 格式不正確，例如 name@company.com.tw`. Not `無效的輸入`, not a code.
+- An error is always text, with ng-zorro's red border and icon; colour alone never carries it.
+- No green ticks on valid fields.
+- A field error never appears above the form as well, except for a field that is locked or not on the form (the template already handles this).
+
+### Why these choices
+
+Usability testing consistently finds that an error shown beside its field, soon after the person finishes the field, is fixed faster than one shown only after submitting, and that the two usual mistakes are showing it too early and not removing it once fixed. One line of studies finds more errors when messages appear the moment a field is left. The split above follows both: checks whose answer the person cannot be expected to know before finishing the form (required) wait for save; checks about the shape of what was just typed (format, range) run when the field is left.
+
+## Shooting these states
+
+A form's shots include one per kind it can show: act in the test (fill, save, answer the request with `problem(status, title, code, errors)`), wait for the element of that state and for no loading button, then shoot. `user-form.shots.ts` is the example.
