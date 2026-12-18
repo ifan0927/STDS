@@ -1,0 +1,38 @@
+# Codex settings for this repository. Codex loads this file only when the
+# project is trusted on the machine.
+#
+# Counterpart of .claude/settings.json. Codex cannot ask before editing a
+# path, so protected directories are read-only here: an agent that needs to
+# change one stops and reports instead.
+#
+# Not covered: test files (*_test.go, *.spec.ts, *.e2e.ts) and the other
+# single files listed in .github/CODEOWNERS. Review guards those.
+# Do not set sandbox_mode here; it would take the place of the profile.
+
+default_permissions = "stds"
+approval_policy = "on-request"
+
+[permissions.stds]
+description = "Write inside the repository; protected paths read-only; no secrets; no network."
+extends = ":workspace"
+
+[permissions.stds.filesystem]
+"~/.ssh" = "deny"
+"~/.config/gh" = "deny"
+
+[permissions.stds.filesystem.":workspace_roots"]
+".env" = "deny"
+"docs/rules" = "read"
+"api" = "read"
+"backend/migrations" = "read"
+# One line per module that has a domain layer.
+"backend/internal/platform/domain" = "read"
+".github" = "read"
+"scripts/ci" = "read"
+".claude" = "read"
+".codex" = "read"
+"AGENTS.md" = "read"
+"Makefile" = "read"
+
+[permissions.stds.network]
+enabled = false
