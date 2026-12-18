@@ -16,11 +16,13 @@ import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzResultModule } from 'ng-zorro-antd/result';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { Role } from '../../../api/generated/client/model';
-import { pathParam } from '../../../core/path-param';
+import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
+import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
 
@@ -40,6 +42,7 @@ import { LoadError } from '../../../layout/load-error/load-error';
     NzDescriptionsModule,
     NzFlexModule,
     NzFormModule,
+    NzResultModule,
     NzSpinModule,
     LoadError,
   ],
@@ -51,14 +54,31 @@ export class UserRolesPage {
   private readonly router = inject(Router);
   private readonly message = inject(NzMessageService);
 
-  /** The `:id` path parameter; this page's route always has one. */
-  private readonly id = pathParam('id');
+  /**
+   * The `:id` path parameter, checked against the contract: it goes into
+   * GET /users/{id}, which declares it a UUID. This page's route always
+   * has one; invalid when the address holds anything else, which is never
+   * sent (core/path-param.ts says why).
+   */
+  private readonly idParam = checkedPathParam('id', GetUserParams.shape.id);
+  /** The person's id; undefined when the address's id is invalid. */
+  private readonly id = computed(() => {
+    const param = this.idParam();
+    return param.status === 'valid' ? param.value : undefined;
+  });
+  /** An address whose id the contract does not accept: shown as not found. */
+  protected readonly invalidId = computed(() => this.idParam().status === 'invalid');
 
+  // Both stay idle (nothing to load) for an invalid id: the page sends no
+  // request at all, and without a loaded person 儲存 never shows.
   protected readonly person = rxResource({
     params: () => this.id(),
     stream: ({ params: id }) => this.api.getUser(id),
   });
-  private readonly roles = rxResource({ stream: () => this.api.listRoles() });
+  private readonly roles = rxResource({
+    params: () => (this.invalidId() ? undefined : true),
+    stream: () => this.api.listRoles(),
+  });
 
   protected readonly loading = computed(() => this.person.isLoading() || this.roles.isLoading());
   protected readonly loadError = computed(() => this.person.error() ?? this.roles.error());

@@ -11,8 +11,13 @@ import { UserRolesPage } from './user-roles-page';
 @Component({ template: '' })
 class Elsewhere {}
 
+// Person ids are UUIDs, as the contract declares; the page sends no other.
+const amyId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0001';
+const bobId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0002';
+const selfId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0003';
+
 const amy: User = {
-  id: 'id-amy',
+  id: amyId,
   email: 'amy@example.com',
   displayName: 'Amy',
   status: 'active',
@@ -87,7 +92,7 @@ describe('UserRolesPage', () => {
     await open(amy);
     checkbox('租賃人員').click();
     saveButton()!.click();
-    const request = http.expectOne('/api/v1/users/id-amy/roles');
+    const request = http.expectOne(`/api/v1/users/${amyId}/roles`);
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({ roles: ['admin', 'leasing_staff'] });
     request.flush({ ...amy, roles: ['admin', 'leasing_staff'] });
@@ -97,10 +102,10 @@ describe('UserRolesPage', () => {
   });
 
   it('shows the backend message when it refuses', async () => {
-    await open({ ...amy, id: 'u0' });
+    await open({ ...amy, id: selfId });
     checkbox('管理員').click();
     saveButton()!.click();
-    http.expectOne('/api/v1/users/u0/roles').flush(
+    http.expectOne(`/api/v1/users/${selfId}/roles`).flush(
       {
         type: 'about:blank',
         title: '不能移除自己的管理員角色',
@@ -115,13 +120,13 @@ describe('UserRolesPage', () => {
     );
     await harness.fixture.whenStable();
     expect(page().querySelector('nz-alert')?.textContent).toContain('不能移除自己的管理員角色');
-    expect(TestBed.inject(Router).url).toBe('/users/u0/roles?q=a');
+    expect(TestBed.inject(Router).url).toBe(`/users/${selfId}/roles?q=a`);
   });
 
   it('shows every error the backend gives for the roles under the boxes', async () => {
     await open(amy);
     saveButton()!.click();
-    http.expectOne('/api/v1/users/id-amy/roles').flush(
+    http.expectOne(`/api/v1/users/${amyId}/roles`).flush(
       {
         type: 'about:blank',
         title: '資料有誤',
@@ -145,16 +150,35 @@ describe('UserRolesPage', () => {
   });
 
   it('takes the person from the path, never from an ?id= query parameter', async () => {
-    // open() expects GET /users/id-amy; afterEach fails on any request for id-bob.
-    await open(amy, 'id=id-bob');
+    // open() expects GET /users/<amyId>; afterEach fails on any request for bob.
+    await open(amy, `id=${bobId}`);
     saveButton()!.click();
-    http.expectOne('/api/v1/users/id-amy/roles').flush(amy);
+    http.expectOne(`/api/v1/users/${amyId}/roles`).flush(amy);
     await harness.fixture.whenStable();
   });
 
   it('is read-only when the backend does not allow assigning roles', async () => {
     await open({ ...amy, allowedActions: [] });
     expect(checkbox('管理員').disabled).toBe(true);
+    expect(saveButton()).toBeUndefined();
+  });
+
+  // The generated client puts the id into the request's path as it is, so
+  // an id from the address that is not a UUID could name another person:
+  // GET /api/v1/users/x/../<id> is normalized to /api/v1/users/<id>, and
+  // 儲存 would then replace that person's roles.
+  it.each([
+    ['encoded path separators', `/users/extra%2F..%2F${amyId}/roles`],
+    ['an encoded parent segment', '/users/%2E%2E/roles'],
+    ['an id that is not a UUID', '/users/not-a-uuid/roles'],
+  ])('sends nothing for an address with %s, and says the person is not found', async (_, url) => {
+    await harness.navigateByUrl(url);
+    await harness.fixture.whenStable();
+    // Not to Amy, nor anywhere else: no GET, and no way to the PUT.
+    expect(http.match(() => true)).toEqual([]);
+    expect(page().textContent).toContain('找不到此人員');
+    expect(page().textContent).toContain('網址中的人員識別碼不正確。');
+    expect(page().querySelector('form')).toBeNull();
     expect(saveButton()).toBeUndefined();
   });
 });

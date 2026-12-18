@@ -1,6 +1,9 @@
 <h1>指派角色</h1>
 
-@if (loading()) {
+@if (invalidId()) {
+  <!-- Never sent to the API (core/path-param.ts): not a person's id. -->
+  <nz-result nzStatus="404" nzTitle="找不到此人員" nzSubTitle="網址中的人員識別碼不正確。" />
+} @else if (loading()) {
   <nz-spin nzSimple nzTip="載入中" />
 } @else if (loadError(); as error) {
   <app-load-error [error]="error" />
