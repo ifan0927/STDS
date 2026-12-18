@@ -17,7 +17,14 @@
       [nzNoResult]="noResult()"
       (nzPageIndexChange)="pageChange.emit($event)"
     >
-      <ng-container [appTableContent]="table().template" />
+      <!--
+        ng-zorro's table parts (thead, tr, th, td) find their nz-table by
+        dependency injection, and a template looks it up where it is declared
+        (the page), not where it is shown. The injector of the outlet's place,
+        inside nz-table, lets them find it; without it the header and rows lose
+        the table's styles and the empty text does not show.
+      -->
+      <ng-container [ngTemplateOutlet]="table().template" [ngTemplateOutletInjector]="'outlet'" />
     </nz-table>
   }
 </app-panel>

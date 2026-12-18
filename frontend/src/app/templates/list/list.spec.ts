@@ -69,6 +69,58 @@ class Host {
   readonly sorts: (string | null)[] = [];
 }
 
+// A list whose page switches between two tables, e.g. two views of the same rows.
+@Component({
+  imports: [List, ListTable, NzTableModule],
+  template: `
+    <app-list
+      [rows]="rows"
+      [total]="2"
+      [page]="1"
+      [pageSize]="10"
+      [loading]="false"
+      [error]="undefined"
+      emptyText="沒有符合條件的房間"
+    >
+      @if (byFloor()) {
+        <ng-container *appListTable>
+          <thead>
+            <tr>
+              <th>樓層</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (room of rows; track room.id) {
+              <tr>
+                <td>{{ room.floor }}</td>
+              </tr>
+            }
+          </tbody>
+        </ng-container>
+      } @else {
+        <ng-container *appListTable>
+          <thead>
+            <tr>
+              <th>名稱</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (room of rows; track room.id) {
+              <tr>
+                <td>{{ room.name }}</td>
+              </tr>
+            }
+          </tbody>
+        </ng-container>
+      }
+    </app-list>
+  `,
+})
+class SwitchingHost {
+  readonly rows = rooms;
+  readonly byFloor = signal(false);
+}
+
 function problem(status: number, title: string): HttpErrorResponse {
   return new HttpErrorResponse({
     status,
@@ -106,6 +158,23 @@ describe('List', () => {
       ['ROSE', '3.0'],
       ['IRIS', '12.0'],
     ]);
+  });
+
+  it('shows the other table when the page switches to it', async () => {
+    const switching = TestBed.createComponent(SwitchingHost);
+    await switching.whenStable();
+    const list = switching.nativeElement as HTMLElement;
+    const headers = () =>
+      [...list.querySelectorAll('thead.ant-table-thead th.ant-table-cell')].map((th) =>
+        th.textContent?.trim(),
+      );
+    expect(headers()).toEqual(['名稱']);
+    expect(cells(list)).toEqual([['Rose'], ['Iris']]);
+
+    switching.componentInstance.byFloor.set(true);
+    await switching.whenStable();
+    expect(headers()).toEqual(['樓層']);
+    expect(cells(list)).toEqual([['3'], ['12']]);
   });
 
   it('shows the filters above the table', async () => {

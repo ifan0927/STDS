@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +13,6 @@ import { errorState } from '../../core/view-state';
 import { Panel } from '../panel/panel';
 import { ViewStateDisplay } from '../view-state/view-state';
 import { ListTable } from './list-table';
-import { TableContent } from './table-content';
 
 /**
  * A list the backend pages and sorts, in a page's body: the filters, then
@@ -32,7 +32,7 @@ import { TableContent } from './table-content';
  */
 @Component({
   selector: 'app-list',
-  imports: [NzTableModule, Panel, TableContent, ViewStateDisplay],
+  imports: [NgTemplateOutlet, NzTableModule, Panel, ViewStateDisplay],
   templateUrl: './list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
