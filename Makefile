@@ -106,3 +106,4 @@ generate: ## Regenerate all derived files
 	cd backend && go generate ./...
 	cd backend && go tool sqlc generate
 	cd frontend && npm run generate
+# e2e setup test

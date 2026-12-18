@@ -39,3 +39,4 @@ make dev                        # 啟動後端與前端
 - 架構決定：`docs/adr/`
 - 業務規則：`docs/rules/`
 - 產生的文件（勿手改）：`docs/generated/`
+<!-- e2e setup test -->
