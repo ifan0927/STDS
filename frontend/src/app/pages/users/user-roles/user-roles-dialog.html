@@ -1,0 +1,22 @@
+<app-dialog-form [submission]="submission" [canSave]="canSave" [state]="state()" (save)="save()">
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <nz-form-item>
+      <nz-form-label id="roles-label">角色</nz-form-label>
+      <nz-form-control [nzErrorTip]="serverErrorTip">
+        <nz-checkbox-group
+          role="group"
+          aria-labelledby="roles-label"
+          formControlName="roles"
+          [nzOptions]="roleOptions()"
+        />
+      </nz-form-control>
+    </nz-form-item>
+  </form>
+</app-dialog-form>
+
+<!-- Every message the backend gave for a field; nz-form-control passes its control. -->
+<ng-template #serverErrorTip let-control>
+  @for (message of serverErrors(control); track $index) {
+    <div>{{ message }}</div>
+  }
+</ng-template>
