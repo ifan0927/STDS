@@ -37,6 +37,8 @@ pgdata/
 # Test artefacts
 playwright-report/
 test-results/
+# Local screenshots for checking screens by eye (make ui-shots)
+frontend/ui-shots/
 
 # Angular
 .angular/

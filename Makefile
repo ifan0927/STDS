@@ -15,7 +15,7 @@ E2E_DATABASE_URL  ?= postgres://stds:stds@localhost:55432/stds_e2e?sslmode=disab
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate \
-	e2e e2e-update-snapshots e2e-db
+	e2e e2e-update-snapshots e2e-db ui-shots
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-22s %s\n", $$1, $$2}'
@@ -89,6 +89,14 @@ e2e-update-snapshots: e2e-db ## Like e2e, but writes new or changed screenshot b
 e2e-db: $(if $(filter file,$(origin E2E_DATABASE_URL)),db-up)
 	cd backend && go run ./cmd/e2edb "$(E2E_DATABASE_URL)"
 	$(MAKE) migrate DATABASE_URL="$(E2E_DATABASE_URL)"
+
+# Screenshots for checking screens by eye, without the backend, Docker or a
+# database (frontend/playwright.ui-shots.config.ts); written to
+# frontend/ui-shots/latest/. Build first, inside the agent's sandbox:
+# `cd frontend && npx ng build --configuration development`. Rendered on this
+# machine's fonts: never baselines for e2e-update-snapshots.
+ui-shots: ## Screenshots of screens on fixed data (build the frontend first)
+	cd frontend && npx playwright test -c playwright.ui-shots.config.ts
 
 generate: ## Regenerate all derived files
 	cd backend && go generate ./...
