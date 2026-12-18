@@ -4,6 +4,7 @@ import { ListUsersParams, ListUsersSort, UserStatus } from '../../../api/generat
 import {
   listUsersQueryPageSizeDefault,
   listUsersQueryPageSizeMax,
+  listUsersQueryQMax,
   listUsersQuerySortDefault,
 } from '../../../api/generated/zod/platform/platform.zod';
 
@@ -46,7 +47,8 @@ export function readUserListQuery(url: UserListUrlParams): UserListQuery {
     page: wholeNumber(url.page, 1, Number.MAX_SAFE_INTEGER) ?? userListDefaults.page,
     pageSize: wholeNumber(url.pageSize, 1, listUsersQueryPageSizeMax) ?? userListDefaults.pageSize,
     sort: readSort(url.sort),
-    q: url.q ?? userListDefaults.q,
+    // Longer than the contract allows, the backend would refuse the whole list.
+    q: atMost(url.q, listUsersQueryQMax) ?? userListDefaults.q,
     status: oneOf(url.status, Object.values(UserStatus)) ?? userListDefaults.status,
   };
 }
@@ -76,6 +78,12 @@ export function toRequestParams(query: UserListQuery): ListUsersParams {
 function wholeNumber(value: string | undefined, min: number, max: number): number | null {
   const n = Number(value);
   return value !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+// Counts UTF-16 units, like the search box's maxlength. The backend counts
+// characters, never more than that, so it accepts whatever passes here.
+function atMost(value: string | undefined, max: number): string | null {
+  return value !== undefined && value.length <= max ? value : null;
 }
 
 function oneOf<T extends string>(value: string | undefined, allowed: T[]): T | null {

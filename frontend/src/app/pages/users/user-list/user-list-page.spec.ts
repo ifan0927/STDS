@@ -11,6 +11,7 @@ import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { firstValueFrom } from 'rxjs';
 
 import type { Me, User, UserAction } from '../../../api/generated/client/model';
+import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { UserListPage } from './user-list-page';
 
@@ -100,6 +101,10 @@ describe('UserListPage', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
+  function searchBox(): HTMLInputElement {
+    return page().querySelector<HTMLInputElement>('input[aria-label="搜尋名稱或 Email"]')!;
+  }
+
   function buttonsIn(row: Element): string[] {
     return [...row.querySelectorAll('td:last-child a, td:last-child button')].map(
       (b) => b.textContent?.trim() ?? '',
@@ -146,11 +151,27 @@ describe('UserListPage', () => {
     expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
   });
 
+  it('drops a search longer than the contract allows', async () => {
+    await open(`/users?q=${'a'.repeat(listUsersQueryQMax + 1)}&status=active`);
+    expect(await answerList()).toEqual({
+      page: '1',
+      pageSize: '20',
+      sort: 'email',
+      status: 'active',
+    });
+    expect(searchBox().value).toBe('');
+  });
+
+  it('keeps a search of the longest length the contract allows', async () => {
+    const q = 'a'.repeat(listUsersQueryQMax);
+    await open(`/users?q=${q}`);
+    expect(await answerList()).toMatchObject({ q });
+  });
+
   it('puts a search in the URL and starts again from page 1', async () => {
     await open('/users?page=3');
     await answerList();
-    const box = page().querySelector<HTMLInputElement>('input[aria-label="搜尋名稱或 Email"]');
-    box!.value = ' bob ';
+    searchBox().value = ' bob ';
     clickText(page(), 'button', '搜尋');
     expect(await answerList()).toMatchObject({ page: '1', q: 'bob' });
     expect(TestBed.inject(Router).url).toBe('/users?q=bob');
@@ -290,6 +311,23 @@ describe('UserListPage', () => {
       );
     await harness.fixture.whenStable();
     expect(page().querySelector('nz-alert')?.textContent).toContain('系統忙碌中');
+  });
+
+  it('keeps the search and filter when loading fails, so the conditions can change', async () => {
+    await open('/users?q=amy');
+    http
+      .expectOne((r) => r.url === '/api/v1/users')
+      .flush(
+        { type: 'about:blank', title: '系統忙碌中', status: 503, code: 'platform.unavailable' },
+        { ...problem403, status: 503, statusText: 'Unavailable' },
+      );
+    await harness.fixture.whenStable();
+    expect(page().querySelector('nz-segmented')).not.toBeNull();
+    searchBox().value = 'bob';
+    clickText(page(), 'button', '搜尋');
+    expect(await answerList([person('Bob', [])])).toMatchObject({ q: 'bob' });
+    expect(page().querySelector('nz-alert')).toBeNull();
+    expect(page().textContent).toContain('bob@example.com');
   });
 
   it('deactivates only after the person confirms, then reloads the page', async () => {

@@ -9,28 +9,29 @@
   }
 </div>
 
+<!-- Stays when the list fails to load, so the conditions can always change. -->
+<div nz-flex nzGap="middle" nzWrap="wrap">
+  <nz-input-search nzEnterButton="搜尋" (nzSearch)="search($event.value)">
+    <input
+      nz-input
+      type="search"
+      aria-label="搜尋名稱或 Email"
+      placeholder="名稱或 Email"
+      [value]="query().q"
+      [attr.maxlength]="searchMaxLength"
+    />
+  </nz-input-search>
+  <nz-segmented
+    aria-label="狀態"
+    [nzOptions]="statusOptions"
+    [ngModel]="query().status ?? ''"
+    (ngModelChange)="filterByStatus($event)"
+  />
+</div>
+
 @if (users.error(); as error) {
   <app-load-error [error]="error" />
 } @else {
-  <div nz-flex nzGap="middle" nzWrap="wrap">
-    <nz-input-search nzEnterButton="搜尋" (nzSearch)="search($event.value)">
-      <input
-        nz-input
-        type="search"
-        aria-label="搜尋名稱或 Email"
-        placeholder="名稱或 Email"
-        [value]="query().q"
-        [attr.maxlength]="searchMaxLength"
-      />
-    </nz-input-search>
-    <nz-segmented
-      aria-label="狀態"
-      [nzOptions]="statusOptions"
-      [ngModel]="query().status ?? ''"
-      (ngModelChange)="filterByStatus($event)"
-    />
-  </div>
-
   <nz-table
     [nzData]="rows()"
     [nzFrontPagination]="false"
