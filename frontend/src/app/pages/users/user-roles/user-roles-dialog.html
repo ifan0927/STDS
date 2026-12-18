@@ -1,4 +1,10 @@
-<app-dialog-form [submission]="submission" [canSave]="canSave" [state]="state()" (save)="save()">
+<app-dialog-form [submission]="submission" [canSave]="canSave()" [state]="state()" (save)="save()">
+  <!-- Projected only when ready, so the person has loaded; the guard is for the type. -->
+  @if (person.hasValue()) {
+    <nz-descriptions [nzColumn]="1">
+      <nz-descriptions-item nzTitle="Email">{{ person.value().email }}</nz-descriptions-item>
+    </nz-descriptions>
+  }
   <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
     <nz-form-item>
       <nz-form-label id="roles-label">角色</nz-form-label>

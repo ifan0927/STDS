@@ -385,7 +385,11 @@ describe('UserListPage', () => {
   });
 
   // The roles dialog, once its boxes have loaded; it renders outside the page.
-  async function rolesDialog(): Promise<Element> {
+  // It loads the person afresh: `loaded` is how the backend has them now.
+  async function rolesDialog(loaded: User): Promise<Element> {
+    const fresh = await vi.waitFor(() => http.expectOne(`/api/v1/users/${loaded.id}`));
+    expect(fresh.request.method).toBe('GET');
+    fresh.flush(loaded);
     const roles = await vi.waitFor(() => http.expectOne('/api/v1/roles'));
     roles.flush({
       items: [
@@ -415,7 +419,7 @@ describe('UserListPage', () => {
       r.textContent?.includes('bob@example.com'),
     )!;
     clickText(bobRow, 'button', '角色');
-    const dialog = await rolesDialog();
+    const dialog = await rolesDialog(person('Bob', ['platform.user.assign_roles']));
     expect(dialog.querySelector('.ant-modal-title')?.textContent?.trim()).toBe('指派角色：Bob');
     clickText(dialog, 'label', '管理員');
     clickText(dialog, 'button', '儲存');
@@ -437,12 +441,50 @@ describe('UserListPage', () => {
     await vi.waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
   });
 
+  it('checks the roles a person has now in the dialog, not those of the row', async () => {
+    await open('/users');
+    // The row says admin and leasing_staff, and that roles may be assigned.
+    await answerList([person('Bob', ['platform.user.assign_roles'])]);
+    clickText(page(), 'tbody button', '角色');
+    // Since the list loaded, another administrator left Bob only leasing_staff.
+    const dialog = await rolesDialog({
+      ...person('Bob', ['platform.user.assign_roles']),
+      roles: ['leasing_staff'],
+    });
+    const box = (name: string) =>
+      [...dialog.querySelectorAll('label')]
+        .find((l) => l.textContent?.trim() === name)!
+        .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(box('管理員').checked).toBe(false);
+    expect(box('租賃人員').checked).toBe(true);
+    // Saving unchanged sends what the person has now, not the row's admin role.
+    clickText(dialog, 'button', '儲存');
+    const assign = http.expectOne('/api/v1/users/id-Bob/roles');
+    expect(assign.request.body).toEqual({ roles: ['leasing_staff'] });
+    assign.flush({ ...person('Bob', []), roles: ['leasing_staff'] });
+    await answerList([person('Bob', [])]);
+    await vi.waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
+  });
+
+  it('offers only 關閉 in the dialog when the person may no longer get roles', async () => {
+    await open('/users');
+    await answerList([person('Bob', ['platform.user.assign_roles'])]);
+    clickText(page(), 'tbody button', '角色');
+    const dialog = await rolesDialog(person('Bob', []));
+    const footer = () =>
+      [...dialog.querySelectorAll('.ant-modal-footer button')].map((b) => b.textContent?.trim());
+    await vi.waitFor(() => expect(footer()).toEqual(['關閉']));
+    clickText(dialog, 'button', '關閉');
+    await vi.waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
+    http.expectNone((r) => r.url === '/api/v1/users');
+  });
+
   it('neither reloads nor says anything when the roles dialog closes without a save', async () => {
     const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
     await open('/users');
     await answerList([person('Bob', ['platform.user.assign_roles'])]);
     clickText(page(), 'tbody button', '角色');
-    clickText(await rolesDialog(), 'button', '取消');
+    clickText(await rolesDialog(person('Bob', ['platform.user.assign_roles'])), 'button', '取消');
     await vi.waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
     // afterEach's verify fails on a GET /users the test did not answer.
     http.expectNone((r) => r.url === '/api/v1/users');

@@ -18,7 +18,7 @@ interface Saved<Result> {
  * through its `submission`.
  */
 export abstract class DialogFormContent<Data, Result> {
-  /** What the page passed to DialogForm.open, e.g. the list row's record. */
+  /** What the page passed to DialogForm.open, e.g. the id of the record to load. */
   protected readonly data: Data = inject(NZ_MODAL_DATA);
   /**
    * The content's FormSubmission, which sends its form. DialogForm
@@ -55,7 +55,11 @@ export interface DialogFormOptions<Data, Result> {
   title: `${string}：${string}`;
   /** The content: a component that extends DialogFormContent<Data, Result>. */
   content: Type<DialogFormContent<Data, Result>>;
-  /** What the content gets as `data`, e.g. the list row's record. */
+  /**
+   * What the content gets as `data`, e.g. the record's id. A content that
+   * saves a whole set (PUT) loads the record itself, so it never starts
+   * from a list row that is out of date.
+   */
   data: Data;
   /**
    * The page's continuation after a save: the short message and what to

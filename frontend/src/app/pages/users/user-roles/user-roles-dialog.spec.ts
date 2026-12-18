@@ -39,6 +39,14 @@ const rolesRefused = {
 };
 const unprocessable = { status: 422, statusText: 'Unprocessable', headers: problemHeaders };
 
+const roleList = {
+  items: [
+    { code: 'admin', name: '管理員' },
+    { code: 'scrivener_staff', name: '代書人員' },
+    { code: 'leasing_staff', name: '租賃人員' },
+  ],
+};
+
 // The page the dialog opens from, as the people list opens it.
 @Component({ template: '', imports: [NzModalModule], providers: [DialogForm] })
 class Page {
@@ -62,26 +70,36 @@ describe('UserRolesDialog', () => {
 
   afterEach(() => http.verify());
 
-  // Opens the dialog for `person` without answering the role list.
-  async function openLoading(person: User): Promise<TestRequest> {
+  // Opens the dialog for `person` as the people list does (title from
+  // its row, data only the id) and returns its two loads, unanswered.
+  async function openLoading(person: User): Promise<{ person: TestRequest; roles: TestRequest }> {
     fixture.componentInstance.dialogForm.open({
       title: `指派角色：${person.displayName}`,
       content: UserRolesDialog,
-      data: person,
+      data: { id: person.id },
       saved: (result) => saved.push(result),
     });
-    return vi.waitFor(() => http.expectOne('/api/v1/roles'));
+    const personLoad = await vi.waitFor(() => http.expectOne(`/api/v1/users/${person.id}`));
+    expect(personLoad.request.method).toBe('GET');
+    const roles = await vi.waitFor(() => http.expectOne('/api/v1/roles'));
+    return { person: personLoad, roles };
   }
 
-  // Opens the dialog for `person` and answers the role list.
-  async function open(person: User): Promise<Element> {
-    (await openLoading(person)).flush({
-      items: [
-        { code: 'admin', name: '管理員' },
-        { code: 'scrivener_staff', name: '代書人員' },
-        { code: 'leasing_staff', name: '租賃人員' },
-      ],
+  // The dialog, once its footer has rendered, whatever its body shows.
+  async function dialogShown(): Promise<Element> {
+    return vi.waitFor(() => {
+      const element = document.querySelector('.ant-modal');
+      if (!element?.querySelector('.ant-modal-footer button')) throw new Error('no dialog yet');
+      return element;
     });
+  }
+
+  // Opens the dialog for `person`, answers the person with `loaded` (the
+  // person as the backend has them now) and the role list.
+  async function open(person: User, loaded: User = person): Promise<Element> {
+    const loads = await openLoading(person);
+    loads.person.flush(loaded);
+    loads.roles.flush(roleList);
     return vi.waitFor(() => {
       const shown = document.querySelector('.ant-modal');
       if (!shown?.querySelector('input[type="checkbox"]')) throw new Error('no boxes yet');
@@ -237,12 +255,11 @@ describe('UserRolesDialog', () => {
   });
 
   it('shows 載入中 until the role list loads, with no boxes and no 儲存', async () => {
-    const roles = await openLoading(amy);
-    const shown = await vi.waitFor(() => {
-      const element = document.querySelector('.ant-modal');
-      if (!element?.querySelector('.ant-modal-footer button')) throw new Error('no dialog yet');
-      return element;
-    });
+    const { person, roles } = await openLoading(amy);
+    person.flush(amy);
+    const shown = await dialogShown();
+    // Once the person has loaded: whether 取消 or 關閉 depends on them.
+    await vi.waitFor(() => expect(footer(shown)).toEqual(['取消']));
     expect(shown.querySelector('app-view-state')?.textContent).toContain('載入中');
     expect(shown.querySelector('input[type="checkbox"]')).toBeNull();
     expect(footer(shown)).toEqual(['取消']);
@@ -254,7 +271,9 @@ describe('UserRolesDialog', () => {
   });
 
   it('shows the backend message when the role list fails, with no 儲存', async () => {
-    (await openLoading(amy)).flush(
+    const { person, roles } = await openLoading(amy);
+    person.flush(amy);
+    roles.flush(
       { type: 'about:blank', title: '系統忙碌中', status: 503, code: 'platform.unavailable' },
       { status: 503, statusText: 'Unavailable', headers: problemHeaders },
     );
@@ -268,6 +287,119 @@ describe('UserRolesDialog', () => {
     expect(footer(shown)).toEqual(['取消']);
     button(shown, '取消')!.click();
     await closed();
+  });
+
+  describe('the person, loaded when the dialog opens', () => {
+    // Amy as the backend has her now: someone changed her roles since
+    // the list loaded.
+    const amyNow: User = { ...amy, email: 'amy.lin@example.com', roles: ['scrivener_staff'] };
+
+    it('checks the roles the person has now, and saves from them', async () => {
+      const shown = await open(amy, amyNow);
+      expect(checkbox(shown, '管理員').checked).toBe(false);
+      expect(checkbox(shown, '代書人員').checked).toBe(true);
+      expect(checkbox(shown, '租賃人員').checked).toBe(false);
+      checkbox(shown, '租賃人員').click();
+      const request = save(shown, amyId);
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual({ roles: ['scrivener_staff', 'leasing_staff'] });
+      request.flush(amyNow);
+      await closed();
+      expect(saved).toEqual([amyNow]);
+    });
+
+    it('shows the Email above the boxes, so two people of one name can be told apart', async () => {
+      const shown = await open(amy, amyNow);
+      const email = shown.querySelector('nz-descriptions');
+      expect(email?.querySelector('.ant-descriptions-item-label')?.textContent?.trim()).toBe(
+        'Email',
+      );
+      expect(email?.querySelector('.ant-descriptions-item-content')?.textContent?.trim()).toBe(
+        'amy.lin@example.com',
+      );
+      const blocks = [...shown.querySelector('app-dialog-form')!.children].map((c) =>
+        c.tagName.toLowerCase(),
+      );
+      expect(blocks).toEqual(['nz-descriptions', 'form']);
+      button(shown, '取消')!.click();
+      await closed();
+    });
+
+    it('is read-only when the backend no longer allows assigning roles', async () => {
+      const shown = await open(amy, { ...amyNow, allowedActions: [] });
+      expect(checkbox(shown, '代書人員').disabled).toBe(true);
+      await vi.waitFor(() => expect(footer(shown)).toEqual(['關閉']));
+      expect(button(shown, '儲存')).toBeUndefined();
+      button(shown, '關閉')!.click();
+      await closed();
+    });
+
+    it('offers 儲存 when the backend now allows it', async () => {
+      const shown = await open({ ...amy, allowedActions: [] }, amy);
+      expect(checkbox(shown, '管理員').disabled).toBe(false);
+      await vi.waitFor(() => expect(footer(shown)).toEqual(['取消', '儲存']));
+      button(shown, '取消')!.click();
+      await closed();
+    });
+
+    it('shows 載入中 until the person loads, with no boxes and no 儲存', async () => {
+      const { person, roles } = await openLoading(amy);
+      roles.flush(roleList);
+      const shown = await dialogShown();
+      // Rendered with the role list in: only the person is still loading.
+      TestBed.tick();
+      expect(shown.querySelector('app-view-state')?.textContent).toContain('載入中');
+      expect(shown.querySelector('input[type="checkbox"]')).toBeNull();
+      expect(shown.querySelector('nz-descriptions')).toBeNull();
+      expect(button(shown, '儲存')).toBeUndefined();
+      person.flush(amyNow);
+      await vi.waitFor(() => expect(checkbox(shown, '代書人員').checked).toBe(true));
+      await vi.waitFor(() => expect(footer(shown)).toEqual(['取消', '儲存']));
+      button(shown, '取消')!.click();
+      await closed();
+    });
+
+    it('shows not found when the person is gone, with no boxes and no 儲存', async () => {
+      const { person, roles } = await openLoading(amy);
+      roles.flush(roleList);
+      person.flush(
+        {
+          type: 'about:blank',
+          title: '找不到此人員',
+          status: 404,
+          code: 'platform.user_not_found',
+        },
+        { status: 404, statusText: 'Not Found', headers: problemHeaders },
+      );
+      const shown = await dialogShown();
+      await vi.waitFor(() =>
+        expect(shown.querySelector('app-view-state nz-result')?.textContent).toContain(
+          '找不到此人員',
+        ),
+      );
+      expect(shown.querySelector('input[type="checkbox"]')).toBeNull();
+      expect(button(shown, '儲存')).toBeUndefined();
+      button(shown, '關閉')!.click();
+      await closed();
+    });
+
+    it('shows the backend message when the person fails to load, with no 儲存', async () => {
+      const { person, roles } = await openLoading(amy);
+      roles.flush(roleList);
+      person.flush(
+        { type: 'about:blank', title: '系統忙碌中', status: 503, code: 'platform.unavailable' },
+        { status: 503, statusText: 'Unavailable', headers: problemHeaders },
+      );
+      const shown = await dialogShown();
+      await vi.waitFor(() =>
+        expect(shown.querySelector('app-view-state nz-alert')?.textContent).toContain('系統忙碌中'),
+      );
+      expect(shown.querySelector('app-view-state nz-result')).toBeNull();
+      expect(shown.querySelector('input[type="checkbox"]')).toBeNull();
+      expect(button(shown, '儲存')).toBeUndefined();
+      button(shown, '關閉')!.click();
+      await closed();
+    });
   });
 
   describe('a save for a person the dialog has left', () => {

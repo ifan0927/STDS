@@ -191,7 +191,8 @@ export class UserListPage {
     this.dialogForm.open({
       title: `指派角色：${user.displayName}`,
       content: UserRolesDialog,
-      data: user,
+      // Only the id: the dialog loads the person afresh (UserRolesDialog).
+      data: { id: user.id },
       saved: () => {
         this.message.success('已儲存');
         this.users.reload();
