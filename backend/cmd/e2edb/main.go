@@ -8,7 +8,8 @@
 // It refuses, before connecting, any database whose name does not end in
 // "_e2e": the development and test databases must never be dropped here.
 // It also refuses a name PostgreSQL would not take as written (longer
-// than an identifier may be, or holding NUL).
+// than an identifier may be, or holding NUL), and a URL naming more than
+// one server.
 package main
 
 import (
@@ -73,7 +74,25 @@ func e2eDatabase(url string) (*pgx.ConnConfig, error) {
 	if err := checkName(cfg.Database); err != nil {
 		return nil, err
 	}
+	if err := checkOneServer(cfg); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+// checkOneServer refuses a configuration that names more than one server
+// (several hosts or ports). pgx keeps the others as fallbacks, so this
+// command, the migrations, and the backend could each reach a different
+// server, and the database recreated here would not be the one tested.
+// A fallback to the same host and port is kept: sslmode=prefer, the
+// default, retries the same server without TLS that way.
+func checkOneServer(cfg *pgx.ConnConfig) error {
+	for _, f := range cfg.Fallbacks {
+		if f.Host != cfg.Host || f.Port != cfg.Port {
+			return fmt.Errorf("refusing the database URL: it names more than one server (%s:%d and %s:%d); the end-to-end database must name exactly one", cfg.Host, cfg.Port, f.Host, f.Port)
+		}
+	}
+	return nil
 }
 
 // checkName refuses a database name this command must not drop: one not

@@ -84,6 +84,35 @@ func TestE2EDatabaseRefusesNUL(t *testing.T) {
 	}
 }
 
+// The e2e database must be on one server: with fallback hosts, this
+// command and the migrations or the backend could reach different ones.
+func TestE2EDatabaseRefusesMoreThanOneServer(t *testing.T) {
+	refused := []string{
+		"postgres://u:p@h1:5432,h2:5432/stds_e2e",
+		"postgres://u:p@h1:5432,h2:5432/stds_e2e?sslmode=disable&target_session_attrs=read-write",
+		"postgres://u:p@h1:5432,h1:5433/stds_e2e?sslmode=disable",
+		"host=h1,h2 port=5432 user=u dbname=stds_e2e sslmode=disable",
+		"host=h1,h2 port=5432,5433 user=u dbname=stds_e2e",
+	}
+	for _, url := range refused {
+		_, err := e2eDatabase(url)
+		if err == nil || !strings.Contains(err.Error(), "more than one server") {
+			t.Errorf("e2eDatabase(%q) error = %v, want a refusal naming more than one server", url, err)
+		}
+	}
+	// sslmode=prefer (the default) adds a fallback to the same server
+	// without TLS; that is still one server.
+	for _, url := range []string{
+		"postgres://u:p@h1:5432/stds_e2e",
+		"postgres://u:p@h1:5432/stds_e2e?sslmode=prefer",
+		"host=h1 port=5432 user=u dbname=stds_e2e",
+	} {
+		if _, err := e2eDatabase(url); err != nil {
+			t.Errorf("e2eDatabase(%q) = %v, want it accepted", url, err)
+		}
+	}
+}
+
 // -check never connects: it succeeds for the e2e database even with no
 // server listening, and refuses the others.
 func TestRunCheckDoesNotConnect(t *testing.T) {
