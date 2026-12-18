@@ -6,8 +6,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzInputModule } from 'ng-zorro-antd/input';
-import { NzMessageService } from 'ng-zorro-antd/message';
-import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
+import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzSegmentedModule, NzSegmentedOption } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
@@ -18,7 +17,7 @@ import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform
 import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-query';
-import { readProblem } from '../../../core/problem';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListTable } from '../../../templates/list/list-table';
@@ -50,6 +49,7 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     NzFlexModule,
     NzIconModule,
     NzInputModule,
+    // Provides NzModalService to ConfirmDialog.
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
@@ -61,6 +61,7 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     PageBody,
     PageFrame,
   ],
+  providers: [ConfirmDialog],
   templateUrl: './user-list-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -68,8 +69,7 @@ export class UserListPage {
   private readonly api = inject(PlatformService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly modal = inject(NzModalService);
-  private readonly message = inject(NzMessageService);
+  private readonly confirmDialog = inject(ConfirmDialog);
   protected readonly currentUser = inject(CurrentUser);
 
   // The router binds each URL query parameter to the input of the same name;
@@ -170,23 +170,14 @@ export class UserListPage {
   }
 
   protected confirmDeactivate(user: User): void {
-    this.modal.confirm({
-      nzTitle: `確定要停用 ${user.displayName} 嗎？`,
-      nzContent: '停用後此人會立即被登出。',
-      nzOkText: '停用',
-      nzOkDanger: true,
-      nzCancelText: '取消',
-      nzOnOk: () => this.deactivate(user),
-    });
-  }
-
-  private deactivate(user: User): void {
-    this.api.deactivateUser(user.id).subscribe({
-      next: () => {
-        this.message.success(`已停用 ${user.displayName}`);
-        this.users.reload();
-      },
-      error: (error: unknown) => this.message.error(readProblem(error).message),
+    this.confirmDialog.open({
+      question: `確定要停用 ${user.displayName} 嗎？`,
+      consequence: '停用後此人會立即被登出。',
+      verb: '停用',
+      destructive: true,
+      request: () => this.api.deactivateUser(user.id),
+      success: `已停用 ${user.displayName}`,
+      done: () => this.users.reload(),
     });
   }
 
