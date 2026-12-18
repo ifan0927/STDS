@@ -252,5 +252,72 @@ describe('FormSubmission', () => {
       expect(form.controls.name.enabled).toBe(true);
       expect(serverErrors(form.controls.name)).toEqual(['名稱不正確']);
     });
+
+    // Another record starts as if the person had left the page: nothing
+    // of a's attempt is left to lock b or to resend from b. `rendered`
+    // false sends for b before the effects have run.
+    function expectAFreshRecord(
+      create: ReturnType<typeof creation>,
+      submission: FormSubmission<string>,
+      form: FormGroup<{ name: FormControl<string> }>,
+      rendered: boolean,
+    ) {
+      expect(submission.outcomeUnknown()).toBe(false);
+      expect(submission.formErrors()).toEqual([]);
+      if (rendered) {
+        TestBed.tick();
+        // What the page's template reads agrees.
+        expect(create.submission.outcomeUnknown()).toBe(false);
+        expect(form.controls.name.enabled).toBe(true);
+      }
+      submission.resend((result) => saved.push(result));
+      expect(requests).toHaveLength(1);
+      submission.send(
+        () => create.submission.submit({ name: 'Bob' }),
+        (result) => saved.push(result),
+      );
+      expect(requests).toHaveLength(2);
+      expect(create.sent[1].body).toEqual({ name: 'Bob' });
+      expect(create.sent[1].key).not.toBe(create.sent[0].key);
+    }
+
+    it("forgets the last record's unknown outcome", () => {
+      const create = creation();
+      const { record, form, submission } = setUp(create.submission);
+      submission.send(
+        () => create.submission.submit(form.getRawValue()),
+        (result) => saved.push(result),
+      );
+      requests[0].error(networkFailure);
+      expect(submission.outcomeUnknown()).toBe(true);
+      record.set('b');
+      expectAFreshRecord(create, submission, form, true);
+    });
+
+    // No effect runs between the steps: the answer arrives before the
+    // change of record has cancelled the request.
+    it('forgets an unknown outcome that arrives for the last record', () => {
+      const create = creation();
+      const { record, form, submission } = setUp(create.submission);
+      submission.send(
+        () => create.submission.submit(form.getRawValue()),
+        (result) => saved.push(result),
+      );
+      record.set('b');
+      requests[0].error(networkFailure);
+      expectAFreshRecord(create, submission, form, false);
+    });
+
+    it('forgets an unknown outcome that arrives for the last record, once rendered', () => {
+      const create = creation();
+      const { record, form, submission } = setUp(create.submission);
+      submission.send(
+        () => create.submission.submit(form.getRawValue()),
+        (result) => saved.push(result),
+      );
+      record.set('b');
+      requests[0].error(networkFailure);
+      expectAFreshRecord(create, submission, form, true);
+    });
   });
 });

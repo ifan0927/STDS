@@ -84,6 +84,17 @@ export class IdempotentSubmission<Body, Result> {
     return this.attempt(attempt, true);
   }
 
+  /**
+   * Forgets the attempt whose outcome is unknown, as leaving the page
+   * does: the next submit() is a new submission with a new key, and the
+   * person checks the list for the forgotten one. For a form that moves to
+   * another record (FormSubmission). Cancel the attempt's request first: an
+   * answer that still arrives would keep it again.
+   */
+  forget(): void {
+    this.unresolved.set(null);
+  }
+
   private attempt(attempt: Attempt<Body>, isResend: boolean): Observable<Result> {
     return this.send(attempt.body, attempt.key).pipe(
       tap({

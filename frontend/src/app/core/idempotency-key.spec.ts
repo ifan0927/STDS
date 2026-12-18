@@ -98,6 +98,18 @@ describe('IdempotentSubmission', () => {
     expect(sent[1].key).not.toBe(sent[0].key);
   });
 
+  it('uses a new key for the next submission after it forgets an unknown one', () => {
+    const { submission, sent, answerWith, answerOk } = setUp();
+    answerWith(networkFailure);
+    run(submission.submit({ name: 'Cat' }));
+    submission.forget();
+    expect(submission.outcomeUnknown()).toBe(false);
+    expect(() => submission.resend()).toThrow();
+    answerOk();
+    run(submission.submit({ name: 'Dan' }));
+    expect(sent[1].key).not.toBe(sent[0].key);
+  });
+
   // Every kind of failed answer, and what it means after a first attempt
   // (a new key) and after a resend (the key of an attempt whose outcome is
   // unknown). The rule and the reason for each row: outcomeIsUnknown.

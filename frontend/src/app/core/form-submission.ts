@@ -17,7 +17,7 @@ import { readProblem, showProblemOnForm } from './problem';
 /** What FormSubmission uses of a form's IdempotentSubmission. */
 export type Resendable<Result> = Pick<
   IdempotentSubmission<unknown, Result>,
-  'outcomeUnknown' | 'resend'
+  'outcomeUnknown' | 'resend' | 'forget'
 >;
 
 export interface FormSubmissionOptions<Resent> {
@@ -45,6 +45,7 @@ export interface FormSubmissionOptions<Resent> {
    * The form's IdempotentSubmission, for a create (ADR 0010). The page
    * sends its first attempt with send(() => idempotent.submit(body), ...);
    * while the outcome is unknown, send() refuses and only resend() sends.
+   * Moving to another record forgets an unknown outcome (forget()).
    */
   idempotent?: Resendable<Resent>;
 }
@@ -94,6 +95,12 @@ export interface FormSubmissionOptions<Resent> {
  * - When the outcome is unknown (IdempotentSubmission), the form stays
  *   locked and `formErrors` holds only the reason (outcomeUnknownReason),
  *   for the page's warning.
+ * - An unknown outcome belongs to the record it was sent for too. Moving
+ *   to another record forgets it, as leaving the page does: there the
+ *   fields follow canSave, resend() sends nothing, and send() is a new
+ *   submission with a new key. Otherwise b would stay locked, and a resend
+ *   on b would send a's form with a's key. The person checks the list for
+ *   a. An answer for a that arrives after the change is forgotten with it.
  * - On success the page's continuation runs: the short message and where
  *   to go are the page's (feedback.md), so they stay visible there. The
  *   form stays locked after a success: until the continuation has taken
@@ -105,11 +112,13 @@ export class FormSubmission<Resent = unknown> {
   readonly saving: Signal<boolean>;
   /** The last failed send's messages: above the form, or the reason in the outcome-unknown warning. */
   readonly formErrors: Signal<string[]>;
-  /** True while the last create may or may not have been saved; see IdempotentSubmission. */
+  /** True while this record's last create may or may not have been saved; see IdempotentSubmission. */
   readonly outcomeUnknown: Signal<boolean>;
 
   private readonly savingState: WritableSignal<boolean>;
   private readonly errorsState: WritableSignal<string[]>;
+  /** Whether a request has been sent for the record on screen: an unknown outcome is that record's. */
+  private readonly sentForRecord: WritableSignal<boolean>;
   private readonly editable: Signal<boolean>;
   /** Whether a request may be sent now: the backend allows saving, and none is in flight. */
   private readonly canSend: Signal<boolean>;
@@ -123,19 +132,27 @@ export class FormSubmission<Resent = unknown> {
     this.errorsState = linkedSignal<unknown, string[]>({ source: record, computation: () => [] });
     this.saving = this.savingState.asReadonly();
     this.formErrors = this.errorsState.asReadonly();
-    this.outcomeUnknown = computed(() => idempotent?.outcomeUnknown() ?? false);
+    // Another record has no unknown outcome from the moment it is shown,
+    // before the effect below forgets the last record's.
+    this.sentForRecord = linkedSignal({ source: record, computation: () => false });
+    this.outcomeUnknown = computed(
+      () => this.sentForRecord() && (idempotent?.outcomeUnknown() ?? false),
+    );
     this.editable = computed(() => canSave() && !this.saving() && !this.outcomeUnknown());
     this.canSend = computed(() => canSave() && !this.saving());
 
     // Lock and unlock the fields whenever anything applyEditable reads changes.
     effect(() => this.applyEditable());
-    // Cancel a request sent for another record. Only for another one: this
-    // effect's first run must not cancel a request sent before it.
+    // Cancel a request sent for another record, and forget its unknown
+    // outcome (see the class), including one its answer set after the
+    // record changed. Only for another one: this effect's first run must
+    // not cancel a request sent before it.
     effect(() => {
       const shown = record();
       untracked(() => {
         if (this.inFlight && this.inFlight.record !== shown) {
           this.cancel();
+          idempotent?.forget();
         }
       });
     });
@@ -152,13 +169,17 @@ export class FormSubmission<Resent = unknown> {
     if (!this.canSend() || this.outcomeUnknown()) {
       return;
     }
+    if (!this.sentForRecord()) {
+      // Another record's unknown outcome the effect has not forgotten yet.
+      this.options.idempotent?.forget();
+    }
     this.run(request(), saved);
   }
 
   /** Sends the create whose outcome is unknown again, unchanged (IdempotentSubmission.resend). */
   resend(saved: (result: Resent) => void): void {
     const { idempotent } = this.options;
-    if (!idempotent || !this.canSend() || !idempotent.outcomeUnknown()) {
+    if (!idempotent || !this.canSend() || !this.outcomeUnknown()) {
       return;
     }
     this.run(idempotent.resend(), saved);
@@ -168,6 +189,7 @@ export class FormSubmission<Resent = unknown> {
     // A request for another record the effect has not cancelled yet: one in flight at a time.
     this.cancel();
     this.savingState.set(true);
+    this.sentForRecord.set(true);
     // Lock now, not at the effect's next run (see the class).
     this.applyEditable();
     this.errorsState.set([]);
