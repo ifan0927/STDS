@@ -65,4 +65,33 @@ describe('fillOncePerRecord', () => {
     await settle();
     expect(filled).toEqual(['Amy', 'Bob', 'Amy']);
   });
+
+  // A resource with a defaultValue has a value while it loads: the
+  // default, not the record's.
+  it('waits for the record to load when the resource has a default', async () => {
+    const injector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const record = signal('a');
+    // Each load waits until the test answers it.
+    const answers: Record<string, (person: { name: string }) => void> = {};
+    runInInjectionContext(injector, () => {
+      const loaded = resource({
+        params: () => record(),
+        loader: ({ params }) => new Promise<{ name: string }>((r) => (answers[params] = r)),
+        defaultValue: { name: '(default)' },
+      });
+      fillOncePerRecord(record, loaded, ({ name }) => filled.push(name));
+    });
+    TestBed.tick();
+    expect(filled).toEqual([]);
+    answers['a'](people['a']);
+    await settle();
+    expect(filled).toEqual(['Amy']);
+
+    record.set('b');
+    TestBed.tick();
+    expect(filled).toEqual(['Amy']);
+    answers['b'](people['b']);
+    await settle();
+    expect(filled).toEqual(['Amy', 'Bob']);
+  });
 });

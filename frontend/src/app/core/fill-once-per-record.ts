@@ -8,9 +8,11 @@ import { effect, Resource, Signal, untracked } from '@angular/core';
  * typed and drop the backend's errors on the fields (setValue re-runs the
  * validators).
  *
- * `record` is the key `loaded` loads by (the form's FormSubmission record),
- * so a value read together with it belongs to it: a resource drops its
- * value the moment its params change. Call it in the constructor:
+ * `record` is the key `loaded` loads by (the form's FormSubmission record).
+ * Only a value `loaded` has loaded for its current params fills the form
+ * (status 'resolved', or 'local' after a set): the moment its params
+ * change a resource is 'loading' again, and one with a defaultValue still
+ * has a value then, the default. Call it in the constructor:
  *
  *   fillOncePerRecord(this.id, this.person, ({ email }) => this.form.setValue({ email }));
  */
@@ -23,7 +25,9 @@ export function fillOncePerRecord<T>(
   let shown: { record: unknown; filled: boolean } | undefined;
   effect(() => {
     const current = record();
-    const value = loaded.hasValue() ? loaded.value() : undefined;
+    const status = loaded.status();
+    const isLoaded = (status === 'resolved' || status === 'local') && loaded.hasValue();
+    const value = isLoaded ? loaded.value() : undefined;
     if (shown === undefined || shown.record !== current) {
       shown = { record: current, filled: false };
     }
