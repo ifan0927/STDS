@@ -13,7 +13,7 @@
 ## 決定
 
 - 後端處理 OpenID Connect 授權碼流程（`/auth/login`、`/auth/callback`、`/auth/logout`），使用 go-oidc 與 golang.org/x/oauth2，帶 state、nonce、PKCE。
-- 允許的網域以 `GOOGLE_ALLOWED_DOMAINS` 設定（可多個）；ID token 的 `hd` 與 email 網域都要在清單內，且 `email_verified` 為真。
+- 允許的網域以 `GOOGLE_ALLOWED_DOMAINS` 設定（可多個）；ID token 的 `hd` 與 email 網域都要在清單內，且 `email_verified` 為真。email 含控制字元時以 `platform.login_failed` 拒絕，這項檢查在修剪空白與網域檢查之前，對 Google 與測試替身都一樣；名稱的控制字元直接刪除（[0018](0018-人員管理的權限與帳號規則.md)）。
 - 任何允許網域的帳號第一次登入時自動建立使用者，**沒有任何角色**；由管理員指派角色。
 - 登入、session 檢查、登出與替身都是 application 層的例外操作（見 0011）；api 層只處理 cookie、轉址與日誌。
 - 第一個管理員：`BOOTSTRAP_ADMIN_EMAILS` 列出的人登入時，若資料庫中沒有完成紀錄（`platform_admin_bootstrap`，最多一列），在同一個交易寫入完成紀錄、給予 `admin` 並寫稽核紀錄（執行者 `system:bootstrap`）。此機制只生效一次：同時登入時只有一人取得；之後即使所有管理員都被停用或移除，也不再自動授權。判斷只看完成紀錄，不看目前有沒有管理員。恢復方式日後另做管理指令。
