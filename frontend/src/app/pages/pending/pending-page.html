@@ -1,0 +1,15 @@
+<main>
+  <nz-result
+    nzStatus="warning"
+    nzTitle="帳號待開通"
+    nzSubTitle="你已登入，但還沒有任何權限。請聯絡管理員為你開通，開通後按「重新檢查」即可進入系統。"
+  >
+    <div nz-result-extra>
+      <div nz-flex nzJustify="center" nzGap="middle">
+        <!-- A full page load reads /me again, so newly given roles take effect. -->
+        <a nz-button nzType="primary" href="/">重新檢查</a>
+        <app-logout-button />
+      </div>
+    </div>
+  </nz-result>
+</main>

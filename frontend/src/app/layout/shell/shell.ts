@@ -1,0 +1,34 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { NzFlexModule } from 'ng-zorro-antd/flex';
+import { NzIconModule } from 'ng-zorro-antd/icon';
+import { NzLayoutModule } from 'ng-zorro-antd/layout';
+import { NzMenuModule } from 'ng-zorro-antd/menu';
+import { NzTagModule } from 'ng-zorro-antd/tag';
+
+import { CurrentUser } from '../../core/current-user';
+import { LogoutButton } from '../logout-button/logout-button';
+
+/**
+ * The frame around every screen after login: the menu on the left, the
+ * person and the logout button at the top, the screen itself in the middle.
+ * A menu item appears only when the backend allows its list action.
+ */
+@Component({
+  selector: 'app-shell',
+  imports: [
+    RouterLink,
+    RouterOutlet,
+    NzFlexModule,
+    NzIconModule,
+    NzLayoutModule,
+    NzMenuModule,
+    NzTagModule,
+    LogoutButton,
+  ],
+  templateUrl: './shell.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class Shell {
+  protected readonly user = inject(CurrentUser);
+}

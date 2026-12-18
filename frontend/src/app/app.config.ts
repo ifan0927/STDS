@@ -1,10 +1,26 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import {
+  GoogleOutline,
+  LogoutOutline,
+  TeamOutline,
+  UserOutline,
+} from '@ant-design/icons-angular/icons';
+import { provideNzI18n, zh_TW } from 'ng-zorro-antd/i18n';
+import { provideNzIcons } from 'ng-zorro-antd/icon';
+
 import { routes } from './app.routes';
+import { unauthorizedInterceptor } from './core/unauthorized-interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes)
-  ]
+    // Component input binding passes route and query parameters to page inputs.
+    provideRouter(routes, withComponentInputBinding()),
+    provideHttpClient(withInterceptors([unauthorizedInterceptor])),
+    provideNzI18n(zh_TW),
+    // Only the icons the screens use, so the others stay out of the bundle.
+    provideNzIcons([GoogleOutline, LogoutOutline, TeamOutline, UserOutline]),
+  ],
 };

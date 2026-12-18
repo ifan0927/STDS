@@ -1,0 +1,18 @@
+<main>
+  <nz-result nzStatus="info" nzTitle="STDS 營運系統" nzSubTitle="請使用公司的 Google 帳號登入。">
+    @if (error(); as code) {
+      <div nz-result-content>
+        <nz-alert
+          nzType="error"
+          nzShowIcon
+          nzMessage="登入失敗，請再試一次。如果仍然失敗，請把錯誤代碼告訴管理員。"
+          nzDescription="錯誤代碼：{{ code }}"
+        />
+      </div>
+    }
+    <div nz-result-extra>
+      <!-- A plain link: the browser leaves the app for the backend's login flow. -->
+      <a nz-button nzType="primary" href="/auth/login"><nz-icon nzType="google" />以 Google 登入</a>
+    </div>
+  </nz-result>
+</main>

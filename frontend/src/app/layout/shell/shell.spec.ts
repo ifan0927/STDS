@@ -1,0 +1,54 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { LogoutOutline, TeamOutline, UserOutline } from '@ant-design/icons-angular/icons';
+import { provideNzIcons } from 'ng-zorro-antd/icon';
+import { firstValueFrom } from 'rxjs';
+
+import type { Me } from '../../api/generated/client/model';
+import { CurrentUser } from '../../core/current-user';
+import { Shell } from './shell';
+
+describe('Shell', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideNzIcons([LogoutOutline, TeamOutline, UserOutline]),
+      ],
+    });
+  });
+
+  // Logs `me` in, renders the shell, and returns its text.
+  async function renderFor(me: Me): Promise<string> {
+    const loaded = firstValueFrom(TestBed.inject(CurrentUser).load());
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/me').flush(me);
+    await loaded;
+    const fixture = TestBed.createComponent(Shell);
+    await fixture.whenStable();
+    return (fixture.nativeElement as HTMLElement).textContent ?? '';
+  }
+
+  const amy: Me = {
+    userId: 'u1',
+    email: 'amy@example.com',
+    displayName: 'Amy',
+    roles: ['admin'],
+    allowedActions: ['platform.user.list'],
+  };
+
+  it('shows the person and the 人員管理 menu item when the backend allows the list', async () => {
+    const text = await renderFor(amy);
+    expect(text).toContain('Amy');
+    expect(text).toContain('人員管理');
+    expect(text).toContain('登出');
+  });
+
+  it('hides 人員管理 when the backend does not allow the list', async () => {
+    const text = await renderFor({ ...amy, roles: ['leasing_staff'], allowedActions: [] });
+    expect(text).not.toContain('人員管理');
+  });
+});
