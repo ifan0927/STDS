@@ -37,8 +37,6 @@ For agents working in this repository. Only what cannot be read from the code or
 ## Working with other agents
 
 - One work item or story at a time.
-- When a coordinator delegates to you, do not start other agents.
-- Only Claude Code implements here. Paseo starts Codex with its own sandbox setting, which bypasses `.codex/config.toml`, so the read-only paths are not enforced for it.
-- Codex reviews only, in its own worktree. Do not edit files or push; report findings to the coordinator.
-- Cross-review is done by the other vendor's model and changes nothing. Check the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
+- Claude Code implements. Codex only reviews, started directly in a terminal with the read-only `stds-review` permission profile (choose it with `/permissions`).
+- Cross-review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
 - While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.

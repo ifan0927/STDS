@@ -14,7 +14,7 @@
 #
 # Applies only when Codex is started directly. Paseo passes its own sandbox
 # setting (workspace-write for its auto mode), which overrides these
-# profiles, so Codex agents started by Paseo do not get these rules.
+# profiles, so do not run Codex for this repository through Paseo.
 #
 # Not covered: test files (*_test.go, *.spec.ts, *.e2e.ts) and the
 # other single files listed in .github/CODEOWNERS. Review guards those.
