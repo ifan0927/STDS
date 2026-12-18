@@ -8,6 +8,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import { firstValueFrom } from 'rxjs';
 
 import type { Me, User, UserAction } from '../../../api/generated/client/model';
@@ -381,5 +382,70 @@ describe('UserListPage', () => {
     clickText(await confirmDialog(), 'button', '取消');
     await vi.waitFor(() => expect(document.querySelector('.ant-modal-confirm')).toBeNull());
     http.expectNone('/api/v1/users/id-Bob/deactivate');
+  });
+
+  // The roles dialog, once its boxes have loaded; it renders outside the page.
+  async function rolesDialog(): Promise<Element> {
+    const roles = await vi.waitFor(() => http.expectOne('/api/v1/roles'));
+    roles.flush({
+      items: [
+        { code: 'admin', name: '管理員' },
+        { code: 'leasing_staff', name: '租賃人員' },
+      ],
+    });
+    return vi.waitFor(() => {
+      const dialog = document.querySelector('.ant-modal');
+      if (!dialog?.querySelector('input[type="checkbox"]')) throw new Error('no roles dialog');
+      return dialog;
+    });
+  }
+
+  it('assigns roles in a dialog from the row, then says 已儲存 and reloads in place', async () => {
+    const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+    await open('/users?page=2&q=a&sort=-createdAt');
+    await answerList(
+      [
+        person('Amy', ['platform.user.assign_roles']),
+        person('Bob', ['platform.user.assign_roles']),
+      ],
+      45,
+    );
+
+    const bobRow = [...page().querySelectorAll('tbody tr')].find((r) =>
+      r.textContent?.includes('bob@example.com'),
+    )!;
+    clickText(bobRow, 'button', '角色');
+    const dialog = await rolesDialog();
+    expect(dialog.querySelector('.ant-modal-title')?.textContent?.trim()).toBe('指派角色：Bob');
+    clickText(dialog, 'label', '管理員');
+    clickText(dialog, 'button', '儲存');
+    const assign = http.expectOne('/api/v1/users/id-Bob/roles');
+    expect(assign.request.method).toBe('PUT');
+    expect(assign.request.body).toEqual({ roles: ['leasing_staff'] });
+    expect(success).not.toHaveBeenCalled();
+    assign.flush({ ...person('Bob', ['platform.user.assign_roles']), roles: ['leasing_staff'] });
+
+    // The same page of the same list, without navigating.
+    expect(await answerList([person('Bob', [])], 45)).toEqual({
+      page: '2',
+      pageSize: '20',
+      sort: '-createdAt',
+      q: 'a',
+    });
+    expect(success).toHaveBeenCalledWith('已儲存');
+    expect(TestBed.inject(Router).url).toBe('/users?page=2&q=a&sort=-createdAt');
+    await vi.waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
+  });
+
+  it('neither reloads nor says anything when the roles dialog closes without a save', async () => {
+    const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+    await open('/users');
+    await answerList([person('Bob', ['platform.user.assign_roles'])]);
+    clickText(page(), 'tbody button', '角色');
+    clickText(await rolesDialog(), 'button', '取消');
+    await vi.waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
+    // afterEach's verify fails on a GET /users the test did not answer.
+    http.expectNone((r) => r.url === '/api/v1/users');
+    expect(success).not.toHaveBeenCalled();
   });
 });

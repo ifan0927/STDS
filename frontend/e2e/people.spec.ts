@@ -30,17 +30,19 @@ test('an administrator creates a person, who is listed as pending activation', a
   await expect(row.getByRole('cell', { name: '待開通', exact: true })).toBeVisible();
 });
 
-test('an administrator assigns a role on the roles page', async ({ page, people }) => {
+test('an administrator assigns a role in the roles dialog', async ({ page, people }) => {
   const email = uniqueEmail('roles');
   await people.create({ email, displayName: '指派角色' });
 
   await page.goto(peopleListOf(email));
-  await rowOf(page, email).getByRole('link', { name: '角色' }).click();
-  await expect(page.getByRole('heading', { name: '指派角色' })).toBeVisible();
-  await page.getByRole('checkbox', { name: '租賃員工' }).check();
-  await page.getByRole('button', { name: '儲存' }).click();
+  await rowOf(page, email).getByRole('button', { name: '角色' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('指派角色：指派角色', { exact: true })).toBeVisible();
+  await dialog.getByRole('checkbox', { name: '租賃員工' }).check();
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toBeHidden();
 
-  // Back on the same filtered list.
+  // Still on the same filtered list, which reloaded in place.
   await expect(page).toHaveURL(
     (url) => url.pathname === '/users' && url.searchParams.get('q') === email,
   );

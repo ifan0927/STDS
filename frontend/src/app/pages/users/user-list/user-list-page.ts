@@ -6,6 +6,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzSegmentedModule, NzSegmentedOption } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
@@ -18,12 +19,14 @@ import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-query';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { DialogForm } from '../../../templates/dialog-form/dialog-form';
 import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { UserRolesDialog } from '../user-roles/user-roles-dialog';
 import {
   readSort,
   readUserListQuery,
@@ -49,7 +52,7 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     NzFlexModule,
     NzIconModule,
     NzInputModule,
-    // Provides NzModalService to ConfirmDialog.
+    // Provides NzModalService to ConfirmDialog and DialogForm.
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
@@ -61,7 +64,7 @@ type SortColumn = 'displayName' | 'email' | 'createdAt';
     PageBody,
     PageFrame,
   ],
-  providers: [ConfirmDialog],
+  providers: [ConfirmDialog, DialogForm],
   templateUrl: './user-list-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -70,6 +73,8 @@ export class UserListPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly confirmDialog = inject(ConfirmDialog);
+  private readonly dialogForm = inject(DialogForm);
+  private readonly message = inject(NzMessageService);
   protected readonly currentUser = inject(CurrentUser);
 
   // The router binds each URL query parameter to the input of the same name;
@@ -178,6 +183,19 @@ export class UserListPage {
       request: () => this.api.deactivateUser(user.id),
       success: `已停用 ${user.displayName}`,
       done: () => this.users.reload(),
+    });
+  }
+
+  /** 指派角色 in a dialog; after a save the list reloads in place, with its query. */
+  protected assignRoles(user: User): void {
+    this.dialogForm.open({
+      title: `指派角色：${user.displayName}`,
+      content: UserRolesDialog,
+      data: user,
+      saved: () => {
+        this.message.success('已儲存');
+        this.users.reload();
+      },
     });
   }
 

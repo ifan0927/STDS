@@ -104,14 +104,15 @@
                     >
                   }
                   @if (allows(user, 'platform.user.assign_roles')) {
-                    <a
+                    <button
                       nz-button
                       nzType="link"
                       nzSize="small"
-                      [routerLink]="['/users', user.id, 'roles']"
-                      queryParamsHandling="preserve"
-                      >角色</a
+                      type="button"
+                      (click)="assignRoles(user)"
                     >
+                      角色
+                    </button>
                   }
                   @if (allows(user, 'platform.user.deactivate')) {
                     <button
