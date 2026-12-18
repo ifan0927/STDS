@@ -4,7 +4,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -21,6 +20,7 @@ import { NzSpinModule } from 'ng-zorro-antd/spin';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { Role } from '../../../api/generated/client/model';
+import { pathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
 
@@ -51,8 +51,8 @@ export class UserRolesPage {
   private readonly router = inject(Router);
   private readonly message = inject(NzMessageService);
 
-  /** The `:id` route parameter. */
-  readonly id = input.required<string>();
+  /** The `:id` path parameter; this page's route always has one. */
+  private readonly id = pathParam('id');
 
   protected readonly person = rxResource({
     params: () => this.id(),
@@ -98,10 +98,15 @@ export class UserRolesPage {
   }
 
   protected save(): void {
+    // The person on screen; 儲存 shows only once they have loaded.
+    if (!this.person.hasValue()) {
+      return;
+    }
+    const { id } = this.person.value();
     this.saving.set(true);
     this.formErrors.set([]);
     // The full set of checked roles: the contract replaces, it does not add.
-    this.api.assignUserRoles(this.id(), this.form.getRawValue()).subscribe({
+    this.api.assignUserRoles(id, this.form.getRawValue()).subscribe({
       next: () => {
         this.message.success('已儲存');
         void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });

@@ -4,7 +4,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -25,6 +24,7 @@ import {
 } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { IdempotencyKey } from '../../../core/idempotency-key';
+import { pathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
 
@@ -54,8 +54,8 @@ export class UserFormPage {
   private readonly message = inject(NzMessageService);
   private readonly currentUser = inject(CurrentUser);
 
-  /** The `:id` route parameter; absent on /users/new. */
-  readonly id = input<string>();
+  /** The `:id` path parameter; undefined on /users/new. */
+  private readonly id = pathParam('id');
   protected readonly isNew = computed(() => this.id() === undefined);
 
   // Stays idle (nothing to load) on /users/new.

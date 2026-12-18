@@ -47,8 +47,8 @@ describe('UserRolesPage', () => {
   afterEach(() => http.verify());
 
   // Opens the page for `person` and answers its two requests.
-  async function open(person: User): Promise<void> {
-    await harness.navigateByUrl(`/users/${person.id}/roles?q=a`);
+  async function open(person: User, query = 'q=a'): Promise<void> {
+    await harness.navigateByUrl(`/users/${person.id}/roles?${query}`);
     http.expectOne(`/api/v1/users/${person.id}`).flush(person);
     http.expectOne('/api/v1/roles').flush({
       items: [
@@ -142,6 +142,14 @@ describe('UserRolesPage', () => {
     const rolesItem = page().querySelector('nz-form-item')!.textContent;
     expect(rolesItem).toContain('角色不存在');
     expect(rolesItem).toContain('角色不能同時指派');
+  });
+
+  it('takes the person from the path, never from an ?id= query parameter', async () => {
+    // open() expects GET /users/id-amy; afterEach fails on any request for id-bob.
+    await open(amy, 'id=id-bob');
+    saveButton()!.click();
+    http.expectOne('/api/v1/users/id-amy/roles').flush(amy);
+    await harness.fixture.whenStable();
   });
 
   it('is read-only when the backend does not allow assigning roles', async () => {

@@ -181,6 +181,33 @@ describe('UserFormPage', () => {
     });
   });
 
+  it('stays a create page when the address has an ?id= query parameter', async () => {
+    await harness.navigateByUrl('/users/new?id=id-amy');
+    // An `id` taken from the query would load that person and save with PUT.
+    http.expectNone('/api/v1/users/id-amy');
+    expect(page().querySelector('h1')?.textContent).toBe('新增人員');
+    type('Email', 'cat@example.com');
+    type('顯示名稱', 'Cat');
+    const request = save('/api/v1/users');
+    expect(request.request.method).toBe('POST');
+    request.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+  });
+
+  it('edits the person in the path, never one named by an ?id= query parameter', async () => {
+    await harness.navigateByUrl('/users/id-amy/edit?id=id-bob');
+    http.expectOne('/api/v1/users/id-amy').flush(amy);
+    await harness.fixture.whenStable();
+    const request = save('/api/v1/users/id-amy');
+    expect(request.request.method).toBe('PUT');
+    request.flush(amy);
+  });
+
+  it('loads the next person when the address moves to them', async () => {
+    await edit(amy);
+    await edit({ ...amy, id: 'id-bob', displayName: 'Bob' });
+    expect(field('顯示名稱').value).toBe('Bob');
+  });
+
   it('locks the email of a person who has logged in', async () => {
     await edit(amy);
     expect(field('Email').disabled).toBe(true);

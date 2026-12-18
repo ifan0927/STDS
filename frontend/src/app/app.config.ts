@@ -17,7 +17,8 @@ import { unauthorizedInterceptor } from './core/unauthorized-interceptor';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    // Component input binding passes route and query parameters to page inputs.
+    // Component input binding hands query parameters to page inputs. Pages
+    // read path parameters with pathParam instead; core/path-param.ts says why.
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([unauthorizedInterceptor])),
     provideNzI18n(zh_TW),
