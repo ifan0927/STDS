@@ -137,7 +137,8 @@ func TestStaticStaysInsideDir(t *testing.T) {
 }
 
 // The backend's own addresses keep their answers: the API's Problem 404,
-// and no index.html for unknown /auth/ addresses.
+// and no index.html for unknown /auth/ addresses or /api/ addresses the
+// mux did not recognize as such.
 func TestStaticKeepsBackendRoutes(t *testing.T) {
 	h := staticServer(t, staticDir(t))
 	for _, target := range []string{"/api/v1/nope", "/api/nope"} {
@@ -149,7 +150,12 @@ func TestStaticKeepsBackendRoutes(t *testing.T) {
 			t.Errorf("GET %s problem code = %q, want platform.route_not_found", target, p.Code)
 		}
 	}
-	for _, target := range []string{"/auth/nope", "/auth/login", "/auth"} {
+	// Escaped slashes and letters get past the mux's /api/ routes to the
+	// static handler; it must still not answer them with the frontend.
+	for _, target := range []string{
+		"/auth/nope", "/auth/login", "/auth",
+		"/api%2Fnope", "/%61pi%2Fv1%2Fme", "/x%2F..%2Fapi%2Fnope",
+	} {
 		rec := get(h, http.MethodGet, target)
 		if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), indexPage) {
 			t.Errorf("GET %s = %d %q, want 404 without index.html", target, rec.Code, rec.Body)
