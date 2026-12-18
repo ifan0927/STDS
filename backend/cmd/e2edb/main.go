@@ -7,6 +7,8 @@
 //
 // It refuses, before connecting, any database whose name does not end in
 // "_e2e": the development and test databases must never be dropped here.
+// It also refuses a name PostgreSQL would not take as written (longer
+// than an identifier may be, or holding NUL).
 package main
 
 import (
@@ -23,6 +25,11 @@ import (
 
 // e2eSuffix ends the name of every database this command may drop.
 const e2eSuffix = "_e2e"
+
+// maxIdentifierBytes is the longest identifier PostgreSQL keeps
+// (NAMEDATALEN-1). It truncates a longer one silently, so a name ending in
+// e2eSuffix could drop the database named by its first 63 bytes.
+const maxIdentifierBytes = 63
 
 func main() {
 	check := flag.Bool("check", false, "only check that the URL names an end-to-end test database")
@@ -63,11 +70,28 @@ func e2eDatabase(url string) (*pgx.ConnConfig, error) {
 	if err != nil {
 		return nil, errors.New("the database URL does not parse") // the message may hold the password
 	}
-	name := cfg.Database
-	if len(name) <= len(e2eSuffix) || !strings.HasSuffix(name, e2eSuffix) {
-		return nil, fmt.Errorf("refusing database %q: only a database whose name ends in %q is recreated for end-to-end tests", name, e2eSuffix)
+	if err := checkName(cfg.Database); err != nil {
+		return nil, err
 	}
 	return cfg, nil
+}
+
+// checkName refuses a database name this command must not drop: one not
+// ending in e2eSuffix, or one PostgreSQL would not take as written.
+func checkName(name string) error {
+	if len(name) <= len(e2eSuffix) || !strings.HasSuffix(name, e2eSuffix) {
+		return fmt.Errorf("refusing database %q: only a database whose name ends in %q is recreated for end-to-end tests", name, e2eSuffix)
+	}
+	// The limit is in bytes, not characters.
+	if len(name) > maxIdentifierBytes {
+		return fmt.Errorf("refusing database %q: the name is %d bytes, and PostgreSQL would cut it to %d, which may name another database", name, len(name), maxIdentifierBytes)
+	}
+	// pgx rejects NUL in a URL or keyword/value string today; this does
+	// not depend on that.
+	if strings.ContainsRune(name, 0) {
+		return fmt.Errorf("refusing database %q: the name contains NUL", name)
+	}
+	return nil
 }
 
 // recreate drops the database cfg names and creates it again, empty and
