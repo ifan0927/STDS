@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { FormGroup } from '@angular/forms';
+import { AbstractControl, FormGroup } from '@angular/forms';
 
 import { Problem } from '../api/generated/zod/stdsApi.schemas.zod';
 
@@ -55,6 +55,16 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
     }
   }
   return [problem.message, ...unmatched];
+}
+
+/**
+ * The backend's message that showProblemOnForm put on this control, or ''
+ * when there is none. Templates show it as the field's error:
+ * `<nz-form-control [nzErrorTip]="serverError(form.controls.email)">`.
+ */
+export function serverError(control: AbstractControl): string {
+  const message: unknown = control.errors?.['server'];
+  return typeof message === 'string' ? message : '';
 }
 
 // The backend writes array items as `items[0].amount`; Angular finds the

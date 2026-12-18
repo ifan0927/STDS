@@ -16,6 +16,9 @@ const home = () => {
   );
 };
 
+// 新增人員 and 編輯人員 are one page.
+const userForm = () => import('./pages/users/user-form/user-form-page').then((m) => m.UserFormPage);
+
 // Pages load on first visit (loadComponent), so each new screen adds to
 // its own file instead of to what every visitor downloads up front.
 export const routes: Routes = [
@@ -41,6 +44,16 @@ export const routes: Routes = [
         title: '人員管理 | STDS',
         loadComponent: () =>
           import('./pages/users/user-list/user-list-page').then((m) => m.UserListPage),
+      },
+      {
+        path: 'users/new',
+        title: '新增人員 | STDS',
+        loadComponent: userForm,
+      },
+      {
+        path: 'users/:id/edit',
+        title: '編輯人員 | STDS',
+        loadComponent: userForm,
       },
     ],
   },

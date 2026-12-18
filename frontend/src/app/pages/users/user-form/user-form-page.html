@@ -1,0 +1,48 @@
+<h1>{{ isNew() ? '新增人員' : '編輯人員' }}</h1>
+
+@if (person.isLoading()) {
+  <nz-spin nzSimple nzTip="載入中" />
+} @else if (person.error(); as error) {
+  <app-load-error [error]="error" />
+} @else {
+  @for (message of formErrors(); track $index) {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+  }
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <nz-form-item>
+      <nz-form-label nzFor="email">Email</nz-form-label>
+      <nz-form-control
+        [nzErrorTip]="serverError(form.controls.email)"
+        [nzExtra]="emailLocked() ? '已登入過的人員，email 隨 Google 帳號同步，無法修改' : ''"
+      >
+        <!-- attr.maxlength: a plain HTML limit, not an Angular validator. -->
+        <input
+          nz-input
+          id="email"
+          type="email"
+          autocomplete="off"
+          formControlName="email"
+          [attr.maxlength]="emailMax"
+        />
+      </nz-form-control>
+    </nz-form-item>
+    <nz-form-item>
+      <nz-form-label nzFor="displayName">顯示名稱</nz-form-label>
+      <nz-form-control [nzErrorTip]="serverError(form.controls.displayName)">
+        <input
+          nz-input
+          id="displayName"
+          autocomplete="off"
+          formControlName="displayName"
+          [attr.maxlength]="displayNameMax"
+        />
+      </nz-form-control>
+    </nz-form-item>
+    <div nz-flex nzGap="small">
+      @if (canSave()) {
+        <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">儲存</button>
+      }
+      <a nz-button routerLink="/users" queryParamsHandling="preserve">返回清單</a>
+    </div>
+  </form>
+}

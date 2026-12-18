@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
 
-import { readProblem, showProblemOnForm } from './problem';
+import { readProblem, serverError, showProblemOnForm } from './problem';
 
 function problemResponse(body: object): HttpErrorResponse {
   return new HttpErrorResponse({
@@ -88,5 +88,21 @@ describe('showProblemOnForm', () => {
     });
     form.controls.email.setValue('b@example.com');
     expect(form.controls.email.errors).toBeNull();
+  });
+});
+
+describe('serverError', () => {
+  it('is the message showProblemOnForm put on the control', () => {
+    const form = new FormGroup({ email: new FormControl('') });
+    showProblemOnForm(form, {
+      message: '資料有誤',
+      fieldErrors: [{ field: 'email', message: 'email 已被使用' }],
+    });
+    expect(serverError(form.controls.email)).toBe('email 已被使用');
+  });
+
+  it('is empty for a control without one', () => {
+    const control = new FormControl('', { validators: Validators.required });
+    expect(serverError(control)).toBe('');
   });
 });

@@ -1,0 +1,210 @@
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { firstValueFrom } from 'rxjs';
+
+import type { Me, User } from '../../../api/generated/client/model';
+import { CurrentUser } from '../../../core/current-user';
+import { UserFormPage } from './user-form-page';
+
+@Component({ template: '' })
+class Elsewhere {}
+
+const admin: Me = {
+  userId: 'u0',
+  email: 'boss@example.com',
+  displayName: 'Boss',
+  roles: ['admin'],
+  allowedActions: ['platform.user.list', 'platform.user.create'],
+};
+
+const amy: User = {
+  id: 'id-amy',
+  email: 'amy@example.com',
+  displayName: 'Amy',
+  status: 'active',
+  roles: [],
+  createdAt: '2026-12-18T03:35:00Z',
+  allowedActions: ['platform.user.update'],
+  emailEditable: false,
+};
+
+const problemHeaders = { 'Content-Type': 'application/problem+json' };
+
+describe('UserFormPage', () => {
+  let http: HttpTestingController;
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            { path: 'users/new', component: UserFormPage },
+            { path: 'users/:id/edit', component: UserFormPage },
+            { path: '**', component: Elsewhere },
+          ],
+          withComponentInputBinding(),
+        ),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const loaded = firstValueFrom(TestBed.inject(CurrentUser).load());
+    http.expectOne('/api/v1/me').flush(admin);
+    await loaded;
+    harness = await RouterTestingHarness.create();
+  });
+
+  afterEach(() => http.verify());
+
+  // Opens /users/:id/edit and answers GET /users/:id with `person`.
+  async function edit(person: User): Promise<void> {
+    await harness.navigateByUrl(`/users/${person.id}/edit`);
+    http.expectOne(`/api/v1/users/${person.id}`).flush(person);
+    await harness.fixture.whenStable();
+  }
+
+  function page(): HTMLElement {
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  function field(label: string): HTMLInputElement {
+    const labelElement = [...page().querySelectorAll('label')].find(
+      (l) => l.textContent?.trim() === label,
+    );
+    return page().querySelector<HTMLInputElement>(`#${labelElement?.htmlFor}`)!;
+  }
+
+  // The form item (label, input, and error message) around a field.
+  function formItem(label: string): HTMLElement {
+    return field(label).closest<HTMLElement>('nz-form-item')!;
+  }
+
+  function type(label: string, value: string): void {
+    const input = field(label);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  function saveButton(): HTMLButtonElement | undefined {
+    return [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === '儲存');
+  }
+
+  // Presses 儲存 and returns the request it sends to `url`.
+  function save(url: string): TestRequest {
+    saveButton()!.click();
+    return http.expectOne(url);
+  }
+
+  describe('new person', () => {
+    beforeEach(async () => {
+      await harness.navigateByUrl('/users/new?page=2');
+      type('Email', 'cat@example.com');
+      type('顯示名稱', 'Cat');
+    });
+
+    it('sends the same Idempotency-Key again after a network failure', async () => {
+      const first = save('/api/v1/users');
+      expect(first.request.method).toBe('POST');
+      expect(first.request.body).toEqual({ email: 'cat@example.com', displayName: 'Cat' });
+      const key = first.request.headers.get('Idempotency-Key');
+      expect(key).toBeTruthy();
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+      expect(page().textContent).toContain('無法連線到伺服器');
+
+      const retry = save('/api/v1/users');
+      expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+      retry.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
+      await harness.fixture.whenStable();
+      // Back to the list it came from.
+      expect(TestBed.inject(Router).url).toBe('/users?page=2');
+
+      // The next person is a new request with a new key.
+      await harness.navigateByUrl('/users/new');
+      type('Email', 'dan@example.com');
+      type('顯示名稱', 'Dan');
+      const next = save('/api/v1/users');
+      expect(next.request.headers.get('Idempotency-Key')).not.toBe(key);
+      next.flush({ ...amy, id: 'id-dan' }, { status: 201, statusText: 'Created' });
+    });
+
+    it('shows each field error next to its field and the title above the form', async () => {
+      save('/api/v1/users').flush(
+        {
+          type: 'about:blank',
+          title: '資料有誤',
+          status: 422,
+          code: 'platform.invalid_input',
+          errors: [{ field: 'email', code: 'platform.email_taken', message: 'email 已被使用' }],
+        },
+        { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(formItem('Email').textContent).toContain('email 已被使用');
+      expect(formItem('顯示名稱').textContent).not.toContain('email 已被使用');
+      expect(page().querySelector('nz-alert')?.textContent).toContain('資料有誤');
+    });
+  });
+
+  it('locks the email of a person who has logged in', async () => {
+    await edit(amy);
+    expect(field('Email').disabled).toBe(true);
+    expect(formItem('Email').textContent).toContain(
+      '已登入過的人員，email 隨 Google 帳號同步，無法修改',
+    );
+    expect(field('顯示名稱').disabled).toBe(false);
+  });
+
+  it('lets the email change before the person first logs in', async () => {
+    await edit({ ...amy, status: 'pending', emailEditable: true });
+    expect(field('Email').disabled).toBe(false);
+    expect(page().textContent).not.toContain('無法修改');
+  });
+
+  it('saves changes with PUT, including the locked email', async () => {
+    await edit(amy);
+    type('顯示名稱', 'Amy Lin');
+    const request = save('/api/v1/users/id-amy');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ email: 'amy@example.com', displayName: 'Amy Lin' });
+    expect(request.request.headers.has('Idempotency-Key')).toBe(false);
+    request.flush({ ...amy, displayName: 'Amy Lin' });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/users');
+  });
+
+  it('is read-only when the backend does not allow updating the person', async () => {
+    await edit({ ...amy, allowedActions: [], emailEditable: true });
+    expect(field('Email').disabled).toBe(true);
+    expect(field('顯示名稱').disabled).toBe(true);
+    expect(saveButton()).toBeUndefined();
+  });
+
+  it('says so when the person does not exist', async () => {
+    await harness.navigateByUrl('/users/id-gone/edit');
+    http
+      .expectOne('/api/v1/users/id-gone')
+      .flush(
+        {
+          type: 'about:blank',
+          title: '找不到此人員',
+          status: 404,
+          code: 'platform.user_not_found',
+        },
+        { status: 404, statusText: 'Not Found', headers: problemHeaders },
+      );
+    await harness.fixture.whenStable();
+    expect(page().textContent).toContain('找不到此人員');
+    expect(page().querySelector('form')).toBeNull();
+  });
+});
