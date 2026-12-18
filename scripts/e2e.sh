@@ -4,8 +4,9 @@
 #
 #   1. Builds the backend with the test login double and the frontend's
 #      production build, once for the whole run.
-#   2. Starts the backend on E2E_DATABASE_URL (migrated, normally empty),
-#      serving the built frontend, without Google, and waits until ready.
+#   2. Starts the backend on E2E_DATABASE_URL (a migrated *_e2e database,
+#      normally empty), serving the built frontend, without Google, and
+#      waits until ready.
 #   3. Runs Playwright in the official Docker image of the installed
 #      @playwright/test version; screenshots are compared only there.
 #   4. Stops the backend, whatever happened, and prints the time taken.
@@ -16,6 +17,9 @@ root=$PWD
 start=$SECONDS
 
 : "${E2E_DATABASE_URL:?set E2E_DATABASE_URL to a migrated database}"
+# Called directly too, so it refuses on its own, before anything starts, a
+# database whose name does not end in _e2e (the backend writes to it).
+(cd backend && go run ./cmd/e2edb -check "$E2E_DATABASE_URL")
 port=${E2E_PORT:-18080}
 # The browser runs in a container and reaches the backend on the host.
 base_url=${E2E_BASE_URL:-http://host.docker.internal:$port}

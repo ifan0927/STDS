@@ -9,10 +9,9 @@ DB_USER      := stds
 DB_NAME      := stds
 DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds?sslmode=disable
 TEST_DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds_test?sslmode=disable
+# The one setting for the end-to-end database: it is recreated, migrated,
+# and used by the backend from this URL, and must name a *_e2e database.
 E2E_DATABASE_URL  ?= postgres://stds:stds@localhost:55432/stds_e2e?sslmode=disable
-# psql on the database server. CI sets it to reach its service container,
-# which also skips starting the local database (see e2e-db).
-PSQL         ?= $(COMPOSE) exec -T db psql
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate \
@@ -83,12 +82,12 @@ e2e: e2e-db ## End-to-end and screenshot tests on a fresh database (needs Docker
 e2e-update-snapshots: e2e-db ## Like e2e, but writes new or changed screenshot baselines
 	E2E_DATABASE_URL="$(E2E_DATABASE_URL)" scripts/e2e.sh --update-snapshots=changed
 
-# Recreates the e2e database and migrates it. The local database is started
-# only when PSQL is the default (not set by CI).
-e2e-db: $(if $(filter file,$(origin PSQL)),db-up)
-	$(PSQL) -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
-		-c 'DROP DATABASE IF EXISTS $(DB_NAME)_e2e WITH (FORCE)' \
-		-c 'CREATE DATABASE $(DB_NAME)_e2e OWNER $(DB_USER)'
+# Recreates the e2e database E2E_DATABASE_URL names, on the server it
+# names, and migrates it; cmd/e2edb refuses, before connecting, a database
+# whose name does not end in _e2e. The local database is started only when
+# E2E_DATABASE_URL is the default (CI sets it to its service container).
+e2e-db: $(if $(filter file,$(origin E2E_DATABASE_URL)),db-up)
+	cd backend && go run ./cmd/e2edb "$(E2E_DATABASE_URL)"
 	$(MAKE) migrate DATABASE_URL="$(E2E_DATABASE_URL)"
 
 generate: ## Regenerate all derived files
