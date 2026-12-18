@@ -17,6 +17,11 @@ import { UserFormPage } from './user-form-page';
 @Component({ template: '' })
 class Elsewhere {}
 
+// Person ids are UUIDs, as the contract declares; the page sends no other.
+const amyId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0001';
+const bobId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0002';
+const goneId = '3f0c2a54-7d1e-4b8a-9c6f-2e5d8b1a0003';
+
 const admin: Me = {
   userId: 'u0',
   email: 'boss@example.com',
@@ -26,7 +31,7 @@ const admin: Me = {
 };
 
 const amy: User = {
-  id: 'id-amy',
+  id: amyId,
   email: 'amy@example.com',
   displayName: 'Amy',
   status: 'active',
@@ -393,12 +398,12 @@ describe('UserFormPage', () => {
   });
 
   it.each([
-    ['an ?id= query parameter', '/users/new?id=id-amy'],
-    ['an ;id= matrix parameter', '/users/new;id=id-amy'],
+    ['an ?id= query parameter', `/users/new?id=${amyId}`],
+    ['an ;id= matrix parameter', `/users/new;id=${amyId}`],
   ])('stays a create page when the address has %s', async (_, url) => {
     await harness.navigateByUrl(url);
     // An `id` taken from elsewhere would load that person and save with PUT.
-    http.expectNone('/api/v1/users/id-amy');
+    http.expectNone(`/api/v1/users/${amyId}`);
     expect(page().querySelector('h1')?.textContent).toBe('新增人員');
     type('Email', 'cat@example.com');
     type('顯示名稱', 'Cat');
@@ -408,26 +413,26 @@ describe('UserFormPage', () => {
   });
 
   it.each([
-    ['an ?id= query parameter', '/users/id-amy/edit?id=id-bob'],
-    ['an ;id= matrix parameter', '/users/id-amy;id=id-bob/edit'],
-    ['an ;id= matrix parameter on the last segment', '/users/id-amy/edit;id=id-bob'],
+    ['an ?id= query parameter', `/users/${amyId}/edit?id=${bobId}`],
+    ['an ;id= matrix parameter', `/users/${amyId};id=${bobId}/edit`],
+    ['an ;id= matrix parameter on the last segment', `/users/${amyId}/edit;id=${bobId}`],
   ])('edits the person in the path, never one named by %s', async (_, url) => {
     await harness.navigateByUrl(url);
-    http.expectOne('/api/v1/users/id-amy').flush(amy);
+    http.expectOne(`/api/v1/users/${amyId}`).flush(amy);
     await harness.fixture.whenStable();
-    const request = save('/api/v1/users/id-amy');
+    const request = save(`/api/v1/users/${amyId}`);
     expect(request.request.method).toBe('PUT');
     request.flush(amy);
   });
 
   it('loads the next person when the address moves to them', async () => {
     await edit(amy);
-    await edit({ ...amy, id: 'id-bob', displayName: 'Bob' });
+    await edit({ ...amy, id: bobId, displayName: 'Bob' });
     expect(field('顯示名稱').value).toBe('Bob');
   });
 
   describe('an answer for a form the person has left', () => {
-    const bob: User = { ...amy, id: 'id-bob', displayName: 'Bob' };
+    const bob: User = { ...amy, id: bobId, displayName: 'Bob' };
     const nameRefused = {
       type: 'about:blank',
       title: '資料有誤',
@@ -449,7 +454,7 @@ describe('UserFormPage', () => {
     it('is cancelled when the page moves to another person', async () => {
       await edit(amy);
       type('顯示名稱', 'Amy Lin');
-      const amySave = save('/api/v1/users/id-amy');
+      const amySave = save(`/api/v1/users/${amyId}`);
       await edit(bob);
       // Amy's answer can no longer reach Bob's form.
       expect(amySave.cancelled).toBe(true);
@@ -459,8 +464,8 @@ describe('UserFormPage', () => {
     it('is dropped when it arrives after the address moved, before the page rendered', async () => {
       await edit(amy);
       type('顯示名稱', 'Amy Lin');
-      const amySave = save('/api/v1/users/id-amy');
-      await TestBed.inject(Router).navigateByUrl('/users/id-bob/edit');
+      const amySave = save(`/api/v1/users/${amyId}`);
+      await TestBed.inject(Router).navigateByUrl(`/users/${bobId}/edit`);
       // The page has not rendered since, so it has not cancelled yet.
       expect(amySave.cancelled).toBe(false);
       amySave.flush(nameRefused, {
@@ -470,13 +475,13 @@ describe('UserFormPage', () => {
       });
       // Renders now, which starts loading Bob.
       TestBed.tick();
-      http.expectOne('/api/v1/users/id-bob').flush(bob);
+      http.expectOne(`/api/v1/users/${bobId}`).flush(bob);
       await expectBobUntouched();
     });
 
     it("leaves the last person's refusal behind", async () => {
       await edit(amy);
-      save('/api/v1/users/id-amy').flush(nameRefused, {
+      save(`/api/v1/users/${amyId}`).flush(nameRefused, {
         status: 422,
         statusText: 'Unprocessable',
         headers: problemHeaders,
@@ -522,7 +527,7 @@ describe('UserFormPage', () => {
   it('saves changes with PUT, including the locked email', async () => {
     await edit(amy);
     type('顯示名稱', 'Amy Lin');
-    const request = save('/api/v1/users/id-amy');
+    const request = save(`/api/v1/users/${amyId}`);
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({ email: 'amy@example.com', displayName: 'Amy Lin' });
     expect(request.request.headers.has('Idempotency-Key')).toBe(false);
@@ -534,7 +539,7 @@ describe('UserFormPage', () => {
   it('locks the form while saving changes, then unlocks what may change after a refusal', async () => {
     await edit(amy);
     type('顯示名稱', 'Amy Lin');
-    const request = save('/api/v1/users/id-amy');
+    const request = save(`/api/v1/users/${amyId}`);
     await harness.fixture.whenStable();
     expect(field('顯示名稱').disabled).toBe(true);
     expect(saveButton()!.disabled).toBe(true);
@@ -560,7 +565,7 @@ describe('UserFormPage', () => {
 
   it('shows an error for the locked email above the form', async () => {
     await edit(amy);
-    save('/api/v1/users/id-amy').flush(
+    save(`/api/v1/users/${amyId}`).flush(
       {
         type: 'about:blank',
         title: '資料有誤',
@@ -586,9 +591,28 @@ describe('UserFormPage', () => {
     expect(saveButton()).toBeUndefined();
   });
 
+  // The generated client puts the id into the request's path as it is, so
+  // an id from the address that is not a UUID could name another person:
+  // GET /api/v1/users/x/../<id> is normalized to /api/v1/users/<id>.
+  it.each([
+    ['encoded path separators', `/users/extra%2F..%2F${amyId}/edit`],
+    ['an encoded parent segment', '/users/%2E%2E/edit'],
+    ['an id that is not a UUID', '/users/not-a-uuid/edit'],
+  ])('sends nothing for an address with %s, and says the person is not found', async (_, url) => {
+    await harness.navigateByUrl(url);
+    await harness.fixture.whenStable();
+    // Not to Amy, nor anywhere else.
+    expect(http.match(() => true)).toEqual([]);
+    expect(page().textContent).toContain('找不到此人員');
+    // Not a create form either: that would save a new person.
+    expect(page().querySelector('h1')?.textContent).toBe('編輯人員');
+    expect(page().querySelector('form')).toBeNull();
+    expect(saveButton()).toBeUndefined();
+  });
+
   it('says so when the person does not exist', async () => {
-    await harness.navigateByUrl('/users/id-gone/edit');
-    http.expectOne('/api/v1/users/id-gone').flush(
+    await harness.navigateByUrl(`/users/${goneId}/edit`);
+    http.expectOne(`/api/v1/users/${goneId}`).flush(
       {
         type: 'about:blank',
         title: '找不到此人員',

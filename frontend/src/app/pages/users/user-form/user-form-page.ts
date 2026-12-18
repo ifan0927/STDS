@@ -18,18 +18,20 @@ import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzResultModule } from 'ng-zorro-antd/result';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { Observable, Subscription } from 'rxjs';
 
 import { PlatformService } from '../../../api/generated/client';
 import type { UserDetails } from '../../../api/generated/client/model';
+import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
 import {
   userDetailsDisplayNameMax,
   userDetailsEmailMax,
 } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
-import { pathParam } from '../../../core/path-param';
+import { checkedPathParam } from '../../../core/path-param';
 import { readProblem, serverErrors, showProblemOnForm } from '../../../core/problem';
 import { LoadError } from '../../../layout/load-error/load-error';
 
@@ -56,6 +58,7 @@ function isForbidden(error: unknown): boolean {
     NzFlexModule,
     NzFormModule,
     NzInputModule,
+    NzResultModule,
     NzSpinModule,
     LoadError,
   ],
@@ -68,11 +71,23 @@ export class UserFormPage {
   private readonly message = inject(NzMessageService);
   private readonly currentUser = inject(CurrentUser);
 
-  /** The `:id` path parameter; undefined on /users/new. */
-  private readonly id = pathParam('id');
-  protected readonly isNew = computed(() => this.id() === undefined);
+  /**
+   * The `:id` path parameter, checked against the contract: it goes into
+   * GET and PUT /users/{id}, which both declare it a UUID. Absent on
+   * /users/new; invalid when the address holds anything else, which is
+   * never sent (core/path-param.ts says why).
+   */
+  private readonly idParam = checkedPathParam('id', GetUserParams.shape.id);
+  /** The person's id; undefined on /users/new and when the address's id is invalid. */
+  private readonly id = computed(() => {
+    const param = this.idParam();
+    return param.status === 'valid' ? param.value : undefined;
+  });
+  protected readonly isNew = computed(() => this.idParam().status === 'absent');
+  /** An edit address whose id the contract does not accept: shown as not found. */
+  protected readonly invalidId = computed(() => this.idParam().status === 'invalid');
 
-  // Stays idle (nothing to load) on /users/new.
+  // Stays idle (nothing to load) on /users/new and for an invalid id.
   protected readonly person = rxResource({
     params: () => this.id(),
     stream: ({ params: id }) => this.api.getUser(id),
@@ -154,8 +169,15 @@ export class UserFormPage {
     }
     // getRawValue includes a locked email: the contract wants both fields.
     const details = this.form.getRawValue();
+    if (this.isNew()) {
+      this.send(this.creation.submit(details));
+      return;
+    }
+    // Only a valid id reaches the API; canSave is false without one anyway.
     const id = this.id();
-    this.send(id === undefined ? this.creation.submit(details) : this.api.updateUser(id, details));
+    if (id !== undefined) {
+      this.send(this.api.updateUser(id, details));
+    }
   }
 
   /** 重新送出: the create whose outcome is unknown, unchanged. */

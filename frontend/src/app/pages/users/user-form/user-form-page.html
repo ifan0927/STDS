@@ -1,6 +1,9 @@
 <h1>{{ isNew() ? '新增人員' : '編輯人員' }}</h1>
 
-@if (person.isLoading()) {
+@if (invalidId()) {
+  <!-- Never sent to the API (core/path-param.ts): not a person's id. -->
+  <nz-result nzStatus="404" nzTitle="找不到此人員" nzSubTitle="網址中的人員識別碼不正確。" />
+} @else if (person.isLoading()) {
   <nz-spin nzSimple nzTip="載入中" />
 } @else if (person.error(); as error) {
   <app-load-error [error]="error" />
