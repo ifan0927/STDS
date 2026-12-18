@@ -42,14 +42,11 @@ SELECT u.id, u.email, u.display_name, u.is_active, (u.google_subject IS NOT NULL
 FROM platform_user u
 WHERE u.id = @id;
 
--- name: LockUserByID :one
--- UserByID that also locks the user's row until the transaction ends.
-SELECT u.id, u.email, u.display_name, u.is_active, (u.google_subject IS NOT NULL)::boolean AS logged_in,
-       u.created_at, u.updated_at,
-       ARRAY(SELECT r.role FROM platform_user_role r WHERE r.user_id = u.id ORDER BY r.role)::text[] AS roles
-FROM platform_user u
-WHERE u.id = @id
-FOR UPDATE OF u;
+-- name: LockUser :one
+-- Locks the user's row until the transaction ends. It reads nothing else:
+-- see UserStore.LockUserByID for why the person is read by a separate
+-- statement.
+SELECT id FROM platform_user WHERE id = @id FOR UPDATE;
 
 -- name: CreateUser :one
 -- A person an administrator adds before their first login.

@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -93,6 +94,87 @@ func TestLockUserByID(t *testing.T) {
 	}
 	if err := tryLock(); err != nil {
 		t.Errorf("locking the row after the transaction = %v, want nil", err)
+	}
+}
+
+// A LockUserByID that waits for the lock returns the roles the previous
+// holder committed, not the roles from before the wait.
+func TestLockUserByIDReadsRolesAfterWaiting(t *testing.T) {
+	pool := openPool(t)
+	s, tx := postgres.UserStore{Pool: pool}, postgres.TxRunner{Pool: pool}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	now := time.Now().UTC()
+	u := createUser(t, s, uniqueID("lock-wait")+"@estate.tw", "Lock Wait", now)
+	if err := s.ReplaceUserRoles(ctx, u.ID, []usecase.Role{usecase.RoleAdmin}, now); err != nil {
+		t.Fatal(err)
+	}
+	backendPID := func(ctx context.Context) (pid int32, err error) {
+		err = postgres.Conn(ctx, pool).QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid)
+		return pid, err
+	}
+
+	type result struct {
+		roles []usecase.Role
+		err   error
+	}
+	waiterPID, waited := make(chan int32, 1), make(chan result, 1)
+	// The waiter: its own transaction, started while the holder below has
+	// the lock. It reports its backend PID before it calls LockUserByID.
+	wait := func() {
+		var got application.UserRecord
+		err := tx.InTx(ctx, func(ctxB context.Context) error {
+			pid, err := backendPID(ctxB)
+			if err != nil {
+				return err
+			}
+			waiterPID <- pid
+			got, err = s.LockUserByID(ctxB, u.ID)
+			return err
+		})
+		waited <- result{got.Roles, err}
+	}
+
+	// The holder locks the person, replaces admin with leasing_staff, and
+	// commits only once the waiter is blocked on its lock.
+	err := tx.InTx(ctx, func(ctxA context.Context) error {
+		if _, err := s.LockUserByID(ctxA, u.ID); err != nil {
+			return err
+		}
+		if err := s.ReplaceUserRoles(ctxA, u.ID, []usecase.Role{usecase.RoleLeasingStaff}, now); err != nil {
+			return err
+		}
+		holder, err := backendPID(ctxA)
+		if err != nil {
+			return err
+		}
+		go wait()
+		var waiter int32
+		select {
+		case waiter = <-waiterPID:
+		case r := <-waited:
+			return fmt.Errorf("waiter failed before locking: %v", r.err)
+		}
+		for {
+			var blocked bool
+			err := pool.QueryRow(ctx, `SELECT $1::int = ANY(pg_blocking_pids($2::int))`, holder, waiter).Scan(&blocked)
+			if err != nil || blocked {
+				return err
+			}
+			select {
+			case r := <-waited:
+				return fmt.Errorf("LockUserByID returned %v, %v while another transaction held the lock", r.roles, r.err)
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := <-waited // the waiter's queries end by ctx's deadline at the latest
+	if want := []usecase.Role{usecase.RoleLeasingStaff}; r.err != nil || !slices.Equal(r.roles, want) {
+		t.Errorf("LockUserByID() after waiting = %v, %v; want %v", r.roles, r.err, want)
 	}
 }
 

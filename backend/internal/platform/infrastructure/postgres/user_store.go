@@ -75,13 +75,18 @@ func (s UserStore) UserByID(ctx context.Context, id string) (application.UserRec
 	return userRecord(row), nil
 }
 
-// LockUserByID implements application.UserStore.
+// LockUserByID implements application.UserStore. It locks the row first
+// and reads the person in a second statement; do not merge the two. Under
+// READ COMMITTED, a statement that waits for the lock re-reads the locked
+// row once it is free, but reads the roles from the snapshot it took
+// before waiting, so it would return the roles from before the previous
+// holder's change. The second statement takes its snapshot after the lock
+// is held and sees everything the previous holder committed.
 func (s UserStore) LockUserByID(ctx context.Context, id string) (application.UserRecord, error) {
-	row, err := s.queries(ctx).LockUserByID(ctx, id)
-	if err != nil {
+	if _, err := s.queries(ctx).LockUser(ctx, id); err != nil {
 		return application.UserRecord{}, userLoadError(err)
 	}
-	return userRecord(queries.UserByIDRow(row)), nil
+	return s.UserByID(ctx, id)
 }
 
 // userLoadError reports a missing user, or an ID that is not a UUID and
@@ -162,8 +167,8 @@ func (s UserStore) queries(ctx context.Context) *queries.Queries {
 	return queries.New(Conn(ctx, s.Pool))
 }
 
-// userRecord converts a row of UserByID. ListUsers and LockUserByID select
-// the same columns, so their rows convert to queries.UserByIDRow.
+// userRecord converts a row of UserByID. ListUsers selects the same
+// columns, so its rows convert to queries.UserByIDRow.
 func userRecord(row queries.UserByIDRow) application.UserRecord {
 	u := application.UserRecord{
 		ID: row.ID, Email: row.Email, DisplayName: row.DisplayName, Active: row.IsActive, LoggedIn: row.LoggedIn,

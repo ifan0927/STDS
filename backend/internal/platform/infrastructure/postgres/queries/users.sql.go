@@ -172,41 +172,18 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
-const lockUserByID = `-- name: LockUserByID :one
-SELECT u.id, u.email, u.display_name, u.is_active, (u.google_subject IS NOT NULL)::boolean AS logged_in,
-       u.created_at, u.updated_at,
-       ARRAY(SELECT r.role FROM platform_user_role r WHERE r.user_id = u.id ORDER BY r.role)::text[] AS roles
-FROM platform_user u
-WHERE u.id = $1
-FOR UPDATE OF u
+const lockUser = `-- name: LockUser :one
+SELECT id FROM platform_user WHERE id = $1 FOR UPDATE
 `
 
-type LockUserByIDRow struct {
-	ID          string
-	Email       string
-	DisplayName string
-	IsActive    bool
-	LoggedIn    bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Roles       []string
-}
-
-// UserByID that also locks the user's row until the transaction ends.
-func (q *Queries) LockUserByID(ctx context.Context, id string) (LockUserByIDRow, error) {
-	row := q.db.QueryRow(ctx, lockUserByID, id)
-	var i LockUserByIDRow
-	err := row.Scan(
-		&i.ID,
-		&i.Email,
-		&i.DisplayName,
-		&i.IsActive,
-		&i.LoggedIn,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Roles,
-	)
-	return i, err
+// Locks the user's row until the transaction ends. It reads nothing else:
+// see UserStore.LockUserByID for why the person is read by a separate
+// statement.
+func (q *Queries) LockUser(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const removeRolesExcept = `-- name: RemoveRolesExcept :exec
