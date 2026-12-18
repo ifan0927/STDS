@@ -1,0 +1,16 @@
+<div nz-flex nzJustify="space-between" nzAlign="center">
+  <div nz-flex nzAlign="center" nzGap="small">
+    <ng-content select="[pageScope]" />
+    <h1>{{ title() }}</h1>
+    @if (subtitle()) {
+      <span nz-typography nzType="secondary">{{ subtitle() }}</span>
+    }
+  </div>
+  <ng-content select="[pageActions]" />
+</div>
+
+@if (state().kind === 'ready') {
+  <ng-content />
+} @else {
+  <app-view-state [state]="state()" />
+}
