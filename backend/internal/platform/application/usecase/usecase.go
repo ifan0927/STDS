@@ -109,6 +109,16 @@ func AuditTarget[In, Out any](fn func(In, Out) (targetType, targetID string)) Au
 	return Audit[In, Out]{target: fn}
 }
 
+// checkWho refuses a matrix row that does not say who may perform the
+// action in exactly one way.
+func checkWho(action Action, p Permission) error {
+	if !p.saysWhoOnce() {
+		return fmt.Errorf("usecase: %s must set exactly one of Roles and AllActors, got Roles=%v AllActors=%v",
+			action, p.Roles, p.AllActors)
+	}
+	return nil
+}
+
 // checkAudit compares how an operation was built with the rule declared for
 // its action.
 func checkAudit(action Action, rule AuditRule, audited bool) error {
@@ -147,13 +157,22 @@ type UseCase[In, Out any] struct {
 	action Action
 	audit  Audit[In, Out]
 	run    func(ctx context.Context, c Call, in In) (Out, error)
-	// invalid is set when the use case was built against its action's
-	// declaration; it then refuses to run.
+	// invalid is set when the action's row is malformed, or the use case
+	// was built against the row's audit rule; it then refuses to run.
 	invalid error
+	// malformedRow says that invalid is about who may perform the action,
+	// so it is the answer for every logged-in actor.
+	malformedRow bool
 }
 
 // New builds a use case and records its descriptor in deps for permission
 // tests and generated documents.
+//
+// The use case is built invalid when its action's row is malformed (both
+// Roles and AllActors, or neither) or the audit argument does not match
+// the row's AuditRule. An invalid use case never runs: once the actor is
+// past the login check and, for a wrong audit argument, the permission
+// check, every execution fails with an error that names the action.
 func New[In, Out any](
 	deps *Deps,
 	action Action,
@@ -164,7 +183,11 @@ func New[In, Out any](
 	// An action missing from the matrix needs no error here: the permission
 	// check refuses everyone.
 	if p, ok := matrix[action]; ok {
-		u.invalid = checkAudit(action, p.Audit, audit.target != nil)
+		if u.invalid = checkWho(action, p); u.invalid != nil {
+			u.malformedRow = true
+		} else {
+			u.invalid = checkAudit(action, p.Audit, audit.target != nil)
+		}
 	}
 	probe := func(ctx context.Context, actor Actor, key *string) error {
 		p := u
@@ -210,6 +233,11 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 		return zero, domain.New(domain.ErrUnauthenticated)
 	}
 	if !Allowed(actor, u.action) {
+		// A malformed row allows nobody. That is the row's fault and not
+		// the actor's, so the refusal names the row.
+		if u.malformedRow {
+			return zero, u.invalid
+		}
 		return zero, domain.New(domain.ErrForbidden)
 	}
 	if u.invalid != nil {

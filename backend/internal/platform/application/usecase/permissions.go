@@ -49,7 +49,9 @@ const (
 )
 
 // Permission is one row of the matrix. A row says who may perform the
-// action in exactly one way: a non-empty Roles list, or AllActors.
+// action in exactly one way: a non-empty Roles list, or AllActors. A row
+// that sets both, or neither, is malformed: it allows nobody, and a use
+// case built on it never runs.
 type Permission struct {
 	// Roles are the roles allowed to perform the action.
 	Roles []Role
@@ -59,6 +61,11 @@ type Permission struct {
 	AllActors bool
 	Audit     AuditRule
 }
+
+// saysWhoOnce reports whether the row says who may perform the action in
+// exactly one way. The zero Permission, which stands for a missing row,
+// does not.
+func (p Permission) saysWhoOnce() bool { return p.AllActors != (len(p.Roles) != 0) }
 
 // matrix lists every use case action, who may perform it, and whether it is
 // audited. This file is a protected path: changes need the owner's review.
@@ -122,12 +129,16 @@ var exemptions = map[Action]Exemption{
 
 // Allowed reports whether actor may perform action: the action's row is
 // AllActors, or lists one of the actor's roles. An actor without a UserID
-// is not logged in and may perform nothing.
+// is not logged in and may perform nothing. A missing or malformed row
+// (both Roles and AllActors, or neither) allows nobody.
 func Allowed(actor Actor, action Action) bool {
 	if actor.UserID == "" {
 		return false
 	}
 	p := matrix[action]
+	if !p.saysWhoOnce() {
+		return false
+	}
 	if p.AllActors {
 		return true
 	}

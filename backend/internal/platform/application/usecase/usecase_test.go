@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -292,6 +293,52 @@ func TestExecuteRefusesUseCaseBuiltAgainstItsAuditRule(t *testing.T) {
 	}
 }
 
+// The matrix rows that do not say who may perform the action in exactly
+// one way. The admin is listed in the first one's Roles.
+var malformedRows = []struct {
+	name   string
+	action usecase.Action
+}{
+	{"row sets both Roles and AllActors", usecase.ActionTestBothWho},
+	{"row sets neither Roles nor AllActors", usecase.ActionTestNoWho},
+}
+
+// A use case on a malformed row never runs, for anyone: neither for the
+// actor AllActors would let in, nor for the admin the Roles list names.
+// The refusal names the action, because the row is at fault, not the actor.
+func TestExecuteRefusesUseCaseOnMalformedRow(t *testing.T) {
+	for _, row := range malformedRows {
+		for _, actor := range []usecase.Actor{nobody, admin} {
+			t.Run(row.name+", actor "+actor.UserID, func(t *testing.T) {
+				e := newEnv()
+				ran := false
+				uc := usecase.New(e.deps, row.action, usecase.NoAudit[string, receipt](),
+					func(context.Context, usecase.Call, string) (receipt, error) { ran = true; return receipt{}, nil })
+				calls := map[string]func() (receipt, error){
+					"Execute": func() (receipt, error) { return uc.Execute(context.Background(), actor, "r1") },
+					"ExecuteIdempotent": func() (receipt, error) {
+						return uc.ExecuteIdempotent(context.Background(), actor, "k1", "r1")
+					},
+				}
+				for name, call := range calls {
+					_, err := call()
+					if err == nil || len(domain.AsErrors(err)) != 0 || !strings.Contains(err.Error(), string(row.action)) {
+						t.Errorf("%s: err = %v, want a refusal that names %s", name, err, row.action)
+					}
+				}
+				if got := e.db.committed(); ran || got.txs != 0 || got.keys != 0 {
+					t.Errorf("body ran = %v, transactions = %d, keys = %d; want none", ran, got.txs, got.keys)
+				}
+
+				// Not logged in is still the first answer.
+				if _, err := uc.Execute(context.Background(), usecase.Actor{Roles: admin.Roles}, "r1"); !isCode(err, domain.ErrUnauthenticated) {
+					t.Errorf("actor without a UserID got %v, want %s", err, domain.ErrUnauthenticated.ID())
+				}
+			})
+		}
+	}
+}
+
 // Positive control for the tests above: memDB refuses and reports a write
 // that does not carry an open transaction.
 func TestMemDBRejectsUseOutsideATransaction(t *testing.T) {
@@ -362,6 +409,20 @@ func TestAllowedActions(t *testing.T) {
 	}
 	if got := usecase.AllowedActions(admin); !slices.Contains(got, usecase.ActionProfileView) || !slices.IsSorted(got) {
 		t.Errorf("admin: got %v, want a sorted list that includes %s", got, usecase.ActionProfileView)
+	}
+}
+
+// A malformed row allows nobody, so no actor is offered its action.
+func TestAllowedRefusesMalformedRow(t *testing.T) {
+	for _, row := range malformedRows {
+		for _, actor := range []usecase.Actor{nobody, admin} {
+			if usecase.Allowed(actor, row.action) {
+				t.Errorf("%s: Allowed(%+v, %s) = true, want false", row.name, actor, row.action)
+			}
+			if got := usecase.AllowedActions(actor); slices.Contains(got, row.action) {
+				t.Errorf("%s: AllowedActions(%+v) = %v, want it without %s", row.name, actor, got, row.action)
+			}
+		}
 	}
 }
 
