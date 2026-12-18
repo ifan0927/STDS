@@ -38,7 +38,7 @@ For agents working in this repository. Only what cannot be read from the code or
 
 - One work item or story at a time.
 - When a coordinator delegates to you, do not start other agents.
-- Either Claude Code or Codex may implement. The reviewer is always the other vendor's model, in its own worktree; it reports findings and changes nothing.
+- Either Claude Code or Codex may implement. The reviewer is always the other vendor's model, in a new session. It works in the same checkout, only while the implementer is idle; it reports findings and changes nothing.
 - Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
 - Open pull requests with `gh`. Read unresolved review comments with `gh api repos/{owner}/{repo}/pulls/{number}/comments`; `gh pr view --comments` does not show inline comments.
 - This file sets no sandbox: each machine decides its own isolation. Nothing here is a permission to read secrets or to work outside the repository.
