@@ -138,6 +138,26 @@ describe('ConfirmDialog', () => {
     expect(events).toEqual([]);
   });
 
+  it.each([
+    [
+      'Esc',
+      () =>
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+        ),
+    ],
+    [
+      'the close button',
+      (shown: Element) => shown.querySelector<HTMLElement>('.ant-modal-close')!.click(),
+    ],
+  ])('closes on %s, sending nothing and showing no message', async (_, close) => {
+    open();
+    close(await dialog());
+    await closed();
+    expect(request).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
   it('shows the backend message on failure, and does not continue', async () => {
     request.mockReturnValue(throwError(() => lastAdmin));
     open();

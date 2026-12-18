@@ -305,6 +305,10 @@ describe('DialogForm', () => {
   it.each([
     ['取消', (shown: Element) => button(shown, '取消').click()],
     ['Esc', () => pressEscape()],
+    [
+      'the close button',
+      (shown: Element) => shown.querySelector<HTMLElement>('.ant-modal-close')!.click(),
+    ],
   ])('cancels the request in flight on %s, and drops its answer', async (_, close) => {
     open();
     const shown = await dialog();
