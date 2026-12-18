@@ -67,3 +67,57 @@ describe('the login page', () => {
     TestBed.inject(HttpTestingController).expectNone((request) => request.url.startsWith('/api/'));
   });
 });
+
+describe('the routing table', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  const person = { userId: 'u1', email: 'amy@example.com', displayName: 'Amy' };
+  // `null` answers /me with 401. "list only" matches no role today; it shows
+  // that each screen checks its own action, not just the list's.
+  const people: Record<string, Me | null> = {
+    'logged out': null,
+    'no roles': { ...person, roles: [], allowedActions: [] },
+    'staff only': { ...person, roles: ['leasing_staff'], allowedActions: [] },
+    admin: {
+      ...person,
+      roles: ['admin'],
+      allowedActions: ['platform.user.list', 'platform.user.create', 'platform.user.view'],
+    },
+    'list only': { ...person, roles: ['scrivener_staff'], allowedActions: ['platform.user.list'] },
+  };
+
+  // Where each person lands, in the order of `people`.
+  // prettier-ignore
+  const table: [string, ...string[]][] = [
+    // address          logged out  no roles    staff only  admin              list only
+    ['/',               '/login',   '/pending', '/pending', '/users',          '/users'],
+    ['/pending',        '/login',   '/pending', '/pending', '/pending',        '/pending'],
+    ['/users',          '/login',   '/pending', '/pending', '/users',          '/users'],
+    ['/users/new',      '/login',   '/pending', '/pending', '/users/new',      '/users'],
+    ['/users/u2/edit',  '/login',   '/pending', '/pending', '/users/u2/edit',  '/users'],
+    ['/users/u2/roles', '/login',   '/pending', '/pending', '/users/u2/roles', '/users'],
+  ];
+
+  for (const [address, ...landings] of table) {
+    Object.entries(people).forEach(([who, me], column) => {
+      it(`sends ${who} opening ${address} to ${landings[column]}`, async () => {
+        const harness = await RouterTestingHarness.create();
+        const navigation = harness.navigateByUrl(address);
+        const http = TestBed.inject(HttpTestingController);
+        // Only the first guard asks; later checks reuse the answer.
+        const request = await vi.waitFor(() => http.expectOne('/api/v1/me'));
+        if (me) {
+          request.flush(me);
+        } else {
+          request.flush(null, { status: 401, statusText: 'Unauthorized' });
+        }
+        await navigation;
+        expect(TestBed.inject(Router).url).toBe(landings[column]);
+      });
+    });
+  }
+});

@@ -7,6 +7,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRouteSnapshot,
+  CanActivateFn,
   GuardResult,
   MaybeAsync,
   provideRouter,
@@ -15,7 +16,7 @@ import {
 import { firstValueFrom, isObservable, Observable } from 'rxjs';
 
 import type { Me } from '../api/generated/client/model';
-import { authGuard } from './auth-guard';
+import { requireAction, requireLogin } from './auth-guard';
 
 const person: Me = {
   userId: 'u1',
@@ -25,7 +26,7 @@ const person: Me = {
   allowedActions: ['platform.user.list'],
 };
 
-describe('authGuard', () => {
+describe('the route guards', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
@@ -37,37 +38,65 @@ describe('authGuard', () => {
 
   afterEach(() => http.verify());
 
-  // Runs the guard and answers its /me request with `answer`.
-  async function runGuard(answer: (request: TestRequest) => void) {
+  // Runs `guard` and answers its /me request with `answer`.
+  async function runGuard(guard: CanActivateFn, answer: (request: TestRequest) => void) {
     const result = TestBed.runInInjectionContext(() =>
-      authGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
     );
     const decision = firstValueFrom(asObservable(result));
     answer(http.expectOne('/api/v1/me'));
     return decision;
   }
 
-  it('sends a person who is not logged in to /login', async () => {
-    const decision = await runGuard((me) =>
-      me.flush(null, { status: 401, statusText: 'Unauthorized' }),
-    );
-    expect(String(decision)).toBe('/login'); // a UrlTree prints as its URL
+  const notLoggedIn = (me: TestRequest) =>
+    me.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+  describe('requireAction', () => {
+    const listGuard = requireAction('platform.user.list');
+
+    it('sends a person who is not logged in to /login', async () => {
+      const decision = await runGuard(listGuard, notLoggedIn);
+      expect(String(decision)).toBe('/login'); // a UrlTree prints as its URL
+    });
+
+    it('sends a logged-in person without roles to /, which picks their first screen', async () => {
+      const decision = await runGuard(listGuard, (me) =>
+        me.flush({ ...person, roles: [], allowedActions: [] }),
+      );
+      expect(String(decision)).toBe('/');
+    });
+
+    it('sends a person whose roles do not allow the action to /', async () => {
+      const decision = await runGuard(listGuard, (me) =>
+        me.flush({ ...person, roles: ['leasing_staff'], allowedActions: [] }),
+      );
+      expect(String(decision)).toBe('/');
+    });
+
+    it('lets a logged-in person with the action in', async () => {
+      const decision = await runGuard(listGuard, (me) => me.flush(person));
+      expect(decision).toBe(true);
+    });
   });
 
-  it('sends a logged-in person without roles to /pending', async () => {
-    const decision = await runGuard((me) => me.flush({ ...person, roles: [] }));
-    expect(String(decision)).toBe('/pending');
-  });
+  describe('requireLogin', () => {
+    it('sends a person who is not logged in to /login', async () => {
+      const decision = await runGuard(requireLogin, notLoggedIn);
+      expect(String(decision)).toBe('/login');
+    });
 
-  it('lets a logged-in person with a role in', async () => {
-    const decision = await runGuard((me) => me.flush(person));
-    expect(decision).toBe(true);
+    it('lets in a logged-in person without roles', async () => {
+      const decision = await runGuard(requireLogin, (me) =>
+        me.flush({ ...person, roles: [], allowedActions: [] }),
+      );
+      expect(decision).toBe(true);
+    });
   });
 });
 
 function asObservable(result: MaybeAsync<GuardResult>): Observable<GuardResult> {
   if (!isObservable(result)) {
-    throw new Error('authGuard is expected to return an Observable');
+    throw new Error('a guard is expected to return an Observable');
   }
   return result;
 }

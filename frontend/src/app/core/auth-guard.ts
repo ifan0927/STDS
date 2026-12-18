@@ -5,19 +5,31 @@ import { catchError, map, of } from 'rxjs';
 import { CurrentUser } from './current-user';
 
 /**
- * Lets a person into the app only when they are logged in and have at least
- * one role.
+ * Lets a person onto a screen only when the backend allows them `action`
+ * (on /me). This only keeps the screens consistent; the backend still
+ * checks every request.
  *
  * - /me fails (not logged in, session ended, backend unreachable): /login,
  *   the one screen that works without a session.
- * - Logged in without roles: /pending, which asks them to contact an
- *   administrator.
+ * - Logged in but not allowed: /, which sends them to their first screen.
  */
-export const authGuard: CanActivateFn = () => {
+export function requireAction(action: string): CanActivateFn {
+  return () => {
+    const user = inject(CurrentUser);
+    const router = inject(Router);
+    return user.load().pipe(
+      map(() => (user.can(action) ? true : router.parseUrl('/'))),
+      catchError(() => of(router.parseUrl('/login'))),
+    );
+  };
+}
+
+/** Lets in anyone who is logged in; without a session, /login. */
+export const requireLogin: CanActivateFn = () => {
   const user = inject(CurrentUser);
   const router = inject(Router);
   return user.load().pipe(
-    map((me) => (me.roles.length > 0 ? true : router.parseUrl('/pending'))),
+    map(() => true),
     catchError(() => of(router.parseUrl('/login'))),
   );
 };

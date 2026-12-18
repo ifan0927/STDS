@@ -2,16 +2,36 @@ import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
-import { authGuard } from './core/auth-guard';
+import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './layout/shell/shell';
+
+// Where each address leads. The backend decides the actions (on /me); the
+// guards only keep the screens consistent, the backend checks every request.
+//
+//   address           allowed with           logged out  not allowed
+//   /login            anyone (calls no API)  -           -
+//   /pending          a session              /login      -
+//   /users            platform.user.list     /login      /
+//   /users/new        platform.user.create   /login      /
+//   /users/:id/edit   platform.user.view     /login      /
+//   /users/:id/roles  platform.user.view     /login      /
+//   /                 picks the first screen: /users with platform.user.list,
+//                     otherwise /pending; /login when logged out
+//
+// The edit and roles pages open read-only when the person's row lacks the
+// update or assign_roles action. Sending a person to / cannot loop: / picks
+// /users only with the action /users needs (peopleList), and /pending needs
+// only a session.
+
+const peopleList = 'platform.user.list';
 
 // The first screen after login: the people list when the backend allows it,
 // otherwise 待開通. Without a session, the login page.
 const home = () => {
   const user = inject(CurrentUser);
   return user.load().pipe(
-    map(() => (user.can('platform.user.list') ? '/users' : '/pending')),
+    map(() => (user.can(peopleList) ? '/users' : '/pending')),
     catchError(() => of('/login')),
   );
 };
@@ -31,33 +51,38 @@ export const routes: Routes = [
   {
     path: 'pending',
     title: '帳號待開通 | STDS',
+    canActivate: [requireLogin],
     loadComponent: () => import('./pages/pending/pending-page').then((m) => m.PendingPage),
   },
   {
-    // Every screen after login sits inside the shell, behind authGuard.
+    // Every screen after login sits inside the shell and names the action
+    // it needs; the shell itself has no guard.
     path: '',
     component: Shell,
-    canActivate: [authGuard],
     children: [
       {
         path: 'users',
         title: '人員管理 | STDS',
+        canActivate: [requireAction(peopleList)],
         loadComponent: () =>
           import('./pages/users/user-list/user-list-page').then((m) => m.UserListPage),
       },
       {
         path: 'users/new',
         title: '新增人員 | STDS',
+        canActivate: [requireAction('platform.user.create')],
         loadComponent: userForm,
       },
       {
         path: 'users/:id/edit',
         title: '編輯人員 | STDS',
+        canActivate: [requireAction('platform.user.view')],
         loadComponent: userForm,
       },
       {
         path: 'users/:id/roles',
         title: '指派角色 | STDS',
+        canActivate: [requireAction('platform.user.view')],
         loadComponent: () =>
           import('./pages/users/user-roles/user-roles-page').then((m) => m.UserRolesPage),
       },
