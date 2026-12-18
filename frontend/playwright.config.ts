@@ -1,0 +1,47 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// End-to-end tests (docs/adr/0017). `make e2e` builds the backend and the
+// frontend once, starts the backend serving the built frontend, and runs
+// these tests in the official Playwright Docker image, where the browser
+// reaches the backend at E2E_BASE_URL.
+const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:18080';
+const inCI = Boolean(process.env['CI']);
+
+export default defineConfig({
+  testDir: './e2e',
+  outputDir: './test-results/e2e',
+  fullyParallel: true,
+  forbidOnly: inCI,
+  // CI retries a failed test once, only to record a trace of it
+  // (trace: on-first-retry); failOnFlakyTests still fails the run when the
+  // retry passes, so a retry never hides a failure.
+  retries: inCI ? 1 : 0,
+  failOnFlakyTests: true,
+  reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
+  // Screenshots are compared only, never written, unless
+  // `make e2e-update-snapshots` asks for it: a missing baseline fails.
+  updateSnapshots: 'none',
+  // One name per screenshot, without the OS or project: baselines come
+  // only from the Linux Docker image.
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
+  use: {
+    baseURL,
+    trace: 'on-first-retry',
+    locale: 'zh-TW',
+    timezoneId: 'Asia/Taipei',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          // The forms create Idempotency-Keys with crypto.randomUUID, which
+          // browsers offer only on https or localhost. From the container
+          // the backend is http://host.docker.internal:18080.
+          args: [`--unsafely-treat-insecure-origin-as-secure=${new URL(baseURL).origin}`],
+        },
+      },
+    },
+  ],
+});

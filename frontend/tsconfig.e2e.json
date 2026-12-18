@@ -1,0 +1,10 @@
+/* The end-to-end tests (e2e/) and their configuration; type-checked by `npm run typecheck`, run by `make e2e`. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["playwright.config.ts", "e2e/**/*.ts"]
+}

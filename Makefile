@@ -9,12 +9,17 @@ DB_USER      := stds
 DB_NAME      := stds
 DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds?sslmode=disable
 TEST_DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds_test?sslmode=disable
+E2E_DATABASE_URL  ?= postgres://stds:stds@localhost:55432/stds_e2e?sslmode=disable
+# psql on the database server. CI sets it to reach its service container,
+# which also skips starting the local database (see e2e-db).
+PSQL         ?= $(COMPOSE) exec -T db psql
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
-.PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate
+.PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate \
+	e2e e2e-update-snapshots e2e-db
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-22s %s\n", $$1, $$2}'
 
 dev: db-up migrate ## Start local DB, backend, and frontend (Ctrl-C stops apps)
 	@set -a; [ -f .env ] && . ./.env; set +a; \
@@ -71,6 +76,20 @@ test-db: db-up
 test-run: # Runs all tests against TEST_DATABASE_URL, which must be migrated
 	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" go test -tags 'integration testlogin' ./...
 	cd frontend && npm test
+
+e2e: e2e-db ## End-to-end and screenshot tests on a fresh database (needs Docker; not in check)
+	E2E_DATABASE_URL="$(E2E_DATABASE_URL)" scripts/e2e.sh
+
+e2e-update-snapshots: e2e-db ## Like e2e, but writes new or changed screenshot baselines
+	E2E_DATABASE_URL="$(E2E_DATABASE_URL)" scripts/e2e.sh --update-snapshots=changed
+
+# Recreates the e2e database and migrates it. The local database is started
+# only when PSQL is the default (not set by CI).
+e2e-db: $(if $(filter file,$(origin PSQL)),db-up)
+	$(PSQL) -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
+		-c 'DROP DATABASE IF EXISTS $(DB_NAME)_e2e WITH (FORCE)' \
+		-c 'CREATE DATABASE $(DB_NAME)_e2e OWNER $(DB_USER)'
+	$(MAKE) migrate DATABASE_URL="$(E2E_DATABASE_URL)"
 
 generate: ## Regenerate all derived files
 	cd backend && go generate ./...
