@@ -118,8 +118,7 @@ export class UserFormPage {
   protected readonly state = computed(() =>
     viewStateFor({
       invalidAddress: this.invalidId() ? personNotFound : undefined,
-      loading: this.person.isLoading(),
-      error: this.person.error(),
+      resources: [this.person],
     }),
   );
 

@@ -1,7 +1,8 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, ResourceStatus, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 
-import { ViewState } from '../../core/view-state';
+import { ViewState, viewStateFor } from '../../core/view-state';
 import { PageBody } from './page-body';
 import { PageFrame } from './page-frame';
 
@@ -27,6 +28,25 @@ class BodyProbe {
 class Host {
   readonly subtitle = signal<string | undefined>(undefined);
   readonly state = signal<ViewState>({ kind: 'ready' });
+}
+
+// A page whose record reloads, as after resource.reload(): its state comes
+// from viewStateFor, and its body holds a form.
+@Component({
+  imports: [PageFrame, PageBody, BodyProbe, ReactiveFormsModule],
+  template: `
+    <app-page-frame title="編輯人員" [state]="state()">
+      <ng-container *appPageBody>
+        <app-body-probe />
+        <form [formGroup]="form"><input formControlName="email" /></form>
+      </ng-container>
+    </app-page-frame>
+  `,
+})
+class ReloadingHost {
+  readonly person = { status: signal<ResourceStatus>('resolved'), error: signal(undefined) };
+  readonly state = computed(() => viewStateFor({ resources: [this.person] }));
+  readonly form = new FormGroup({ email: new FormControl('amy@example.com') });
 }
 
 describe('PageFrame', () => {
@@ -99,6 +119,28 @@ describe('PageFrame', () => {
     expect(frame.querySelector('h1')?.textContent).toBe('人員管理');
     expect(frame.querySelector('[pageScope]')).not.toBeNull();
     expect(frame.querySelector('[pageActions]')).not.toBeNull();
+  });
+
+  it('keeps the body, and what it holds, while the record reloads', async () => {
+    const page = TestBed.createComponent(ReloadingHost);
+    await page.whenStable();
+    const { person, form } = page.componentInstance;
+    const element = page.nativeElement as HTMLElement;
+    const body = element.querySelector('app-body-probe');
+    expect(BodyProbe.created).toBe(1);
+    // The backend's error on a field, as showProblemOnForm sets it.
+    form.controls.email.setErrors({ server: ['此 email 已被使用'] });
+
+    person.status.set('reloading');
+    await page.whenStable();
+    expect(element.textContent).not.toContain('載入中');
+    person.status.set('resolved');
+    await page.whenStable();
+
+    expect(BodyProbe.created).toBe(1);
+    expect(element.querySelector('app-body-probe')).toBe(body);
+    // A re-created form control would have run the validators again.
+    expect(form.controls.email.errors).toEqual({ server: ['此 email 已被使用'] });
   });
 
   it('creates the body only once the page is ready', async () => {

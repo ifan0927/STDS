@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { ResourceStatus, signal } from '@angular/core';
 
 import { errorState, viewStateFor } from './view-state';
 
@@ -10,19 +11,33 @@ function problemResponse(status: number, title: string): HttpErrorResponse {
   });
 }
 
+// A resource as viewStateFor reads it, in the given status.
+function resource(status: ResourceStatus, error?: Error) {
+  return { status: signal(status), error: signal(error) };
+}
+
 const invalidAddress = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
 
 describe('viewStateFor', () => {
   it('is ready once loaded', () => {
-    expect(viewStateFor({ loading: false, error: undefined })).toEqual({ kind: 'ready' });
+    expect(viewStateFor({ resources: [resource('resolved')] })).toEqual({ kind: 'ready' });
   });
 
-  it('is loading while a request is in flight', () => {
-    expect(viewStateFor({ loading: true, error: undefined })).toEqual({ kind: 'loading' });
+  it('is ready with nothing to load (e.g. a new record)', () => {
+    expect(viewStateFor({ resources: [resource('idle')] })).toEqual({ kind: 'ready' });
+  });
+
+  it('is loading during the first request, or a new one', () => {
+    expect(viewStateFor({ resources: [resource('loading')] })).toEqual({ kind: 'loading' });
+  });
+
+  it('stays ready while the same request reloads', () => {
+    expect(viewStateFor({ resources: [resource('reloading')] })).toEqual({ kind: 'ready' });
   });
 
   it('shows the failure once loading has failed', () => {
-    expect(viewStateFor({ loading: false, error: problemResponse(503, '系統忙碌中') })).toEqual({
+    const failed = resource('error', problemResponse(503, '系統忙碌中'));
+    expect(viewStateFor({ resources: [failed] })).toEqual({
       kind: 'error',
       message: '系統忙碌中',
     });
@@ -30,10 +45,13 @@ describe('viewStateFor', () => {
 
   it('shows an invalid address as empty, whatever the load says', () => {
     const empty = { kind: 'empty', ...invalidAddress };
-    expect(viewStateFor({ invalidAddress, loading: false, error: undefined })).toEqual(empty);
-    expect(viewStateFor({ invalidAddress, loading: true, error: undefined })).toEqual(empty);
+    expect(viewStateFor({ invalidAddress, resources: [resource('idle')] })).toEqual(empty);
+    expect(viewStateFor({ invalidAddress, resources: [resource('loading')] })).toEqual(empty);
     expect(
-      viewStateFor({ invalidAddress, loading: false, error: problemResponse(403, '沒有權限') }),
+      viewStateFor({
+        invalidAddress,
+        resources: [resource('error', problemResponse(403, '沒有權限'))],
+      }),
     ).toEqual(empty);
   });
 });

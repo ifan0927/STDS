@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
+import { Resource } from '@angular/core';
 
 import { readProblem } from './problem';
 
@@ -18,7 +19,10 @@ export type ViewState =
   /** Loading failed; `message` is the backend's, or a generic one. */
   | { kind: 'error'; message: string };
 
-/** A load, as an rxResource exposes it; see viewStateFor. */
+/** What viewStateFor reads of a resource (rxResource, httpResource). */
+export type LoadingResource = Pick<Resource<unknown>, 'status' | 'error'>;
+
+/** A page's loads; see viewStateFor. */
 export interface Load {
   /**
    * What to show when the address names no record the contract accepts
@@ -26,27 +30,31 @@ export interface Load {
    * never sent, so this is decided before anything about the load.
    */
   invalidAddress?: { title: string; description?: string };
-  /** Whether a request is in flight: the resource's isLoading(). */
-  loading: boolean;
-  /** Why loading failed: the resource's error(); undefined when it did not. */
-  error: unknown;
+  /** The resources the page needs before it can show its content. */
+  resources: readonly LoadingResource[];
 }
 
 /**
- * What a page shows for its load: the invalid address, else 載入中 while
- * loading, else the failure (see errorState), else its content. A page
- * with several loads passes them as one: loading while any loads, and the
- * first error.
+ * What a page shows for its loads: the invalid address, else 載入中 while
+ * any resource loads for the first time or for a new request, else the
+ * first failure (see errorState), else its content.
+ *
+ * A reload of the same request (`status()` is `reloading`, e.g. after
+ * `reload()`) keeps what is shown: the content stays, with what the person
+ * typed, the backend's field errors and the scroll position, and the new
+ * value replaces the old one when it arrives. Only `loading` (the first
+ * request, or a different one such as another id) replaces the content.
  */
 export function viewStateFor(load: Load): ViewState {
   if (load.invalidAddress) {
     return { kind: 'empty', ...load.invalidAddress };
   }
-  if (load.loading) {
+  if (load.resources.some((resource) => resource.status() === 'loading')) {
     return { kind: 'loading' };
   }
-  if (load.error !== undefined) {
-    return errorState(load.error);
+  const error = load.resources.map((resource) => resource.error()).find((e) => e !== undefined);
+  if (error !== undefined) {
+    return errorState(error);
   }
   return { kind: 'ready' };
 }

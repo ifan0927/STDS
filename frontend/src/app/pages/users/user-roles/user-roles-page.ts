@@ -88,8 +88,7 @@ export class UserRolesPage {
   protected readonly state = computed(() =>
     viewStateFor({
       invalidAddress: this.invalidId() ? personNotFound : undefined,
-      loading: this.person.isLoading() || this.roles.isLoading(),
-      error: this.person.error() ?? this.roles.error(),
+      resources: [this.person, this.roles],
     }),
   );
   /** One checkbox per role GET /roles lists, labelled with its name. */
