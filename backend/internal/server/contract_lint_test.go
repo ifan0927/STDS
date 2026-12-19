@@ -1,0 +1,62 @@
+package server_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os/exec"
+	"slices"
+	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
+)
+
+func TestContractLint(t *testing.T) {
+	const rules = "../../../api/vacuum.yaml"
+	const samples = "testdata/contract/"
+	for _, tc := range []struct {
+		name, file, rule, path, method string
+	}{
+		{"missing", samples + "missing.yaml", "stds-default-problem", "/users", "get"},
+		{"inline", samples + "inline.yaml", "stds-default-problem", "/users", "post"},
+		{"other", samples + "other.yaml", "stds-default-problem", "/me", "put"},
+		{"patch", samples + "patch.yaml", "stds-no-patch", "/me", "patch"},
+		{"valid", samples + "valid.yaml", "", "", ""},
+		{"contract", contractFile, "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// An invalid document must never count as a rule violation.
+			spec, err := openapi3.NewLoader().LoadFromFile(tc.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := spec.Validate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.CommandContext(t.Context(), "go", "tool", "vacuum", "lint",
+				"--no-update-check", "-r", rules, "--format", "json", tc.file)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			var findings []struct {
+				Code string
+				Path []string
+			}
+			if decodeErr := json.Unmarshal(out, &findings); decodeErr != nil || findings == nil {
+				t.Fatalf("expected vacuum JSON array, got %q (%v, %v): %s", out, decodeErr, err, &stderr)
+			}
+			if tc.rule == "" {
+				if err != nil || len(findings) != 0 {
+					t.Fatalf("expected clean lint, got %s (%v): %s", out, err, &stderr)
+				}
+				return
+			}
+
+			want := []string{"paths", tc.path, tc.method}
+			if cmd.ProcessState.ExitCode() != 1 || len(findings) != 1 || findings[0].Code != tc.rule ||
+				len(findings[0].Path) < len(want) || !slices.Equal(findings[0].Path[:len(want)], want) {
+				t.Fatalf("expected exit 1 and only %s at %v, got %s (%v): %s", tc.rule, want, out, err, &stderr)
+			}
+		})
+	}
+}
