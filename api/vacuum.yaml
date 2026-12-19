@@ -122,10 +122,10 @@ rules:
     then: {field: '@key', function: undefined}
 
   stds-no-number:
-    description: Use integer, type number is prohibited, also behind a $ref to a part this rule does not check
+    description: Use integer, type number is prohibited, and $ref may only name a component
     severity: error
-    # Check each part where it is defined and do not follow $ref. Instead, a
-    # $ref may only point at a part that is checked.
+    # Do not follow $ref. It may only name a component, and given selects every
+    # component of the kinds it allows, so a number cannot hide behind it.
     resolved: false
     given:
       - $.components['schemas','parameters','headers','requestBodies','responses'].*
@@ -147,14 +147,7 @@ rules:
           $dynamicAnchor: node
           properties:
             type: {enum: [string, integer, boolean, array, object]}
-            # JSON pointers to the parts that given and the keywords below reach.
-            # %78 is an encoded x, %7B starts an encoded callback expression.
-            $ref:
-              pattern: "^#/(components/(schemas|parameters|headers|requestBodies|responses)/[^/]+\
-                |(components|paths/[^/]+/[a-z]+)/callbacks/[^/]+(/([^/x%]|%7B)[^/]*(/[a-z]+)?)?\
-                |paths/[^/]+(/[a-z]+)?)\
-                (/(schema|items|additionalProperties|not|requestBody|responses/[0-9d][^/]*\
-                |(properties|content|encoding|headers)/[^/]+|(allOf|anyOf|oneOf|parameters)/[0-9]+))*$"
+            $ref: {pattern: '^#/components/(schemas|parameters|headers|requestBodies|responses|callbacks)/[A-Za-z0-9._-]+$'}
             responses: {patternProperties: {'^[^x]': {$dynamicRef: '#node'}}}
           patternProperties:
             ^(schema|items|additionalProperties|not|requestBody)$: {$dynamicRef: '#node'}
