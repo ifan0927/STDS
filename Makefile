@@ -68,7 +68,7 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 	cd frontend && npm run typecheck
 	cd frontend && npm test
 
-pr-check: ## Run pull-request checks against origin/dev
+pr-check: ## Run the PR checks on committed changes against the local origin/dev (git fetch first)
 	scripts/ci/pr-diff-size.sh origin/dev 400
 	scripts/ci/no-new-skips.sh origin/dev
 	scripts/ci/domain-needs-tests.sh origin/dev
