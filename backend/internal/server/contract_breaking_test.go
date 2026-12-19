@@ -34,21 +34,22 @@ components:
         phone: {type: string}
 `
 
-// removal is one breaking edit of sampleContract. The check must print entry,
+// breakingEdit is one breaking change to sampleContract. The check must print entry,
 // which is also the line that acknowledges the change.
-type removal struct {
+type breakingEdit struct {
 	name, entry string
 	edit        []string // old, new pairs
 }
 
 var (
-	endpoint      = removal{"endpoint", "GET /roles API path removed without deprecation", []string{"  /roles: {get: {responses: {\"204\": {description: ok}}}}\n", ""}}
-	deprecated    = removal{"deprecated endpoint", "GET /old API path removed with deprecation", []string{"  /old: {get: {deprecated: true, responses: {\"204\": {description: ok}}}}\n", ""}}
-	draft         = removal{"draft endpoint", "GET /draft API path removed without deprecation", []string{"  /draft: {get: {x-stability-level: draft, responses: {\"204\": {description: ok}}}}\n", ""}}
-	requiredField = removal{"required response field", "GET /users removed the required property `email` from the response with the `200` status", []string{"[id, email]", "[id]", "        email: {type: string}\n", ""}}
-	optionalField = removal{"optional response field", "GET /users removed the optional property `phone` from the response with the `200` status", []string{"        phone: {type: string}\n", ""}}
-	requestField  = removal{"request field", "POST /users removed the request property `name`", []string{", name: {type: string}", ""}}
-	removals      = []removal{endpoint, deprecated, draft, requiredField, optionalField, requestField}
+	endpoint      = breakingEdit{"endpoint removed", "GET /roles API path removed without deprecation", []string{"  /roles: {get: {responses: {\"204\": {description: ok}}}}\n", ""}}
+	deprecated    = breakingEdit{"deprecated endpoint removed", "GET /old API path removed with deprecation", []string{"  /old: {get: {deprecated: true, responses: {\"204\": {description: ok}}}}\n", ""}}
+	draft         = breakingEdit{"draft endpoint removed", "GET /draft API path removed without deprecation", []string{"  /draft: {get: {x-stability-level: draft, responses: {\"204\": {description: ok}}}}\n", ""}}
+	requiredField = breakingEdit{"required response field removed", "GET /users removed the required property `email` from the response with the `200` status", []string{"[id, email]", "[id]", "        email: {type: string}\n", ""}}
+	optionalField = breakingEdit{"optional response field removed", "GET /users removed the optional property `phone` from the response with the `200` status", []string{"        phone: {type: string}\n", ""}}
+	requestField  = breakingEdit{"request field removed", "POST /users removed the request property `name`", []string{", name: {type: string}", ""}}
+	newRequired   = breakingEdit{"required request field added", "POST /users added the new required request property `role`", []string{"{type: object, properties: {email:", "{type: object, required: [role], properties: {role: {type: string}, email:"}}
+	breakingEdits = []breakingEdit{endpoint, deprecated, draft, requiredField, optionalField, requestField, newRequired}
 
 	newEndpoint = []string{"paths:\n", "paths:\n  /reports: {get: {responses: {\"204\": {description: ok}}}}\n"}
 	newField    = []string{"        phone:", "        nickname: {type: string}\n        phone:"}
@@ -75,16 +76,18 @@ func edited(t *testing.T, edits ...[]string) string {
 }
 
 // contractRepo is a temporary Git repository with a contract and its list of
-// acknowledged changes. It holds nothing else: the script that CI runs must
-// find the tool and its settings from its own location.
+// acknowledged changes. Unless plantToolConfig is used it holds nothing else:
+// the script that CI runs must find the tool and its settings from its own
+// location.
 type contractRepo struct {
-	t   *testing.T
-	dir string
+	t    *testing.T
+	dir  string
+	root string // the checkout whose script runs
 }
 
 func newContractRepo(t *testing.T) contractRepo {
 	t.Parallel()
-	r := contractRepo{t, t.TempDir()}
+	r := contractRepo{t, t.TempDir(), "../../.."}
 	r.git("init", "-q", "-b", "pr")
 	return r
 }
@@ -120,10 +123,40 @@ func (r contractRepo) commit(contract string, acknowledged ...string) string {
 	return r.git("rev-parse", "HEAD")
 }
 
+// plantToolConfig adds settings that hide /roles from oasdiff, which reads
+// .oasdiff.yaml from its working directory. In CI that directory can belong to
+// the pull request, so the script runs from a copy of the files it needs:
+// planting in the real checkout would affect other tests.
+func (r *contractRepo) plantToolConfig() {
+	r.t.Helper()
+	for _, pattern := range []string{"scripts/ci/*", "api/*", "backend/go.mod", "backend/go.sum"} {
+		files, err := filepath.Glob(filepath.Join(r.root, pattern))
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		for _, file := range files {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				r.t.Fatal(err)
+			}
+			dir := filepath.Join(r.dir, filepath.Dir(pattern))
+			if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, filepath.Base(file)), data, 0o755)); err != nil {
+				r.t.Fatal(err)
+			}
+		}
+	}
+	for _, dir := range []string{".", "api", "backend", "scripts/ci"} {
+		if err := os.WriteFile(filepath.Join(r.dir, dir, ".oasdiff.yaml"), []byte("unmatch-path: /roles\n"), 0o644); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	r.root = r.dir
+}
+
 // check runs the script and returns its output and exit code.
 func (r contractRepo) check(base string, env ...string) (string, int) {
 	r.t.Helper()
-	script, err := filepath.Abs("../../../scripts/ci/contract-breaking.sh")
+	script, err := filepath.Abs(filepath.Join(r.root, "scripts/ci/contract-breaking.sh"))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -143,22 +176,24 @@ func TestContractBreaking(t *testing.T) {
 		name         string
 		edits        [][]string
 		acknowledged []string
-		baseMoved    bool      // the base branch gains an endpoint the PR branch lacks
-		want         []removal // the changes the check must name; none means it passes
+		baseMoved    bool           // the base branch gains an endpoint the PR branch lacks
+		toolConfig   bool           // the pull request adds settings for oasdiff
+		want         []breakingEdit // the changes the check must name; none means it passes
 	}
 	cases := []testCase{
 		{name: "unchanged"},
 		{name: "new endpoint", edits: [][]string{newEndpoint}},
 		{name: "new optional field", edits: [][]string{newField}},
-		{name: "two endpoints, one listed", edits: [][]string{endpoint.edit, optionalField.edit}, acknowledged: []string{endpoint.entry}, want: []removal{optionalField}},
-		{name: "two fields of one response, one listed", edits: [][]string{requiredField.edit, optionalField.edit}, acknowledged: []string{requiredField.entry}, want: []removal{optionalField}},
+		{name: "two endpoints, one listed", edits: [][]string{endpoint.edit, optionalField.edit}, acknowledged: []string{endpoint.entry}, want: []breakingEdit{optionalField}},
+		{name: "two fields of one response, one listed", edits: [][]string{requiredField.edit, optionalField.edit}, acknowledged: []string{requiredField.entry}, want: []breakingEdit{optionalField}},
 		{name: "base moved on", baseMoved: true},
-		{name: "base moved on, field removed", baseMoved: true, edits: [][]string{optionalField.edit}, want: []removal{optionalField}},
+		{name: "base moved on, field removed", baseMoved: true, edits: [][]string{optionalField.edit}, want: []breakingEdit{optionalField}},
 	}
-	for _, r := range removals {
+	cases = append(cases, testCase{name: "endpoint removed, oasdiff settings added", toolConfig: true, edits: [][]string{endpoint.edit}, want: []breakingEdit{endpoint}})
+	for _, r := range breakingEdits {
 		cases = append(cases,
-			testCase{name: r.name + " removed, not listed", edits: [][]string{r.edit}, want: []removal{r}},
-			testCase{name: r.name + " removed, listed", edits: [][]string{r.edit}, acknowledged: []string{r.entry}})
+			testCase{name: r.name + ", not listed", edits: [][]string{r.edit}, want: []breakingEdit{r}},
+			testCase{name: r.name + ", listed", edits: [][]string{r.edit}, acknowledged: []string{r.entry}})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -168,6 +203,9 @@ func TestContractBreaking(t *testing.T) {
 				repo.git("switch", "-q", "-c", "base")
 				base = repo.commit(edited(t, newEndpoint))
 				repo.git("switch", "-q", "pr")
+			}
+			if tc.toolConfig {
+				repo.plantToolConfig()
 			}
 			repo.commit(edited(t, tc.edits...), tc.acknowledged...)
 
@@ -182,8 +220,8 @@ func TestContractBreaking(t *testing.T) {
 			if code != 1 || passed || !strings.Contains(out, "::error::") || strings.Contains(out, "/reports") {
 				t.Errorf("expected exit 1 and an error about the pull request's own changes, got exit %d:\n%s", code, out)
 			}
-			for _, r := range removals {
-				want := slices.ContainsFunc(tc.want, func(w removal) bool { return w.entry == r.entry })
+			for _, r := range breakingEdits {
+				want := slices.ContainsFunc(tc.want, func(w breakingEdit) bool { return w.entry == r.entry })
 				if strings.Contains(out, r.entry) != want {
 					t.Errorf("names %q: want %t, got:\n%s", r.entry, want, out)
 				}
