@@ -1,1 +1,1 @@
-# Breaking changes to api/openapi.yaml accepted on purpose: the exact lines that scripts/ci/contract-breaking.sh prints.
+# Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
