@@ -18,6 +18,7 @@ paths:
   /roles: {get: {responses: {"204": {description: ok}}}}
   /old: {get: {deprecated: true, responses: {"204": {description: ok}}}}
   /draft: {get: {x-stability-level: draft, responses: {"204": {description: ok}}}}
+  /branch: {post: {requestBody: {content: {application/json: {schema: {allOf: [{type: object}, {type: object, properties: {note: {type: string}}}]}}}}, responses: {"204": {description: ok}}}}
   /users:
     get: {responses: {"200": {description: ok, content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}}}}
     post:
@@ -49,7 +50,9 @@ var (
 	optionalField = breakingEdit{"optional response field removed", "GET /users removed the optional property `phone` from the response with the `200` status", []string{"        phone: {type: string}\n", ""}}
 	requestField  = breakingEdit{"request field removed", "POST /users removed the request property `name`", []string{", name: {type: string}", ""}}
 	newRequired   = breakingEdit{"required request field added", "POST /users added the new required request property `role`", []string{"{type: object, properties: {email:", "{type: object, required: [role], properties: {role: {type: string}, email:"}}
-	breakingEdits = []breakingEdit{endpoint, deprecated, draft, requiredField, optionalField, requestField, newRequired}
+	requestSchema = breakingEdit{"request schema removed", "POST /users removed the schema from the media type `application/json` of the request body", []string{"{schema: {type: object, properties: {email: {type: string}, name: {type: string}}}}", "{}"}}
+	requestBranch = breakingEdit{"request allOf branch removed", "POST /branch removed `subschema #2` from the request body `allOf` list", []string{", {type: object, properties: {note: {type: string}}}", ""}}
+	breakingEdits = []breakingEdit{endpoint, deprecated, draft, requiredField, optionalField, requestField, newRequired, requestSchema, requestBranch}
 
 	newEndpoint = []string{"paths:\n", "paths:\n  /reports: {get: {responses: {\"204\": {description: ok}}}}\n"}
 	newField    = []string{"        phone:", "        nickname: {type: string}\n        phone:"}
@@ -186,6 +189,7 @@ func TestContractBreaking(t *testing.T) {
 		{name: "new optional field", edits: [][]string{newField}},
 		{name: "two endpoints, one listed", edits: [][]string{endpoint.edit, optionalField.edit}, acknowledged: []string{endpoint.entry}, want: []breakingEdit{optionalField}},
 		{name: "two fields of one response, one listed", edits: [][]string{requiredField.edit, optionalField.edit}, acknowledged: []string{requiredField.entry}, want: []breakingEdit{optionalField}},
+		{name: "lines that only resemble an entry", edits: [][]string{endpoint.edit}, acknowledged: []string{"", strings.ToUpper(endpoint.entry), "note: " + endpoint.entry, endpoint.entry + " ", endpoint.entry + "\r"}, want: []breakingEdit{endpoint}},
 		{name: "base moved on", baseMoved: true},
 		{name: "base moved on, field removed", baseMoved: true, edits: [][]string{optionalField.edit}, want: []breakingEdit{optionalField}},
 	}
@@ -237,12 +241,14 @@ func TestContractBreakingCannotCompare(t *testing.T) {
 	for _, tc := range []struct {
 		name, base, head string
 		brokenTool       bool
+		passes           string // the subcommand that the broken tool still runs
 	}{
 		{name: "contract is not YAML", base: edited(t), head: "paths: [\n"},
 		// oasdiff itself accepts these two as a base without endpoints.
 		{name: "base contract is empty", base: "", head: edited(t)},
 		{name: "base contract is not OpenAPI", base: "hello: world\n", head: edited(t)},
 		{name: "tool fails", base: edited(t), head: edited(t, newField), brokenTool: true},
+		{name: "tool fails after validation", base: edited(t), head: edited(t, newField), brokenTool: true, passes: "validate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newContractRepo(t)
@@ -253,6 +259,7 @@ func TestContractBreakingCannotCompare(t *testing.T) {
 				bin := t.TempDir()
 				// Exit 1 is also what oasdiff returns for a breaking change.
 				stub := "#!/bin/sh\necho '" + toolMessage + "' >&2\nexit 1\n"
+				stub = strings.Replace(stub, "\n", "\n[ \"$3\" = '"+tc.passes+"' ] && exit 0\n", 1) // go tool oasdiff <subcommand>
 				if err := os.WriteFile(filepath.Join(bin, "go"), []byte(stub), 0o755); err != nil {
 					t.Fatal(err)
 				}
