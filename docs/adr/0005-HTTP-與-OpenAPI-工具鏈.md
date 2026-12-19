@@ -30,6 +30,6 @@ API 合約先行：先寫 OpenAPI，再產生伺服器介面、前端 client、�
 - `make generate` 產生伺服器介面與前端 client；CI 重新產生並比對（6.9）。
 - 前端 lint：只能透過產生的 client 呼叫後端（6.7）。
 - CI 快段以 `make check` 執行 `go tool vacuum lint`，規則見 [0020](0020-API-慣例.md)。
-- CI 快段執行 `scripts/ci/contract-breaking.sh`，以 `go tool oasdiff` 比對 HEAD 與 base 的共同祖先。每項破壞性變更都必須和 `api/acknowledged-breaking-changes.txt` 的某一行完全相同，否則失敗並印出該行。腳本先執行 `oasdiff validate`，其中一份合約有錯誤等級的問題就失敗，警告不擋。工具失敗或報告無法逐項解讀時也失敗。`api/oasdiff-severity.txt` 把會讓欄位、結構、媒體型別或端點消失、但 oasdiff 預設放行的變更提高為錯誤。樣本測試在 `contract_breaking_test.go`，已知的漏報見 D-017、D-019。
+- CI 快段執行 `scripts/ci/contract-breaking.sh`，以 `go tool oasdiff` 比對 HEAD 與 base 的共同祖先。oasdiff 回報的每項破壞性變更都必須和 `api/acknowledged-breaking-changes.txt` 的某一行完全相同，否則失敗並印出該行。腳本先執行 `oasdiff validate`，其中一份合約有錯誤等級的問題就失敗，警告不擋。工具失敗或報告無法逐項解讀時也失敗。`api/oasdiff-severity.txt` 把部分 oasdiff 有回報但預設放行的欄位、結構、媒體型別與端點移除提高為錯誤。樣本測試在 `contract_breaking_test.go`，已知的漏報與誤報見 D-017、D-019。
 - 2026-12-19 逐條停用 `api/vacuum.yaml` 的三條規則，每次執行 `TestContractLint` 全部 11 案，只有該規則的違規樣本失敗。
 - 驗證：6.15 的「改了合約卻沒重新產生 client」故意違反一次。
