@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info: {title: Lists, version: '1'}
+paths:
+  /projects:
+    parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get: {responses: {'200': {$ref: '#/components/responses/Paged'}, default: {$ref: '#/components/responses/Problem'}}}
+    post: {parameters: [{name: page, in: query, schema: {type: integer}}], responses: {'200': {$ref: '#/components/responses/Paged'}, default: {$ref: '#/components/responses/Problem'}}}
+  /roles:
+    get:
+      responses:
+        '200': {description: Roles, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}
+        '201': {description: Missing page, content: {application/json: {schema: {required: [items, page, pageSize, total], properties: {items: {type: array, items: {type: string}}, pageSize: {}, total: {}}}}}}
+        '202': {description: Missing pageSize, content: {application/json: {schema: {required: [items, page, pageSize, total], properties: {items: {type: array, items: {type: string}}, page: {}, total: {}}}}}}
+        '203': {description: Missing total, content: {application/json: {schema: {required: [items, page, pageSize, total], properties: {items: {type: array, items: {type: string}}, page: {}, pageSize: {}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  responses: {Problem: {description: Error}, Paged: {description: OK, content: {application/json: {schema: {required: [items, page, pageSize, total], properties: {items: {type: array, items: {type: string}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}}}}}
+  parameters: {Page: {name: page, in: query, schema: {type: integer}}, PageSize: {name: pageSize, in: query, schema: {type: integer}}}
+  schemas: {RoleList: {required: [items, page, pageSize], properties: {items: {type: array, items: {type: string}}, page: {}, pageSize: {}}}}

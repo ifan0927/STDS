@@ -68,6 +68,8 @@ func TestContractLint(t *testing.T) {
 		{"sort-no-default", samples + "sort-no-default.yaml", "stds-sort-enum", `["paths","/reports","parameters",0]`, ""},
 		{"project-page", samples + "project-page.yaml", "stds-list-params", `["paths","/projects","post"]`, ""},
 		{"optional-total", samples + "optional-total.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
+		{"lists", samples + "lists.yaml", "", "", ""},
+		{"sort-null", samples + "sort-null.yaml", "stds-sort-enum", `["paths","/reports","get","parameters",0]`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// An invalid document must never count as a rule violation.
@@ -104,12 +106,20 @@ func TestContractLint(t *testing.T) {
 			if decodeErr := json.Unmarshal(out, &findings); decodeErr != nil || findings == nil {
 				t.Fatalf("expected vacuum JSON array, got %q (%v, %v): %s", out, decodeErr, err, &stderr)
 			}
-			if tc.name == "multiple" {
+			if tc.name == "multiple" || tc.name == "lists" {
 				want := []string{
 					"stds-default-problem paths./projects.delete",
 					"stds-error-problem paths./projects.delete.responses.400",
 					"stds-error-problem paths./projects.delete.responses.5xx",
 					"stds-no-patch paths./projects.patch",
+				}
+				if tc.name == "lists" {
+					want = []string{
+						"stds-list-params paths./projects.post", "stds-list-shape components.schemas.RoleList.properties",
+						"stds-list-shape paths./roles.get.responses.201.content.application/json.schema.properties",
+						"stds-list-shape paths./roles.get.responses.202.content.application/json.schema.properties",
+						"stds-list-shape paths./roles.get.responses.203.content.application/json.schema.properties",
+					}
 				}
 				var got []string
 				for _, f := range findings {
