@@ -1,6 +1,6 @@
 # 0002 Migration 工具
 
-狀態：**未完成**（機器檢查待 6.3 落地）
+狀態：**完成**
 
 ## 背景
 
@@ -21,6 +21,7 @@ migration 是 schema 的唯一來源，已合併的 migration 只新增、不修
 
 ## 如何由機器強制
 
-- CI 快段：比對 `backend/migrations/` 相對 `dev` 的變動，出現修改或刪除就失敗（6.3）。
-- CI 快段：起空資料庫跑完所有 migration，確認成功（6.3 / 6.9）。
-- 驗證：6.15 清單的「修改已合併的 migration」故意違反一次。
+- CI 快段以 `scripts/ci/migrations-immutable.sh` 比對基準提交與 HEAD 的 `backend/migrations/`，修改、改名或刪除已合併的 migration 就失敗。
+- CI 快段在空資料庫執行 `make migrate`，確認所有 migration 都能套用。
+- 2026-12-19 在暫存副本從同一基準分別提交三種變更，執行上述腳本。修改、刪除已合併的 migration 均失敗（結束碼 1），新增 migration 通過（結束碼 0）。
+- 6.15 清單另列 CI 層級的驗證：故意修改已合併的 migration，確認 CI 失敗。
