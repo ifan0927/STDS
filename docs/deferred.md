@@ -20,5 +20,4 @@
 | D-006 | 無障礙的執行期檢查（axe），以及狀態色與輸入框邊框的對比 | 對比是 ng-zorro 的預設值，審閱者還沒決定要不要調整；目前只有 lint 層級的檢查 | 審閱者決定對比的處理方式時 | handoff 6.7、#10 |
 | D-007 | 自訂 CSS 與行內樣式禁令只涵蓋 `pages/` 和 `layout/`，未涵蓋 `core/` 等其他目錄 | 擴大範圍需要新增規則，超出 #10 範圍 | 首次在 `pages/`、`layout/`、`templates/` 以外新增元件或樣式檔時 | #10 / PR #22 |
 | D-008 | `scripts/ci/no-new-skips.sh` 未比對 `*.test.mjs`，無法攔下這類檔案新增的跳過測試 | 修改 CI 檢查超出 #10 範圍 | 下次修改 `scripts/ci/no-new-skips.sh` 或新增 `*.test.mjs` 檔案時，以先發生者為準 | #10 / PR #22 |
-| D-009 | 釐清未分頁的 `listRoles` 是否適用清單參數與項目 `allowedActions` 慣例 | 現有 `RoleList` 只有 items，`RoleInfo` 只有 code、name，#11 不改合約 | 設計清單或 `allowedActions` 合約 lint 時，以先發生者為準 | #11 / PR #23、ADR 0020 |
 | D-010 | 釐清 `PUT /users/{id}` 的整筆取代範圍 | `UserDetails` 要求 email、displayName，與回傳的完整 `User` 欄位不同，#11 不決定資源邊界 | 設計 PUT 慣例檢查或修改此端點時，以先發生者為準 | #11 / PR #23、ADR 0020 |
