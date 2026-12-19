@@ -1,0 +1,15 @@
+openapi: 3.0.3
+info: {title: Example, version: '1'}
+paths:
+  /projects:
+    post:
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ProjectList'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  responses: {Problem: {description: Error}}
+  schemas:
+    ProjectList:
+      type: object
+      required: [items, page, pageSize, total]
+      properties: {items: {type: array, items: {type: string}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}

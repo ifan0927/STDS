@@ -1,0 +1,12 @@
+openapi: 3.0.3
+info: {title: Example, version: '1'}
+paths:
+  /roles:
+    get:
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  responses: {Problem: {description: Error}}
+  schemas:
+    RoleList: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}

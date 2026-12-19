@@ -53,6 +53,19 @@ func TestContractLint(t *testing.T) {
 		{"5XX", samples + "5XX.yaml", "stds-error-problem", "/me", "get"},
 		{"explicit", samples + "explicit.yaml", "", "", ""},
 		{"multiple", samples + "multiple.yaml", "", "", ""},
+		{"paged", samples + "paged.yaml", "", "", ""},
+		{"unsorted", samples + "unsorted.yaml", "", "", ""},
+		{"roles", samples + "roles.yaml", "", "", ""},
+		{"missing-page", samples + "missing-page.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
+		{"missing-page-size", samples + "missing-page-size.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
+		{"missing-total", samples + "missing-total.yaml", "stds-list-shape", `["paths","/projects","get","responses","200","content","application/json","schema","properties"]`, ""},
+		{"unpaged", samples + "unpaged.yaml", "stds-list-shape", `["components","schemas","RoleListCopy","properties"]`, ""},
+		{"no-page-ref", samples + "no-page-ref.yaml", "stds-list-params", `["paths","/projects","get"]`, ""},
+		{"no-page-size-ref", samples + "no-page-size-ref.yaml", "stds-list-params", `["paths","/projects","get"]`, ""},
+		{"inline-page", samples + "inline-page.yaml", "stds-list-params", `["paths","/projects","get"]`, ""},
+		{"no-params", samples + "no-params.yaml", "stds-list-params", `["paths","/projects","post"]`, ""},
+		{"sort-no-enum", samples + "sort-no-enum.yaml", "stds-sort-enum", `["paths","/reports","get","parameters",1]`, ""},
+		{"sort-no-default", samples + "sort-no-default.yaml", "stds-sort-enum", `["paths","/reports","parameters",0]`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// An invalid document must never count as a rule violation.
@@ -69,6 +82,19 @@ func TestContractLint(t *testing.T) {
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
+			// With no method, compare the entire JSON path, including numeric parameter indexes.
+			if tc.rule != "" && tc.method == "" {
+				var got []struct {
+					Code string
+					Path json.RawMessage
+				}
+				var path bytes.Buffer
+				if decodeErr := json.Unmarshal(out, &got); decodeErr != nil || cmd.ProcessState.ExitCode() != 1 ||
+					len(got) != 1 || got[0].Code != tc.rule || json.Compact(&path, got[0].Path) != nil || path.String() != tc.path {
+					t.Fatalf("expected exit 1 and only %s at %s, got %s (%v, %v): %s", tc.rule, tc.path, out, err, decodeErr, &stderr)
+				}
+				return
+			}
 			var findings []struct {
 				Code string
 				Path []string
