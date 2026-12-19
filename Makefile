@@ -15,7 +15,7 @@ E2E_DATABASE_URL  ?= postgres://stds:stds@localhost:55432/stds_e2e?sslmode=disab
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate \
-	e2e e2e-update-snapshots e2e-db ui-shots
+	e2e e2e-update-snapshots e2e-db ui-shots pr-threads
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-22s %s\n", $$1, $$2}'
@@ -101,6 +101,9 @@ e2e-db: $(if $(filter file,$(origin E2E_DATABASE_URL)),db-up)
 # machine's fonts: never baselines for e2e-update-snapshots.
 ui-shots: ## Screenshots of screens on fixed data (build the frontend first)
 	cd frontend && npx playwright test -c playwright.ui-shots.config.ts
+
+pr-threads: ## Print unresolved review threads on a pull request
+	@scripts/pr-threads.sh "$(PR)"
 
 generate: ## Regenerate all derived files
 	cd backend && go generate ./...
