@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ESLint } from 'eslint';
+
+const eslint = new ESLint();
+const app = 'src/app/sample.ts';
+const page = 'src/app/pages/sample.ts';
+const html = 'src/app/pages/sample.html';
+const spec = 'src/app/sample.spec.ts';
+const syntax = 'no-restricted-syntax';
+const layout = 'stds/page-layout';
+
+function sample(filePath, name, source, ruleId, message) {
+  test(`${filePath} ${name}`, async () => {
+    const [result] = await eslint.lintText(source, { filePath });
+    const messages = result.messages.filter((m) => m.ruleId === ruleId).map((m) => m.message);
+    assert.ok(
+      messages.some((m) => m.includes(message)),
+      JSON.stringify({ ruleId, message, actual: result.messages }),
+    );
+  });
+}
+
+sample(app, 'any', 'export type X = any;', '@typescript-eslint/no-explicit-any', 'Unexpected any.');
+sample(
+  app,
+  'max-lines',
+  '//\n'.repeat(251),
+  'max-lines',
+  'File has too many lines (251). Maximum allowed is 250.',
+);
+
+const prefix = 'The selector should start with one of these prefixes: "app"';
+for (const [kind, selector] of [
+  ['Component', 'bad-name'],
+  ['Directive', '[badName]'],
+]) {
+  sample(
+    app,
+    kind,
+    `@${kind}({selector: '${selector}'}) export class Sample {}`,
+    `@angular-eslint/${kind.toLowerCase()}-selector`,
+    prefix,
+  );
+}
+
+const format = 'Show dates, times and amounts with formatDateTime/formatDate/formatMoney';
+const backend = 'Call the backend through the generated client';
+function importSample(file, name, module, message) {
+  sample(
+    file,
+    name,
+    `import { ${name} } from '${module}'; export { ${name} };`,
+    'no-restricted-imports',
+    `'${name}' import from '${module}' is restricted. ${message}`,
+  );
+}
+for (const file of [app, spec]) {
+  importSample(file, 'DatePipe', '@angular/common', format);
+  importSample(file, 'CommonModule', '@angular/common', 'Import only the directives you use');
+}
+importSample(app, 'HttpClient', '@angular/common/http', backend);
+for (const [name, source] of [
+  ['fetch', "fetch('/')"],
+  ['XMLHttpRequest', 'new XMLHttpRequest()'],
+]) {
+  sample(app, name, source, 'no-restricted-globals', `Unexpected use of '${name}'. ${backend}`);
+}
+for (const name of ['window.fetch', 'globalThis.fetch']) {
+  sample(
+    app,
+    name,
+    `${name}('/')`,
+    'no-restricted-properties',
+    `'${name}' is restricted from being used. ${backend}`,
+  );
+}
+for (const file of [app, page]) {
+  sample(file, 'toLocaleString', 'new Date().toLocaleString()', syntax, format);
+  sample(file, 'Intl', 'new Intl.NumberFormat()', syntax, format);
+}
+for (const [name, source, message] of [
+  [
+    'styles',
+    "@Component({styles: ['p {}']}) export class Sample {}",
+    'Pages and layout carry no CSS.',
+  ],
+  ['NzModalService', 'inject(NzModalService)', 'Use ConfirmDialog for confirmations'],
+  [
+    'NzNotificationService',
+    'inject(NzNotificationService)',
+    'Use NzMessageService for action feedback',
+  ],
+])
+  sample(page, name, source, syntax, message);
+
+for (const [name, replacement] of [
+  ['nz-table', 'app-list'],
+  ['nz-card', 'app-panel'],
+  ['nz-layout', 'app-shell'],
+  ['nz-header', 'app-shell or app-page-frame'],
+  ['nz-popconfirm', 'ConfirmDialog'],
+]) {
+  const source =
+    name === 'nz-popconfirm' ? '<button nz-popconfirm></button>' : `<${name}></${name}>`;
+  sample(html, name, source, layout, `Use ${replacement} instead of ${name}.`);
+}
+for (const name of ['nz-row', 'nz-col']) {
+  sample(
+    html,
+    name,
+    `<div ${name}></div>`,
+    layout,
+    `Use app-grid for blocks. ${name} is only allowed inside a form.`,
+  );
+}
+sample(
+  html,
+  'nz-flex',
+  '<div nz-flex><app-panel /></div>',
+  layout,
+  'Use app-grid instead of nz-flex to arrange blocks.',
+);
+for (const attr of ['style="display:flex"', '[ngStyle]="styles"', '[style.width]="width"']) {
+  sample(html, attr, `<div ${attr}></div>`, syntax, 'No inline styles in pages or layout.');
+}
+sample(
+  html,
+  'accessibility',
+  '<img src="photo">',
+  '@angular-eslint/template/alt-text',
+  '<img/> element must have a text alternative.',
+);

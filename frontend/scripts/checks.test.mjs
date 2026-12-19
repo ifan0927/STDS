@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+
+const css = 'src/app/templates/sample.css';
+const html = 'src/app/templates/sample.html';
+const page = 'src/app/pages/sample-page';
+const routes = 'src/app/app.routes.ts';
+const ui = [
+  ['page CSS', 'src/app/pages/sample.css', 'p {}', 'Pages and layout carry no CSS.'],
+  ['CSS colour', css, 'p { color: #abc; }', 'No colour values in CSS.'],
+  ['ng-deep', css, '::ng-deep p {}', 'No ::ng-deep.'],
+  ['ant', css, '.ant-btn {}', 'No .ant-* selectors.'],
+  ['important', css, 'p { display: flex !important; }', 'No !important.'],
+  ['global CSS', 'src/styles.css', 'body {}', 'No global CSS in src/styles.css.'],
+  [
+    'colour',
+    'src/app/sample.ts',
+    "export const color = '#abc';",
+    'Use a --stds-* variable from src/theme.less or an ng-zorro status name.',
+  ],
+  ['nzColor', html, '<nz-tag nzColor="#invalid" />', 'No colour values in templates.'],
+  ['page location', 'src/app/sample-page.ts', '', 'A *-page.ts belongs under src/app/pages/.'],
+  [
+    'route',
+    routes,
+    "import('./sample')",
+    'Routes load only pages: point loadComponent at a *-page.ts under ./pages/, not ./sample.',
+  ],
+  [
+    'missing HTML',
+    'src/app/pages/missing-page.ts',
+    '',
+    "Keep the page's template in missing-page.html",
+  ],
+  ['frame', page + '.html', '<div></div>', 'Wrap the whole page in <app-page-frame>'],
+  ['exclamation', html, '完成！', 'No exclamation marks in screen text.'],
+  ['wording', html, '保存', 'Use Taiwanese wording: 儲存 instead of 保存.'],
+  ['emoji', html, '😀', 'No emoji in screen text.'],
+];
+
+const dependencies = [
+  ['primeng', 'No other UI component libraries.'],
+  ['redux', 'No state management libraries.'],
+  ['axios', 'No extra HTTP clients.'],
+].map(([name, message]) => [
+  name,
+  'package.json',
+  JSON.stringify({ dependencies: { [name]: '1' } }),
+  `${name}: ${message}`,
+]);
+
+function check(script, files, samples) {
+  function run(t, changes) {
+    const cwd = mkdtempSync(join(tmpdir(), 'stds-'));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    mkdirSync(join(cwd, 'scripts'));
+    copyFileSync(join(import.meta.dirname, script), join(cwd, 'scripts', script));
+    symlinkSync(
+      join(import.meta.dirname, '../node_modules'),
+      join(cwd, 'node_modules'),
+      'junction',
+    );
+    for (const [file, text] of Object.entries({ ...files, ...changes })) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      writeFileSync(join(cwd, file), text);
+    }
+    const { status, stdout, stderr } = spawnSync(process.execPath, [join('scripts', script)], {
+      cwd,
+      encoding: 'utf8',
+    });
+    assert.equal(stderr, '');
+    assert.equal(status, changes ? 1 : 0, stdout);
+    return stdout;
+  }
+  test(`${script} clean`, (t) => assert.equal(run(t), ''));
+  for (const [name, file, text, message] of samples) {
+    test(`${script} ${name}`, (t) => {
+      const output = run(t, { [file]: text });
+      assert.ok(output.startsWith(`${file}:1: ${message}`), output);
+    });
+  }
+}
+
+check(
+  'check-ui-rules.mjs',
+  {
+    'src/styles.css': '',
+    [routes]: '',
+    [page + '.ts']: '',
+    [page + '.html']: '<app-page-frame />',
+  },
+  ui,
+);
+check('check-dependencies.mjs', { 'package.json': '{}' }, dependencies);
