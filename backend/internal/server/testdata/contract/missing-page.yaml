@@ -16,4 +16,4 @@ components:
     ProjectList:
       type: object
       required: [items, pageSize, total]
-      properties: {items: {type: array, items: {type: string}}, pageSize: {type: integer}, total: {type: integer}}
+      properties: {items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {}}}}, pageSize: {type: integer}, total: {type: integer}}

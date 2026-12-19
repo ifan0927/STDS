@@ -1,0 +1,31 @@
+openapi: 3.0.3
+info: {title: Missing allowedActions, version: '1'}
+paths:
+  /projects:
+    parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      responses:
+        '200': {description: Undeclared in items, content: {application/json: {schema: {required: [items, page, pageSize, total], properties: {items: {type: array, items: {$ref: '#/components/schemas/Undeclared'}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}}}}
+        '201': {description: Optional in items, content: {application/json: {schema: {required: [items, page, pageSize, total, allowedActions], properties: {allowedActions: {}, items: {type: array, items: {required: [id], properties: {id: {}, allowedActions: {}}}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      responses:
+        '200': {description: Undeclared, content: {application/json: {schema: {$ref: '#/components/schemas/Undeclared'}}}}
+        '201': {description: Optional, content: {application/json: {schema: {required: [id], properties: {id: {}, allowedActions: {}}}}}}
+        '202': {description: No schema, content: {application/json: {}}}
+        '203': {description: Bare array, content: {application/json: {schema: {type: array, items: {required: [allowedActions], properties: {allowedActions: {}}}}}}}
+        '206': {$ref: '#/components/responses/Shared'}
+        2XX: {description: Other JSON types, content: {application/vnd.stds+json: {schema: {type: object}}, Application/JSON ; v=1: {schema: {type: object}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /roles:
+    get:
+      responses:
+        '200': {description: Exempt, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}
+        '201': {description: Same shape but not exempt, content: {application/json: {schema: {required: [items], properties: {items: {type: array, items: {type: string}}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  parameters: {Page: {name: page, in: query, schema: {type: integer}}, PageSize: {name: pageSize, in: query, schema: {type: integer}}}
+  responses: {Problem: {description: Error}, Shared: {description: OK, content: {application/json: {schema: {type: object}}}}}
+  schemas:
+    Undeclared: {type: object, required: [allowedActions], properties: {id: {type: string}}}
+    RoleList: {required: [items], properties: {items: {type: array, items: {type: string}}}}

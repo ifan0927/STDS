@@ -1,0 +1,40 @@
+openapi: 3.0.3
+info: {title: Wrong number and date fields, version: '1'}
+paths:
+  /amounts:
+    parameters: [{name: a, in: query, schema: {type: number}}]
+    post:
+      parameters: [{$ref: '#/components/parameters/Schema'}, {name: b, in: query, schema: {type: number}}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {amount: {type: number}, paidAt: {type: string}}}}}}
+      responses:
+        '202': {description: OK, content: {text/csv: {schema: {type: number}}}}
+        '204': {$ref: '#/components/responses/Headers'}
+        default: {$ref: '#/components/responses/Problem'}
+      callbacks: {done: {'{$url}': {post: {parameters: [{name: c, in: query, schema: {type: number}}], responses: {'204': {description: OK}}}}}}
+components:
+  callbacks:
+    Path: {'{$url}': {parameters: [{name: d, in: query, schema: {type: number}}], post: {responses: {'204': {description: OK}}}}}
+    Body: {'{$url}': {post: {requestBody: {content: {application/json: {schema: {type: number}}}}, responses: {'204': {description: OK}}}}}
+    Response: {'{$url}': {post: {responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}}}}}
+  headers: {Header: {schema: {type: number}}}
+  parameters:
+    Schema: {name: e, in: query, schema: {type: number}}
+    Content: {name: f, in: query, content: {application/json: {schema: {type: number}}}}
+  requestBodies:
+    Encoding: {content: {multipart/form-data: {schema: {type: object}, encoding: {file: {headers: {X-Size: {schema: {type: number}}}}}}}}
+  responses:
+    Headers: {description: OK, headers: {X-Size: {schema: {type: number}}}}
+    Problem: {description: Error}
+  schemas:
+    Direct: {type: number}
+    Listed: {type: [number]}
+    Items: {type: array, items: {type: number}}
+    Extra: {type: object, additionalProperties: {type: number}}
+    Nested: {type: object, properties: {example: {type: object, properties: {type: {type: number}}}}}
+    Not: {not: {type: number}}
+    All: {allOf: [{type: string}, {type: number}]}
+    Any: {anyOf: [{type: string}, {type: number}]}
+    One: {oneOf: [{type: string}, {type: number}]}
+    Day: {type: string, format: date}
+    At: {type: object, properties: {aAt: {format: date-time}, bAt: {type: string}, cAt: {type: integer, format: date-time}, dAt: {$ref: '#/components/schemas/Day'}}}
+    Date: {type: object, properties: {aDate: {format: date}, bDate: {type: string}, cDate: {type: integer, format: date}, dDate: {type: string, format: date-time}}}

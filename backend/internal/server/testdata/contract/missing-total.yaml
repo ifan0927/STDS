@@ -12,7 +12,7 @@ paths:
               schema:
                 type: object
                 required: [items, page, pageSize]
-                properties: {items: {type: array, items: {type: string}}, page: {type: integer}, pageSize: {type: integer}}
+                properties: {items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {}}}}, page: {type: integer}, pageSize: {type: integer}}
         default: {$ref: '#/components/responses/Problem'}
 components:
   responses: {Problem: {description: Error}}

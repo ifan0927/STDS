@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info: {title: Look-alikes that must pass, version: '1'}
+paths:
+  /projects:
+    parameters: [{name: createdAt, in: query, schema: {type: string}}, {name: startDate, in: query, schema: {type: string}}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+      responses:
+        '200': {description: A page, content: {application/json: {schema: {$ref: '#/components/schemas/ProjectList'}}}}
+        '302': {description: Not a success, content: {application/json: {schema: {type: object}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string}}}, example: {type: number}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Project'}, examples: {a: {value: {allowedActions: [], fields: [{type: number}]}}}}}}
+        '202': {description: Not JSON, content: {text/csv: {schema: {type: string}}, application/json-seq: {schema: {type: string}}}}
+        '204': {description: No content}
+        default: {$ref: '#/components/responses/Problem'}
+  /roles:
+    get: {responses: {'200': {description: Roles, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}, default: {$ref: '#/components/responses/Problem'}}}
+components:
+  parameters: {Page: {name: page, in: query, schema: {type: integer}}, PageSize: {name: pageSize, in: query, schema: {type: integer}}}
+  responses: {Problem: {description: Error, content: {application/problem+json: {schema: {type: object, properties: {type: {type: string}}}}}}}
+  schemas:
+    Stamp: {type: string, format: date-time, nullable: true}
+    RoleList: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}
+    ProjectList: {type: object, required: [items, page, pageSize, total], properties: {items: {type: array, items: {$ref: '#/components/schemas/Project'}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}
+    Project:
+      type: object
+      required: [allowedActions]
+      x-items: {type: number}
+      x-properties: {a: {type: number}}
+      x-allOf: [{type: number}]
+      example: {allowedActions: [], type: number, fields: [{type: number}]}
+      properties:
+        allowedActions: {type: array, items: {type: string}}
+        type: {type: string, enum: [number], default: number, example: number, description: number}
+        shape: {type: object, default: {type: number}, enum: [{type: number}]}
+        number: {type: integer}
+        closedAt: {type: string, format: date-time}
+        paidAt: {$ref: '#/components/schemas/Stamp'}
+        endDate: {type: string, format: date, nullable: true}
+        format: {type: string}
+        update: {type: string}
+        candidate: {type: string}
+        endDateText: {type: string}
+        paidAtText: {type: string}
