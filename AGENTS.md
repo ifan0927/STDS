@@ -16,7 +16,8 @@ For agents working in this repository. Only what cannot be read from the code or
 
 ## Commands
 
-- Run `make check` before pushing.
+- Run `make check` and `make pr-check` before pushing.
+- When the change touches backend/ or backend/migrations/, also run `make test` before pushing.
 - After changing `api/openapi.yaml`, SQL queries or migrations, run `make generate` and commit the generated files with the change.
 - Run `make ui-shots` from the repository root as a command on its own. Details: the skill's `references/screenshot-loop.md`.
 - `make test`, `make e2e` and `make db-reset` share one local database. Never run them in two worktrees at once.

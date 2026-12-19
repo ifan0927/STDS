@@ -14,7 +14,7 @@ TEST_DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds_test?sslmode=disa
 E2E_DATABASE_URL  ?= postgres://stds:stds@localhost:55432/stds_e2e?sslmode=disable
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
-.PHONY: help dev dev-down db-up migrate db-reset check test test-db test-run generate \
+.PHONY: help dev dev-down db-up migrate db-reset check pr-check test test-db test-run generate \
 	e2e e2e-update-snapshots e2e-db ui-shots pr-threads
 
 help: ## List targets
@@ -67,6 +67,12 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 	cd frontend && npx prettier --check --log-level warn src e2e scripts '*.ts' '*.js' '!src/app/api/generated/**'
 	cd frontend && npm run typecheck
 	cd frontend && npm test
+
+pr-check: ## Run the PR checks on committed changes against the local origin/dev (git fetch first)
+	scripts/ci/pr-diff-size.sh origin/dev 400
+	scripts/ci/no-new-skips.sh origin/dev
+	scripts/ci/domain-needs-tests.sh origin/dev
+	scripts/ci/commit-messages.sh origin/dev
 
 test: test-db test-run ## All tests, including integration tests on a fresh test database
 
