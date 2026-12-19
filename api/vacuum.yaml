@@ -42,11 +42,11 @@ rules:
     message: Declare items, page, pageSize and total in both properties and required.
     severity: error
     resolved: true
-    # Unpaged schema exemptions: [RoleList]. Compare the resolved properties
-    # node so that a different schema with identical fields is still checked.
+    # Exempt only unpaged RoleList. Compare resolved properties by identity.
     given: >-
       $.paths.*.*.responses.*.content.*[?(@property == 'schema' && @.properties.items &&
-      @.properties !== @root.components.schemas.RoleList.properties &&
+      (@.properties !== @root.components.schemas.RoleList.properties ||
+      @.properties.page || @.properties.pageSize || @.properties.total) &&
       (!@.properties.page || !@.properties.pageSize || !@.properties.total ||
       !@.required || !@.required.includes('items') || !@.required.includes('page') ||
       !@.required.includes('pageSize') || !@.required.includes('total')))].properties~
@@ -57,8 +57,7 @@ rules:
     message: Reference both Page and PageSize from components/parameters.
     severity: error
     resolved: true
-    # Compare resolved schema identity: an inline copy has equal values but
-    # a different node. Check both the path and the operation for each ref.
+    # Compare resolved schema nodes by identity to reject inline copies.
     given:
       - >-
         $.paths[?(count(@.parameters[?(@.schema && @.schema === @root.components.parameters.Page.schema)]) == 0)][?(
@@ -99,3 +98,4 @@ rules:
               required: [enum, default]
               properties:
                 enum: {type: array, minItems: 1}
+                default: {type: string}
