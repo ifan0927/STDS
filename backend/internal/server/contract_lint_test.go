@@ -3,12 +3,36 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"slices"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"go.yaml.in/yaml/v4"
 )
+
+// An inline ignore can suppress every vacuum rule, including one banning ignores.
+func TestContractHasNoLintIgnores(t *testing.T) {
+	data, err := os.ReadFile(contractFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root yaml.Node
+	if err := yaml.Load(data, &root); err != nil {
+		t.Fatal(err)
+	}
+	var visit func(*yaml.Node)
+	visit = func(n *yaml.Node) {
+		for i, child := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 && child.Value == "x-lint-ignore" {
+				t.Errorf("%s:%d: x-lint-ignore is forbidden, put exemptions in api/vacuum.yaml", contractFile, child.Line)
+			}
+			visit(child)
+		}
+	}
+	visit(&root)
+}
 
 func TestContractLint(t *testing.T) {
 	const rules = "../../../api/vacuum.yaml"
