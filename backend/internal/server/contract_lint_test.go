@@ -1,0 +1,114 @@
+package server_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	"go.yaml.in/yaml/v4"
+)
+
+// An inline ignore can suppress every vacuum rule, including one banning ignores.
+func TestContractHasNoLintIgnores(t *testing.T) {
+	data, err := os.ReadFile(contractFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root yaml.Node
+	if err := yaml.Load(data, &root); err != nil {
+		t.Fatal(err)
+	}
+	var visit func(*yaml.Node)
+	visit = func(n *yaml.Node) {
+		for i, child := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 && child.Value == "x-lint-ignore" {
+				t.Errorf("%s:%d: x-lint-ignore is forbidden, put exemptions in api/vacuum.yaml", contractFile, child.Line)
+			}
+			visit(child)
+		}
+	}
+	visit(&root)
+}
+
+func TestContractLint(t *testing.T) {
+	const rules = "../../../api/vacuum.yaml"
+	const samples = "testdata/contract/"
+	for _, tc := range []struct {
+		name, file, rule, path, method string
+	}{
+		{"missing", samples + "missing.yaml", "stds-default-problem", "/users", "get"},
+		{"inline", samples + "inline.yaml", "stds-default-problem", "/users", "post"},
+		{"other", samples + "other.yaml", "stds-default-problem", "/me", "put"},
+		{"patch", samples + "patch.yaml", "stds-no-patch", "/me", "patch"},
+		{"valid", samples + "valid.yaml", "", "", ""},
+		{"contract", contractFile, "", "", ""},
+		{"404", samples + "404.yaml", "stds-error-problem", "/users", "get"},
+		{"503", samples + "503.yaml", "stds-error-problem", "/users", "post"},
+		{"4XX", samples + "4XX.yaml", "stds-error-problem", "/me", "put"},
+		{"5XX", samples + "5XX.yaml", "stds-error-problem", "/me", "get"},
+		{"explicit", samples + "explicit.yaml", "", "", ""},
+		{"multiple", samples + "multiple.yaml", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// An invalid document must never count as a rule violation.
+			spec, err := openapi3.NewLoader().LoadFromFile(tc.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := spec.Validate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.CommandContext(t.Context(), "go", "tool", "vacuum", "lint",
+				"--no-update-check", "-r", rules, "--format", "json", tc.file)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			var findings []struct {
+				Code string
+				Path []string
+			}
+			if decodeErr := json.Unmarshal(out, &findings); decodeErr != nil || findings == nil {
+				t.Fatalf("expected vacuum JSON array, got %q (%v, %v): %s", out, decodeErr, err, &stderr)
+			}
+			if tc.name == "multiple" {
+				want := []string{
+					"stds-default-problem paths./projects.delete",
+					"stds-error-problem paths./projects.delete.responses.400",
+					"stds-error-problem paths./projects.delete.responses.5xx",
+					"stds-no-patch paths./projects.patch",
+				}
+				var got []string
+				for _, f := range findings {
+					got = append(got, f.Code+" "+strings.Join(f.Path, "."))
+				}
+				slices.Sort(got)
+				if cmd.ProcessState.ExitCode() != 1 || !slices.Equal(got, want) {
+					t.Fatalf("expected exit 1 and %v, got %v (%v): %s", want, got, err, &stderr)
+				}
+				return
+			}
+			if tc.rule == "" {
+				if err != nil || len(findings) != 0 {
+					t.Fatalf("expected clean lint, got %s (%v): %s", out, err, &stderr)
+				}
+				return
+			}
+
+			want := []string{"paths", tc.path, tc.method}
+			if tc.rule == "stds-error-problem" {
+				// Explicit error cases are named after the response key.
+				want = append(want, "responses", tc.name)
+			}
+			if cmd.ProcessState.ExitCode() != 1 || len(findings) != 1 || findings[0].Code != tc.rule ||
+				len(findings[0].Path) < len(want) || !slices.Equal(findings[0].Path[:len(want)], want) {
+				t.Fatalf("expected exit 1 and only %s at %v, got %s (%v): %s", tc.rule, want, out, err, &stderr)
+			}
+		})
+	}
+}

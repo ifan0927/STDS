@@ -1,0 +1,10 @@
+openapi: 3.0.3
+info: {title: Example, version: '1'}
+paths:
+  /projects:
+    delete:
+      responses:
+        '400': {description: Bad request}
+        '5xx': {description: Server error}
+    patch: {responses: {default: {$ref: '#/components/responses/Problem'}}}
+components: {responses: {Problem: {description: Error}}}
