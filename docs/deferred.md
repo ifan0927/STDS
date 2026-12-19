@@ -29,3 +29,5 @@
 | D-016 | `stds-list-params` 改為只比對第一個分號前的媒體型別 | `text/plain; profile=example+json` 這類參數值會被當成 JSON。#13 只修正新規則 | 下次修改 `stds-list-params`，或首次在回應使用帶參數的媒體型別前，以先發生者為準 | #13、ADR 0020 |
 | D-017 | 確認合約是否允許使用 `x-sunset`，再決定禁用或在比對前移除 | oasdiff v1.46.0 對已標示 `deprecated` 且 `x-sunset` 日期已過的端點或欄位，移除時完全不回報，調整嚴重度也無效，破壞性變更檢查會漏報。現有合約沒有這個標記 | 首次在合約使用 `x-sunset` 前 | #14、ADR 0005 |
 | D-018 | 決定已確認清單裡已合併項目的清理方式 | 項目留在清單上會一直有效，同一端點或欄位重新加入後再次移除時不會被擋下。#14 把清理方式列為範圍外 | 首次重新加入清單上已移除的端點或欄位前 | #14 |
+| D-019 | 補足 oasdiff 無法正確比對的合約寫法 | oasdiff v1.46.0 不回報這些移除：以 `content` 描述的參數內的欄位、參數的 `allOf` 或 `oneOf` 分支、物件型別回應標頭的欄位、請求的媒體型別改成更具體的名稱（如 `application/hal+json`）。移除請求中以物件為值的 `additionalProperties` 只回報為放寬，和無害的放寬無法區分。以 `allOf` 包住相同結構則會誤報。`--flatten-allof` 能消除誤報，但另一個分支有 `additionalProperties: false` 時（如 `User`）會漏報欄位移除，所以沒有採用 | 首次加入以 `content` 描述的參數前，或首次使用上述其他寫法前，以先發生者為準 | #14 / PR #26 |
+| D-020 | 讓 `contract_breaking_test.go` 的 `plantToolConfig` 能複製子目錄 | 它只複製 `api/` 與 `scripts/ci/` 的第一層檔案，遇到子目錄時測試會失敗。修正會動到擁有者已核准的測試 | 首次在這兩個目錄加入子目錄前 | #14 / PR #26 |
