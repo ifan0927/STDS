@@ -103,7 +103,7 @@ ui-shots: ## Screenshots of screens on fixed data (build the frontend first)
 	cd frontend && npx playwright test -c playwright.ui-shots.config.ts
 
 pr-threads: ## Print unresolved review threads on a pull request
-	@python3 scripts/pr-threads.py "$(PR)"
+	@scripts/pr-threads.sh "$(PR)"
 
 generate: ## Regenerate all derived files
 	cd backend && go generate ./...
