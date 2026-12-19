@@ -1,0 +1,1 @@
+# Breaking changes to api/openapi.yaml accepted on purpose: the exact lines that scripts/ci/contract-breaking.sh prints.

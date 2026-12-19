@@ -27,3 +27,7 @@
 | D-014 | 為 `stds-no-number` 補上 OpenAPI 3.1 的結構關鍵字（如 `prefixItems`、`patternProperties`、`$defs`）與 `discriminator.mapping` 的目標 | 合約是 3.0.3，kin-openapi 會拒絕這些關鍵字，現在無法寫出通過驗證的樣本。合約也沒有 `discriminator` | 合約升級到 OpenAPI 3.1 時，或首次使用 `discriminator.mapping` 前，以先發生者為準 | #13、ADR 0020 |
 | D-015 | 讓 `stds-allowed-actions` 接受會引用自己的資源 | vacuum 不展開循環引用，規則只看得到 `$ref`，內建 JSONPath 無法依引用字串找到目標。現有合約沒有遞迴資源 | 首次在合約加入遞迴資源前 | #13、ADR 0020 |
 | D-016 | `stds-list-params` 改為只比對第一個分號前的媒體型別 | `text/plain; profile=example+json` 這類參數值會被當成 JSON。#13 只修正新規則 | 下次修改 `stds-list-params`，或首次在回應使用帶參數的媒體型別前，以先發生者為準 | #13、ADR 0020 |
+| D-017 | 確認合約是否允許使用 `x-sunset`，再決定禁用或在比對前移除 | oasdiff v1.46.0 對已標示 `deprecated` 且 `x-sunset` 日期已過的端點或欄位，移除時完全不回報，調整嚴重度也無效，破壞性變更檢查會漏報。現有合約沒有這個標記 | 首次在合約使用 `x-sunset` 前 | #14、ADR 0005 |
+| D-018 | 決定已確認清單裡已合併項目的清理方式 | 項目留在清單上會一直有效，同一端點或欄位重新加入後再次移除時不會被擋下。#14 把清理方式列為範圍外 | 首次重新加入清單上已移除的端點或欄位前 | #14 |
+| D-019 | 補足 oasdiff 無法正確比對的合約寫法 | **漏報**：oasdiff v1.46.0 不回報請求媒體型別改成更具體的名稱（如 `application/json` 改成 `application/hal+json`，現有合約就可能發生）、`2XX` 與 `3XX` 範圍的回應、callback、以 `content` 描述的參數、參數的 `allOf`、`oneOf`、`anyOf` 分支，以及物件型別回應標頭的欄位。移除個別的 3xx 回應，或請求中以物件為值的 `additionalProperties`，等級太低也會放行。除了請求媒體型別，現有合約沒有這些寫法。**誤報**：移除只含限制的 `allOf` 分支、回應媒體型別只改大小寫、以 `allOf` 包住相同結構，都會被擋，列入清單即可通過。`--flatten-allof` 會漏報欄位移除，所以沒有採用 | 首次修改請求的媒體型別前，或首次使用上述其他漏報的寫法前，以先發生者為準 | #14 / PR #26 |
+| D-020 | 讓 `contract_breaking_test.go` 的 `plantToolConfig` 能複製子目錄 | 它只複製 `api/` 與 `scripts/ci/` 的第一層檔案，遇到子目錄時測試會失敗。修正會動到擁有者已核准的測試 | 首次在這兩個目錄加入子目錄前 | #14 / PR #26 |
