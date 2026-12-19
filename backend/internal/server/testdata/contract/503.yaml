@@ -1,0 +1,13 @@
+openapi: 3.0.3
+info: {title: Example, version: '1'}
+paths:
+  /users:
+    post:
+      responses:
+        '200': {description: OK}
+        '503': {$ref: '#/components/responses/Other'}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  responses:
+    Problem: {description: Error, content: {application/problem+json: {schema: {type: object}}}}
+    Other: {description: Error, content: {application/problem+json: {schema: {type: object}}}}

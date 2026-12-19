@@ -22,6 +22,11 @@ func TestContractLint(t *testing.T) {
 		{"patch", samples + "patch.yaml", "stds-no-patch", "/me", "patch"},
 		{"valid", samples + "valid.yaml", "", "", ""},
 		{"contract", contractFile, "", "", ""},
+		{"404", samples + "404.yaml", "stds-error-problem", "/users", "get"},
+		{"503", samples + "503.yaml", "stds-error-problem", "/users", "post"},
+		{"4XX", samples + "4XX.yaml", "stds-error-problem", "/me", "put"},
+		{"5XX", samples + "5XX.yaml", "stds-error-problem", "/me", "get"},
+		{"explicit", samples + "explicit.yaml", "", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// An invalid document must never count as a rule violation.
@@ -53,6 +58,10 @@ func TestContractLint(t *testing.T) {
 			}
 
 			want := []string{"paths", tc.path, tc.method}
+			if tc.rule == "stds-error-problem" {
+				// Explicit error cases are named after the response key.
+				want = append(want, "responses", tc.name)
+			}
 			if cmd.ProcessState.ExitCode() != 1 || len(findings) != 1 || findings[0].Code != tc.rule ||
 				len(findings[0].Path) < len(want) || !slices.Equal(findings[0].Path[:len(want)], want) {
 				t.Fatalf("expected exit 1 and only %s at %v, got %s (%v): %s", tc.rule, want, out, err, &stderr)
