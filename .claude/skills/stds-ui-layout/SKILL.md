@@ -19,7 +19,17 @@ Reference files (read the ones the task needs):
 
 ## Project rules
 
-These are the project's rules (docs/adr/0004 and 0019). `make check` enforces most of them: ESLint (`frontend/eslint.config.js`) covers `any`, backend calls outside the generated client, date/number formatting outside `core/format.ts`, styles and inline styles in pages and layout, and the 250-line limit; `frontend/scripts/check-ui-rules.mjs` covers style files in pages and layout, colours and component overrides in CSS, `src/styles.css`, page location, routes and `app-page-frame`, and screen copy; prettier checks formatting. The project's own failure messages say what to do instead. These checks cannot judge rules 1, 4 (beyond colours and overrides), 5 (beyond the page frame), 8 and 9, what `src/theme.less` sets (rule 2), colours in a template's inline styles, or whether a `class` needs CSS: check those yourself. The commands under "Self-check" remain a quick manual cross-check.
+For ADRs 0004 and 0019, `make check` runs these checks in `frontend/` alongside Prettier and type checking.
+
+- `scripts/check-dependencies.mjs` checks direct dependencies in `package.json`, including npm aliases, against lists of other UI libraries, state libraries and extra HTTP clients.
+- ESLint (`eslint.config.js`) checks explicit `any`, selector prefixes and template accessibility. In hand-written `src/` code it restricts formatter imports and calls (`toLocale*String` and `Intl` calls or access outside `core/format.ts`). Outside specs it also restricts `HttpClient` imports, `fetch`, `XMLHttpRequest`, `window.fetch` and `globalThis.fetch`, and limits TypeScript files to 250 lines.
+- In pages and layout, ESLint bans component styles, inline styles, `NzModalService` and `NzNotificationService`. It requires replacements for `nz-table`, `nz-card`, `nz-layout`, `nz-header` and `nz-popconfirm`. It rejects `nz-row` and `nz-col` outside a form and `nz-flex` around `app-panel`, `app-list` or `app-grid`.
+- `scripts/check-ui-rules.mjs` rejects style files in pages and layout, global CSS in `src/styles.css`, and CSS colour patterns, `::ng-deep`, `.ant-*` and `!important` in app style files (`.css`, `.scss`, `.less`) and `src/styles.css`. It scans hand-written `src/app/` TypeScript strings and HTML for colour codes and functions, checks hash-prefixed `nzColor` in HTML, and flags screen copy patterns. It checks page location, recognized route imports, matching HTML files and the outer `app-page-frame` (login and pending are exempt from the frame).
+- `node --test scripts/*.test.mjs` runs violating samples against the real ESLint config and scripts and checks the expected diagnostics. It also checks that both scripts pass silently on clean fixtures.
+
+Check named colours manually in inline styles, `nzColor` and CSS. In `templates/`, inspect component `styles` for `::ng-deep`, `.ant-*` and `!important`. The TypeScript string scan still checks colour codes and functions there.
+
+Check Tailwind and unlisted dependencies manually, along with what `src/theme.less` sets, whether a class needs CSS, and whether template CSS and block placement follow rules 4 and 5 beyond the patterns above. Rules 8 and 9 require reviewer input. Use “Self-check” for a quick manual cross-check.
 
 1. Only ng-zorro-antd. No other UI library, no state library, no Tailwind.
 2. Colours, the two corner radii and the dimming behind dialogs come only from `src/theme.less` (`references/color.md`); it sets nothing else. Everywhere else: no colour values, and never change how a component looks: no radius, font size, shadow or border overrides on `.ant-*`, no `::ng-deep`, no global CSS in `src/styles.css`.
@@ -77,7 +87,7 @@ find frontend/src/app/pages frontend/src/app/layout -name '*.css' -o -name '*.sc
 grep -rnE 'style=|\[style[.\]]|\[ngStyle\]|styleUrls?:|styles:' frontend/src/app/pages frontend/src/app/layout
 # colour values outside theme.less
 grep -rnE '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(' frontend/src/app frontend/src/styles.css --include='*.css' --include='*.less'
-grep -rnE 'style=|nzColor="#|\[nzColor\]="\x27#' frontend/src/app --include='*.html'
+grep -rnE 'nzColor="#|\[nzColor\]="\x27#' frontend/src/app --include='*.html'
 # component look overrides anywhere
 grep -rnE '::ng-deep|\.ant-|!important' frontend/src/app --include='*.css'
 # any
