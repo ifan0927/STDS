@@ -1,0 +1,44 @@
+openapi: 3.0.3
+info: {title: Missing allowedActions, version: '1'}
+paths:
+  /projects:
+    parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+    get:
+      responses:
+        '200': {description: Undeclared in items, content: {application/json: {schema: {required: [items, page, pageSize, total], properties: {items: {type: array, items: {$ref: '#/components/schemas/Undeclared'}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}}}}
+        '201': {description: Optional in items, content: {application/json: {schema: {required: [items, page, pageSize, total, allowedActions], properties: {allowedActions: {}, items: {type: array, items: {required: [id], properties: {id: {}, allowedActions: {}}}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}}}}
+        '206':
+          description: Items where the field can be missing
+          content:
+            application/a+json: {schema: {type: object, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {writeOnly: true}}}}}}}
+            application/b+json: {schema: {type: object, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {type: string, required: [allowedActions], properties: {allowedActions: {}}}}}}}
+            application/c+json: {schema: {type: object, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {type: array, items: {}, required: [allowedActions], properties: {allowedActions: {}}}}}}}
+            application/d+json: {schema: {type: array, items: {}, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {}}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      responses:
+        '200': {description: Undeclared, content: {application/json: {schema: {$ref: '#/components/schemas/Undeclared'}}}}
+        '201': {description: Optional, content: {application/json: {schema: {required: [id], properties: {id: {}, allowedActions: {}}}}}}
+        '202': {description: No schema, content: {application/json: {}}}
+        '203': {description: Bare array, content: {application/json: {schema: {type: array, required: [allowedActions], properties: {allowedActions: {}}, items: {required: [allowedActions], properties: {allowedActions: {}}}}}}}
+        '206': {$ref: '#/components/responses/Shared'}
+        '207':
+          description: The field can be missing
+          content:
+            application/a+json: {schema: {required: [allowedActions], properties: {allowedActions: {$ref: '#/components/schemas/Hidden'}}}}
+            application/b+json: {schema: {type: string, required: [allowedActions], properties: {allowedActions: {}}}}
+        2XX: {description: Other JSON types, content: {application/vnd.stds+json: {schema: {properties: {allowedActions: {}}}}, Application/JSON ; v=1: {schema: {type: object}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /roles:
+    get:
+      responses:
+        '200': {description: Exempt, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}
+        '201': {description: Same shape but not exempt, content: {application/json: {schema: {required: [items], properties: {items: {type: array, items: {properties: {allowedActions: {}}}}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  parameters: {Page: {name: page, in: query, schema: {type: integer}}, PageSize: {name: pageSize, in: query, schema: {type: integer}}}
+  responses: {Problem: {description: Error}, Shared: {description: OK, content: {application/json: {schema: {type: object, required: [allowedActions]}}}}}
+  schemas:
+    Hidden: {type: array, writeOnly: true, items: {type: string}}
+    Undeclared: {type: object, required: [allowedActions], properties: {id: {type: string}}}
+    RoleList: {required: [items], properties: {items: {type: array, items: {type: string}}}}

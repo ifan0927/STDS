@@ -9,4 +9,4 @@ paths:
 components:
   responses: {Problem: {description: Error}}
   schemas:
-    RoleListCopy: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}
+    RoleListCopy: {type: object, required: [items], properties: {items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {}}}}}}

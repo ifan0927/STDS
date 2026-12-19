@@ -21,5 +21,9 @@
 | D-007 | 自訂 CSS 與行內樣式禁令只涵蓋 `pages/` 和 `layout/`，未涵蓋 `core/` 等其他目錄 | 擴大範圍需要新增規則，超出 #10 範圍 | 首次在 `pages/`、`layout/`、`templates/` 以外新增元件或樣式檔時 | #10 / PR #22 |
 | D-008 | `scripts/ci/no-new-skips.sh` 未比對 `*.test.mjs`，無法攔下這類檔案新增的跳過測試 | 修改 CI 檢查超出 #10 範圍 | 下次修改 `scripts/ci/no-new-skips.sh` 或新增 `*.test.mjs` 檔案時，以先發生者為準 | #10 / PR #22 |
 | D-010 | 釐清 `PUT /users/{id}` 的整筆取代範圍 | `UserDetails` 要求 email、displayName，與回傳的完整 `User` 欄位不同，#11 不決定資源邊界 | 設計 PUT 慣例檢查或修改此端點時，以先發生者為準 | #11 / PR #23、ADR 0020 |
-| D-011 | 確認清單回應與排序是否允許組合結構，再補驗或用內建規則禁止 | 欄位只在分支時會漏報缺欄和缺參數。頂層有 `items`、分頁欄位來自 `allOf`、`oneOf` 或 `anyOf`，頂層有四欄、`required` 來自 `allOf`，或 `sort` 有預設值、以 `allOf` 引用共用列舉，都會誤報 | 首次以組合結構描述清單回應或排序參數前 | #12 / PR #24 |
-| D-012 | 確認分頁參數是否須直接引用，若須限制可用內建規則禁止參數元件轉引 | 展開後轉引與直接引用共用節點，禁止轉引會新增合約限制 | 首次新增轉引 `Page` 或 `PageSize` 的參數元件前 | #12 / PR #24 |
+| D-011 | 確認清單回應、單筆回應、清單項目、日期欄位與排序是否允許組合結構，再補驗或用內建規則禁止 | 欄位只在分支時會漏報缺欄和缺參數。頂層有 `items`、分頁欄位來自 `allOf`、`oneOf` 或 `anyOf`，頂層有四欄、`required` 來自 `allOf`，或 `sort` 有預設值、以 `allOf` 引用共用列舉，都會誤報。單筆回應、清單項目或日期欄位由組合分支提供宣告也會誤報。頂層有必填的 `allowedActions`、`items` 只在分支時會漏報清單項目 | 首次以組合結構描述清單回應、單筆回應、清單項目、日期欄位或排序參數前 | #12 / PR #24、#13 |
+| D-012 | 確認分頁參數與 `RoleList` 是否須直接定義，若須限制可用內建規則禁止元件轉引 | 展開後轉引與直接引用共用節點。`RoleList` 若引用其他元件，該元件也會獲得 `stds-list-shape` 與 `stds-allowed-actions` 的豁免。禁止轉引會新增合約限制 | 首次新增轉引 `Page` 或 `PageSize` 的參數元件，或把 `RoleList` 改為 `$ref` 前 | #12 / PR #24、#13 |
+| D-013 | 確認合約資料可否含 `properties`、`callbacks` 物件、`paths` 的擴充欄位可否含操作、`parameters` 或 `$ref`，以及可否使用跨元件的 YAML 別名，再排除誤報或明文禁止 | 日期規則以 `properties`、金額規則以 `callbacks` 鍵尋找結構，內建 JSONPath 無法排除範例內的同名鍵。各規則都以 `$.paths.*` 選取路徑，包含 `x-` 開頭的鍵。`schema` 函式無法解析其他元件的別名。現有合約都沒有這些寫法 | 首次在範例、預設值、列舉或擴充欄位放入這兩種物件、在 `paths` 的擴充欄位放入操作、`parameters` 或 `$ref`，或在合約使用 YAML 別名前 | #13、ADR 0020 |
+| D-014 | 為 `stds-no-number` 補上 OpenAPI 3.1 的結構關鍵字（如 `prefixItems`、`patternProperties`、`$defs`）與 `discriminator.mapping` 的目標 | 合約是 3.0.3，kin-openapi 會拒絕這些關鍵字，現在無法寫出通過驗證的樣本。合約也沒有 `discriminator` | 合約升級到 OpenAPI 3.1 時，或首次使用 `discriminator.mapping` 前，以先發生者為準 | #13、ADR 0020 |
+| D-015 | 讓 `stds-allowed-actions` 接受會引用自己的資源 | vacuum 不展開循環引用，規則只看得到 `$ref`，內建 JSONPath 無法依引用字串找到目標。現有合約沒有遞迴資源 | 首次在合約加入遞迴資源前 | #13、ADR 0020 |
+| D-016 | `stds-list-params` 改為只比對第一個分號前的媒體型別 | `text/plain; profile=example+json` 這類參數值會被當成 JSON。#13 只修正新規則 | 下次修改 `stds-list-params`，或首次在回應使用帶參數的媒體型別前，以先發生者為準 | #13、ADR 0020 |
