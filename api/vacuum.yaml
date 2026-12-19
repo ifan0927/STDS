@@ -3,6 +3,7 @@ rules:
     description: Every operation must reference the shared Problem response for default
     severity: error
     # Inspect the reference itself before vacuum expands it.
+    # Quote numeric status keys ('200'): unquoted keys break vacuum's JSON conversion.
     resolved: false
     given: "$.paths.*['get','put','post','delete','options','head','patch','trace']"
     then:
@@ -26,14 +27,12 @@ rules:
     resolved: false
     # Select offending status keys so a wrong reference retains its exact location.
     given: >-
-      $.paths.*['get','put','post','delete','options','head','patch','trace'].responses[?(@property.match(/^[45]([0-9]{2}|XX)$/) && @['$ref'] != '#/components/responses/Problem')]~
-    then:
-      field: '@key'
-      function: undefined
+      $.paths.*['get','put','post','delete','options','head','patch','trace'].responses[?(@property.match(/^[45]([0-9]{2}|[xX]{2})$/) && @['$ref'] != '#/components/responses/Problem')]~
+    then: {field: '@key', function: undefined}
 
   stds-no-patch:
     description: PATCH is prohibited
     severity: error
-    given: $.paths.*.patch
-    then:
-      function: falsy
+    message: PATCH is prohibited.
+    given: $.paths.*.patch~
+    then: {field: '@key', function: undefined}

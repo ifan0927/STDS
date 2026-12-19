@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -51,6 +52,7 @@ func TestContractLint(t *testing.T) {
 		{"4XX", samples + "4XX.yaml", "stds-error-problem", "/me", "put"},
 		{"5XX", samples + "5XX.yaml", "stds-error-problem", "/me", "get"},
 		{"explicit", samples + "explicit.yaml", "", "", ""},
+		{"multiple", samples + "multiple.yaml", "", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// An invalid document must never count as a rule violation.
@@ -73,6 +75,23 @@ func TestContractLint(t *testing.T) {
 			}
 			if decodeErr := json.Unmarshal(out, &findings); decodeErr != nil || findings == nil {
 				t.Fatalf("expected vacuum JSON array, got %q (%v, %v): %s", out, decodeErr, err, &stderr)
+			}
+			if tc.name == "multiple" {
+				want := []string{
+					"stds-default-problem paths./projects.delete",
+					"stds-error-problem paths./projects.delete.responses.400",
+					"stds-error-problem paths./projects.delete.responses.5xx",
+					"stds-no-patch paths./projects.patch",
+				}
+				var got []string
+				for _, f := range findings {
+					got = append(got, f.Code+" "+strings.Join(f.Path, "."))
+				}
+				slices.Sort(got)
+				if cmd.ProcessState.ExitCode() != 1 || !slices.Equal(got, want) {
+					t.Fatalf("expected exit 1 and %v, got %v (%v): %s", want, got, err, &stderr)
+				}
+				return
 			}
 			if tc.rule == "" {
 				if err != nil || len(findings) != 0 {
