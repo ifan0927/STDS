@@ -1,0 +1,78 @@
+name: 審閱分級
+
+# A pull_request workflow runs the pull request's own copy of the workflow and
+# scripts, so a PR could change its own rating. pull_request_target runs this
+# file from the default branch, with a token that can write comments. For that
+# reason, never check out, execute or source a file from the PR here: its
+# commits are only fetched and compared with git diff.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# An older run must not overwrite the comment of a newer one.
+concurrency:
+  group: review-map-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  review-map:
+    name: 審閱分級
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # The default branch, not the PR's base: a PR can target an unreviewed branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 計算分級
+        id: map
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags origin "$BASE" "$HEAD"
+          scripts/ci/review-map.sh "$BASE" "$HEAD" > "$RUNNER_TEMP/review-map.md"
+          cat "$RUNNER_TEMP/review-map.md" >> "$GITHUB_STEP_SUMMARY"
+          if (( $(wc -c < "$RUNNER_TEMP/review-map.md") > 60000 )); then
+            echo "::error::The review map is too long for a comment. Read it in the job summary."
+            exit 1
+          fi
+      # Also runs after a failure, so that an outdated map does not stay in place.
+      - name: 更新 PR 留言
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+          COMMENT: repos/${{ github.repository }}/issues/comments
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.map.outcome }}
+        run: |
+          marker='<!-- review-map -->'
+          body="$RUNNER_TEMP/comment.md"
+          {
+            printf '%s\n審閱分級，commit %s（[執行紀錄](%s)）\n\n' "$marker" "$HEAD" "$RUN_URL"
+            if [[ $OUTCOME == success ]]; then
+              cat "$RUNNER_TEMP/review-map.md"
+            else
+              echo '**分級失敗，這個 commit 沒有可用的分級。** 原因見執行紀錄。'
+            fi
+          } > "$body"
+          # Anyone can post the marker, so the author has to match as well.
+          ids=$(MARKER="$marker" gh api --paginate "$COMMENTS?per_page=100" --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id')
+          if [[ -n $ids ]]; then
+            gh api --silent -X PATCH "$COMMENT/${ids%%$'\n'*}" -F body=@"$body"
+          else
+            gh api --silent -X POST "$COMMENTS" -F body=@"$body"
+          fi
