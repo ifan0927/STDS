@@ -22,6 +22,12 @@ const ui = [
     "export const color = '#abc';",
     'Use a --stds-* variable from src/theme.less or an ng-zorro status name.',
   ],
+  [
+    'HTML colour',
+    html,
+    '<p style="color: #abc"></p>',
+    'Use a --stds-* variable from src/theme.less or an ng-zorro status name.',
+  ],
   ['nzColor', html, '<nz-tag nzColor="#invalid" />', 'No colour values in templates.'],
   ['page location', 'src/app/sample-page.ts', '', 'A *-page.ts belongs under src/app/pages/.'],
   [
@@ -37,6 +43,12 @@ const ui = [
     "Keep the page's template in missing-page.html",
   ],
   ['frame', page + '.html', '<div></div>', 'Wrap the whole page in <app-page-frame>'],
+  [
+    'frame sibling',
+    page + '.html',
+    '<app-page-frame /><div></div>',
+    'Wrap the whole page in <app-page-frame>',
+  ],
   ['exclamation', html, '完成！', 'No exclamation marks in screen text.'],
   ['wording', html, '保存', 'Use Taiwanese wording: 儲存 instead of 保存.'],
   ['emoji', html, '😀', 'No emoji in screen text.'],
