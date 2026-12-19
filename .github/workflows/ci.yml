@@ -63,6 +63,10 @@ jobs:
           fi
       - name: 已合併的 migration 不得修改
         run: scripts/ci/migrations-immutable.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - name: 合約的破壞性變更須列在已確認清單
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: scripts/ci/contract-breaking.sh "$BASE"
       - name: schema：空資料庫跑完所有 migration
         run: make migrate
 
