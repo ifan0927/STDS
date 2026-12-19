@@ -115,7 +115,7 @@ func TestContractLint(t *testing.T) {
 				}
 				if tc.name == "lists" {
 					want = []string{
-						"stds-list-params paths./projects.post", "stds-list-shape components.schemas.RoleList.properties",
+						"stds-list-params paths./projects.post", "stds-list-shape components.schemas.RoleList.properties", "stds-list-shape paths./projects.post.responses.201.content.application/json.schema.properties", "stds-list-shape paths./projects.post.responses.202.content.application/json.schema.properties", "stds-list-shape paths./projects.post.responses.203.content.application/json.schema.properties", "stds-list-shape paths./projects.post.responses.206.content.application/json.schema.properties",
 						"stds-list-shape paths./roles.get.responses.201.content.application/json.schema.properties",
 						"stds-list-shape paths./roles.get.responses.202.content.application/json.schema.properties",
 						"stds-list-shape paths./roles.get.responses.203.content.application/json.schema.properties",
