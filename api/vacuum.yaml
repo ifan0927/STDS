@@ -102,46 +102,63 @@ rules:
 
   stds-allowed-actions:
     description: Require allowedActions on single resources and list items
-    message: Declare allowedActions in both properties and required of the resource or list item.
+    message: Declare allowedActions in properties and required of an object, and do not make it writeOnly.
     severity: error
     resolved: true
     # Exempt only RoleList, and only until it declares total. stds-list-shape
     # rejects a partly paged RoleList. Compare resolved properties by identity.
     given: >-
-      $.paths.*.*.responses[?(@property.match(/^2/))].content[?(@property.match(/(\/|\+)json\s*(;|$)/i) &&
-      ((!@.schema.properties.items && (!@.schema.properties.allowedActions ||
-      !@.schema.required.includes('allowedActions'))) ||
+      $.paths.*['get','put','post','delete','options','head','patch','trace'].responses[?(@property.match(/^2/))].content[?(
+      @property.match(/^[^;]+(\/|\+)json\s*(;|$)/i) &&
+      ((@.schema.type && @.schema.type !== 'object') ||
+      (!@.schema.properties.items && (!@.schema.properties.allowedActions ||
+      @.schema.properties.allowedActions.writeOnly || !@.schema.required.includes('allowedActions'))) ||
       (@.schema.properties.items &&
       (@.schema.properties !== @root.components.schemas.RoleList.properties || @.schema.properties.total) &&
-      (!@.schema.properties.items.items.properties.allowedActions ||
+      ((@.schema.properties.items.items.type && @.schema.properties.items.items.type !== 'object') ||
+      !@.schema.properties.items.items.properties.allowedActions ||
+      @.schema.properties.items.items.properties.allowedActions.writeOnly ||
       !@.schema.properties.items.items.required.includes('allowedActions')))))]~
     then: {field: '@key', function: undefined}
 
   stds-no-number:
-    description: Use integer, type number is prohibited
+    description: Use integer, type number is prohibited, also behind a $ref to a part this rule does not check
     severity: error
-    # Check each $ref target once, where it is defined.
+    # Check each part where it is defined and do not follow $ref. Instead, a
+    # $ref may only point at a part that is checked.
     resolved: false
     given:
       - $.components['schemas','parameters','headers','requestBodies','responses'].*
+      - $.paths[?(@['$ref'])]
       - $.paths.*.parameters.*
-      - $.paths.*.*['parameters','responses'].*
-      - $.paths.*.*.requestBody
-      # Paths inside callbacks, then their operations.
-      - $..callbacks.*.*
-      - $..callbacks.*.*.*
+      - $.paths.*['get','put','post','delete','options','head','patch','trace']['parameters','responses'][?(!@property.match(/^x-/))]
+      - $.paths.*['get','put','post','delete','options','head','patch','trace'].requestBody
+      # Callbacks, the paths inside them, then their operations.
+      - $..callbacks[?(@['$ref'])]
+      - $..callbacks.*[?(!@property.match(/^x-/))]
+      - $..callbacks.*[?(!@property.match(/^x-/))]['get','put','post','delete','options','head','patch','trace']
     then:
       function: schema
       functionOptions:
-        # Follow only keywords that hold a schema, so examples, defaults, enums
-        # and extensions are never read. A $ref here makes vacuum log to stdout.
+        # Follow only keywords that lead to a schema, so examples, defaults,
+        # enums and extensions are skipped. The exception is data below a key
+        # named callbacks. A $ref in this schema makes vacuum log to stdout.
         schema:
           $dynamicAnchor: node
           properties:
             type: {enum: [string, integer, boolean, array, object]}
+            # JSON pointers to the parts that given and the keywords below reach.
+            # %78 is an encoded x, %7B starts an encoded callback expression.
+            $ref:
+              pattern: "^#/(components/(schemas|parameters|headers|requestBodies|responses)/[^/]+\
+                |(components|paths/[^/]+/[a-z]+)/callbacks/[^/]+(/([^/x%]|%7B)[^/]*(/[a-z]+)?)?\
+                |paths/[^/]+(/[a-z]+)?)\
+                (/(schema|items|additionalProperties|not|requestBody|responses/[0-9d][^/]*\
+                |(properties|content|encoding|headers)/[^/]+|(allOf|anyOf|oneOf|parameters)/[0-9]+))*$"
+            responses: {patternProperties: {'^[^x]': {$dynamicRef: '#node'}}}
           patternProperties:
             ^(schema|items|additionalProperties|not|requestBody)$: {$dynamicRef: '#node'}
-            ^(properties|content|encoding|headers|responses)$: {additionalProperties: {$dynamicRef: '#node'}}
+            ^(properties|content|encoding|headers)$: {additionalProperties: {$dynamicRef: '#node'}}
             ^(allOf|anyOf|oneOf|parameters)$: {items: {$dynamicRef: '#node'}}
 
   stds-date-fields:
