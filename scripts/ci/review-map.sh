@@ -6,6 +6,8 @@ shopt -s extglob
 export LC_ALL=C.UTF-8
 trap 'echo "review-map failed at line $LINENO" >&2' ERR
 
+root=$(git rev-parse --show-toplevel)
+cd "$root"
 base=$(git rev-parse --verify --end-of-options "${1:?base commit required}^{commit}")
 head=$(git rev-parse --verify --end-of-options "${2-HEAD}^{commit}")
 start=$(git merge-base "$base" "$head") || { echo "Cannot find merge base" >&2; exit 1; }
@@ -13,7 +15,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # Finish Git operations before printing anything. Never split paths on whitespace.
-diff=(git diff --no-renames --no-ext-diff --no-textconv -z "$start" "$head")
+diff=(git diff --no-renames --ignore-submodules=none --no-ext-diff --no-textconv -z "$start" "$head")
 "${diff[@]}" --name-status -- > "$tmp/status"
 "${diff[@]}" --numstat -- > "$tmp/stats"
 mod=0
@@ -62,7 +64,7 @@ classify() {
       case "$status" in
         A) group=3; category=新增的測試檔 ;;
         D) group=1; category=既有測試被刪除 ;;
-        *) if (( del == 0 )); then
+        *) if [[ $del == 0 ]]; then
              group=2; category=既有測試，只有新增行
            else
              group=1; category=既有測試，有刪改行
@@ -103,8 +105,8 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
     echo 'Inconsistent Git output' >&2
     exit 1
   fi
-  if [[ $add == - ]]; then add=0; del=0; fi
   classify
+  if [[ $add == - ]]; then add=0; del=0; fi
   files[group]=$((files[group] + 1))
   lines[group]=$((lines[group] + add + del))
   if [[ $category == 產生檔 ]]; then

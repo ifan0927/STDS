@@ -116,31 +116,32 @@ func TestReviewMap(t *testing.T) {
 		{"細讀", "業務規則", 1, 0, "docs/rules/權限.md"},
 		{"細讀", "CI", 1, 0, ".github/workflows/test.yml scripts/ci/check.sh Makefile mise.toml .gitattributes scripts/e2e.sh"},
 		{"細讀", "lint 與工具設定", 1, 0, "backend/.golangci.yml frontend/eslint.config.js frontend/scripts/a.test.mjs api/vacuum.yaml api/oasdiff-severity.txt"},
-		{"細讀", "lint 與工具設定", 1, 0, "backend/sqlc.yaml backend/internal/apigen/oapi-codegen.yaml frontend/tsconfig.app.json frontend/angular.json"},
-		{"細讀", "lint 與工具設定", 1, 0, "frontend/playwright.ui.config.ts frontend/orval.config.ts frontend/.prettierrc"},
+		{"細讀", "lint 與工具設定", 1, 0, "backend/sqlc.yaml backend/internal/apigen/oapi-codegen.yaml frontend/tsconfig.json frontend/tsconfig.app.json frontend/angular.json"},
+		{"細讀", "lint 與工具設定", 1, 0, "frontend/playwright.config.ts frontend/playwright.ui.config.ts frontend/orval.config.ts frontend/.prettierrc"},
 		{"細讀", "agent 設定", 1, 0, ".claude/settings.json AGENTS.md"},
 		{"看變更處", "合約", 1, 0, "api/openapi.yaml api/acknowledged-breaking-changes.txt"},
 		{"看變更處", "截圖基準", 0, 0, shot},
 		{"例行", "產生檔", 1, 0, "docs/generated/a.md docs/generated/b.test.ts"},
-		{"例行", "新增的測試檔", 1, 0, "a_test.go a.spec.ts a.test.ts a.test.mjs a.e2e.ts a.shots.ts x/testdata/input frontend/e2e/helper.ts"},
+		{"例行", "新增的測試檔", 1, 0, "a_test.go a.spec.ts a.test.ts a.test.mjs a.e2e.ts a.shots.ts testdata/input x/testdata/input frontend/e2e/helper.ts"},
 		{"略讀", "既有測試，只有新增行", 1, 0, appended},
 		{"看變更處", "既有測試，有刪改行", 2, 1, changed},
+		{"看變更處", "既有測試，有刪改行", 0, 0, "testdata/f.xlsx"},
 		{"看變更處", "既有測試被刪除", 0, 1, removed},
 		{"略讀", "application", 1, 0, "backend/internal/orders/application/item.go"},
 		{"略讀", "SQL 查詢", 1, 0, "backend/internal/orders/infrastructure/postgres/queries/item.sql"},
 		{"例行", "文件", 1, 0, "docs/flow.svg README.md"},
-		{"略讀", "其餘", 1, 0, "item.go self.go"},
+		{"略讀", "其餘", 1, 0, "item.go self.go backend/internal/a/b/domain/x.go x/Makefile x/api/a.txt x/e2e/a.txt x/docs/a.txt"},
 		{"略讀", "其餘", 1, 1, "space.go"},
 	}
 	for _, explicit := range []bool{false, true} {
 		t.Run(fmt.Sprintf("explicit=%t", explicit), func(t *testing.T) {
 			r := newContractRepo(t)
-			writeReviewFiles(r, map[string]string{".gitattributes": lockAttrs, old: "move\n", changed: "old\n", removed: "gone\n", appended: "keep\n", "space.go": "x\n"})
+			writeReviewFiles(r, map[string]string{".gitattributes": lockAttrs, "testdata/f.xlsx": "old\x00", old: "move\n", changed: "old\n", removed: "gone\n", appended: "keep\n", "space.go": "x\n"})
 			r.git("switch", "-qc", "base")
 			writeReviewFiles(r, map[string]string{".gitattributes": baseAttrs, "base-only.go": "base\n"})
 			r.git("switch", "-q", "pr")
 			r.git("rm", old, removed)
-			files := map[string]string{".gitattributes": lockAttrs + "self.go linguist-generated=true\n", "item.go": "move\n", changed: "new\nmore\n", appended: "keep\nextra\n", shot: "\x89PNG\x00", "space.go": "x \n"}
+			files := map[string]string{".gitattributes": lockAttrs + "self.go linguist-generated=true\n", "item.go": "move\n", changed: "new\nmore\n", appended: "keep\nextra\n", "testdata/f.xlsx": "new\x00", shot: "\x89PNG\x00", "space.go": "x \n"}
 			for _, s := range rules {
 				for _, path := range strings.Fields(s.paths) {
 					if s.add > 0 && files[path] == "" {
@@ -155,6 +156,14 @@ func TestReviewMap(t *testing.T) {
 				args = append(args, "pr")
 			}
 			r.checkReview(t, rules, args...)
+			r.git("config", "diff.relative", "true")
+			r.dir = filepath.Join(r.dir, "backend")
+			r.checkReview(t, rules, args...)
+			writeReviewFiles(r, map[string]string{"a\n</details>\n@x": "text\n"})
+			out, code := reviewMap(t, r.dir, "HEAD^")
+			if code != 0 || strings.Count(out, "\n</details>\n") != 1 || !strings.Contains(out, "` $'backend/a\\n</details>\\n@x' `") {
+				t.Fatalf("unsafe filename in report: %s", out)
+			}
 		})
 	}
 }
@@ -210,10 +219,13 @@ func TestReviewMapLocks(t *testing.T) {
 }
 
 func TestReviewMapCannotCompare(t *testing.T) {
-	for name, args := range map[string][]string{"missing": nil, "unknown": {"unknown"}, "outside": {"HEAD"}} {
+	for name, args := range map[string][]string{"missing": nil, "unknown": {"unknown"}, "outside": {"HEAD"}, "unrelated": {"other"}} {
 		t.Run(name, func(t *testing.T) {
 			r := newContractRepo(t)
 			writeReviewFiles(r, map[string]string{"file": "base\n"})
+			if name == "unrelated" {
+				r.git("branch", "other", r.git("commit-tree", "HEAD^{tree}", "-m", "other"))
+			}
 			dir := r.dir
 			if name == "outside" {
 				dir = t.TempDir()
