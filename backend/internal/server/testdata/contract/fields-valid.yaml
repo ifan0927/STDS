@@ -3,37 +3,54 @@ info: {title: Look-alikes that must pass, version: '1'}
 paths:
   /projects:
     parameters: [{name: createdAt, in: query, schema: {type: string}}, {name: startDate, in: query, schema: {type: string}}]
+    x-doc: {parameters: [{type: number}], requestBody: {type: number}, responses: {'200': {content: {application/json: {schema: {type: number}}}}}}
     get:
       parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
       responses:
         '200': {description: A page, content: {application/json: {schema: {$ref: '#/components/schemas/ProjectList'}}}}
+        x-rate: {type: number, content: {application/json: {schema: {type: number}}}}
         '302': {description: Not a success, content: {application/json: {schema: {type: object}}}}
         default: {$ref: '#/components/responses/Problem'}
     post:
+      callbacks: {done: {$ref: '#/components/callbacks/Done'}, again: {$ref: '#/paths/~1projects/post/callbacks/done'}}
       requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string}}}, example: {type: number}}}}
       responses:
         '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Project'}, examples: {a: {value: {allowedActions: [], fields: [{type: number}]}}}}}}
-        '202': {description: Not JSON, content: {text/csv: {schema: {type: string}}, application/json-seq: {schema: {type: string}}}}
+        '202': {description: Not JSON, content: {text/plain; profile=example+json: {schema: {type: string}}, application/json-seq: {schema: {type: string}}}}
         '204': {description: No content}
         default: {$ref: '#/components/responses/Problem'}
   /roles:
     get: {responses: {'200': {description: Roles, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}, default: {$ref: '#/components/responses/Problem'}}}
 components:
+  callbacks:
+    Done:
+      x-doc: {type: number, post: {type: number}}
+      '{$url}': {parameters: [{name: a, in: query, schema: {type: string}}], post: {responses: {'204': {description: OK}}}}
+      https://example.com: {x-doc: {type: number}, post: {requestBody: {content: {a/b: {schema: {type: string}}}}, responses: {x-rate: {type: number}, default: {description: OK, content: {a/b: {schema: {type: string}}}}}}}
+  headers: {Size: {schema: {type: integer}}}
+  requestBodies: {Upload: {content: {multipart/form-data: {schema: {type: object, properties: {file: {type: string}}}, encoding: {file: {headers: {X-Size: {schema: {type: integer}}}}}}}}}
   parameters: {Page: {name: page, in: query, schema: {type: integer}}, PageSize: {name: pageSize, in: query, schema: {type: integer}}}
   responses: {Problem: {description: Error, content: {application/problem+json: {schema: {type: object, properties: {type: {type: string}}}}}}}
   schemas:
     Stamp: {type: string, format: date-time, nullable: true}
     RoleList: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}
     ProjectList: {type: object, required: [items, page, pageSize, total], properties: {items: {type: array, items: {$ref: '#/components/schemas/Project'}}, page: {type: integer}, pageSize: {type: integer}, total: {type: integer}}}
+    Parts: {type: object, additionalProperties: {type: string}, properties: {list: {type: array, items: {type: string}}, all: {allOf: [{type: string}]}, any: {anyOf: [{type: string}]}, one: {oneOf: [{type: string}]}, none: {not: {type: string}}}}
+    Pointers:
+      oneOf: [{$ref: '#/components/schemas/Parts/additionalProperties'}, {$ref: '#/components/schemas/Parts/properties/list/items'}, {$ref: '#/components/schemas/Parts/properties/all/allOf/0'},
+        {$ref: '#/components/schemas/Parts/properties/any/anyOf/0'}, {$ref: '#/components/schemas/Parts/properties/one/oneOf/0'}, {$ref: '#/components/schemas/Parts/properties/none/not'},
+        {$ref: '#/components/headers/Size/schema'}, {$ref: '#/components/requestBodies/Upload/content/multipart~1form-data/encoding/file/headers/X-Size/schema'},
+        {$ref: '#/components/callbacks/Done/https:~1~1example.com/post/requestBody/content/a~1b/schema'}, {$ref: '#/components/callbacks/Done/https:~1~1example.com/post/responses/default/content/a~1b/schema'},
+        {$ref: '#/components/callbacks/Done/%7B$url%7D/parameters/0/schema'},
+        {$ref: '#/paths/~1projects/parameters/0/schema'}, {$ref: '#/paths/~1projects/get/responses/200/content/application~1json/schema'}]
     Project:
-      type: object
       required: [allowedActions]
       x-items: {type: number}
       x-properties: {a: {type: number}}
       x-allOf: [{type: number}]
       example: {allowedActions: [], type: number, fields: [{type: number}]}
       properties:
-        allowedActions: {type: array, items: {type: string}}
+        allowedActions: {type: array, writeOnly: false, items: {type: string}}
         type: {type: string, enum: [number], default: number, example: number, description: number}
         shape: {type: object, default: {type: number}, enum: [{type: number}]}
         number: {type: integer}

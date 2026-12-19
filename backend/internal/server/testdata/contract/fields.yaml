@@ -1,19 +1,38 @@
 openapi: 3.0.3
 info: {title: Wrong number and date fields, version: '1'}
 paths:
+  /hidden: {$ref: '#/x-types/Path'}
+  /methods:
+    get: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    put: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    post: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    delete: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    options: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    head: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    patch: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
+    trace: {requestBody: {content: {a/b: {schema: {type: number}}}}, responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}, default: {$ref: '#/components/responses/Problem'}}}
   /amounts:
+    x-doc: {requestBody: {type: number}}
     parameters: [{name: a, in: query, schema: {type: number}}]
     post:
       parameters: [{$ref: '#/components/parameters/Schema'}, {name: b, in: query, schema: {type: number}}]
       requestBody: {content: {application/json: {schema: {type: object, properties: {amount: {type: number}, paidAt: {type: string}}}}}}
       responses:
+        '200': {description: Unpaged, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, required: [allowedActions]}}}}}}}
         '202': {description: OK, content: {text/csv: {schema: {type: number}}}}
         '204': {$ref: '#/components/responses/Headers'}
         default: {$ref: '#/components/responses/Problem'}
-      callbacks: {done: {'{$url}': {post: {parameters: [{name: c, in: query, schema: {type: number}}], responses: {'204': {description: OK}}}}}}
+        x-rate: {type: number}
+      callbacks:
+        hidden: {$ref: '#/x-types/Callback'}
+        done: {'{$url}': {post: {parameters: [{name: c, in: query, schema: {type: number}}], responses: {'204': {description: OK}}}}}
+      x-doc: {type: number}
 components:
   callbacks:
-    Path: {'{$url}': {parameters: [{name: d, in: query, schema: {type: number}}], post: {responses: {'204': {description: OK}}}}}
+    Methods:
+      '{$url}': {get: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}, put: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}, post: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}, delete: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}},
+        options: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}, head: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}, patch: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}, trace: {parameters: [{$ref: '#/x-types/Size'}], responses: {'204': {description: OK}}}}
+    Path: {x-doc: {type: number}, '{$url}': {x-doc: {type: number}, parameters: [{name: d, in: query, schema: {type: number}}], post: {responses: {'204': {description: OK}}}}}
     Body: {'{$url}': {post: {requestBody: {content: {application/json: {schema: {type: number}}}}, responses: {'204': {description: OK}}}}}
     Response: {'{$url}': {post: {responses: {'200': {description: OK, content: {application/json: {schema: {type: number}}}}}}}}
   headers: {Header: {schema: {type: number}}}
@@ -21,20 +40,26 @@ components:
     Schema: {name: e, in: query, schema: {type: number}}
     Content: {name: f, in: query, content: {application/json: {schema: {type: number}}}}
   requestBodies:
-    Encoding: {content: {multipart/form-data: {schema: {type: object}, encoding: {file: {headers: {X-Size: {schema: {type: number}}}}}}}}
+    Encoding: {content: {multipart/form-data: {schema: {type: object, properties: {file: {type: string, format: binary}}}, encoding: {file: {headers: {X-Size: {schema: {type: number}}}}}}}}
   responses:
     Headers: {description: OK, headers: {X-Size: {schema: {type: number}}}}
     Problem: {description: Error}
   schemas:
     Direct: {type: number}
-    Listed: {type: [number]}
-    Items: {type: array, items: {type: number}}
-    Extra: {type: object, additionalProperties: {type: number}}
-    Nested: {type: object, properties: {example: {type: object, properties: {type: {type: number}}}}}
+    Listed: {type: number, format: double}
+    Items: {type: array, items: {type: object, properties: {At: {type: string}, amount: {type: number}}}}
+    Extra: {type: object, additionalProperties: {type: object, properties: {Date: {type: string}, amount: {type: number}}}}
+    Nested: {type: object, properties: {example: {type: object, properties: {At: {type: string}, type: {type: number}}}}}
     Not: {not: {type: number}}
     All: {allOf: [{type: string}, {type: number}]}
     Any: {anyOf: [{type: string}, {type: number}]}
     One: {oneOf: [{type: string}, {type: number}]}
-    Day: {type: string, format: date}
-    At: {type: object, properties: {aAt: {format: date-time}, bAt: {type: string}, cAt: {type: integer, format: date-time}, dAt: {$ref: '#/components/schemas/Day'}}}
-    Date: {type: object, properties: {aDate: {format: date}, bDate: {type: string}, cDate: {type: integer, format: date}, dDate: {type: string, format: date-time}}}
+    Day: {type: string, format: date, x-type: {type: number}}
+    Pointers:
+      allOf: [{$ref: '#/x-types/Amount'}, {$ref: '#/components/x-types/Amount'}, {$ref: '#/components/schemas/Day/x-type'}, {$ref: '#/components/callbacks/Path/x-doc'},
+        {$ref: '#/paths/~1amounts/post/x-doc'}, {$ref: '#/paths/~1amounts/x-doc/requestBody'}, {$ref: '#/paths/~1amounts/post/responses/x-rate'},
+        {$ref: '#/paths/~1amounts/post/responses/%78-rate'}, {$ref: '#/components/callbacks/Path/%78-doc'}, {$ref: '#/components/callbacks/Path/%7B$url%7D/x-doc'}]
+    At: {type: object, properties: {At: {format: date-time}, bAt: {type: string}, cAt: {type: integer, format: date-time}, dAt: {$ref: '#/components/schemas/Day'}}}
+    Date: {type: object, properties: {Date: {format: date}, bDate: {type: string}, cDate: {type: integer, format: date}, dDate: {type: string, format: date-time}}}
+  x-types: {Amount: {type: number}}
+x-types: {Amount: {type: number}, Size: {name: h, in: query, schema: {type: number}}, Callback: {'{$url}': {post: {responses: {'200': {description: OK}}}}}, Path: {summary: Hidden}}

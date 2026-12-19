@@ -39,45 +39,31 @@ func TestContractHasNoLintIgnores(t *testing.T) {
 // wantFindings lists every finding of the samples that combine many violations.
 var wantFindings = map[string][]string{
 	"fields": {
-		"stds-date-fields components.schemas.At.properties", "stds-date-fields components.schemas.At.properties",
-		"stds-date-fields components.schemas.At.properties", "stds-date-fields components.schemas.At.properties",
-		"stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties",
-		"stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties",
+		"stds-allowed-actions paths./amounts.post.responses.200.content.application/json", "stds-list-shape paths./amounts.post.responses.200.content.application/json.schema.properties", "stds-no-patch paths./methods.patch",
+		"stds-date-fields components.schemas.At.properties", "stds-date-fields components.schemas.At.properties", "stds-date-fields components.schemas.At.properties", "stds-date-fields components.schemas.At.properties",
+		"stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties",
+		"stds-date-fields components.schemas.Extra.additionalProperties.properties", "stds-date-fields components.schemas.Items.items.properties", "stds-date-fields components.schemas.Nested.properties.example.properties",
 		"stds-date-fields paths./amounts.post.requestBody.content.application/json.schema.properties",
-		"stds-no-number components.callbacks.Body.{$url}.post",
-		"stds-no-number components.callbacks.Path.{$url}",
-		"stds-no-number components.callbacks.Response.{$url}.post",
-		"stds-no-number components.headers.Header",
-		"stds-no-number components.parameters.Content",
-		"stds-no-number components.parameters.Schema",
-		"stds-no-number components.requestBodies.Encoding",
-		"stds-no-number components.responses.Headers",
-		"stds-no-number components.schemas.All",
-		"stds-no-number components.schemas.Any",
-		"stds-no-number components.schemas.Direct",
-		"stds-no-number components.schemas.Extra",
-		"stds-no-number components.schemas.Items",
-		"stds-no-number components.schemas.Listed",
-		"stds-no-number components.schemas.Nested",
-		"stds-no-number components.schemas.Not",
-		"stds-no-number components.schemas.One",
-		"stds-no-number paths./amounts.parameters.0",
-		"stds-no-number paths./amounts.post.callbacks.done.{$url}.post",
-		"stds-no-number paths./amounts.post.parameters.1",
-		"stds-no-number paths./amounts.post.requestBody",
-		"stds-no-number paths./amounts.post.responses.202",
+		"stds-no-number components.callbacks.Body.{$url}.post", "stds-no-number components.callbacks.Path.{$url}", "stds-no-number components.callbacks.Response.{$url}.post",
+		"stds-no-number components.headers.Header", "stds-no-number components.parameters.Content", "stds-no-number components.parameters.Schema",
+		"stds-no-number components.requestBodies.Encoding", "stds-no-number components.responses.Headers",
+		"stds-no-number components.schemas.All", "stds-no-number components.schemas.Any", "stds-no-number components.schemas.Direct", "stds-no-number components.schemas.Extra", "stds-no-number components.schemas.Items",
+		"stds-no-number components.schemas.Listed", "stds-no-number components.schemas.Nested", "stds-no-number components.schemas.Not", "stds-no-number components.schemas.One",
+		"stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers",
+		"stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers",
+		// Vacuum locates a $ref path at paths and a $ref callback at callbacks.
+		"stds-no-number paths", "stds-no-number paths./amounts.post.callbacks",
+		"stds-no-number paths./amounts.parameters.0", "stds-no-number paths./amounts.post.callbacks.done.{$url}.post", "stds-no-number paths./amounts.post.parameters.1",
+		"stds-no-number paths./amounts.post.requestBody", "stds-no-number paths./amounts.post.responses.202",
 	},
 	"actions": {
-		"stds-allowed-actions components.responses.Shared.content.application/json",
-		"stds-allowed-actions paths./projects.get.responses.200.content.application/json",
-		"stds-allowed-actions paths./projects.get.responses.201.content.application/json",
-		"stds-allowed-actions paths./projects.post.responses.200.content.application/json",
-		"stds-allowed-actions paths./projects.post.responses.201.content.application/json",
-		"stds-allowed-actions paths./projects.post.responses.202.content.application/json",
-		"stds-allowed-actions paths./projects.post.responses.203.content.application/json",
-		"stds-allowed-actions paths./projects.post.responses.2XX.content.Application/JSON ; v=1",
-		"stds-allowed-actions paths./projects.post.responses.2XX.content.application/vnd.stds+json",
-		"stds-allowed-actions paths./roles.get.responses.201.content.application/json",
+		"stds-allowed-actions components.responses.Shared.content.application/json", "stds-allowed-actions paths./projects.get.responses.200.content.application/json",
+		"stds-allowed-actions paths./projects.get.responses.201.content.application/json", "stds-allowed-actions paths./projects.get.responses.206.content.application/a+json",
+		"stds-allowed-actions paths./projects.get.responses.206.content.application/b+json", "stds-allowed-actions paths./projects.get.responses.206.content.application/c+json", "stds-allowed-actions paths./projects.post.responses.200.content.application/json",
+		"stds-allowed-actions paths./projects.post.responses.201.content.application/json", "stds-allowed-actions paths./projects.post.responses.202.content.application/json",
+		"stds-allowed-actions paths./projects.post.responses.203.content.application/json", "stds-allowed-actions paths./projects.post.responses.207.content.application/a+json",
+		"stds-allowed-actions paths./projects.post.responses.207.content.application/b+json", "stds-allowed-actions paths./projects.post.responses.2XX.content.Application/JSON ; v=1",
+		"stds-allowed-actions paths./projects.post.responses.2XX.content.application/vnd.stds+json", "stds-allowed-actions paths./roles.get.responses.201.content.application/json",
 		"stds-list-shape paths./roles.get.responses.201.content.application/json.schema.properties",
 	},
 }
@@ -138,6 +124,13 @@ func TestContractLint(t *testing.T) {
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
 			if want, ok := wantFindings[tc.name]; ok {
+				if tc.name == "fields" {
+					for _, m := range []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"} {
+						want = append(want, "stds-allowed-actions paths./methods."+m+".responses.200.content.application/json", "stds-no-number components.callbacks.Methods.{$url}."+m,
+							"stds-no-number paths./methods."+m+".requestBody", "stds-no-number paths./methods."+m+".responses.200")
+					}
+				}
+				slices.Sort(want)
 				var findings []struct {
 					Code string
 					Path []any
