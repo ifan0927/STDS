@@ -45,7 +45,7 @@ if ((status == 1)); then
   # after the summary must be one of the changes that the summary counts.
   sed -nE 's/^(error|warning)( at [^,]*)?, in (API )?(.*) \[[a-z0-9-]+\]\. .*$/\4/p' "$work/report.txt" >"$work/changes.txt"
   count="$(grep -c . "$work/changes.txt")" || true
-  [[ "$(head -n 1 "$work/report.txt")" == "$count changes: "* ]] && (($(grep -c . "$work/report.txt") == count + 1)) ||
+  [[ "$(head -n 1 "$work/report.txt")" == "$count changes: "* ]] && ((count > 0 && $(grep -c . "$work/report.txt") == count + 1)) ||
     fail "the oasdiff report does not have one line for each change"
   # Only an identical line accepts a change. The ignore files of oasdiff would
   # also match part of a line, in any case. grep exits with 1 when nothing is left.
