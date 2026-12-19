@@ -13,6 +13,7 @@
 /Makefile                       @ifan0927
 /.gitattributes                 @ifan0927
 /frontend/eslint.config.js      @ifan0927
+/frontend/scripts/              @ifan0927
 /backend/.golangci.yml          @ifan0927
 /backend/internal/platform/application/usecase/permissions.go @ifan0927
 /mise.toml                      @ifan0927
