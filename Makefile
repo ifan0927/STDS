@@ -77,6 +77,7 @@ pr-check: ## Run the PR checks on committed changes against the local origin/dev
 	scripts/ci/no-new-skips.sh origin/dev
 	scripts/ci/domain-needs-tests.sh origin/dev
 	scripts/ci/commit-messages.sh origin/dev
+	scripts/ci/contract-breaking.sh origin/dev
 
 test: test-db test-run ## All tests, including integration tests on a fresh test database
 
