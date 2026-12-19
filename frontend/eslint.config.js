@@ -60,6 +60,73 @@ const componentStyleSyntax = {
     'Pages and layout carry no CSS. Use a template from src/app/templates/ (or add an input or a small template there).',
 };
 
+// Match the original name even when an import is aliased or namespace-qualified.
+const feedbackSyntax = [
+  {
+    selector: "Identifier[name='NzModalService']",
+    message: 'Use ConfirmDialog for confirmations or DialogForm for edits.',
+  },
+  {
+    selector: "Identifier[name='NzNotificationService']",
+    message: 'Use NzMessageService for action feedback or nz-alert for form errors.',
+  },
+];
+
+const replacements = new Map([
+  ['nz-table', 'app-list'],
+  ['nz-card', 'app-panel'],
+  ['nz-layout', 'app-shell'],
+  ['nz-header', 'app-shell or app-page-frame'],
+  ['nz-popconfirm', 'ConfirmDialog'],
+]);
+
+// Angular represents both element and directive selectors, and inserts
+// intermediate nodes for control flow. Check the full chain of ancestors.
+/** @typedef {import('@angular/compiler').TmplAstElement} TemplateElement */
+/** @param {TemplateElement} node */
+function selectors(node) {
+  return [node.name, ...node.attributes.map((a) => a.name), ...node.inputs.map((a) => a.name)];
+}
+
+/** @type {import('eslint').Rule.RuleModule} */
+const pageLayout = {
+  create(context) {
+    return {
+      /** @param {import('estree').Node} node */
+      Element(node) {
+        const element = /** @type {TemplateElement} */ (/** @type {unknown} */ (node));
+        // ESLint types getAncestors as ESTree even for the Angular parser.
+        const parents = /** @type {{type: string}[]} */ (context.sourceCode.getAncestors(node));
+        const ancestors = parents.filter(
+          /** @returns {a is TemplateElement & {type: 'Element'}} */
+          (a) => a.type === 'Element',
+        );
+        for (const name of selectors(element)) {
+          const replacement = replacements.get(name);
+          if (replacement) {
+            context.report({ node, message: `Use ${replacement} instead of ${name}.` });
+          }
+          if (
+            (name === 'nz-row' || name === 'nz-col') &&
+            !ancestors.some((a) => a.name === 'form')
+          ) {
+            context.report({
+              node,
+              message: `Use app-grid for blocks. ${name} is only allowed inside a form.`,
+            });
+          }
+        }
+        if (
+          ['app-panel', 'app-list', 'app-grid'].includes(element.name) &&
+          ancestors.some((a) => selectors(a).includes('nz-flex'))
+        ) {
+          context.report({ node, message: 'Use app-grid instead of nz-flex to arrange blocks.' });
+        }
+      },
+    };
+  },
+};
+
 module.exports = defineConfig([
   // Generated from api/openapi.yaml by orval (`npm run generate`); not hand-written.
   { ignores: ['src/app/api/generated/'] },
@@ -124,7 +191,7 @@ module.exports = defineConfig([
   {
     files: ['src/app/pages/**/*.ts', 'src/app/layout/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...formatSyntax, componentStyleSyntax],
+      'no-restricted-syntax': ['error', ...formatSyntax, componentStyleSyntax, ...feedbackSyntax],
     },
   },
   // Tests drive HTTP through HttpClient and HttpTestingController, and may be long.
@@ -150,7 +217,9 @@ module.exports = defineConfig([
   // Rule 3: no inline styles in page or layout templates (inline templates included).
   {
     files: ['src/app/pages/**/*.html', 'src/app/layout/**/*.html'],
+    plugins: { stds: { rules: { 'page-layout': pageLayout } } },
     rules: {
+      'stds/page-layout': 'error',
       'no-restricted-syntax': [
         'error',
         ...[

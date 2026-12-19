@@ -99,6 +99,18 @@ function noGlobalStyles() {
   }
 }
 
+// Scan source text, including inline templates, comments and specs.
+function noColourCodes() {
+  const colour = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch)|color)\(/i;
+  for (const path of files(app).filter((p) => /\.(ts|html)$/.test(p))) {
+    eachLine(path, (line) =>
+      colour.test(line)
+        ? 'Use a --stds-* variable from src/theme.less or an ng-zorro status name.'
+        : undefined,
+    );
+  }
+}
+
 // Rule 2: no colour values in templates' colour inputs (nzColor="#...").
 function noColourInputs() {
   for (const path of files(app).filter((p) => p.endsWith('.html'))) {
@@ -229,6 +241,7 @@ function screenCopy() {
 noStyleFilesOutsideTemplates();
 cssLayoutOnly();
 noGlobalStyles();
+noColourCodes();
 noColourInputs();
 pagesInPagesDir();
 routesLoadPages();
