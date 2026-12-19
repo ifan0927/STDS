@@ -1,3 +1,1 @@
-Breaking changes to api/openapi.yaml that were accepted on purpose, one per line.
-Add the exact line that scripts/ci/contract-breaking.sh prints for the change.
-There is no comment syntax: any line that contains the text of a change accepts it.
+# Breaking changes to api/openapi.yaml accepted on purpose: the exact lines that scripts/ci/contract-breaking.sh prints.

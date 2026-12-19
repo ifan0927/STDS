@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Fail if HEAD makes a breaking change to api/openapi.yaml that is not listed in
-# api/acknowledged-breaking-changes.txt. The comparison starts at the merge base,
-# so changes made only on the base branch do not count. To accept a change, add
-# the line this script prints for it.
+# Fail if HEAD breaks the contract at its merge base with BASE. To accept a change,
+# add the exact line this script prints to api/acknowledged-breaking-changes.txt.
 # Usage: contract-breaking.sh <base-commit>
 set -euo pipefail
 
@@ -15,15 +13,15 @@ fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# An explicit empty config overrides .oasdiff.* in the working directory and OASDIFF_CONFIG.
+touch "$work/config.yaml" "$work/report.txt"
 
 fail() {
+  cat "$work/report.txt"
   echo "::error::Could not compare the contracts: $1"
   exit 1
 }
 
-# Without an explicit config, oasdiff takes settings that can hide changes from
-# .oasdiff.* in its working directory or from OASDIFF_CONFIG.
-: >"$work/config.yaml"
 oasdiff() {
   (cd "$root/backend" && go tool oasdiff "$@" --config "$work/config.yaml")
 }
@@ -35,22 +33,26 @@ git show HEAD:api/acknowledged-breaking-changes.txt >"$work/acknowledged.txt" ||
 
 # oasdiff reads an empty or non-OpenAPI base as a contract without endpoints.
 for side in base head; do
-  oasdiff validate "$work/$side.yaml" >"$work/report.txt" 2>&1 || {
-    cat "$work/report.txt"
-    fail "the $side contract did not pass oasdiff validate"
-  }
+  oasdiff validate "$work/$side.yaml" >"$work/report.txt" 2>&1 || fail "the $side contract did not pass oasdiff validate"
 done
 
 status=0
 oasdiff breaking "$work/base.yaml" "$work/head.yaml" --fail-on WARN --stability-level draft \
-  --severity-levels "$root/api/oasdiff-severity.txt" \
-  --err-ignore "$work/acknowledged.txt" --warn-ignore "$work/acknowledged.txt" \
-  --format singleline --color never >"$work/report.txt" || status=$?
-if ((status == 1)) && [[ -s "$work/report.txt" ]]; then
-  echo "::error::Breaking contract changes. To accept them, add these lines to api/acknowledged-breaking-changes.txt:"
-  # Drop the summary and reduce "error at <file>, in API <change> [<id>]. " to <change>.
-  sed -E '1d; /^$/d; s/^(error|warning)( at [^,]*)?, in (API )?(.*) \[[a-z0-9-]+\]\. .*$/\4/' "$work/report.txt"
-  exit 1
+  --severity-levels "$root/api/oasdiff-severity.txt" --format singleline --color never >"$work/report.txt" || status=$?
+((status <= 1)) || fail "oasdiff exited with $status"
+if ((status == 1)); then
+  # Reduce "error at <file>, in API <change> [<id>]. " to <change>. Every line
+  # after the summary must be one of the changes that the summary counts.
+  sed -nE 's/^(error|warning)( at [^,]*)?, in (API )?(.*) \[[a-z0-9-]+\]\. .*$/\4/p' "$work/report.txt" >"$work/changes.txt"
+  count="$(grep -c . "$work/changes.txt")" || true
+  [[ "$(head -n 1 "$work/report.txt")" == "$count changes: "* ]] && (($(grep -c . "$work/report.txt") == count + 1)) ||
+    fail "the oasdiff report does not have one line for each change"
+  # Only an identical line accepts a change. The ignore files of oasdiff would
+  # also match part of a line, in any case. grep exits with 1 when nothing is left.
+  unlisted="$(grep -Fxv -f "$work/acknowledged.txt" "$work/changes.txt" || (($? == 1)))" || fail "grep could not compare the list"
+  if [[ -n "$unlisted" ]]; then
+    printf '%s\n' "::error::Breaking contract changes. To accept them, add these lines to api/acknowledged-breaking-changes.txt:" "$unlisted"
+    exit 1
+  fi
 fi
-((status == 0)) || fail "oasdiff exited with $status"
 echo "contract-breaking: ok"
