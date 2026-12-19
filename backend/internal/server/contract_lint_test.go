@@ -66,6 +66,8 @@ func TestContractLint(t *testing.T) {
 		{"no-params", samples + "no-params.yaml", "stds-list-params", `["paths","/projects","post"]`, ""},
 		{"sort-no-enum", samples + "sort-no-enum.yaml", "stds-sort-enum", `["paths","/reports","get","parameters",1]`, ""},
 		{"sort-no-default", samples + "sort-no-default.yaml", "stds-sort-enum", `["paths","/reports","parameters",0]`, ""},
+		{"project-page", samples + "project-page.yaml", "stds-list-params", `["paths","/projects","post"]`, ""},
+		{"optional-total", samples + "optional-total.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// An invalid document must never count as a rule violation.
