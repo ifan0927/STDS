@@ -42,6 +42,6 @@ For agents working in this repository. Only what cannot be read from the code or
 - When a coordinator delegates to you, do not start other agents.
 - Either Claude Code or Codex may implement. The reviewer is always the other vendor's model, in a new session. It works in the same checkout, only while the implementer is idle; it reports findings and changes nothing.
 - Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
-- Read unresolved review comments with `make pr-threads PR=<number>`. Reply in the same thread with `gh api repos/ifan0927/STDS/pulls/<number>/comments/<comment id>/replies -f body='...'`; do not post a new top-level comment.
+- Read unresolved review comments with `make pr-threads PR=<number>`. Reply in the same thread with `gh api repos/ifan0927/STDS/pulls/<number>/comments/<comment id>/replies -f body='...'`; do not post a new top-level comment. 不要自行解決留言 thread，應由 reviewer 決定並標記為已解決。
 - This file sets no sandbox: each machine decides its own isolation. Nothing here is a permission to read secrets or to work outside the repository.
 - While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.
