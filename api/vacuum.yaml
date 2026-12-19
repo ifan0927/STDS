@@ -99,3 +99,61 @@ rules:
               properties:
                 enum: {type: array, minItems: 1}
                 default: {type: string}
+
+  stds-allowed-actions:
+    description: Require allowedActions on single resources and list items
+    message: Declare allowedActions in both properties and required of the resource or list item.
+    severity: error
+    resolved: true
+    # Exempt only RoleList, and only until it declares total. stds-list-shape
+    # rejects a partly paged RoleList. Compare resolved properties by identity.
+    given: >-
+      $.paths.*.*.responses[?(@property.match(/^2/))].content[?(@property.match(/(\/|\+)json\s*(;|$)/i) &&
+      ((!@.schema.properties.items && (!@.schema.properties.allowedActions ||
+      !@.schema.required.includes('allowedActions'))) ||
+      (@.schema.properties.items &&
+      (@.schema.properties !== @root.components.schemas.RoleList.properties || @.schema.properties.total) &&
+      (!@.schema.properties.items.items.properties.allowedActions ||
+      !@.schema.properties.items.items.required.includes('allowedActions')))))]~
+    then: {field: '@key', function: undefined}
+
+  stds-no-number:
+    description: Use integer, type number is prohibited
+    severity: error
+    # Check each $ref target once, where it is defined.
+    resolved: false
+    given:
+      - $.components['schemas','parameters','headers','requestBodies','responses'].*
+      - $.paths.*.parameters.*
+      - $.paths.*.*['parameters','responses'].*
+      - $.paths.*.*.requestBody
+      # Paths inside callbacks, then their operations.
+      - $..callbacks.*.*
+      - $..callbacks.*.*.*
+    then:
+      function: schema
+      functionOptions:
+        # Follow only keywords that hold a schema, so examples, defaults, enums
+        # and extensions are never read. A $ref here makes vacuum log to stdout.
+        schema:
+          $dynamicAnchor: node
+          properties:
+            type: {enum: [string, integer, boolean, array, object]}
+          patternProperties:
+            ^(schema|items|additionalProperties|not|requestBody)$: {$dynamicRef: '#node'}
+            ^(properties|content|encoding|headers|responses)$: {additionalProperties: {$dynamicRef: '#node'}}
+            ^(allOf|anyOf|oneOf|parameters)$: {items: {$dynamicRef: '#node'}}
+
+  stds-date-fields:
+    description: Fields ending in At need type string and format date-time, fields ending in Date need type string and format date
+    severity: error
+    # Resolve $ref so a field may use a shared date schema.
+    resolved: true
+    given: $..properties
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          patternProperties:
+            At$: {required: [type, format], properties: {type: {enum: [string]}, format: {enum: [date-time]}}}
+            Date$: {required: [type, format], properties: {type: {enum: [string]}, format: {enum: [date]}}}
