@@ -13,6 +13,7 @@ paths:
             application/a+json: {schema: {type: object, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {writeOnly: true}}}}}}}
             application/b+json: {schema: {type: object, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {type: string, required: [allowedActions], properties: {allowedActions: {}}}}}}}
             application/c+json: {schema: {type: object, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {type: array, items: {}, required: [allowedActions], properties: {allowedActions: {}}}}}}}
+            application/d+json: {schema: {type: array, items: {}, required: [items, page, pageSize, total], properties: {page: {type: integer}, pageSize: {type: integer}, total: {type: integer}, items: {type: array, items: {required: [allowedActions], properties: {allowedActions: {}}}}}}}
         default: {$ref: '#/components/responses/Problem'}
     post:
       responses:

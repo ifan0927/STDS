@@ -44,12 +44,11 @@ var wantFindings = map[string][]string{
 		"stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties", "stds-date-fields components.schemas.Date.properties",
 		"stds-date-fields components.schemas.Extra.additionalProperties.properties", "stds-date-fields components.schemas.Items.items.properties", "stds-date-fields components.schemas.Nested.properties.example.properties",
 		"stds-date-fields paths./amounts.post.requestBody.content.application/json.schema.properties",
-		"stds-no-number components.callbacks.Body.{$url}.post", "stds-no-number components.callbacks.Path.{$url}", "stds-no-number components.callbacks.Response.{$url}.post",
+		"stds-no-number components.callbacks.x-Body.{$url}.post", "stds-no-number components.callbacks.Path.{$url}", "stds-no-number components.callbacks.Response.{$url}.post",
 		"stds-no-number components.headers.Header", "stds-no-number components.parameters.Content", "stds-no-number components.parameters.Schema",
 		"stds-no-number components.requestBodies.Encoding", "stds-no-number components.responses.Headers",
 		"stds-no-number components.schemas.All", "stds-no-number components.schemas.Any", "stds-no-number components.schemas.Direct", "stds-no-number components.schemas.Extra", "stds-no-number components.schemas.Items",
-		"stds-no-number components.schemas.Listed", "stds-no-number components.schemas.Nested", "stds-no-number components.schemas.Not", "stds-no-number components.schemas.One",
-		"stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers",
+		"stds-no-number components.schemas.x-Listed", "stds-no-number components.schemas.Nested", "stds-no-number components.schemas.Not", "stds-no-number components.schemas.One",
 		"stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers", "stds-no-number components.schemas.Pointers",
 		// Vacuum locates a $ref path at paths and a $ref callback at callbacks.
 		"stds-no-number paths", "stds-no-number paths./amounts.post.callbacks",
@@ -59,7 +58,7 @@ var wantFindings = map[string][]string{
 	"actions": {
 		"stds-allowed-actions components.responses.Shared.content.application/json", "stds-allowed-actions paths./projects.get.responses.200.content.application/json",
 		"stds-allowed-actions paths./projects.get.responses.201.content.application/json", "stds-allowed-actions paths./projects.get.responses.206.content.application/a+json",
-		"stds-allowed-actions paths./projects.get.responses.206.content.application/b+json", "stds-allowed-actions paths./projects.get.responses.206.content.application/c+json", "stds-allowed-actions paths./projects.post.responses.200.content.application/json",
+		"stds-allowed-actions paths./projects.get.responses.206.content.application/b+json", "stds-allowed-actions paths./projects.get.responses.206.content.application/c+json", "stds-allowed-actions paths./projects.get.responses.206.content.application/d+json", "stds-allowed-actions paths./projects.post.responses.200.content.application/json",
 		"stds-allowed-actions paths./projects.post.responses.201.content.application/json", "stds-allowed-actions paths./projects.post.responses.202.content.application/json",
 		"stds-allowed-actions paths./projects.post.responses.203.content.application/json", "stds-allowed-actions paths./projects.post.responses.207.content.application/a+json",
 		"stds-allowed-actions paths./projects.post.responses.207.content.application/b+json", "stds-allowed-actions paths./projects.post.responses.2XX.content.Application/JSON ; v=1",
