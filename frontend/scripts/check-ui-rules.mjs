@@ -6,6 +6,8 @@
 // Prints `path:line: message` for each violation and exits 1; prints nothing
 // and exits 0 when clean. Run from anywhere: `node scripts/check-ui-rules.mjs`.
 
+import { HtmlParser, RecursiveVisitor } from '@angular/compiler';
+import ts from 'typescript';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
@@ -99,14 +101,95 @@ function noGlobalStyles() {
   }
 }
 
-// Rule 2: no colour values in templates' colour inputs (nzColor="#...").
-function noColourInputs() {
-  for (const path of files(app).filter((p) => p.endsWith('.html'))) {
-    eachLine(path, (line) =>
-      /nzColor="#|\[nzColor\]="'#/.test(line)
-        ? 'No colour values in templates. Use one of the five status names: success, warning, error, processing, default.'
-        : undefined,
-    );
+// Mask only non-colour spans, preserving line numbers and neighbouring values.
+function templateSource(source) {
+  const chars = source.split('');
+  function mask(span) {
+    for (let i = span.start.offset; i < span.end.offset; i++) {
+      if (chars[i] !== '\n') chars[i] = ' ';
+    }
+  }
+  class TemplateVisitor extends RecursiveVisitor {
+    visitComment(node) {
+      mask(node.sourceSpan);
+    }
+    visitStartTagComment(node) {
+      mask(node.sourceSpan);
+    }
+    visitAttribute(node) {
+      if (node.name.startsWith('#')) mask(node.keySpan);
+    }
+    visitText(node) {
+      // A decimal reference in visible text is a document number. Keep
+      // interpolations and style content, where it could be a colour.
+      for (const token of node.tokens) {
+        const span = token.sourceSpan;
+        if (span.toString().startsWith('{{')) continue;
+        for (const match of span.toString().matchAll(/#\d+\b/g)) {
+          chars[span.start.offset + match.index] = ' ';
+        }
+      }
+    }
+    visitElement(node, context) {
+      if (node.name !== 'style') super.visitElement(node, context);
+    }
+  }
+  const visitor = new TemplateVisitor();
+  for (const node of new HtmlParser().parse(source, '').rootNodes) node.visit(visitor);
+  return chars.join('').replace(/&#\d+;/g, ' ');
+}
+
+// Only string contents can carry CSS values in TypeScript. Walking the AST
+// keeps private names, comments and method calls out of the colour check.
+function visitStrings(path, source, check) {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  function visit(node) {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+      const start = node.getStart(file);
+      const line = file.getLineAndCharacterOfPosition(start).line + 1;
+      const property = node.parent;
+      const inline = ts.isPropertyAssignment(property) && property.name.text === 'template';
+      const value = source.slice(start + 1, node.end - 1);
+      check(inline ? templateSource(value) : value, line);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+}
+
+// Rule 2: CSS hex (including URL-encoded hashes) and colour functions.
+// Require a colour space for color() to distinguish Angular signal calls.
+const colour =
+  /(?:#|%23)(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})\b|\b(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch)|color-mix|device-cmyk)\(|\bcolor\(\s*(?:srgb(?:-linear)?|display-p3(?:-linear)?|a98-rgb|prophoto-rgb|rec2020|xyz(?:-d(?:50|65))?|--[\w-]+)\s/gi;
+
+function noColourCodes() {
+  for (const path of files(app).filter((p) => /\.(ts|html)$/.test(p))) {
+    const source = read(path);
+    function check(value, line) {
+      for (const match of value.matchAll(colour)) {
+        report(
+          path,
+          line + value.slice(0, match.index).split('\n').length - 1,
+          'Use a --stds-* variable from src/theme.less or an ng-zorro status name.',
+        );
+      }
+    }
+    if (path.endsWith('.ts')) {
+      visitStrings(path, source, check);
+    } else {
+      const template = templateSource(source);
+      check(template, 1);
+      // Preserve the existing restriction on hash-prefixed nzColor inputs.
+      template.split('\n').forEach((line, i) => {
+        if (/nzColor="#|\[nzColor\]="'#/.test(line)) {
+          report(
+            path,
+            i + 1,
+            'No colour values in templates. Use one of the five status names: success, warning, error, processing, default.',
+          );
+        }
+      });
+    }
   }
 }
 
@@ -229,7 +312,7 @@ function screenCopy() {
 noStyleFilesOutsideTemplates();
 cssLayoutOnly();
 noGlobalStyles();
-noColourInputs();
+noColourCodes();
 pagesInPagesDir();
 routesLoadPages();
 pagesUsePageFrame();
