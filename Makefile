@@ -53,6 +53,7 @@ db-reset: db-up ## Recreate the local DB, run migrations, load seed data
 	done
 
 check: ## Types, lint, format, fast tests (must stay within a few minutes)
+	cd frontend && node scripts/check-dependencies.mjs
 	@unformatted=$$(cd backend && gofmt -l .); \
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	cd backend && go vet ./...
