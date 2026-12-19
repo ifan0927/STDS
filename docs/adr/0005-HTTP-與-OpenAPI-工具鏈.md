@@ -1,6 +1,6 @@
 # 0005 HTTP 與 OpenAPI 工具鏈
 
-狀態：**未完成**（已加入合約 lint 與破壞性變更檢查）
+狀態：**未完成**（CI 已執行 6.9 的產生物比對，尚待依 6.15 驗證清單故意違反「改了合約卻沒重新產生 client」，確認 CI 會擋下）
 
 > 2026-12-18 補記（人員管理切片）：orval 產生 Angular client 與 zod 結構描述，`make generate` 一併執行，版本釘在 8.54.0。擁有者決定：表單**不在前端以 zod 驗證**，送出後顯示後端回傳的欄位錯誤（domain 的中文訊息），輸入框只以合約產生的長度常數設定 `maxlength`；zod 目前只用於讀取 Problem 回應。MSW mock 暫不產生，需要時再加。
 
@@ -27,9 +27,14 @@ API 合約先行：先寫 OpenAPI，再產生伺服器介面、前端 client、�
 
 ## 如何由機器強制
 
-- `make generate` 產生伺服器介面與前端 client；CI 重新產生並比對（6.9）。
+- `make generate` 產生伺服器介面與前端 client。CI 的「產生物一致性」步驟重新執行 `make generate`，有差異就失敗。
 - 前端 lint：只能透過產生的 client 呼叫後端（6.7）。
 - CI 快段以 `make check` 執行 `go tool vacuum lint`，規則見 [0020](0020-API-慣例.md)。
 - CI 快段執行 `scripts/ci/contract-breaking.sh`，以 `go tool oasdiff` 比對 HEAD 與 base 的共同祖先。oasdiff 回報的每項破壞性變更都必須和 `api/acknowledged-breaking-changes.txt` 的某一行完全相同，否則失敗並印出該行。腳本先執行 `oasdiff validate`，其中一份合約有錯誤等級的問題就失敗，警告不擋。工具失敗或報告無法逐項解讀時也失敗。`api/oasdiff-severity.txt` 把部分 oasdiff 有回報但預設放行的欄位、結構、媒體型別與端點移除提高為錯誤。樣本測試在 `contract_breaking_test.go`，已知的漏報與誤報見 D-017、D-019。
-- 2026-12-19 逐條停用 `api/vacuum.yaml` 的三條規則，每次執行 `TestContractLint` 全部 11 案，只有該規則的違規樣本失敗。
+- 2026-12-19 `TestContractLint` 33 案全數通過，逐條停用與合約違規紀錄見 [0020](0020-API-慣例.md)。
+- 2026-12-19 `TestContractBreaking*` 全數通過。在暫存副本提交移除 `Me.displayName` 的變更，執行 `scripts/ci/contract-breaking.sh` 與原提交比對，結束碼為 1，印出下列確認行。將該行原樣加入 `api/acknowledged-breaking-changes.txt` 並提交後，與同一基準比對通過（`contract-breaking: ok`）。
+
+  ```text
+  GET /me removed the required property `displayName` from the response with the `200` status
+  ```
 - 驗證：6.15 的「改了合約卻沒重新產生 client」故意違反一次。
