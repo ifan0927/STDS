@@ -1,0 +1,8 @@
+openapi: 3.0.3
+info: {title: Example, version: '1'}
+paths:
+  /reports:
+    parameters: [{name: sort, in: query, schema: {type: string, enum: [id, -id]}}]
+    get:
+      responses: {default: {$ref: '#/components/responses/Problem'}}
+components: {responses: {Problem: {description: Error}}}

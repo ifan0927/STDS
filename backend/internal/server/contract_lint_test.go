@@ -53,6 +53,23 @@ func TestContractLint(t *testing.T) {
 		{"5XX", samples + "5XX.yaml", "stds-error-problem", "/me", "get"},
 		{"explicit", samples + "explicit.yaml", "", "", ""},
 		{"multiple", samples + "multiple.yaml", "", "", ""},
+		{"paged", samples + "paged.yaml", "", "", ""},
+		{"unsorted", samples + "unsorted.yaml", "", "", ""},
+		{"roles", samples + "roles.yaml", "", "", ""},
+		{"missing-page", samples + "missing-page.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
+		{"missing-page-size", samples + "missing-page-size.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
+		{"missing-total", samples + "missing-total.yaml", "stds-list-shape", `["paths","/projects","get","responses","200","content","application/json","schema","properties"]`, ""},
+		{"unpaged", samples + "unpaged.yaml", "stds-list-shape", `["components","schemas","RoleListCopy","properties"]`, ""},
+		{"no-page-ref", samples + "no-page-ref.yaml", "stds-list-params", `["paths","/projects","get"]`, ""},
+		{"no-page-size-ref", samples + "no-page-size-ref.yaml", "stds-list-params", `["paths","/projects","get"]`, ""},
+		{"inline-page", samples + "inline-page.yaml", "stds-list-params", `["paths","/projects","get"]`, ""},
+		{"no-params", samples + "no-params.yaml", "stds-list-params", `["paths","/projects","post"]`, ""},
+		{"sort-no-enum", samples + "sort-no-enum.yaml", "stds-sort-enum", `["paths","/reports","get","parameters",1]`, ""},
+		{"sort-no-default", samples + "sort-no-default.yaml", "stds-sort-enum", `["paths","/reports","parameters",0]`, ""},
+		{"project-page", samples + "project-page.yaml", "stds-list-params", `["paths","/projects","post"]`, ""},
+		{"optional-total", samples + "optional-total.yaml", "stds-list-shape", `["components","schemas","ProjectList","properties"]`, ""},
+		{"lists", samples + "lists.yaml", "", "", ""},
+		{"sort-null", samples + "sort-null.yaml", "stds-sort-enum", `["paths","/reports","get","parameters",0]`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// An invalid document must never count as a rule violation.
@@ -69,6 +86,19 @@ func TestContractLint(t *testing.T) {
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
+			// With no method, compare the entire JSON path, including numeric parameter indexes.
+			if tc.rule != "" && tc.method == "" {
+				var got []struct {
+					Code string
+					Path json.RawMessage
+				}
+				var path bytes.Buffer
+				if decodeErr := json.Unmarshal(out, &got); decodeErr != nil || cmd.ProcessState.ExitCode() != 1 ||
+					len(got) != 1 || got[0].Code != tc.rule || json.Compact(&path, got[0].Path) != nil || path.String() != tc.path {
+					t.Fatalf("expected exit 1 and only %s at %s, got %s (%v, %v): %s", tc.rule, tc.path, out, err, decodeErr, &stderr)
+				}
+				return
+			}
 			var findings []struct {
 				Code string
 				Path []string
@@ -76,12 +106,20 @@ func TestContractLint(t *testing.T) {
 			if decodeErr := json.Unmarshal(out, &findings); decodeErr != nil || findings == nil {
 				t.Fatalf("expected vacuum JSON array, got %q (%v, %v): %s", out, decodeErr, err, &stderr)
 			}
-			if tc.name == "multiple" {
+			if tc.name == "multiple" || tc.name == "lists" {
 				want := []string{
 					"stds-default-problem paths./projects.delete",
 					"stds-error-problem paths./projects.delete.responses.400",
 					"stds-error-problem paths./projects.delete.responses.5xx",
 					"stds-no-patch paths./projects.patch",
+				}
+				if tc.name == "lists" {
+					want = []string{
+						"stds-list-params paths./projects.post", "stds-list-shape components.schemas.RoleList.properties", "stds-list-shape paths./projects.post.responses.201.content.application/json.schema.properties", "stds-list-shape paths./projects.post.responses.202.content.application/json.schema.properties", "stds-list-shape paths./projects.post.responses.203.content.application/json.schema.properties", "stds-list-shape paths./projects.post.responses.206.content.application/json.schema.properties",
+						"stds-list-shape paths./roles.get.responses.201.content.application/json.schema.properties",
+						"stds-list-shape paths./roles.get.responses.202.content.application/json.schema.properties",
+						"stds-list-shape paths./roles.get.responses.203.content.application/json.schema.properties",
+					}
 				}
 				var got []string
 				for _, f := range findings {

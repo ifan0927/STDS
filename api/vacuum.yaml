@@ -36,3 +36,66 @@ rules:
     message: PATCH is prohibited.
     given: $.paths.*.patch~
     then: {field: '@key', function: undefined}
+
+  stds-list-shape:
+    description: Require all four fields of a paged response
+    message: Declare items, page, pageSize and total in both properties and required.
+    severity: error
+    resolved: true
+    # Exempt only unpaged RoleList. Compare resolved properties by identity.
+    given: >-
+      $.paths.*.*.responses.*.content.*[?(@property == 'schema' && @.properties.items &&
+      (@.properties !== @root.components.schemas.RoleList.properties ||
+      @.properties.page || @.properties.pageSize || @.properties.total) &&
+      (!@.properties.page || !@.properties.pageSize || !@.properties.total ||
+      !@.required || !@.required.includes('items') || !@.required.includes('page') ||
+      !@.required.includes('pageSize') || !@.required.includes('total')))].properties~
+    then: {field: '@key', function: undefined}
+
+  stds-list-params:
+    description: Paged operations must reference the shared Page and PageSize parameters
+    message: Reference both Page and PageSize from components/parameters.
+    severity: error
+    resolved: true
+    # Compare resolved schema nodes by identity to reject inline copies.
+    given:
+      - >-
+        $.paths[?(count(@.parameters[?(@.schema && @.schema === @root.components.parameters.Page.schema)]) == 0)][?(
+        count(@.parameters[?(@.schema && @.schema === @root.components.parameters.Page.schema)]) == 0 &&
+        count(@.responses[?(@property.match(/^2([0-9]{2}|[xX]{2})$/))].content[?(
+        @property.match(/(\/|\+)json\s*(;|$)/i) && @.schema.properties.items &&
+        @.schema.properties.page && @.schema.properties.pageSize && @.schema.properties.total)]) > 0)]~
+      - >-
+        $.paths[?(count(@.parameters[?(@.schema && @.schema === @root.components.parameters.PageSize.schema)]) == 0)][?(
+        count(@.parameters[?(@.schema && @.schema === @root.components.parameters.PageSize.schema)]) == 0 &&
+        count(@.responses[?(@property.match(/^2([0-9]{2}|[xX]{2})$/))].content[?(
+        @property.match(/(\/|\+)json\s*(;|$)/i) && @.schema.properties.items &&
+        @.schema.properties.page && @.schema.properties.pageSize && @.schema.properties.total)]) > 0)]~
+      # Reject an inline override even when the path provides the shared ref.
+      - >-
+        $.paths.*[?(count(@.parameters[?(@.in == 'query' &&
+        ((@.name == 'page' && @.schema !== @root.components.parameters.Page.schema) ||
+        (@.name == 'pageSize' && @.schema !== @root.components.parameters.PageSize.schema)))]) > 0 &&
+        count(@.responses[?(@property.match(/^2([0-9]{2}|[xX]{2})$/))].content[?(
+        @property.match(/(\/|\+)json\s*(;|$)/i) && @.schema.properties.items &&
+        @.schema.properties.page && @.schema.properties.pageSize && @.schema.properties.total)]) > 0)]~
+    then: {field: '@key', function: undefined}
+
+  stds-sort-enum:
+    description: Define an enum and a default for sort
+    severity: error
+    resolved: true
+    given:
+      - $.paths.*.parameters[?(@.name == 'sort')]
+      - $.paths.*.*.parameters[?(@.name == 'sort')]
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          required: [schema]
+          properties:
+            schema:
+              required: [enum, default]
+              properties:
+                enum: {type: array, minItems: 1}
+                default: {type: string}
