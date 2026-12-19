@@ -304,8 +304,8 @@ Go 在文件產生和領域建模上較弱，要先確認做得到：
 - [ ] domain 層 import 資料庫套件 → CI 失敗。
 - [ ] 業務模組之間互相 import → CI 失敗。
 - [ ] 新增一個沒有權限檢查的 use case → 測試失敗。
-- [ ] 前端直接用 fetch 呼叫後端 → lint 失敗。
-- [ ] 前端在範本目錄外寫自訂 CSS → lint 失敗。
+- [x] 前端直接用 fetch 呼叫後端 → lint 失敗。
+- [x] 前端在範本目錄外寫自訂 CSS → lint 失敗。
 - [ ] 改了合約卻沒重新產生 client → CI 失敗。
 - [ ] 改了資料表卻沒重新產生 schema 文件 → CI 失敗。
 - [ ] 修改已合併的 migration → CI 失敗。
