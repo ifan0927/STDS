@@ -21,3 +21,5 @@
 | D-007 | 自訂 CSS 與行內樣式禁令只涵蓋 `pages/` 和 `layout/`，未涵蓋 `core/` 等其他目錄 | 擴大範圍需要新增規則，超出 #10 範圍 | 首次在 `pages/`、`layout/`、`templates/` 以外新增元件或樣式檔時 | #10 / PR #22 |
 | D-008 | `scripts/ci/no-new-skips.sh` 未比對 `*.test.mjs`，無法攔下這類檔案新增的跳過測試 | 修改 CI 檢查超出 #10 範圍 | 下次修改 `scripts/ci/no-new-skips.sh` 或新增 `*.test.mjs` 檔案時，以先發生者為準 | #10 / PR #22 |
 | D-010 | 釐清 `PUT /users/{id}` 的整筆取代範圍 | `UserDetails` 要求 email、displayName，與回傳的完整 `User` 欄位不同，#11 不決定資源邊界 | 設計 PUT 慣例檢查或修改此端點時，以先發生者為準 | #11 / PR #23、ADR 0020 |
+| D-011 | 補驗組合結構的清單欄位與分頁參數 | vacuum 展開引用後仍不會合併 `allOf` 或逐一驗證 `oneOf`、`anyOf` 分支 | 首次以組合結構描述清單回應前 | #12 / PR #24 |
+| D-012 | 釐清分頁參數經其他元件轉引時是否要強制直接引用 | 展開後能辨識共用參數與內嵌副本，但轉引會共用同一節點 | 首次新增轉引 `Page` 或 `PageSize` 的參數元件前 | #12 / PR #24 |
