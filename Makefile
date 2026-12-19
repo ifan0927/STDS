@@ -53,6 +53,7 @@ db-reset: db-up ## Recreate the local DB, run migrations, load seed data
 	done
 
 check: ## Types, lint, format, fast tests (must stay within a few minutes)
+	cd backend && go tool vacuum lint --no-update-check -r ../api/vacuum.yaml --format json ../api/openapi.yaml
 	cd frontend && node --test scripts/*.test.mjs
 	cd frontend && node scripts/check-dependencies.mjs
 	@unformatted=$$(cd backend && gofmt -l .); \

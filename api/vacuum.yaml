@@ -1,0 +1,39 @@
+rules:
+  stds-default-problem:
+    description: Every operation must reference the shared Problem response for default
+    severity: error
+    # Inspect the reference itself before vacuum expands it.
+    resolved: false
+    given: "$.paths.*['get','put','post','delete','options','head','patch','trace']"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          required: [responses]
+          properties:
+            responses:
+              required: [default]
+              properties:
+                default:
+                  required: [$ref]
+                  properties:
+                    $ref: {enum: ['#/components/responses/Problem']}
+
+  stds-error-problem:
+    description: Explicit 4xx and 5xx responses must reference the shared Problem response
+    message: Use a direct $ref to '#/components/responses/Problem' for this error response.
+    severity: error
+    resolved: false
+    # Select offending status keys so a wrong reference retains its exact location.
+    given: >-
+      $.paths.*['get','put','post','delete','options','head','patch','trace'].responses[?(@property.match(/^[45]([0-9]{2}|XX)$/) && @['$ref'] != '#/components/responses/Problem')]~
+    then:
+      field: '@key'
+      function: undefined
+
+  stds-no-patch:
+    description: PATCH is prohibited
+    severity: error
+    given: $.paths.*.patch
+    then:
+      function: falsy
