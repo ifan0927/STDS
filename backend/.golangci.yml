@@ -3,8 +3,11 @@ version: "2"
 
 linters:
   default: none
-  enable: [depguard, forbidigo, govet, staticcheck, errcheck, ineffassign, unused]
+  enable: [depguard, forbidigo, govet, staticcheck, errcheck, ineffassign, unused, exhaustive]
   settings:
+    exhaustive:
+      check: [switch, mapliteral]
+      default-signifies-exhaustive: false
     forbidigo:
       analyze-types: true
       forbid:

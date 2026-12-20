@@ -196,6 +196,8 @@ func (u *userCases) keepAnAdmin(ctx context.Context) error {
 // userCommandActions maps the commands of domain.AvailableUserCommands to
 // the actions that run them. Changing the email has no action of its own:
 // it is part of ActionUserUpdate and shows as UserView.EmailEditable.
+//
+//exhaustive:ignore
 var userCommandActions = map[domain.UserCommand]usecase.Action{
 	domain.UserCommandUpdate:      usecase.ActionUserUpdate,
 	domain.UserCommandDeactivate:  usecase.ActionUserDeactivate,

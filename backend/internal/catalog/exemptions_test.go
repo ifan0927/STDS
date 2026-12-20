@@ -13,6 +13,8 @@ import (
 // without a permission check (docs/adr/0011). It must be edited by hand
 // whenever usecase's list changes, so an exemption cannot be added by
 // touching one file only. Do not add a row without a recorded decision.
+//
+//exhaustive:ignore
 var approvedExemptions = map[usecase.Action]usecase.Exemption{
 	// A person who is not logged in yet, or who presents a session token.
 	usecase.ActionLoginBegin:     {Kind: usecase.ExemptUnauthenticated, Audit: usecase.NotAudited},
@@ -83,7 +85,7 @@ func TestExemptOperationsMatchTheDeclaredList(t *testing.T) {
 		delete(want, usecase.ActionLoginTest)
 	}
 
-	built := map[usecase.Action]bool{}
+	built := make(map[usecase.Action]bool)
 	for _, d := range operations().Exempt {
 		if built[d.Action] {
 			t.Errorf("exempt operation %s is built more than once", d.Action)

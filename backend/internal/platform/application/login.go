@@ -262,6 +262,8 @@ func (f *authFlows) checkSession(ctx context.Context, c usecase.Call, token stri
 		sessionID: s.ID, verified: s.Times.VerifiedAt, actor: usecase.Actor{UserID: u.ID, Roles: u.Roles},
 	}}
 	switch domain.EvaluateSession(s.Times, c.Now) {
+	case domain.SessionValid:
+		return keep, nil
 	case domain.SessionEnded:
 		return sessionPlan{}, nil
 	case domain.SessionNeedsVerification:
