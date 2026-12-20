@@ -32,6 +32,7 @@ var documents = []document{
 	{"error-codes.md", "錯誤碼清單", "各模組 domain 層以 `domain.Define` 登記的錯誤碼", errorCodesBody},
 	{"permission-matrix.md", "權限矩陣表", "`backend/internal/platform/application/usecase/permissions.go`", permissionsBody},
 	{"rule-tests.md", "規則與測試對照表", "`docs/rules/` 的規則標題與 `backend/` 的 Go 測試名稱", ruleTestsBody},
+	{"state-diagrams.md", "狀態流程圖", "`backend/` 各套件的狀態轉換表", stateDiagramsBody},
 }
 
 func (d document) render() string {
