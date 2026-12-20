@@ -98,7 +98,7 @@ var Moves = map[State][]State{B: {C}, C: {}}
 	if err := os.WriteFile(file, formatted, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("golangci-lint", "run", "--config=.golangci.yml", "--color=never", file)
+	cmd := exec.Command("golangci-lint", "run", "--allow-parallel-runners", "--config=.golangci.yml", "--color=never", file)
 	cmd.Dir = "../.."
 	out, err := cmd.CombinedOutput()
 	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
@@ -264,6 +264,10 @@ var Other = map[string][]string{}
 			"Moves":  {"Start": {"Pause", "End"}, "Pause": {"Start"}, "End": {}},
 			"Toggle": {"Off": {"On"}, "On": {"Off"}},
 		}},
+		{"local table", `func f() { var Moves = map[Phase][]Phase{Start: {}, Pause: {}, End: {}}; _ = Moves }`, nil},
+		{"multiple names", `var Moves, n = map[Phase][]Phase{Start: {}, Pause: {}, End: {}}, 1`, nil},
+		{"untyped target", `const Other = "other"
+var Moves = map[Phase][]Phase{Start: {Other}, Pause: {}, End: {}}`, nil},
 		{"missing key", `var Moves = map[Phase][]Phase{Start: {Pause}, Pause: {End}}`, nil},
 		{"undeclared key", `var Moves = map[Phase][]Phase{Start: {Pause}, Pause: {}, "other": {}}`, nil},
 		{"undeclared target", `var Moves = map[Phase][]Phase{Start: {"other"}, Pause: {}, End: {}}`, nil},
