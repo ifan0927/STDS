@@ -1,0 +1,77 @@
+-- Made-up rows for trying deidentify.sql on MariaDB 10.5: every special
+-- structure and kind of dirty value it has to survive. No real data. Load
+-- the structure-only export of the legacy database first
+-- (inventory/ in the private repository stds_old):
+--
+--   docker run -d --name deid-test -e MARIADB_ROOT_PASSWORD=test mariadb:10.5
+--   docker exec deid-test mysql -ptest -e 'CREATE DATABASE legacy CHARACTER SET utf8'
+--   for f in SCHEMA.sql deidentify-testdata.sql deidentify.sql deidentify-check.sql; do
+--     docker exec -i deid-test mysql -ptest --default-character-set=utf8mb4 -t legacy < $f || break
+--   done
+
+SET NAMES utf8mb4;
+SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION';
+
+INSERT INTO xx_users (uid, uname, actkey) VALUES (1, 'admin', ''), (2, 'owner', '1;6;99'), (3, 'other', 'abc');
+
+-- The same person twice, also with other spacing and case; malformed IDs.
+INSERT INTO xx_estate_user (estate_user_id, estate_user_name, estate_user_birthday, estate_user_pid, estate_user_addr, estate_user_tel, estate_user_job, estate_user_contact, estate_user_email, estate_user_note) VALUES
+  (1, '王小明', '1980-02-29', 'A123456789', '台北市中正區測試路1段2號3樓之4', '0912345678', '工', '王大明0987654321', 'ming@example.com', '<p>備註 ABC&nbsp;123</p>\r\n'),
+  (2, '王小明', '1980-02-29', 'A123456789', '臺北市中正區測試路1段2號3樓之4', '0912-345-678', '工', '王大明 02-23456789', '12345', ''),
+  (3, '王小明 ', '0000-00-00', 'a123456789', '', '02-23456789', '無', '', 'ming@', '<王小明> a < b'),
+  (4, 'Tom test', '0091-05-03', '未寫', '高雄市', '', '', '無', '', '-'),
+  (5, '李#1', '2025-12-31', ' B200000000', 'x', '無', 'IT', '0', '', '<br />'),
+  (6, '陳', '1990-00-00', '未寫', '12號', '0', ' 工程師', '09', '', ''),
+  (7, '林美', '1990-01-01', '', '', '9123456789', '', '', '', '');
+
+INSERT INTO xx_estate (estate_id, estate_title, estate_uid, estate_addr, estate_tel, estate_name, estate_email, estate_note, estate_facility, electric_money, electric_month) VALUES
+  (1, '測試大樓', 2, ' 台北市測試路1號', '0223456789', '王小明', 'owner', '<p class="note">鑰匙在 101</p>', '["網路設備","電力照明"]', 5.5, '單月'),
+  (6, 'test', 2301, '', '119', '李', '123', '', 'null', 0, '雙月');
+INSERT INTO xx_estate_data_center (mid, col_name, col_sn, data_name, data_value) VALUES
+  (24, '電力照明', 1, '聯絡人', '林師傅'), (24, '電力照明', 1, '聯絡電話', '0912-345-678'), (24, '電力照明', 1, 'Memo-電力照明', '<p>每年檢查</p>'), (24, '', 6, '聯絡人', '');
+INSERT INTO xx_estate_room (estate_room_id, estate_id, estate_room_title, estate_room_facility, estate_room_price, estate_room_note) VALUES
+  (1, 1, 'A1', '{"床組":"1","衣櫥":"0"}', '{"月繳":{"money":"5000","month":"1","times":""}}', ''), (2, 2, '#11', '{}', '{}', '<p>漏水</p>\r\n');
+-- estate_rent_stop: both date formats, escaped text, an empty name.
+INSERT INTO xx_estate_rent (estate_rent_id, estate_room_id, estate_rent_start, estate_rent_end, estate_rent_early, estate_rent_continue, estate_rent_note, estate_rent_enable, estate_rent_pet, estate_rent_stop) VALUES
+  (1, 1, '2020-01-01', '2021-01-01', '0000-00-00', '0', '', '1', '貓 0912345678', '{"reason":"搬家","date":"2020-12-31","money":{"a":"1","b":""},"uid":"1","estate_user_name":"王小明","refund_total":-100}'),
+  (2, 1, '2020-01-01', '2021-01-01', NULL, '', '<p>續約</p>', '0', ' K1', '{"reason":"a\\/b\\n\\"c\\"","date":"2020-12-31 10:00:00","estate_user_name":"\\u738b\\u5c0f\\u660e\\/Tom"}'),
+  (3, 9, '2020-01-01', '2021-01-01', '2020-06-01', '0', '', '0', '', ''),
+  (4, 1, '2020-01-01', '2021-01-01', '0000-00-00', '0', '', '0', '', '{"date":"2020-12-31","estate_user_name":""}');
+INSERT INTO xx_estate_schedule (estate_schedule_id, estate_room_id, estate_schedule_date, estate_schedule_facility, estate_schedule_content, estate_id) VALUES
+  (1, 1, '0000-00-00 00:00:00', '電力照明', '<p>王小明 &nbsp; <a href="x">0912</a></p>\r\n\t', 1), (2, 0, '2026-12-31 10:10:00', '消防', '純文字，\n第二行', 1), (3, 0, '2020-01-01', '', '<p>&nbsp;</p>', 13);
+INSERT INTO xx_estate_reply (estate_reply_id, estate_schedule_id, estate_reply_content) VALUES (1, 1, ' 已處理 '), (2, 99, '');
+
+INSERT INTO xx_case (case_sn, case_id, case_title, case_content, case_people, case_type, case_from, case_create_date) VALUES
+  (1, '107-123456', '107-0102-03 王小明#李大華@買賣', '<p>委託人王小明 <王先生> <a@example.com></p>\r\n', '{"rights":"王小明","obligation":"李大華、Tom","related":""}', '重要;案(範)例', '林先生 02-2345-6789', '0000-00-00 00:00:00'),
+  (2, '107-123456-1', '王小明#李大華@繼承', '<p>x</p>', '', '', '', '2020-01-01'),
+  (3, 'A1-2 ', ' 123-4 ', '<p></p>', '王小明，沒有 JSON', '', ' ', '2020-01-01'),
+  (4, '', '「贈與」', '', '{"rights":"\\u738b\\"\\u5c0f\\\\\\u660e","obligation":"","related":"12"}', '例行', '', '2020-01-01');
+INSERT INTO xx_case_schedule (case_schedule_sn, case_sn, case_schedule_content) VALUES (1, 1, '<p>電洽王小明</p>'), (2, 1, '');
+INSERT INTO xx_case_schedule_reply (reply_sn, case_schedule_sn, reply_content) VALUES (1, 1, '<p>好</p>');
+INSERT INTO xx_case_mem_link (case_mem_uid, case_sn, case_mem_level) VALUES (1, 1, '1'), (1, 2, 'x');
+INSERT INTO xx_case_mem_link_old (case_mem_uid, case_sn, case_mem_level) VALUES (1, 1, 'x'), (1, 99, '0');
+
+INSERT INTO xx_income (income_sn, income_cate_sn, income_title, income_content, income_type, income_create_date) VALUES (1, 4, '2026 零用金\t', '<p>說明</p>', '例行;置頂', '0000-00-00'), (2, 1, 'x', '', '', '2020-01-01');
+INSERT INTO xx_income_schedule (income_schedule_sn, income_sn, income_schedule_content) VALUES (1, 1, '<p>收款 王小明</p>'), (2, 0, '');
+INSERT INTO xx_income_schedule_reply (reply_sn, income_schedule_sn, reply_content) VALUES (1, 1, '<p>OK</p>');
+INSERT INTO xx_income_mem_link (income_mem_uid, income_sn, income_mem_level) VALUES (1, 1, 'x'), (1, 2, '1');
+
+-- Every form of accounting_code; 12 and 13 name no existing case.
+INSERT INTO xx_accounting_title (accounting_id, accounting_title_id, accounting_title) VALUES (1, 4302, '房租');
+INSERT INTO xx_accounting (accounting_id, accounting_tid, accounting_title, accounting_income, accounting_uid, accounting_date, accounting_table, accounting_col_name, accounting_col_sn, accounting_tag, accounting_code, accounting_main_col, accounting_main_sn, accounting_who, accounting_bank) VALUES
+  (1, 4302, '租金 王小明\r\n', 5000, 1, '2020-01-01', 'estate_rent', 'estate_rent_id', '1', '租金', '1-2020-01-01', 'estate_id', '1', ' 王小明', '0'),
+  (2, 0, '<b>電費</b>&nbsp;12度\t', -5, 1, '0000-00-00', 'estate_rent', 'estate_rent_id', '1', '電費', '1-2020-01-01-electric', 'estate_id', '6', '', ''),
+  (3, 4302, '', 5, 1, '2020-01-01', 'estate_rent', 'estate_rent_id', '99', '2-退租', '1-押金', 'estate_id', '1', '○○公司', '54'),
+  (4, 4302, '-', 5, 1, '2020-01-01', 'estate_schedule', 'estate_schedule_id', '1', '', '12345', 'estate_id', '1', '', ''),
+  (5, 4302, '1', 5, 1, '2020-01-01', 'estate_schedule', 'estate_schedule_id', '2', '', '99-2020-01-01-electric', 'estate_id', '6', '', ''),
+  (10, 4302, 'a', 5, 1, '2020-01-01', 'case_schedule', 'case_schedule_sn', '1', '營收', '營收結轉-107-123456-王小明@買賣2', 'case_sn', '1', '', ''),
+  (11, 4302, 'a', 5, 1, '2020-01-01', 'case_schedule', 'case_schedule_sn', '2', '營收', '營收結轉-107-123456-1-王小明#李-Tom@繼承', 'case_sn', '1', '', ''),
+  (12, 4302, 'a', 5, 1, '2020-01-01', 'case_schedule', 'case_schedule_sn', '99', '營收', '營收結轉-108-9-王小明@買賣', 'case_sn', '99', '', ''),
+  (13, 4302, 'a', 5, 1, '2020-01-01', 'income_schedule', 'income_schedule_sn', '1', '營收', '營收結轉--王小明', 'income_sn', '1', '', ''),
+  (14, 4302, 'a', 5, 1, '2020-01-01', 'income_schedule', 'income_schedule_sn', '9', '營收', '營收結轉-A1-2 -王小明', 'income_sn', '0', '', '');
+
+INSERT INTO xx_case_files_center (files_sn, col_name, col_sn, file_name, original_filename, description) VALUES
+  (1, 'case_sn', 1, 'case_sn_1_1.pdf', '王小明 身分證.pdf', ''), (2, 'case_schedule_sn', 1, 'x.jpg', '.jpg', '王小明.final.JPG'), (3, 'case_schedule_sn', 99, 'x', '無副檔名', '約 10.5'), (4, 'reply_sn', 9, 'x', 'a.docx', '');
+INSERT INTO xx_estate_files_center (files_sn, col_name, col_sn, original_filename) VALUES
+  (1, 'estate_id', 1, 'a.png'), (2, 'estate_rent_id', 9, '合約.pdf'), (3, 'estate_reply_id', 1, 'a.png'), (4, 'estate_room_id', 1, 'a.png'), (5, 'estate_schedule_id', 1, 'a.png'), (6, '電力照明', 1, 'a.png');
+INSERT INTO xx_income_files_center (files_sn, col_name, col_sn, original_filename) VALUES (1, 'income_schedule_sn', 1, '收據.jpeg'), (2, 'reply_sn', 9, 'a.png');
