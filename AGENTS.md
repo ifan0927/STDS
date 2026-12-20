@@ -9,6 +9,7 @@ For agents working in this repository. Only what cannot be read from the code or
 - Ask when unsure, above all about business rules. Do not guess.
 - Work that is out of scope, or that must wait for a design or business decision, goes in `docs/deferred.md`: add a line with its trigger and mention it in the pull request. Do not do it on the side.
 - When a pull request resolves an entry in `docs/deferred.md`, delete that line in the same pull request.
+- Write the pull request description with the sections of `.github/pull_request_template.md`; `gh pr create --body` does not fill them in. CI checks the rule IDs.
 - If the same problem is still unsolved after three attempts, stop and explain.
 - Build new features the way people management is built: backend in `backend/internal/platform/`, frontend in `frontend/src/app/pages/users/`.
 - Before changing a screen, read `.claude/skills/stds-ui-layout/SKILL.md`.
