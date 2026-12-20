@@ -45,7 +45,11 @@ INSERT INTO xx_estate_user (estate_user_id, estate_user_name, estate_user_birthd
   (5, '李#1', '2025-12-31', ' B200000000', 'x', '無', 'IT', '0', '', '<br />'),
   (6, '陳', '1990-00-00', '未寫', '12號', '0', ' 工程師', '09', '', ''),
   (7, '林美', '1990-01-01', '', '', '9123456789', '', '', '', ''),
-  (8, '周一', '1991-01-01', 'C212345678', '', '', '', '', '', ''), (9, '周二', '1992-01-01', 'D187654321', '', '', '', '', '', '');
+  (8, '周一', '1991-01-01', 'C212345678', '', '', '', '', '', ''), (9, '周二', '1992-05-00', 'D187654321', '', '', '', '', '', '');
+-- Short IDs: different ones have to stay different (DB-Q036).
+INSERT INTO xx_estate_user (estate_user_id, estate_user_name, estate_user_pid) SELECT 100 + seq, '測試', SUBSTRING('ABCDEFGHabxyz0123456789無未有王ㄅＡａあ', seq, 1) FROM seq_1_to_31;
+INSERT INTO xx_estate_user (estate_user_id, estate_user_name, estate_user_pid) VALUES (201, '測試', '01'), (202, '測試', '10'), (203, '測試', '99'), (204, '測試', 'A1'), (205, '測試', 'a1'), (206, '測試', 'a 2'), (207, '測試', '1A'),
+  (208, '測試', '未填'), (209, '測試', '王明'), (210, '測試', '王小明'), (211, '測試', '012'), (212, '測試', '1234'), (213, '測試', 'AB-12'), (214, '測試', '未提供1'), (215, '測試', '00000'), (216, '測試', '00001'), (217, '測試', '12345678');
 
 INSERT INTO xx_estate (estate_id, estate_title, estate_uid, estate_addr, estate_tel, estate_name, estate_email, estate_note, estate_facility, electric_money, electric_month) VALUES
   (1, '測試大樓', 2, ' 台北市測試路1號', 'K7-204', '王小明', 'mail-x', '<p class="note">鑰匙在 101</p>', '["網路設備","電力照明"]', 5.5, '單月'),

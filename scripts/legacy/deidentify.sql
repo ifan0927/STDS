@@ -92,6 +92,48 @@ BEGIN
   RETURN CONCAT(deid_work.mask(LEFT(v, CHAR_LENGTH(v) - CHAR_LENGTH(ext)), FALSE), ext);
 END//
 
+-- fake_id is fake for an ID number of at most 8 letters and digits. Two
+-- different ones must never get the same fake (DB-Q036), and a hash of so
+-- short a value cannot promise that. So the shift of a character depends on
+-- the characters before it, not on itself, and moves its whole kind around:
+-- digits, A to Z, Chinese (U+4E00 to U+9FA5), other letters, other numbers.
+-- It works on the weights of the collation: what the database calls equal
+-- stays equal. A letter with an accent weighs as much as the plain one and
+-- becomes a plain capital.
+CREATE FUNCTION deid_work.fake_id(v MEDIUMTEXT CHARSET utf8) RETURNS MEDIUMTEXT CHARSET utf8
+DETERMINISTIC NO SQL
+BEGIN
+  DECLARE result, seen MEDIUMTEXT CHARSET utf8 DEFAULT '';
+  DECLARE c, f VARCHAR(1) CHARSET utf8;
+  DECLARE i, w, lo, size, len INT DEFAULT 0; -- w: weight, the code of the capital letter
+  DECLARE r BIGINT;
+  SET len = CHAR_LENGTH(REGEXP_REPLACE(v, '[^\\p{L}\\p{N}]', ''));
+  WHILE i < CHAR_LENGTH(v) DO
+    SET i = i + 1, c = SUBSTRING(v, i, 1), f = c;
+    IF c REGEXP '[\\p{L}\\p{N}]' THEN
+      SET r = CONV(LEFT(SHA2(CONCAT_WS('|', @deid_salt, len, HEX(WEIGHT_STRING(seen))), 256), 12), 16, 10);
+      SET seen = CONCAT(seen, c), w = CONV(HEX(WEIGHT_STRING(c)), 16, 10);
+      SET lo = CASE WHEN w BETWEEN 48 AND 57 THEN 48 WHEN w BETWEEN 65 AND 90 THEN 65 WHEN w BETWEEN 19968 AND 40869 THEN 19968 ELSE 0 END;
+      IF lo > 0 THEN
+        SET size = CASE lo WHEN 48 THEN 10 WHEN 65 THEN 26 ELSE 20902 END;
+        SET w = lo + (w - lo + 1 + r % (size - 1)) % size, f = CONVERT(UNHEX(LPAD(HEX(w), 4, '0')) USING ucs2);
+      ELSE -- 1 to 99 steps to the next letter or number of these
+        SET r = r % 99;
+        REPEAT
+          SET w = IF(w >= 65533, 128, w + 1), f = CONVERT(UNHEX(LPAD(HEX(w), 4, '0')) USING ucs2);
+          IF w NOT BETWEEN 19968 AND 40869 AND f REGEXP IF(c REGEXP '\\p{N}', '\\p{N}', '\\p{L}') AND CONV(HEX(WEIGHT_STRING(f)), 16, 10) = w THEN
+            SET r = r - 1;
+          END IF;
+        UNTIL r < 0 END REPEAT;
+      END IF;
+      -- The ohm, kelvin and angstrom signs have a small letter of another weight.
+      IF BINARY c = BINARY LOWER(c) AND (w > 127 OR ASCII(c) < 128) AND WEIGHT_STRING(LOWER(f)) = WEIGHT_STRING(f) THEN SET f = LOWER(f); END IF;
+    END IF;
+    SET result = CONCAT(result, f);
+  END WHILE;
+  RETURN result;
+END//
+
 -- fake replaces every digit, letter and Chinese character by another of the
 -- same kind, never by itself, so a malformed value stays malformed. The
 -- choice depends on the value without its punctuation, spaces and case:
@@ -109,6 +151,7 @@ BEGIN
   DECLARE r BIGINT;
   IF v IS NULL THEN RETURN NULL; END IF;
   SET seed = UPPER(REGEXP_REPLACE(v, '[^\\p{L}\\p{N}]', ''));
+  IF kind = 'pid' AND CHAR_LENGTH(seed) <= 8 THEN RETURN deid_work.fake_id(v); END IF;
   WHILE i < CHAR_LENGTH(v) DO
     SET i = i + 1, c = SUBSTRING(v, i, 1), a = ASCII(c);
     IF c NOT REGEXP '[\\p{L}\\p{N}]' THEN
@@ -149,6 +192,7 @@ BEGIN
   SET m = IF(MONTH(d) = 0, 0, 1 + CONV(LEFT(h, 8), 16, 10) % 12);
   SET day_ = IF(DAY(d) = 0, 0, 1 + CONV(RIGHT(h, 8), 16, 10) % 27);
   IF day_ > 0 AND day_ >= DAY(d) THEN SET day_ = day_ + 1; END IF; -- never the same day
+  IF day_ = 0 AND m > 0 AND m = MONTH(d) THEN SET m = m % 12 + 1; END IF; -- or month, without a day
   RETURN CONCAT_WS('-', LPAD(YEAR(d), 4, '0'), LPAD(m, 2, '0'), LPAD(day_, 2, '0'));
 END//
 
