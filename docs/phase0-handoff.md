@@ -249,7 +249,7 @@ infrastructure 在外圍，實作 application 定義的介面
 
 CI 會重新執行 `make generate` 並比對，有差異就失敗。`docs/generated/` 禁止手動修改。
 
-完成條件：改一個資料表欄位卻不重新產生，CI 會失敗。
+- [x] 完成條件：改一個資料表欄位卻不重新產生，CI 會失敗。見 [ADR 0023](adr/0023-產生式文件.md)。
 
 ### 6.10 三個技術驗證
 
