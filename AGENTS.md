@@ -47,4 +47,4 @@ For agents working in this repository. Only what cannot be read from the code or
 - Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
 - Read unresolved review comments with `make pr-threads PR=<number>`. Reply in the same thread with `gh api repos/ifan0927/STDS/pulls/<number>/comments/<comment id>/replies -f body='...'`; do not post a new top-level comment. Do not resolve review threads yourself; leave resolution to the reviewer.
 - This file sets no sandbox: each machine decides its own isolation. Nothing here is a permission to read secrets or to work outside the repository.
-- While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.
+- After each work item, stop and wait for review. Do not start the next one.
