@@ -8,9 +8,6 @@
 --   mysql --default-character-set=utf8mb4 -u root -p COPY < deidentify.sql
 --   mysql --default-character-set=utf8mb4 -u root -p COPY < deidentify-check.sql
 --
--- NOT COMPLETE YET: free text columns and uploaded file names still hold
--- personal data after this run. The next change adds them.
---
 -- It first copies the original tables to the database deid_work, which the
 -- check compares with and then drops. Export only COPY, never deid_work.
 -- CREATE DATABASE fails when deid_work exists, so a second run by mistake
@@ -50,6 +47,14 @@ BEGIN
   DECLARE skip VARCHAR(100) DEFAULT '(?:</?[A-Za-z][A-Za-z0-9:]*(?:\\s[^<>]*)?/?>|&nbsp;)(*SKIP)(*FAIL)|';
   SET v = REGEXP_REPLACE(v, CONCAT(skip, IF(keep_digits, '[A-Za-z]', '[A-Za-z0-9]')), '*');
   RETURN REGEXP_REPLACE(v, CONCAT(skip, IF(keep_digits, '[\\p{L}\\p{M}]', '[\\p{L}\\p{M}\\p{N}]')), '○');
+END//
+
+-- mask_file masks a file name and keeps its extension.
+CREATE FUNCTION deid_work.mask_file(v MEDIUMTEXT CHARSET utf8) RETURNS MEDIUMTEXT CHARSET utf8
+DETERMINISTIC NO SQL
+BEGIN
+  DECLARE ext VARCHAR(10) CHARSET utf8 DEFAULT REGEXP_SUBSTR(v, '\\.[A-Za-z][A-Za-z0-9]{1,4}$');
+  RETURN CONCAT(deid_work.mask(LEFT(v, CHAR_LENGTH(v) - CHAR_LENGTH(ext)), FALSE), ext);
 END//
 
 -- fake replaces every digit, letter and Chinese character by another of the
@@ -125,19 +130,25 @@ UPDATE xx_estate_user SET
   estate_user_tel      = deid_work.fake(estate_user_tel, ''),
   estate_user_job      = deid_work.fake(estate_user_job, ''),
   estate_user_contact  = deid_work.fake(estate_user_contact, ''),
-  estate_user_email    = deid_work.fake(estate_user_email, '');
+  estate_user_email    = deid_work.fake(estate_user_email, ''),
+  estate_user_note     = deid_work.mask(estate_user_note, FALSE);
 
 UPDATE xx_estate SET
   estate_name  = deid_work.fake(estate_name, ''),
   estate_addr  = deid_work.fake(estate_addr, 'addr'),
   estate_tel   = deid_work.fake(estate_tel, ''), -- DB-R022
-  estate_email = deid_work.mask(estate_email, FALSE);
+  estate_email = deid_work.mask(estate_email, FALSE),
+  estate_note  = deid_work.mask(estate_note, FALSE);
 
 UPDATE xx_estate_data_center SET data_value = deid_work.fake(data_value, '')
 WHERE data_name IN ('聯絡人', '聯絡電話');
 
+UPDATE xx_estate_room SET estate_room_note = deid_work.mask(estate_room_note, FALSE);
+
 -- estate_rent_stop is JSON or empty; only the tenant's name in it changes.
 UPDATE xx_estate_rent SET
+  estate_rent_note = deid_work.mask(estate_rent_note, FALSE),
+  estate_rent_pet  = deid_work.mask(estate_rent_pet, FALSE),
   estate_rent_stop = CASE
     WHEN JSON_TYPE(estate_rent_stop) <=> 'OBJECT' THEN JSON_COMPACT(JSON_REPLACE(estate_rent_stop,
       '$.estate_user_name', deid_work.fake(JSON_VALUE(estate_rent_stop, '$.estate_user_name'), '')))
@@ -146,6 +157,9 @@ UPDATE xx_estate_rent SET
 -- The carried-over code is 營收結轉-{case_id}-{name}@{subject}. case_id has
 -- dashes itself, so it is looked up in xx_case; when no case has it, the
 -- leading groups of digits are kept. Other codes hold no names.
+UPDATE xx_accounting a SET
+  a.accounting_title = deid_work.mask(a.accounting_title, FALSE),
+  a.accounting_who   = deid_work.mask(a.accounting_who, FALSE);
 UPDATE xx_accounting a JOIN (
   SELECT x.accounting_id, COALESCE(
     (SELECT MAX(CHAR_LENGTH(c.case_id)) FROM xx_case c
@@ -158,11 +172,27 @@ SET a.accounting_code = CONCAT(LEFT(a.accounting_code, p.n), deid_work.mask(SUBS
 -- case_people is {"rights", "obligation", "related"}, all names.
 UPDATE xx_case SET
   case_title   = deid_work.mask(case_title, TRUE),
+  case_content = deid_work.mask(case_content, FALSE),
+  case_from    = deid_work.mask(case_from, FALSE),
   case_people  = CASE
     WHEN JSON_TYPE(case_people) <=> 'OBJECT' THEN JSON_COMPACT(JSON_REPLACE(case_people,
       '$.rights', deid_work.fake(JSON_VALUE(case_people, '$.rights'), ''),
       '$.obligation', deid_work.fake(JSON_VALUE(case_people, '$.obligation'), ''),
       '$.related', deid_work.fake(JSON_VALUE(case_people, '$.related'), '')))
     ELSE deid_work.mask(case_people, FALSE) END;
+
+-- Contents and notes.
+UPDATE xx_case_schedule SET case_schedule_content = deid_work.mask(case_schedule_content, FALSE);
+UPDATE xx_case_schedule_reply SET reply_content = deid_work.mask(reply_content, FALSE);
+UPDATE xx_estate_schedule SET estate_schedule_content = deid_work.mask(estate_schedule_content, FALSE);
+UPDATE xx_estate_reply SET estate_reply_content = deid_work.mask(estate_reply_content, FALSE);
+UPDATE xx_income SET income_content = deid_work.mask(income_content, FALSE);
+UPDATE xx_income_schedule SET income_schedule_content = deid_work.mask(income_schedule_content, FALSE);
+UPDATE xx_income_schedule_reply SET reply_content = deid_work.mask(reply_content, FALSE);
+
+-- Uploaded files: file_name is a generated name and stays.
+UPDATE xx_case_files_center SET original_filename = deid_work.mask_file(original_filename), description = deid_work.mask_file(description);
+UPDATE xx_estate_files_center SET original_filename = deid_work.mask_file(original_filename), description = deid_work.mask_file(description);
+UPDATE xx_income_files_center SET original_filename = deid_work.mask_file(original_filename), description = deid_work.mask_file(description);
 
 SET @deid_salt = NULL;

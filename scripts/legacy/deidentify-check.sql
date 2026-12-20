@@ -22,8 +22,13 @@ CREATE TABLE results (n INT AUTO_INCREMENT PRIMARY KEY, item VARCHAR(100), expec
 INSERT INTO changed (tbl, col) VALUES
   ('xx_estate_user', 'estate_user_name'), ('xx_estate_user', 'estate_user_pid'), ('xx_estate_user', 'estate_user_birthday'),
   ('xx_estate_user', 'estate_user_addr'), ('xx_estate_user', 'estate_user_tel'), ('xx_estate_user', 'estate_user_job'),
-  ('xx_estate_user', 'estate_user_contact'), ('xx_estate_user', 'estate_user_email'),
-  ('xx_estate', 'estate_name'), ('xx_estate', 'estate_addr'), ('xx_estate', 'estate_tel'), ('xx_estate', 'estate_email');
+  ('xx_estate_user', 'estate_user_contact'), ('xx_estate_user', 'estate_user_email'), ('xx_estate_user', 'estate_user_note'),
+  ('xx_estate', 'estate_name'), ('xx_estate', 'estate_addr'), ('xx_estate', 'estate_tel'), ('xx_estate', 'estate_email'), ('xx_estate', 'estate_note'),
+  ('xx_estate_room', 'estate_room_note'), ('xx_estate_rent', 'estate_rent_note'), ('xx_estate_rent', 'estate_rent_pet'),
+  ('xx_accounting', 'accounting_title'), ('xx_accounting', 'accounting_who'),
+  ('xx_case', 'case_content'), ('xx_case', 'case_from'), ('xx_case_schedule', 'case_schedule_content'), ('xx_case_schedule_reply', 'reply_content'),
+  ('xx_estate_schedule', 'estate_schedule_content'), ('xx_estate_reply', 'estate_reply_content'),
+  ('xx_income', 'income_content'), ('xx_income_schedule', 'income_schedule_content'), ('xx_income_schedule_reply', 'reply_content');
 UPDATE changed SET expr = CONCAT('{t}.', col);
 UPDATE changed SET expr = "IF(MONTH({t}.estate_user_birthday) = 0, '', SUBSTRING({t}.estate_user_birthday, 5))" WHERE col = 'estate_user_birthday';
 INSERT INTO changed VALUES
@@ -35,6 +40,10 @@ INSERT INTO changed VALUES
   ('xx_case', 'case_people', "JSON_VALUE({t}.case_people, '$.obligation')"),
   ('xx_case', 'case_people', "JSON_VALUE({t}.case_people, '$.related')"),
   ('xx_accounting', 'accounting_code', "IF({t}.accounting_code LIKE '營收結轉-%', REGEXP_REPLACE({t}.accounting_code, '^營收結轉-(?:[0-9A-Za-z ]*-)*', ''), '')");
+INSERT INTO changed
+  SELECT t.tbl, c.col, CONCAT("REGEXP_REPLACE({t}.", c.col, ", '\\\\.[A-Za-z][A-Za-z0-9]{1,4}$', '')")
+  FROM (SELECT 'xx_case_files_center' AS tbl UNION SELECT 'xx_estate_files_center' UNION SELECT 'xx_income_files_center') t
+  JOIN (SELECT 'original_filename' AS col UNION SELECT 'description') c;
 
 INSERT INTO kept VALUES
   ('xx_estate_user', 'birthday year', 'YEAR({t}.estate_user_birthday)'),
