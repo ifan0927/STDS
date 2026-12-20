@@ -19,6 +19,7 @@ SCHEMA_DB_NAME      := $(DB_NAME)_schema
 SCHEMA_DB_CONTAINER ?=
 SCHEMA_DB_PORT      ?= 55432
 SCHEMA_DB_EXEC       = $(if $(SCHEMA_DB_CONTAINER),docker exec -i $(SCHEMA_DB_CONTAINER),$(COMPOSE) exec -T db)
+SCHEMA_DB_URL       := postgres://stds:stds@localhost:$(SCHEMA_DB_PORT)/$(SCHEMA_DB_NAME)?sslmode=disable
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .PHONY: help dev dev-down db-up migrate db-reset check pr-check test test-db test-run generate generate-schema \
@@ -131,10 +132,11 @@ generate: ## Regenerate all derived files (needs Docker)
 	cd frontend && npm run generate
 	$(MAKE) generate-schema
 
-# docs/generated/schema.sql, from an empty database and every migration.
+# The schema documents, from an empty database and every migration.
 generate-schema: $(if $(SCHEMA_DB_CONTAINER),,db-up)
 	$(SCHEMA_DB_EXEC) psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
 		-c 'DROP DATABASE IF EXISTS $(SCHEMA_DB_NAME) WITH (FORCE)' \
 		-c 'CREATE DATABASE $(SCHEMA_DB_NAME) OWNER $(DB_USER)'
-	$(MAKE) migrate DATABASE_URL="postgres://stds:stds@localhost:$(SCHEMA_DB_PORT)/$(SCHEMA_DB_NAME)?sslmode=disable"
+	$(MAKE) migrate DATABASE_URL="$(SCHEMA_DB_URL)"
 	scripts/dump-schema.sh $(SCHEMA_DB_EXEC) pg_dump -U $(DB_USER) -d $(SCHEMA_DB_NAME)
+	cd backend && go run ./cmd/schemadoc "$(SCHEMA_DB_URL)" ../docs/generated
