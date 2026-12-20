@@ -48,3 +48,8 @@
 - 驗證紀錄（2026-12-17）：單元測試的每道檢查都故意違反一次（移除 panic 回復、巢狀改回直接執行、忽略完成紀錄、忽略替身開關、`server.New` 不呼叫 `CheckTestLogin`、`invalid_grant` 視為暫時錯誤、Google 未列出的回覆視為帳號無效、未知錯誤保留 session、4xx 拒絕不以 error 等級記錄、移除 1 小時上限、記錄錯誤訊息、錯誤保留 oauth2 原始錯誤、移除逾時、忽略更新筆數、移除 8 小時判斷、交換 nonce 與 verifier、替身不回復交易、只撤銷目前 session），對應測試皆失敗。整合測試已由使用者以 `make test` 在本機資料庫執行通過。
 - 驗證紀錄（2026-12-17，流程移入 application 層之後）：重新逐項故意違反（忽略完成紀錄、不看名單、授權不寫稽核、略過登入規則、停用者可登入、交換 nonce 與 verifier、不要求同意、替身開關失效、停用者保留 session、到期 session 放行、不再確認帳號、只撤銷目前 session、移除 1 小時上限、無法確認時視為已確認、沒有 refresh token 仍放行、檢查 session 時在交易外寫入、撤銷後仍取得身分、登出不撤銷、4xx 不以 error 記錄、不記錄通知、記錄錯誤訊息、不比對 state、強制同意後仍轉址、不清除失效 cookie、替身不標記 session、替身不給角色、替身在交易外寫入），對應測試皆失敗。
 - 手動驗證（2026-12-17）：使用者以 `make dev` 用真實 Google 帳號登入：公司網域帳號登入後 `/api/v1/me` 顯示 admin；非公司網域帳號被導向 `/login?error=platform.login_domain_not_allowed`。
+
+- 2026-12-20 補記（#67）：在不合併的測試 PR [#71](https://github.com/ifan0927/STDS/pull/71) 的 `6502c8b` 驗證（[執行紀錄](https://github.com/ifan0927/STDS/actions/runs/50636570919)）。只放寬 `CheckTestLogin` 讓 production 通過。快段「型別、lint、格式、單元測試」與慢段「全部測試（含整合測試）」均由 `TestTestLoginOnlyInDevelopmentAndTest`、`TestServerRefusesTestLoginOutsideDevelopmentAndTest` 擋下。
+  - 另在未修改的程式碼上，以本機開發資料庫、臨時設定、`APP_ENV=production AUTH_TEST_LOGIN=true` 啟動兩種建置，均以結束碼 1 停止。
+  - 帶 `-tags testlogin` 回報 `AUTH_TEST_LOGIN is not allowed when APP_ENV is "production"`。
+  - 不帶標籤回報 `AUTH_TEST_LOGIN is set but this binary was built without the testlogin tag`。

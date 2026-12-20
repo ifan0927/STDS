@@ -25,3 +25,5 @@ migration 是 schema 的唯一來源，已合併的 migration 只新增、不修
 - CI 快段在空資料庫執行 `make migrate`，確認所有 migration 都能套用。
 - 2026-12-19 在暫存副本從同一基準分別提交三種變更，執行上述腳本。修改、刪除已合併的 migration 均失敗（結束碼 1），新增 migration 通過（結束碼 0）。
 - 6.15 清單另列 CI 層級的驗證：故意修改已合併的 migration，確認 CI 失敗。
+
+- 2026-12-20 補記（#67）：在不合併的測試 PR [#71](https://github.com/ifan0927/STDS/pull/71) 的 `46f32eb` 驗證（[執行紀錄](https://github.com/ifan0927/STDS/actions/runs/50636097305)）。只在已合併的 `20261217000001_platform_audit_log.sql` 加一行 SQL 註解。快段「產生物一致性」通過，只有「已合併的 migration 不得修改」失敗，列出該檔。
