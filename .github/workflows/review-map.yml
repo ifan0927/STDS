@@ -61,7 +61,7 @@ jobs:
           marker='<!-- review-map -->'
           body="$RUNNER_TEMP/comment.md"
           {
-            printf '%s\n審閱分級，commit %s（[執行紀錄](%s)）\n\n' "$marker" "$HEAD" "$RUN_URL"
+            printf '%s\n審閱分級（PR 自己的 workflow），commit %s（[執行紀錄](%s)）\n\n' "$marker" "$HEAD" "$RUN_URL"
             if [[ $OUTCOME == success ]]; then
               cat "$RUNNER_TEMP/review-map.md"
             else
