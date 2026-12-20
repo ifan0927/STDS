@@ -1,0 +1,32 @@
+# 錯誤碼清單
+
+> 本檔由 `make generate` 產生，請勿手動修改。來源：各模組 domain 層以 `domain.Define` 登記的錯誤碼。
+
+| 錯誤碼 | 種類 | 訊息 |
+| --- | --- | --- |
+| `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
+| `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
+| `platform.idempotency_key_reused` | 輸入不符規則 | 此 Idempotency-Key 已用於另一個不同的請求 |
+| `platform.internal` | 系統錯誤 | 系統發生錯誤，請稍後再試 |
+| `platform.invalid_request` | 輸入不符規則 | 請求內容格式不正確 |
+| `platform.last_admin` | 目前狀態不允許 | 系統至少需要一位有效的管理員 |
+| `platform.login_domain_not_allowed` | 沒有權限 | 此帳號不屬於公司網域，無法登入 |
+| `platform.login_email_unverified` | 沒有權限 | 此 Google 帳號的 email 尚未驗證，無法登入 |
+| `platform.login_failed` | 輸入不符規則 | 登入失敗，請重新登入 |
+| `platform.role_unknown` | 輸入不符規則 | 沒有這個角色 |
+| `platform.route_not_found` | 找不到 | 找不到此路徑 |
+| `platform.unauthenticated` | 未登入 | 請先登入 |
+| `platform.user_already_inactive` | 目前狀態不允許 | 此人員已停用 |
+| `platform.user_email_domain_not_allowed` | 輸入不符規則 | email 必須屬於公司網域，否則此人無法登入 |
+| `platform.user_email_invalid` | 輸入不符規則 | email 格式不正確 |
+| `platform.user_email_locked` | 目前狀態不允許 | 此人員已登入過或已停用，不能修改 email |
+| `platform.user_email_required` | 輸入不符規則 | 請輸入 email |
+| `platform.user_email_taken` | 目前狀態不允許 | 此 email 已由其他人員使用 |
+| `platform.user_inactive` | 沒有權限 | 此帳號已停用 |
+| `platform.user_inactive_roles` | 目前狀態不允許 | 已停用的人員不能指派角色 |
+| `platform.user_name_invalid` | 輸入不符規則 | 顯示名稱含有無法使用的字元 |
+| `platform.user_name_required` | 輸入不符規則 | 請輸入顯示名稱 |
+| `platform.user_name_too_long` | 輸入不符規則 | 顯示名稱最多 100 個字 |
+| `platform.user_not_found` | 找不到 | 找不到此人員 |
+| `platform.user_self_admin_removal` | 輸入不符規則 | 不能移除自己的管理員角色 |
+| `platform.user_self_deactivation` | 輸入不符規則 | 不能停用自己的帳號 |
