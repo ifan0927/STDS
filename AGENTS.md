@@ -5,6 +5,7 @@ For agents working in this repository. Only what cannot be read from the code or
 ## How to work
 
 - Talk to the reviewer and write documents in Traditional Chinese. Identifiers, code comments and commit messages are in English.
+- Do not cite work item numbers such as 6.3 in commit messages.
 - Do only the item you were given. No refactoring on the side, no wider scope.
 - Ask when unsure, above all about business rules. Do not guess.
 - Work that is out of scope, or that must wait for a design or business decision, goes in `docs/deferred.md`: add a line with its trigger and mention it in the pull request. Do not do it on the side.
@@ -47,4 +48,4 @@ For agents working in this repository. Only what cannot be read from the code or
 - Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
 - Read unresolved review comments with `make pr-threads PR=<number>`. Reply in the same thread with `gh api repos/ifan0927/STDS/pulls/<number>/comments/<comment id>/replies -f body='...'`; do not post a new top-level comment. Do not resolve review threads yourself; leave resolution to the reviewer.
 - This file sets no sandbox: each machine decides its own isolation. Nothing here is a permission to read secrets or to work outside the repository.
-- While `docs/phase0-handoff.md` exists, stop after each work item and wait for review. Do not start the next one.
+- After each work item, stop and wait for review. Do not start the next one.
