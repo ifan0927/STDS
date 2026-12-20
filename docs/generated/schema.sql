@@ -1,0 +1,737 @@
+-- 資料庫結構
+-- 本檔由 make generate 產生，請勿手動修改。來源：依序執行 backend/migrations/ 的所有 migration。
+--
+-- PostgreSQL database dump
+--
+
+\restrict stds
+
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- Name: platform_reject_modification(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_reject_modification() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
+
+--
+-- Name: FUNCTION platform_reject_modification(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.platform_reject_modification() IS '觸發函式：拒絕修改或刪除只新增的資料表';
+
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: platform_admin_bootstrap; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_admin_bootstrap (
+    singleton boolean DEFAULT true NOT NULL,
+    user_id uuid NOT NULL,
+    completed_at timestamp with time zone NOT NULL,
+    CONSTRAINT platform_admin_bootstrap_singleton_check CHECK (singleton)
+);
+
+
+--
+-- Name: TABLE platform_admin_bootstrap; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_admin_bootstrap IS '初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除';
+
+
+--
+-- Name: COLUMN platform_admin_bootstrap.singleton; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_admin_bootstrap.singleton IS '固定為 true，讓這張表最多只有一列';
+
+
+--
+-- Name: COLUMN platform_admin_bootstrap.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_admin_bootstrap.user_id IS '經由初始管理員機制成為管理員的使用者';
+
+
+--
+-- Name: COLUMN platform_admin_bootstrap.completed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_admin_bootstrap.completed_at IS '授予管理員的時間（UTC）';
+
+
+--
+-- Name: platform_audit_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_audit_log (
+    id bigint NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    actor_id text NOT NULL,
+    action text NOT NULL,
+    target_type text DEFAULT ''::text NOT NULL,
+    target_id text DEFAULT ''::text NOT NULL,
+    CONSTRAINT platform_audit_log_action_check CHECK ((action <> ''::text)),
+    CONSTRAINT platform_audit_log_actor_id_check CHECK ((actor_id <> ''::text))
+);
+
+
+--
+-- Name: TABLE platform_audit_log; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_audit_log IS '稽核紀錄：帳務與狀態變更的 use case 每次成功執行寫一筆。只新增，不可修改或刪除。';
+
+
+--
+-- Name: COLUMN platform_audit_log.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_audit_log.id IS '稽核紀錄流水號，由資料庫產生，依寫入順序遞增';
+
+
+--
+-- Name: COLUMN platform_audit_log.occurred_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_audit_log.occurred_at IS '執行時間（UTC）';
+
+
+--
+-- Name: COLUMN platform_audit_log.actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_audit_log.actor_id IS '執行者：使用者識別碼；由系統自動執行時為 system:<來源>，例如初始管理員授權為 system:bootstrap';
+
+
+--
+-- Name: COLUMN platform_audit_log.action; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_audit_log.action IS '操作名稱，格式 <模組>.<資源>.<動作>：use case 寫入權限矩陣中的操作（例如 billing.invoice.void）；use case 以外的系統操作另有定義（例如初始管理員授權 platform.admin.bootstrap）';
+
+
+--
+-- Name: COLUMN platform_audit_log.target_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_audit_log.target_type IS '受影響資料的種類，例如 invoice';
+
+
+--
+-- Name: COLUMN platform_audit_log.target_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_audit_log.target_id IS '受影響資料的識別碼';
+
+
+--
+-- Name: platform_audit_log_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.platform_audit_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.platform_audit_log_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: platform_email_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_email_outbox (
+    id bigint NOT NULL,
+    kind text NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    sent_at timestamp with time zone,
+    CONSTRAINT platform_email_outbox_check CHECK (((sent_at IS NULL) OR (sent_at >= created_at))),
+    CONSTRAINT platform_email_outbox_kind_check CHECK ((kind = 'user_first_login'::text))
+);
+
+
+--
+-- Name: TABLE platform_email_outbox; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_email_outbox IS '待寄送的 email 通知，每個事件一列，與事件在同一個交易寫入。目前還沒有寄送程式，資料只會累積、不會寄出；日後的寄送程式讀取尚未寄出的列，寄出後填入 sent_at。收件人在寄送時才決定（當時仍有效的管理員），因此不存收件人。這不是業務資料，沒有 source_system／legacy_id';
+
+
+--
+-- Name: COLUMN platform_email_outbox.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_email_outbox.id IS '流水號，由資料庫產生，依寫入順序遞增';
+
+
+--
+-- Name: COLUMN platform_email_outbox.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_email_outbox.kind IS '通知種類：user_first_login 為管理員預先建立的人員第一次登入，通知管理員';
+
+
+--
+-- Name: COLUMN platform_email_outbox.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_email_outbox.user_id IS '通知所說的人員';
+
+
+--
+-- Name: COLUMN platform_email_outbox.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_email_outbox.created_at IS '事件發生時間（UTC）';
+
+
+--
+-- Name: COLUMN platform_email_outbox.sent_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_email_outbox.sent_at IS '寄出時間（UTC）；NULL 表示尚未寄出';
+
+
+--
+-- Name: platform_email_outbox_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.platform_email_outbox ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.platform_email_outbox_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: platform_google_token; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_google_token (
+    user_id uuid NOT NULL,
+    refresh_token_encrypted bytea NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+
+--
+-- Name: TABLE platform_google_token; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_google_token IS 'Google refresh token，用來定期確認 Google 帳號仍有效（帳號停用後登入狀態隨之失效）';
+
+
+--
+-- Name: COLUMN platform_google_token.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_google_token.user_id IS '使用者';
+
+
+--
+-- Name: COLUMN platform_google_token.refresh_token_encrypted; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_google_token.refresh_token_encrypted IS 'AES-256-GCM 加密後的 refresh token；金鑰不在資料庫';
+
+
+--
+-- Name: COLUMN platform_google_token.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_google_token.updated_at IS '最後更新時間（UTC）';
+
+
+--
+-- Name: platform_idempotency_key; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_idempotency_key (
+    actor_id text NOT NULL,
+    key text NOT NULL,
+    action text NOT NULL,
+    request_hash text NOT NULL,
+    result jsonb NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT platform_idempotency_key_action_check CHECK ((action <> ''::text)),
+    CONSTRAINT platform_idempotency_key_actor_id_check CHECK ((actor_id <> ''::text)),
+    CONSTRAINT platform_idempotency_key_key_check CHECK (((length(key) >= 1) AND (length(key) <= 200))),
+    CONSTRAINT platform_idempotency_key_request_hash_check CHECK ((request_hash <> ''::text))
+);
+
+
+--
+-- Name: TABLE platform_idempotency_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_idempotency_key IS '冪等鍵：帶冪等鍵執行成功的 use case 與其結果。與該 use case 的資料變更在同一個交易寫入，因此有這一列就代表變更已生效；重送時回傳同一個結果，不再執行';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.actor_id IS '執行者的使用者識別碼；同一個鍵只在同一位使用者內有效';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.key IS '用戶端產生的冪等鍵（Idempotency-Key 標頭值）';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.action; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.action IS '執行的 use case，權限矩陣中的操作名稱';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.request_hash; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.request_hash IS '操作名稱與輸入內容的 SHA-256，用來偵測同一個鍵被拿去送不同的請求';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.result; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.result IS 'use case 的執行結果（JSON），重送時原樣回傳';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.created_at IS '執行成功的時間（UTC）';
+
+
+--
+-- Name: platform_session; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_session (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    token_hash bytea NOT NULL,
+    user_id uuid NOT NULL,
+    provider text NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    last_seen_at timestamp with time zone NOT NULL,
+    verified_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT platform_session_max_age CHECK (((expires_at > created_at) AND (expires_at <= (created_at + '08:00:00'::interval)))),
+    CONSTRAINT platform_session_provider_check CHECK ((provider = ANY (ARRAY['google'::text, 'test'::text]))),
+    CONSTRAINT platform_session_token_hash_check CHECK ((length(token_hash) = 32))
+);
+
+
+--
+-- Name: TABLE platform_session; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_session IS '登入狀態。瀏覽器 cookie 存隨機 token，資料庫只存它的雜湊';
+
+
+--
+-- Name: COLUMN platform_session.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.id IS 'session 識別碼（UUID），由資料庫產生；不是 cookie 中的 token';
+
+
+--
+-- Name: COLUMN platform_session.token_hash; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.token_hash IS 'cookie token 的 SHA-256';
+
+
+--
+-- Name: COLUMN platform_session.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.user_id IS '使用者';
+
+
+--
+-- Name: COLUMN platform_session.provider; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.provider IS '登入方式：google，或只在測試環境存在的 test（測試用登入替身）';
+
+
+--
+-- Name: COLUMN platform_session.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.created_at IS '登入時間（UTC）';
+
+
+--
+-- Name: COLUMN platform_session.expires_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.expires_at IS '絕對到期時間（UTC），登入後 8 小時';
+
+
+--
+-- Name: COLUMN platform_session.last_seen_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.last_seen_at IS '最後一次使用時間（UTC）；閒置超過 1 小時即失效';
+
+
+--
+-- Name: COLUMN platform_session.verified_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.verified_at IS '最後一次向 Google 確認帳號仍有效的時間（UTC）；每 15 分鐘確認一次';
+
+
+--
+-- Name: COLUMN platform_session.revoked_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_session.revoked_at IS '登出或被撤銷的時間（UTC）；NULL 表示仍有效';
+
+
+--
+-- Name: platform_user; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_user (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text NOT NULL,
+    google_subject text,
+    display_name text DEFAULT ''::text NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT platform_user_check CHECK (((source_system IS NULL) = (legacy_id IS NULL))),
+    CONSTRAINT platform_user_email_check CHECK (((email = lower(email)) AND (email ~~ '%_@_%'::text)))
+);
+
+
+--
+-- Name: TABLE platform_user; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_user IS '使用者：公司內部人員。以 Google Workspace 帳號登入，權限由角色決定';
+
+
+--
+-- Name: COLUMN platform_user.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.id IS '使用者識別碼（UUID），由資料庫產生';
+
+
+--
+-- Name: COLUMN platform_user.email; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.email IS '公司 Google Workspace 的 email，一律小寫';
+
+
+--
+-- Name: COLUMN platform_user.google_subject; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.google_subject IS 'Google 帳號的固定識別碼（ID token 的 sub）；第一次登入時寫入，之後以它比對同一個人';
+
+
+--
+-- Name: COLUMN platform_user.display_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.display_name IS '顯示名稱，由管理員設定與修改。第一次登入時自動建立的使用者取 Google 帳號的名稱；管理員預先建立的使用者保留管理員設定的名稱。之後登入不會覆寫';
+
+
+--
+-- Name: COLUMN platform_user.is_active; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.is_active IS '停用後無法登入，既有登入狀態立即失效';
+
+
+--
+-- Name: COLUMN platform_user.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.created_at IS '建立時間（UTC）';
+
+
+--
+-- Name: COLUMN platform_user.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.updated_at IS '最後修改時間（UTC）';
+
+
+--
+-- Name: COLUMN platform_user.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.source_system IS '搬遷來源系統；系統內建立的資料為 NULL';
+
+
+--
+-- Name: COLUMN platform_user.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user.legacy_id IS '來源系統中的編號；系統內建立的資料為 NULL';
+
+
+--
+-- Name: platform_user_role; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_user_role (
+    user_id uuid NOT NULL,
+    role text NOT NULL,
+    granted_at timestamp with time zone NOT NULL,
+    CONSTRAINT platform_user_role_role_check CHECK ((role ~ '^[a-z][a-z_]*$'::text))
+);
+
+
+--
+-- Name: TABLE platform_user_role; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.platform_user_role IS '角色指派：誰擔任什麼角色。角色能做什麼由程式中的權限矩陣決定';
+
+
+--
+-- Name: COLUMN platform_user_role.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user_role.user_id IS '使用者';
+
+
+--
+-- Name: COLUMN platform_user_role.role; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user_role.role IS '角色代碼，例如 admin';
+
+
+--
+-- Name: COLUMN platform_user_role.granted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_user_role.granted_at IS '指派時間（UTC）';
+
+
+--
+-- Name: platform_admin_bootstrap platform_admin_bootstrap_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_admin_bootstrap
+    ADD CONSTRAINT platform_admin_bootstrap_pkey PRIMARY KEY (singleton);
+
+
+--
+-- Name: platform_audit_log platform_audit_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_audit_log
+    ADD CONSTRAINT platform_audit_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_email_outbox platform_email_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_email_outbox
+    ADD CONSTRAINT platform_email_outbox_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_google_token platform_google_token_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_google_token
+    ADD CONSTRAINT platform_google_token_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: platform_idempotency_key platform_idempotency_key_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_idempotency_key
+    ADD CONSTRAINT platform_idempotency_key_pkey PRIMARY KEY (actor_id, key);
+
+
+--
+-- Name: platform_session platform_session_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_session
+    ADD CONSTRAINT platform_session_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_session platform_session_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_session
+    ADD CONSTRAINT platform_session_token_hash_key UNIQUE (token_hash);
+
+
+--
+-- Name: platform_user platform_user_email_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_user
+    ADD CONSTRAINT platform_user_email_key UNIQUE (email);
+
+
+--
+-- Name: platform_user platform_user_google_subject_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_user
+    ADD CONSTRAINT platform_user_google_subject_key UNIQUE (google_subject);
+
+
+--
+-- Name: platform_user platform_user_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_user
+    ADD CONSTRAINT platform_user_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_user_role platform_user_role_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_user_role
+    ADD CONSTRAINT platform_user_role_pkey PRIMARY KEY (user_id, role);
+
+
+--
+-- Name: platform_user platform_user_source_system_legacy_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_user
+    ADD CONSTRAINT platform_user_source_system_legacy_id_key UNIQUE (source_system, legacy_id);
+
+
+--
+-- Name: platform_audit_log_target_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_audit_log_target_idx ON public.platform_audit_log USING btree (target_type, target_id);
+
+
+--
+-- Name: platform_email_outbox_unsent_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_email_outbox_unsent_idx ON public.platform_email_outbox USING btree (id) WHERE (sent_at IS NULL);
+
+
+--
+-- Name: platform_session_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_session_user_idx ON public.platform_session USING btree (user_id) WHERE (revoked_at IS NULL);
+
+
+--
+-- Name: platform_audit_log platform_audit_log_no_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER platform_audit_log_no_truncate BEFORE TRUNCATE ON public.platform_audit_log FOR EACH STATEMENT EXECUTE FUNCTION public.platform_reject_modification();
+
+
+--
+-- Name: platform_audit_log platform_audit_log_no_update_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER platform_audit_log_no_update_delete BEFORE DELETE OR UPDATE ON public.platform_audit_log FOR EACH ROW EXECUTE FUNCTION public.platform_reject_modification();
+
+
+--
+-- Name: platform_admin_bootstrap platform_admin_bootstrap_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_admin_bootstrap
+    ADD CONSTRAINT platform_admin_bootstrap_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: platform_email_outbox platform_email_outbox_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_email_outbox
+    ADD CONSTRAINT platform_email_outbox_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: platform_google_token platform_google_token_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_google_token
+    ADD CONSTRAINT platform_google_token_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: platform_session platform_session_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_session
+    ADD CONSTRAINT platform_session_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: platform_user_role platform_user_role_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_user_role
+    ADD CONSTRAINT platform_user_role_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id);
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict stds
+

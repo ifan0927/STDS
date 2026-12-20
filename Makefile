@@ -12,9 +12,16 @@ TEST_DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds_test?sslmode=disa
 # The one setting for the end-to-end database: it is recreated, migrated,
 # and used by the backend from this URL, and must name a *_e2e database.
 E2E_DATABASE_URL  ?= postgres://stds:stds@localhost:55432/stds_e2e?sslmode=disable
+# make generate recreates this database; the name is fixed so that no setting
+# can point it at another one. It lives in the compose database, or in the
+# container SCHEMA_DB_CONTAINER names (CI), published on SCHEMA_DB_PORT.
+SCHEMA_DB_NAME      := $(DB_NAME)_schema
+SCHEMA_DB_CONTAINER ?=
+SCHEMA_DB_PORT      ?= 55432
+SCHEMA_DB_EXEC       = $(if $(SCHEMA_DB_CONTAINER),docker exec -i $(SCHEMA_DB_CONTAINER),$(COMPOSE) exec -T db)
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
-.PHONY: help dev dev-down db-up migrate db-reset check pr-check test test-db test-run generate \
+.PHONY: help dev dev-down db-up migrate db-reset check pr-check test test-db test-run generate generate-schema \
 	e2e e2e-update-snapshots e2e-db ui-shots pr-threads
 
 help: ## List targets
@@ -116,9 +123,18 @@ ui-shots: ## Screenshots of screens on fixed data (build the frontend first)
 pr-threads: ## Print unresolved review threads on a pull request
 	@scripts/pr-threads.sh "$(PR)"
 
-generate: ## Regenerate all derived files
+generate: ## Regenerate all derived files (needs Docker)
 	cd backend && go generate ./...
 	cd backend && go tool sqlc generate
 # docs/generated (docs/adr/0023); make check runs the same test to compare.
 	cd backend && go test -run '^TestGeneratedDocuments$$' ./internal/catalog -update
 	cd frontend && npm run generate
+	$(MAKE) generate-schema
+
+# docs/generated/schema.sql, from an empty database and every migration.
+generate-schema: $(if $(SCHEMA_DB_CONTAINER),,db-up)
+	$(SCHEMA_DB_EXEC) psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
+		-c 'DROP DATABASE IF EXISTS $(SCHEMA_DB_NAME) WITH (FORCE)' \
+		-c 'CREATE DATABASE $(SCHEMA_DB_NAME) OWNER $(DB_USER)'
+	$(MAKE) migrate DATABASE_URL="postgres://stds:stds@localhost:$(SCHEMA_DB_PORT)/$(SCHEMA_DB_NAME)?sslmode=disable"
+	scripts/dump-schema.sh $(SCHEMA_DB_EXEC) pg_dump -U $(DB_USER) -d $(SCHEMA_DB_NAME)
