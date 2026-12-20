@@ -2,6 +2,8 @@ name: PR 檢查
 
 on:
   pull_request:
+    # edited: the description is checked too.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -25,3 +27,8 @@ jobs:
         run: scripts/ci/domain-needs-tests.sh "$BASE"
       - name: commit 訊息格式
         run: scripts/ci/commit-messages.sh "$BASE"
+      # Untrusted text: pass it in the environment, never inside run.
+      - name: PR 說明須列出涉及的規則編號
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: scripts/ci/pr-rule-ids.sh
