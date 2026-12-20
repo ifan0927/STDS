@@ -1,4 +1,5 @@
--- De-identifies the business tables of the legacy database (STDS #62).
+-- De-identifies the legacy database: the business tables (STDS #62), the
+-- accounts and the framework's tables (STDS #63).
 --
 -- RUN THIS ONLY ON A RESTORED COPY, NEVER ON THE LIVE DATABASE.
 -- The tables are MyISAM: there are no transactions and nothing here can be
@@ -8,7 +9,10 @@
 --   mysql --default-character-set=utf8mb4 -u root -p COPY < deidentify.sql
 --   mysql --default-character-set=utf8mb4 -u root -p COPY < deidentify-check.sql
 --
--- It first copies the original tables to the database deid_work, which the
+-- Only the tables listed in deid_work.keep_tables keep their rows; every
+-- other table is emptied, so a table nobody thought of cannot leak.
+--
+-- It first copies those tables to the database deid_work, which the
 -- check compares with and then drops. Export only COPY, never deid_work.
 -- CREATE DATABASE fails when deid_work exists, so a second run by mistake
 -- stops before it changes anything.
@@ -20,20 +24,45 @@
 -- in this same run.
 
 SET NAMES utf8mb4;
--- The data has zero dates and invalid enum values that strict mode refuses.
-SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION';
+-- The data has zero dates and invalid enum values that strict mode refuses,
+-- and a row whose ID is 0 has to keep it in the copy.
+SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION,NO_AUTO_VALUE_ON_ZERO';
 SET @deid_salt = SHA2(CONCAT_WS('|', UUID(), RAND(), RAND(), NOW(6), CONNECTION_ID(), UUID()), 512);
 
 CREATE DATABASE deid_work CHARACTER SET utf8 COLLATE utf8_general_ci;
+
+CREATE TABLE deid_work.keep_tables (name VARCHAR(64) PRIMARY KEY);
+INSERT INTO deid_work.keep_tables VALUES
+  -- Business tables and accounts.
+  ('xx_accounting'), ('xx_accounting_title'),
+  ('xx_case'), ('xx_case_cate'), ('xx_case_files_center'), ('xx_case_mems'), ('xx_case_mem_link'), ('xx_case_mem_link_old'), ('xx_case_schedule'), ('xx_case_schedule_reply'),
+  ('xx_estate'), ('xx_estate_data_center'), ('xx_estate_electric'), ('xx_estate_files_center'), ('xx_estate_mems'), ('xx_estate_mem_link'), ('xx_estate_rent'),
+  ('xx_estate_rent_user'), ('xx_estate_reply'), ('xx_estate_room'), ('xx_estate_schedule'), ('xx_estate_user'),
+  ('xx_income'), ('xx_income_cate'), ('xx_income_files_center'), ('xx_income_mems'), ('xx_income_mem_link'), ('xx_income_schedule'), ('xx_income_schedule_reply'),
+  ('xx_users'),
+  -- Framework settings the legacy system needs to start: modules, groups and
+  -- permissions, configuration, blocks, templates, and the theme's colours and
+  -- sizes. The theme's other tables hold text typed by administrators and
+  -- names of uploaded files; without them it uses its own defaults.
+  ('xx_modules'), ('xx_groups'), ('xx_groups_users_link'), ('xx_group_permission'),
+  ('xx_config'), ('xx_configcategory'), ('xx_configoption'), ('xx_newblocks'), ('xx_block_module_link'),
+  ('xx_tplset'), ('xx_tplfile'), ('xx_tplsource'), ('xx_tadtools_setup'), ('xx_tad_themes'), ('xx_tad_themes_blocks');
 
 DELIMITER //
 
 CREATE PROCEDURE deid_work.snapshot(source VARCHAR(64))
 BEGIN
-  FOR t IN (SELECT table_name AS name FROM information_schema.tables WHERE table_schema = source
-            AND table_name REGEXP '^xx_((accounting|case|estate|income)(_|$)|users$)') DO
+  FOR t IN (SELECT name FROM information_schema.tables JOIN keep_tables ON name = table_name WHERE table_schema = source) DO
     EXECUTE IMMEDIATE CONCAT('CREATE TABLE deid_work.`', t.name, '` LIKE `', source, '`.`', t.name, '`');
     EXECUTE IMMEDIATE CONCAT('INSERT INTO deid_work.`', t.name, '` SELECT * FROM `', source, '`.`', t.name, '`');
+  END FOR;
+END//
+
+CREATE PROCEDURE deid_work.empty_other_tables(source VARCHAR(64))
+BEGIN
+  FOR t IN (SELECT table_name AS name FROM information_schema.tables WHERE table_schema = source AND table_type = 'BASE TABLE'
+            AND table_name NOT IN (SELECT name FROM keep_tables)) DO
+    EXECUTE IMMEDIATE CONCAT('TRUNCATE TABLE `', source, '`.`', t.name, '`');
   END FOR;
 END//
 
@@ -49,12 +78,60 @@ BEGIN
   RETURN REGEXP_REPLACE(v, CONCAT(skip, IF(keep_digits, '[\\p{L}\\p{M}]', '[\\p{L}\\p{M}\\p{N}]')), '○');
 END//
 
+-- no_email replaces the email addresses in a text. The shortest address has
+-- three characters, so the text never outgrows its column.
+CREATE FUNCTION deid_work.no_email(v MEDIUMTEXT CHARSET utf8) RETURNS MEDIUMTEXT CHARSET utf8
+DETERMINISTIC NO SQL
+RETURN REGEXP_REPLACE(v, '[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+', 'x@x')//
+
 -- mask_file masks a file name and keeps its extension.
 CREATE FUNCTION deid_work.mask_file(v MEDIUMTEXT CHARSET utf8) RETURNS MEDIUMTEXT CHARSET utf8
 DETERMINISTIC NO SQL
 BEGIN
   DECLARE ext VARCHAR(10) CHARSET utf8 DEFAULT REGEXP_SUBSTR(v, '\\.[A-Za-z][A-Za-z0-9]{1,4}$');
   RETURN CONCAT(deid_work.mask(LEFT(v, CHAR_LENGTH(v) - CHAR_LENGTH(ext)), FALSE), ext);
+END//
+
+-- fake_id is fake for an ID number of at most 8 letters and digits. Two
+-- different ones must never get the same fake (DB-Q036), and a hash of so
+-- short a value cannot promise that. So the shift of a character depends on
+-- the characters before it, not on itself, and moves its whole kind around:
+-- digits, A to Z, Chinese (U+4E00 to U+9FA5), other letters, other numbers.
+-- It works on the weights of the collation: what the database calls equal
+-- stays equal. A letter with an accent weighs as much as the plain one and
+-- becomes a plain capital.
+CREATE FUNCTION deid_work.fake_id(v MEDIUMTEXT CHARSET utf8) RETURNS MEDIUMTEXT CHARSET utf8
+DETERMINISTIC NO SQL
+BEGIN
+  DECLARE result, seen MEDIUMTEXT CHARSET utf8 DEFAULT '';
+  DECLARE c, f VARCHAR(1) CHARSET utf8;
+  DECLARE i, w, lo, size, len INT DEFAULT 0; -- w: weight, the code of the capital letter
+  DECLARE r BIGINT;
+  SET len = CHAR_LENGTH(REGEXP_REPLACE(v, '[^\\p{L}\\p{N}]', ''));
+  WHILE i < CHAR_LENGTH(v) DO
+    SET i = i + 1, c = SUBSTRING(v, i, 1), f = c;
+    IF c REGEXP '[\\p{L}\\p{N}]' THEN
+      SET r = CONV(LEFT(SHA2(CONCAT_WS('|', @deid_salt, len, HEX(WEIGHT_STRING(seen))), 256), 12), 16, 10);
+      SET seen = CONCAT(seen, c), w = CONV(HEX(WEIGHT_STRING(c)), 16, 10);
+      SET lo = CASE WHEN w BETWEEN 48 AND 57 THEN 48 WHEN w BETWEEN 65 AND 90 THEN 65 WHEN w BETWEEN 19968 AND 40869 THEN 19968 ELSE 0 END;
+      IF lo > 0 THEN
+        SET size = CASE lo WHEN 48 THEN 10 WHEN 65 THEN 26 ELSE 20902 END;
+        SET w = lo + (w - lo + 1 + r % (size - 1)) % size, f = CONVERT(UNHEX(LPAD(HEX(w), 4, '0')) USING ucs2);
+      ELSE -- 1 to 99 steps to the next letter or number of these
+        SET r = r % 99;
+        REPEAT
+          SET w = IF(w >= 65533, 128, w + 1), f = CONVERT(UNHEX(LPAD(HEX(w), 4, '0')) USING ucs2);
+          IF w NOT BETWEEN 19968 AND 40869 AND f REGEXP IF(c REGEXP '\\p{N}', '\\p{N}', '\\p{L}') AND CONV(HEX(WEIGHT_STRING(f)), 16, 10) = w THEN
+            SET r = r - 1;
+          END IF;
+        UNTIL r < 0 END REPEAT;
+      END IF;
+      -- The ohm, kelvin and angstrom signs have a small letter of another weight.
+      IF BINARY c = BINARY LOWER(c) AND (w > 127 OR ASCII(c) < 128) AND WEIGHT_STRING(LOWER(f)) = WEIGHT_STRING(f) THEN SET f = LOWER(f); END IF;
+    END IF;
+    SET result = CONCAT(result, f);
+  END WHILE;
+  RETURN result;
 END//
 
 -- fake replaces every digit, letter and Chinese character by another of the
@@ -74,6 +151,7 @@ BEGIN
   DECLARE r BIGINT;
   IF v IS NULL THEN RETURN NULL; END IF;
   SET seed = UPPER(REGEXP_REPLACE(v, '[^\\p{L}\\p{N}]', ''));
+  IF kind = 'pid' AND CHAR_LENGTH(seed) <= 8 THEN RETURN deid_work.fake_id(v); END IF;
   WHILE i < CHAR_LENGTH(v) DO
     SET i = i + 1, c = SUBSTRING(v, i, 1), a = ASCII(c);
     IF c NOT REGEXP '[\\p{L}\\p{N}]' THEN
@@ -114,6 +192,7 @@ BEGIN
   SET m = IF(MONTH(d) = 0, 0, 1 + CONV(LEFT(h, 8), 16, 10) % 12);
   SET day_ = IF(DAY(d) = 0, 0, 1 + CONV(RIGHT(h, 8), 16, 10) % 27);
   IF day_ > 0 AND day_ >= DAY(d) THEN SET day_ = day_ + 1; END IF; -- never the same day
+  IF day_ = 0 AND m > 0 AND m = MONTH(d) THEN SET m = m % 12 + 1; END IF; -- or month, without a day
   RETURN CONCAT_WS('-', LPAD(YEAR(d), 4, '0'), LPAD(m, 2, '0'), LPAD(day_, 2, '0'));
 END//
 
@@ -194,5 +273,44 @@ UPDATE xx_income_schedule_reply SET reply_content = deid_work.mask(reply_content
 UPDATE xx_case_files_center SET original_filename = deid_work.mask_file(original_filename), description = deid_work.mask_file(description);
 UPDATE xx_estate_files_center SET original_filename = deid_work.mask_file(original_filename), description = deid_work.mask_file(description);
 UPDATE xx_income_files_center SET original_filename = deid_work.mask_file(original_filename), description = deid_work.mask_file(description);
+
+-- Accounts keep uid, uname, the groups and actkey (a list of estate_id).
+UPDATE xx_users SET
+  name = deid_work.fake(name, ''), email = deid_work.fake(email, ''),
+  user_yim = deid_work.fake(user_yim, ''), -- DB-R022
+  pass = '', last_login = 0, user_avatar = 'blank.gif',
+  url = '', user_icq = '', user_from = '', user_aim = '', user_msnm = '', user_occ = '', user_intrest = '',
+  user_sig = IF(user_sig IS NULL, NULL, ''), bio = IF(bio IS NULL, NULL, '');
+-- Copies of the account's name.
+UPDATE xx_case_mems SET case_mem_unit = deid_work.fake(case_mem_unit, '');
+UPDATE xx_estate_mems SET estate_mem_unit = deid_work.fake(estate_mem_unit, '');
+UPDATE xx_income_mems SET income_mem_unit = deid_work.fake(income_mem_unit, '');
+
+-- Settings of the business modules stay as they are. Of the others, clear
+-- the framework's mail category (6), names of keys and passwords, lists with
+-- an email address, and all text typed into a module, whatever its name.
+CREATE TABLE deid_work.business_modules (PRIMARY KEY (mid)) AS
+  SELECT mid FROM xx_modules WHERE dirname IN ('accounting', 'case', 'estate', 'income');
+CREATE TABLE deid_work.cleared_settings (PRIMARY KEY (conf_id)) AS
+  SELECT conf_id FROM xx_config
+  WHERE conf_modid NOT IN (SELECT mid FROM deid_work.business_modules) AND (
+    (conf_modid = 0 AND conf_catid = 6)
+    OR conf_name REGEXP 'secret|token|(api|private|public|site)_?key|ldap_manager|(^|_)pass(wd|word)?$'
+    OR (conf_valuetype = 'array' AND conf_value LIKE '%@%')
+    OR (conf_modid <> 0 AND conf_formtype REGEXP 'text|pass|hidden' AND conf_valuetype <> 'int'));
+-- A list setting is serialized PHP and has to stay readable.
+UPDATE xx_config SET conf_value = CASE
+    WHEN conf_modid = 0 AND conf_name = 'mailmethod' THEN 'mail'
+    WHEN conf_valuetype = 'array' THEN 'a:1:{i:0;s:0:"";}'
+    ELSE '' END
+WHERE conf_id IN (SELECT conf_id FROM deid_work.cleared_settings);
+UPDATE xx_config SET conf_value = deid_work.no_email(conf_value)
+WHERE conf_valuetype <> 'array' AND conf_modid NOT IN (SELECT mid FROM deid_work.business_modules);
+UPDATE xx_groups SET description = deid_work.no_email(description);
+-- content is text an administrator typed into a block. Blocks of modules
+-- have none.
+UPDATE xx_newblocks SET title = deid_work.no_email(title), content = '';
+
+CALL deid_work.empty_other_tables(DATABASE());
 
 SET @deid_salt = NULL;
