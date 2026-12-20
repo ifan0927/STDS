@@ -74,3 +74,18 @@ func (IdempotencyStore) Save(ctx context.Context, actorID, key string, rec useca
 	}
 	return nil
 }
+
+// DeleteBefore implements application.IdempotencyPurger. A resend of a key
+// being deleted either still finds its result or runs again; it never
+// waits for the deletion.
+func (IdempotencyStore) DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	q, err := idempotencyTx(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := q.DeleteIdempotencyKeysBefore(ctx, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: delete idempotency keys: %w", err)
+	}
+	return n, nil
+}

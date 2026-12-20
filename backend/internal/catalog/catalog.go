@@ -22,5 +22,6 @@ func ErrorCodes() []domain.Code {
 func Operations(deps *usecase.Deps) usecase.Registry {
 	platformapp.NewService(deps, nil, nil)
 	platformapp.NewAuth(deps, platformapp.AuthConfig{}, nil, nil)
+	platformapp.NewJobs(deps, nil)
 	return deps.Registered()
 }

@@ -147,4 +147,7 @@ func TestIdempotencyStoreNeedsATransaction(t *testing.T) {
 	if err := store.Save(ctx, "u1", "k1", usecase.IdempotencyRecord{}, time.Now()); err == nil {
 		t.Error("Save() outside a transaction succeeded")
 	}
+	if _, err := store.DeleteBefore(ctx, time.Now()); err == nil {
+		t.Error("DeleteBefore() outside a transaction succeeded")
+	}
 }
