@@ -65,6 +65,9 @@ func NewExempt[In, Plan, Out any](
 // do before its transaction: apply receives the input unchanged.
 func NoPrepare[In any](_ context.Context, _ Call, in In) (In, error) { return in, nil }
 
+// Action returns the action the operation was built for.
+func (e Exempt[In, Out]) Action() Action { return e.action }
+
 // Execute runs the operation.
 func (e Exempt[In, Out]) Execute(ctx context.Context, in In) (Out, error) {
 	var zero Out

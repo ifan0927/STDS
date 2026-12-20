@@ -31,6 +31,7 @@ make dev                        # 啟動後端與前端
 | `make test` | 全部測試。 |
 | `make generate` | 重新產生所有由來源產生的檔案。需要 Docker。 |
 | `make migrate` | 對本機資料庫套用尚未執行的 migration。 |
+| `make jobs` | 在本機資料庫執行所有背景工作一次。 |
 | `make db-reset` | 重建本機資料庫並載入假資料。 |
 | `make help` | 列出所有指令。 |
 
