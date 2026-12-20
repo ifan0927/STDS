@@ -1,4 +1,5 @@
 -- +goose Up
+-- Probe merged migration immutability.
 CREATE TABLE platform_audit_log (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     occurred_at timestamptz NOT NULL,
