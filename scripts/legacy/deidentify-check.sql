@@ -9,10 +9,15 @@ SET SESSION group_concat_max_len = 1000000;
 SET @target = CONCAT('`', DATABASE(), '`');
 USE deid_work;
 
-DROP TABLE IF EXISTS changed, kept, same, results;
+DROP TABLE IF EXISTS business, changed, cleared, kept, same, results;
+CREATE TABLE business AS SELECT mid FROM xx_modules WHERE dirname IN ('estate', 'case', 'income', 'accounting');
 -- Personal values: expr of no row may be equal before and after, unless it
--- has no letter or digit outside HTML tags. {t} is the table.
+-- has no letter or digit outside HTML tags. {t} is the table. Columns
+-- without an expr are in cleared.
 CREATE TABLE changed (tbl VARCHAR(64), col VARCHAR(64), expr TEXT);
+-- No row may match left_over afterwards. Settings are judged here without
+-- cleared_settings, so that a gap in it shows.
+CREATE TABLE cleared (tbl VARCHAR(64), part VARCHAR(64), left_over TEXT);
 -- Parts of changed columns that no row may lose.
 CREATE TABLE kept (tbl VARCHAR(64), part VARCHAR(64), expr TEXT);
 -- Queries whose result is equal before and after. {db} is the database.
@@ -29,7 +34,21 @@ INSERT INTO changed (tbl, col) VALUES
   ('xx_case', 'case_content'), ('xx_case', 'case_from'), ('xx_case_schedule', 'case_schedule_content'), ('xx_case_schedule_reply', 'reply_content'),
   ('xx_estate_schedule', 'estate_schedule_content'), ('xx_estate_reply', 'estate_reply_content'),
   ('xx_income', 'income_content'), ('xx_income_schedule', 'income_schedule_content'), ('xx_income_schedule_reply', 'reply_content');
+INSERT INTO changed (tbl, col) VALUES ('xx_users', 'name'), ('xx_users', 'email'), ('xx_users', 'user_yim'),
+  ('xx_case_mems', 'case_mem_unit'), ('xx_estate_mems', 'estate_mem_unit'), ('xx_income_mems', 'income_mem_unit');
 UPDATE changed SET expr = CONCAT('{t}.', col);
+INSERT INTO changed (tbl, col) VALUES ('xx_config', 'conf_value'), ('xx_newblocks', 'content'), ('xx_newblocks', 'title'), ('xx_groups', 'description'),
+  ('xx_users', 'pass'), ('xx_users', 'last_login'), ('xx_users', 'user_avatar'), ('xx_users', 'url'), ('xx_users', 'user_icq'), ('xx_users', 'user_from'),
+  ('xx_users', 'user_aim'), ('xx_users', 'user_msnm'), ('xx_users', 'user_occ'), ('xx_users', 'user_intrest'), ('xx_users', 'user_sig'), ('xx_users', 'bio');
+INSERT INTO cleared VALUES
+  ('xx_users', 'pass', 'pass <> ""'),
+  ('xx_users', 'personal columns', 'CONCAT_WS("", url, user_icq, user_from, user_aim, user_msnm, user_occ, user_intrest, user_sig, bio) <> "" OR last_login <> 0 OR user_avatar <> "blank.gif"'),
+  ('xx_newblocks', 'content', 'content <> ""'),
+  ('xx_config', 'keys and mail settings', 'conf_modid NOT IN (SELECT mid FROM business) AND ((conf_modid = 0 AND conf_catid = 6) OR (conf_name REGEXP "secret|token|key|pass" AND conf_name NOT REGEXP "keyword|bypass" AND conf_valuetype <> "int")) AND conf_value NOT IN ("", "mail", \'a:1:{i:0;s:0:"";}\')'),
+  ('xx_config', 'typed text of other modules', 'conf_modid > 0 AND conf_modid NOT IN (SELECT mid FROM business) AND conf_formtype IN ("textbox", "textarea", "password", "hidden") AND conf_valuetype <> "int" AND conf_value NOT IN ("", "mail", \'a:1:{i:0;s:0:"";}\')'),
+  ('xx_config', 'email addresses', 'conf_modid NOT IN (SELECT mid FROM business) AND (REGEXP_REPLACE(conf_value, "(?<![A-Za-z0-9._+-])x@x(?![A-Za-z0-9._+-])", "") REGEXP "[A-Za-z0-9._+-]@[A-Za-z0-9]" OR (conf_valuetype = "array" AND conf_value LIKE "%@%"))'),
+  ('xx_groups', 'email addresses', 'REGEXP_REPLACE(description, "(?<![A-Za-z0-9._+-])x@x(?![A-Za-z0-9._+-])", "") REGEXP "[A-Za-z0-9._+-]@[A-Za-z0-9]"'),
+  ('xx_newblocks', 'email addresses', 'REGEXP_REPLACE(title, "(?<![A-Za-z0-9._+-])x@x(?![A-Za-z0-9._+-])", "") REGEXP "[A-Za-z0-9._+-]@[A-Za-z0-9]"');
 UPDATE changed SET expr = "IF(MONTH({t}.estate_user_birthday) = 0, '', SUBSTRING({t}.estate_user_birthday, 5))" WHERE col = 'estate_user_birthday';
 INSERT INTO changed VALUES
   ('xx_estate_data_center', 'data_value', "IF({t}.data_name IN ('聯絡人', '聯絡電話'), {t}.data_value, '')"),
@@ -46,6 +65,10 @@ INSERT INTO changed
   JOIN (SELECT 'original_filename' AS col UNION SELECT 'description') c;
 
 INSERT INTO kept VALUES
+  ('xx_config', 'settings of business modules', "IF({t}.conf_modid IN (SELECT mid FROM business), {t}.conf_value, '')"),
+  ('xx_groups', 'rest of description', "REGEXP_REPLACE({t}.description, '[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+', '')"),
+  ('xx_newblocks', 'rest of title', "REGEXP_REPLACE({t}.title, '[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+', '')"),
+  ('xx_config', 'other settings', "IF({t}.conf_id IN (SELECT conf_id FROM cleared_settings), '', IF({t}.conf_valuetype = 'array', {t}.conf_value, REGEXP_REPLACE({t}.conf_value, '[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+', '')))"),
   ('xx_estate_user', 'birthday year', 'YEAR({t}.estate_user_birthday)'),
   ('xx_estate_data_center', 'data_value of other rows', "IF({t}.data_name IN ('聯絡人', '聯絡電話'), '', {t}.data_value)"),
   ('xx_estate_rent', 'estate_rent_stop other keys', "JSON_REMOVE({t}.estate_rent_stop, '$.estate_user_name')"),
@@ -60,6 +83,19 @@ INSERT INTO same
   FROM (
     SELECT '' AS id, '' AS child, '' AS ccol, '' AS cond, '' AS parent, '' AS pcol
     UNION ALL VALUES
+    ('DB-R009', 'estate', 'c.estate_uid', 'TRUE', 'users', 'uid'),
+    ('DB-R010', 'estate_mem_link', 'c.estate_id', 'TRUE', 'estate', 'estate_id'),
+    ('DB-R011', 'estate_mem_link', 'c.estate_mem_uid', 'TRUE', 'users', 'uid'),
+    ('DB-R012', 'estate_mems', 'c.estate_mem_uid', 'TRUE', 'users', 'uid'),
+    ('DB-R013', 'estate_schedule', 'c.estate_schedule_uid', 'TRUE', 'users', 'uid'),
+    ('DB-R014', 'estate_schedule', 'c.estate_schedule_assist', 'c.estate_schedule_assist > 0', 'users', 'uid'),
+    ('DB-R015', 'estate_reply', 'c.estate_reply_uid', 'TRUE', 'users', 'uid'),
+    ('DB-R016', 'estate_electric', 'c.estate_electric_uid', 'TRUE', 'users', 'uid'),
+    ('DB-R076', 'groups_users_link', 'c.uid', 'TRUE', 'users', 'uid'),
+    ('DB-R077', 'groups_users_link', 'c.groupid', 'TRUE', 'groups', 'groupid'),
+    ('DB-R078', 'group_permission', 'c.gperm_groupid', 'TRUE', 'groups', 'groupid'),
+    ('DB-R079', 'group_permission', 'c.gperm_modid', 'TRUE', 'modules', 'mid'),
+    ('DB-R080', 'group_permission', 'c.gperm_itemid', 'c.gperm_name IN ("module_read", "module_admin")', 'modules', 'mid'),
     ('DB-R040', 'accounting', 'c.accounting_col_sn', 'c.accounting_table = "case_schedule"', 'case_schedule', 'case_schedule_sn'),
     ('DB-R041', 'accounting', 'c.accounting_col_sn', 'c.accounting_table = "estate_rent"', 'estate_rent', 'estate_rent_id'),
     ('DB-R042', 'accounting', 'c.accounting_col_sn', 'c.accounting_table = "income_schedule"', 'income_schedule', 'income_schedule_sn'),
@@ -84,7 +120,11 @@ INSERT INTO same
   ) r WHERE id <> '';
 INSERT INTO same VALUES
   ('DB-R019', 'SELECT CONCAT(SUM(x), "/", SUM(NOT x)) FROM (SELECT EXISTS (SELECT 1 FROM {db}.xx_estate_data_center d WHERE d.col_name = s.estate_schedule_facility AND d.col_sn = s.estate_id) AS x FROM {db}.xx_estate_schedule s WHERE s.estate_schedule_facility <> "") q'),
-  ('DB-R020', 'SELECT CONCAT((SELECT COUNT(*) FROM {db}.xx_users u JOIN {db}.xx_estate e ON FIND_IN_SET(e.estate_id, REPLACE(u.actkey, ";", ","))), "/", (SELECT SUM(1 + CHAR_LENGTH(actkey) - CHAR_LENGTH(REPLACE(actkey, ";", ""))) FROM {db}.xx_users WHERE actkey <> ""))'),
+  ('DB-R020', 'SELECT CONCAT(SUM(e.estate_id IS NOT NULL), "/", SUM(e.estate_id IS NULL)) FROM {db}.xx_users u JOIN seq_1_to_80 s ON s.seq <= 1 + CHAR_LENGTH(u.actkey) - CHAR_LENGTH(REPLACE(u.actkey, ";", "")) LEFT JOIN {db}.xx_estate e ON e.estate_id = CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(u.actkey, ";", s.seq), ";", -1) AS UNSIGNED) WHERE u.actkey <> ""'),
+  ('DB-R021', 'SELECT CONCAT(SUM(x), "/", SUM(NOT x)) FROM (SELECT FIND_IN_SET(e.estate_id, REPLACE(u.actkey, ";", ",")) > 0 AS x FROM {db}.xx_estate e JOIN {db}.xx_users u ON u.uid = e.estate_uid) q'),
+  ('DB-R022', 'SELECT CONCAT(SUM(u.user_yim = e.estate_tel), "/", SUM(u.user_yim <> e.estate_tel)) FROM {db}.xx_estate e JOIN {db}.xx_users u ON u.uid = e.estate_uid'),
+  ('DB-R023', 'SELECT COUNT(*) FROM {db}.xx_groups WHERE name = "業主"'),
+  ('DB-R024', 'SELECT COUNT(*) FROM {db}.xx_groups WHERE name = "專案群組"'),
   ('DB-R047', 'SELECT CONCAT(SUM(r.estate_id = a.accounting_main_sn), "/", SUM(r.estate_id <> a.accounting_main_sn)) FROM {db}.xx_accounting a JOIN {db}.xx_estate_rent t ON t.estate_rent_id = CAST(a.accounting_col_sn AS UNSIGNED) JOIN {db}.xx_estate_room r USING (estate_room_id) WHERE a.accounting_table = "estate_rent"'),
   ('DB-R048', 'SELECT CONCAT(SUM(s.estate_id = a.accounting_main_sn), "/", SUM(s.estate_id <> a.accounting_main_sn)) FROM {db}.xx_accounting a JOIN {db}.xx_estate_schedule s ON s.estate_schedule_id = CAST(a.accounting_col_sn AS UNSIGNED) WHERE a.accounting_table = "estate_schedule"'),
   ('DB-R049', 'SELECT CONCAT(SUM(x), "/", SUM(NOT x)) FROM (SELECT a.accounting_tid IN (SELECT accounting_title_id FROM {db}.xx_accounting_title) AS x FROM {db}.xx_accounting a WHERE a.accounting_tid <> 0) q'),
@@ -120,7 +160,7 @@ BEGIN
       GROUP_CONCAT('a.', column_name, ' = b.', column_name SEPARATOR ' AND ')) AS pair
     FROM information_schema.key_column_usage WHERE table_schema = 'deid_work' AND table_name LIKE 'xx\_%' AND constraint_name = 'PRIMARY' GROUP BY table_name;
 
-  FOR x IN (SELECT * FROM changed JOIN pairs USING (tbl) ORDER BY tbl, col) DO
+  FOR x IN (SELECT * FROM changed JOIN pairs USING (tbl) WHERE expr IS NOT NULL ORDER BY tbl, col) DO
     EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual, note) SELECT "', x.tbl, '.', x.col, ' unchanged", 0, COALESCE(SUM(has_text AND same_), 0),
         CONCAT(COALESCE(SUM(v <> ""), 0), " not empty, ", COALESCE(SUM(v <> "" AND NOT has_text), 0), " without text") FROM (
         SELECT v, BINARY v = BINARY w AS same_, REGEXP_REPLACE(v, "</?[A-Za-z][A-Za-z0-9:]*(?:\\\\s[^<>]*)?/?>|&nbsp;", "") REGEXP "[\\\\p{L}\\\\p{N}]" AS has_text
@@ -131,6 +171,9 @@ BEGIN
     END IF;
   END FOR;
 
+  FOR x IN (SELECT * FROM cleared) DO
+    EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual) SELECT "', x.tbl, ' ', x.part, ' left", 0, COUNT(*) FROM ', target, '.', x.tbl, ' WHERE ', x.left_over);
+  END FOR;
   FOR x IN (SELECT * FROM kept JOIN pairs USING (tbl)) DO
     EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual) SELECT "', x.tbl, ' ', x.part, ' changed", 0, COUNT(*) FROM ', x.pair,
       ' WHERE NOT (BINARY ', REPLACE(x.expr, '{t}', 'a'), ' <=> BINARY ', REPLACE(x.expr, '{t}', 'b'), ')');
@@ -141,8 +184,33 @@ BEGIN
             FROM pairs JOIN information_schema.columns ON table_schema = 'deid_work' AND table_name = tbl
             WHERE (tbl, column_name) NOT IN (SELECT tbl, col FROM changed) GROUP BY tbl, pair) DO
     EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual) SELECT "', x.tbl, ' other columns changed", 0, COUNT(*) FROM ', x.pair, ' WHERE ', x.differs);
-    EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual) SELECT "', x.tbl, ' rows", (SELECT COUNT(*) FROM deid_work.', x.tbl, '), (SELECT COUNT(*) FROM ', target, '.', x.tbl, ')');
   END FOR;
+
+  -- The comparisons above join on the primary key, so a row whose key changed
+  -- would drop out of them. A table without a key compares its contents.
+  FOR x IN (SELECT t.table_name AS tbl, pair, (SELECT GROUP_CONCAT('QUOTE(', column_name, ')') FROM information_schema.columns c WHERE c.table_schema = 'deid_work' AND c.table_name = t.table_name) AS cols
+            FROM information_schema.tables t LEFT JOIN pairs ON tbl = t.table_name WHERE t.table_schema = 'deid_work' AND t.table_name LIKE 'xx\_%') DO
+    SET @counted = IF(x.pair IS NULL, CONCAT('(SELECT CONCAT(COUNT(*), "/", COALESCE(SUM(CRC32(CONCAT_WS(",", ', x.cols, '))), 0)) FROM {db}.', x.tbl, ')'),
+      CONCAT('CONCAT((SELECT COUNT(*) FROM {db}.', x.tbl, '), "/", (SELECT COUNT(*) FROM {pair}))'));
+    EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual) SELECT "', x.tbl, IF(x.pair IS NULL, ' rows/checksum", ', ' rows/same key", '),
+      REPLACE(REPLACE(@counted, '{db}', 'deid_work'), '{pair}', CONCAT('deid_work.', x.tbl)), ', ', REPLACE(REPLACE(@counted, '{db}', target), '{pair}', COALESCE(x.pair, '')));
+  END FOR;
+  -- A member's name that was the same as the account's, byte for byte, still is.
+  FOR x IN (SELECT 'case' AS t UNION SELECT 'estate' UNION SELECT 'income') DO
+    EXECUTE IMMEDIATE REPLACE(REPLACE('INSERT INTO results (item, expected, actual) SELECT "xx_#_mems names like the account", COUNT(*), COALESCE(SUM(BINARY m.#_mem_unit = BINARY u.name), 0)
+      FROM deid_work.xx_#_mems bm JOIN deid_work.xx_users bu ON bu.uid = bm.#_mem_uid AND BINARY bu.name = BINARY bm.#_mem_unit
+      LEFT JOIN {db}.xx_#_mems m ON m.#_mem_uid = bm.#_mem_uid LEFT JOIN {db}.xx_users u ON u.uid = bu.uid', '#', x.t), '{db}', target);
+  END FOR;
+  INSERT INTO results (item, expected, actual) SELECT 'kept tables found', (SELECT COUNT(*) FROM keep_tables), COUNT(*)
+    FROM information_schema.tables JOIN keep_tables ON name = table_name WHERE table_schema = REPLACE(target, '`', '');
+  -- The kept tables once more, so that a slip in keep_tables shows.
+  INSERT INTO results (item, expected, actual) SELECT 'tables kept or emptied by mistake', 0, COUNT(*)
+    FROM information_schema.tables WHERE table_schema = REPLACE(target, '`', '') AND (table_name IN (SELECT name FROM keep_tables)) <> (table_name REGEXP
+      '^xx_((accounting|case|estate|income)(_.*)?|users|modules|groups|groups_users_link|group_permission|config|configcategory|configoption|newblocks|block_module_link|tplset|tplfile|tplsource|tadtools_setup|tad_themes|tad_themes_blocks)$');
+  SELECT CONCAT('INSERT INTO results (item, expected, actual) SELECT "rows in the ', COUNT(*), ' other tables", 0, ',
+      GROUP_CONCAT('(SELECT COUNT(*) FROM ', target, '.`', table_name, '`)' SEPARATOR ' + ')) INTO @others
+    FROM information_schema.tables WHERE table_schema = REPLACE(target, '`', '') AND table_type = 'BASE TABLE' AND table_name NOT IN (SELECT name FROM keep_tables);
+  EXECUTE IMMEDIATE @others;
 
   FOR x IN (SELECT id, query FROM same ORDER BY id) DO
     EXECUTE IMMEDIATE CONCAT('INSERT INTO results (item, expected, actual) SELECT "', x.id, '", (', REPLACE(x.query, '{db}', 'deid_work'), '), (', REPLACE(x.query, '{db}', target), ')');
@@ -153,6 +221,8 @@ DELIMITER ;
 CALL run_checks(@target);
 SELECT IF(expected <=> actual, 'ok', 'FAILED') AS result, item, expected, actual, note FROM results ORDER BY expected <=> actual, n;
 SELECT COUNT(*), SUM(NOT (expected <=> actual)) INTO @checks, @failed FROM results;
-SELECT IF(@failed = 0, 'PASSED', 'FAILED') AS result, @checks AS checks, @failed AS failed;
+-- Raise the version with every change to the checks: the steps for running
+-- this on the real copy accept no other.
+SELECT IF(@failed = 0, 'PASSED', 'FAILED') AS result, @checks AS checks, @failed AS failed, 'check-v3' AS version;
 -- After a failure deid_work stays, to look into it. Drop it afterwards.
 EXECUTE IMMEDIATE IF(@failed = 0, 'DROP DATABASE deid_work', 'DO 0');
