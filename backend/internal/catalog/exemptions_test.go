@@ -28,6 +28,9 @@ var approvedExemptions = map[usecase.Action]usecase.Exemption{
 	// The first login of a person an administrator added, recorded by the
 	// login.
 	usecase.ActionUserFirstLogin: {Kind: usecase.ExemptSystem, Audit: usecase.Audited, Actor: "system:login"},
+	// Background jobs; this one only deletes expired technical records
+	// (docs/adr/0026).
+	usecase.ActionIdempotencyKeyPurge: {Kind: usecase.ExemptSystem, Audit: usecase.NotAudited, Actor: "system:jobs"},
 }
 
 func TestExemptionsAreTheApprovedList(t *testing.T) {

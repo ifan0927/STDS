@@ -22,6 +22,7 @@
 | 操作 | 類別 | 稽核 | 執行者 |
 | --- | --- | --- | --- |
 | `platform.admin.bootstrap` | 系統 | 是 | `system:bootstrap` |
+| `platform.idempotency_key.purge` | 系統 | 否 | `system:jobs` |
 | `platform.login.begin` | 未登入 | 否 | 無 |
 | `platform.login.complete` | 未登入 | 否 | 無 |
 | `platform.login.test` | 未登入 | 否 | 無 |

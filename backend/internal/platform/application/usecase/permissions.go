@@ -94,6 +94,9 @@ const (
 	ActionSessionEnd     Action = "platform.session.end"
 	ActionAdminBootstrap Action = "platform.admin.bootstrap"  // grants the first administrator
 	ActionUserFirstLogin Action = "platform.user.first_login" // a person an administrator added logs in for the first time
+
+	// Background jobs (docs/adr/0026).
+	ActionIdempotencyKeyPurge Action = "platform.idempotency_key.purge" // deletes results past their retention
 )
 
 // ExemptKind says why an operation has no permission check.
@@ -133,6 +136,8 @@ var exemptions = map[Action]Exemption{
 	ActionSessionEnd:     {Kind: ExemptUnauthenticated, Audit: NotAudited},
 	ActionAdminBootstrap: {Kind: ExemptSystem, Audit: Audited, Actor: "system:bootstrap"},
 	ActionUserFirstLogin: {Kind: ExemptSystem, Audit: Audited, Actor: "system:login"},
+
+	ActionIdempotencyKeyPurge: {Kind: ExemptSystem, Audit: NotAudited, Actor: "system:jobs"},
 }
 
 // Allowed reports whether actor may perform action: the action's row is

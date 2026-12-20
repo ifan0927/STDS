@@ -10,6 +10,19 @@ import (
 	"time"
 )
 
+const deleteIdempotencyKeysBefore = `-- name: DeleteIdempotencyKeysBefore :execrows
+DELETE FROM platform_idempotency_key
+WHERE created_at < $1
+`
+
+func (q *Queries) DeleteIdempotencyKeysBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIdempotencyKeysBefore, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findIdempotencyKey = `-- name: FindIdempotencyKey :one
 SELECT action, request_hash, result
 FROM platform_idempotency_key

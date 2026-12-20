@@ -13,3 +13,7 @@ WHERE actor_id = @actor_id AND key = @key;
 -- name: SaveIdempotencyKey :exec
 INSERT INTO platform_idempotency_key (actor_id, key, action, request_hash, result, created_at)
 VALUES (@actor_id, @key, @action, @request_hash, @result, @created_at);
+
+-- name: DeleteIdempotencyKeysBefore :execrows
+DELETE FROM platform_idempotency_key
+WHERE created_at < @cutoff;
