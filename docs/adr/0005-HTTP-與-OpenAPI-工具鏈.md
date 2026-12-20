@@ -1,6 +1,6 @@
 # 0005 HTTP 與 OpenAPI 工具鏈
 
-狀態：**未完成**（CI 已執行 6.9 的產生物比對，尚待依 6.15 驗證清單故意違反「改了合約卻沒重新產生 client」，確認 CI 會擋下）
+狀態：**完成**
 
 > 2026-12-18 補記（人員管理切片）：orval 產生 Angular client 與 zod 結構描述，`make generate` 一併執行，版本釘在 8.54.0。擁有者決定：表單**不在前端以 zod 驗證**，送出後顯示後端回傳的欄位錯誤（domain 的中文訊息），輸入框只以合約產生的長度常數設定 `maxlength`；zod 目前只用於讀取 Problem 回應。MSW mock 暫不產生，需要時再加。
 
@@ -38,3 +38,5 @@ API 合約先行：先寫 OpenAPI，再產生伺服器介面、前端 client、�
   GET /me removed the required property `displayName` from the response with the `200` status
   ```
 - 驗證：6.15 的「改了合約卻沒重新產生 client」故意違反一次。
+
+- 2026-12-20 補記（#67）：在不合併的測試 PR [#71](https://github.com/ifan0927/STDS/pull/71) 的 `c0cb9f6` 驗證（[執行紀錄](https://github.com/ifan0927/STDS/actions/runs/50635674200)）。只改 `listUsers` 的摘要，不重新產生 client。本機 vacuum 與破壞性變更檢查通過。CI 只有快段「產生物一致性」失敗，列出 `frontend/src/app/api/generated/` 下的 `client/platform/platform.service.ts`、`zod/platform/platform.zod.ts` 及後端的 `backend/internal/apigen/apigen.gen.go`。

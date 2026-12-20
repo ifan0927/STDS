@@ -34,3 +34,5 @@
 - 例外測試：宣告的清單必須等於核准清單；建立出來的例外必須與清單一一對應。
 - `internal/platform/application/usecase` 與 `internal/platform/api` 的測試替身有交易語意：交易外的寫入、用錯 context、稽核失敗後仍留下資料都會失敗。
 - 驗證紀錄（2026-12-17）：上述每條規則各停用一次（29 項），樣本測試皆失敗；在真實程式碼各故意違反一次（application 匯出方法、函式欄位、以欄位暴露 store、api 提及 port、api 持有交易、在 server 建立 use case、服務未列入 catalog、兩個 use case 共用操作、稽核宣告不符、矩陣有操作但無 use case、未宣告稽核、未列出的角色、權限檢查一律放行、帶鍵執行略過權限、只在一處新增例外、例外改為不稽核、移除例外但仍建立、以 use case 操作建立例外、檢查 session 時寫入、替身在交易外寫入），測試皆失敗。
+
+- 2026-12-20 補記（#67）：在不合併的測試 PR [#71](https://github.com/ifan0927/STDS/pull/71) 的 `73f7977` 驗證（[執行紀錄](https://github.com/ifan0927/STDS/actions/runs/50635414088)）。在 platform application 新增直接呼叫 `UserStore.UserByID` 的 `ProbeReadUser`，未經框架檢查權限。快段「型別、lint、格式、單元測試」與慢段「全部測試（含整合測試）」的 `TestOperationsStayBehindTheFramework` 均指出只有 `New*` 建構函式可以匯出。
