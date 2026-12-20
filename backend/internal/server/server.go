@@ -70,7 +70,7 @@ func CheckTestLogin(appEnv string, enabled bool) error {
 	if !platformapp.TestLoginCompiled {
 		return errors.New("AUTH_TEST_LOGIN is set but this binary was built without the testlogin tag")
 	}
-	if appEnv != "development" && appEnv != "test" && appEnv != "production" {
+	if appEnv != "development" && appEnv != "test" {
 		return fmt.Errorf("AUTH_TEST_LOGIN is not allowed when APP_ENV is %q", appEnv)
 	}
 	return nil
