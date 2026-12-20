@@ -165,3 +165,5 @@ func envOr(key, fallback string) string {
 	}
 	return fallback
 }
+
+// Review map check, not to be merged.

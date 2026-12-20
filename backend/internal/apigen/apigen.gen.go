@@ -1484,3 +1484,5 @@ func GetSpecJSON() ([]byte, error) {
 func GetSwagger() (*openapi3.T, error) {
 	return GetSpec()
 }
+
+// Review map check, not to be merged.

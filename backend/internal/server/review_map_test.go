@@ -32,7 +32,7 @@ type reviewSample struct {
 	paths           string // space-separated fixtures
 }
 
-// One summary line contains "GROUP N 檔 M 行" per group (additions plus deletions).
+// One summary line contains "GROUP N 檔 M 行" per group (additions plus deletions). (review map check)
 // Use ### GROUP or <details><summary>GROUP</summary> for collapsed groups.
 // Each bullet is "- PATH CATEGORY +N -M" (binary +0 -0), except "- 產生檔 N 檔".
 func checkReviewMap(t *testing.T, out string, samples []reviewSample) {
