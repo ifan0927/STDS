@@ -106,6 +106,7 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
     exit 1
   fi
   classify
+  group=3
   if [[ $add == - ]]; then add=0; del=0; fi
   files[group]=$((files[group] + 1))
   lines[group]=$((lines[group] + add + del))
