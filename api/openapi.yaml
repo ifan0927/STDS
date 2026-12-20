@@ -29,7 +29,7 @@ paths:
     get:
       operationId: listUsers
       tags: [platform]
-      summary: 人員清單
+      summary: 查詢人員清單
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
