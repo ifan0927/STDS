@@ -116,3 +116,4 @@ docker run --rm --init --ipc=host --platform "$platform" \
 	--user "$(id -u):$(id -g)" -e HOME=/tmp -e CI -e E2E_BASE_URL="$base_url" -e E2E_IN_CONTAINER=1 \
 	-v "$root/frontend:/work" -w /work \
 	"$image" node_modules/.bin/playwright test "$@"
+# Review map check, not to be merged.
