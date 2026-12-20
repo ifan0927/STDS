@@ -1,0 +1,22 @@
+# ER 圖
+
+> 本檔由 `make generate` 產生，請勿手動修改。來源：執行所有 migration 後的資料庫結構。
+
+每條線是一個外鍵，線上的文字是外鍵欄位。欄位細節見[資料表說明](tables.md)。
+
+```mermaid
+erDiagram
+    platform_admin_bootstrap
+    platform_audit_log
+    platform_email_outbox
+    platform_google_token
+    platform_idempotency_key
+    platform_session
+    platform_user
+    platform_user_role
+    platform_user ||--o{ platform_admin_bootstrap : "user_id"
+    platform_user ||--o{ platform_email_outbox : "user_id"
+    platform_user ||--o| platform_google_token : "user_id"
+    platform_user ||--o{ platform_session : "user_id"
+    platform_user ||--o{ platform_user_role : "user_id"
+```
