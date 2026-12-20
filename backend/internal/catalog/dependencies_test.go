@@ -54,6 +54,8 @@ func classify(importPath string) (category, string) {
 		switch c := category(parts[2]); c {
 		case catDomain, catApplication, catAPI, catInfrastructure:
 			return c, parts[1]
+		case catContract, catCatalog, catComposition:
+			return "", ""
 		}
 	}
 	return "", ""
@@ -108,7 +110,7 @@ func dependencyFindings(importPath string, deps []string) []string {
 
 func TestEveryPackageIsClassifiedAndDependsOnlyDownward(t *testing.T) {
 	prog := load(t)
-	seen := map[category]bool{}
+	seen := make(map[category]bool)
 	for _, p := range prog.packages {
 		cat, _ := classify(p.ImportPath)
 		seen[cat] = true

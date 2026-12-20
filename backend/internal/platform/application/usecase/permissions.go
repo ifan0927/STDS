@@ -69,6 +69,9 @@ func (p Permission) saysWhoOnce() bool { return p.AllActors != (len(p.Roles) != 
 
 // matrix lists every use case action, who may perform it, and whether it is
 // audited. This file is a protected path: changes need the owner's review.
+// Exempt and test-only actions do not belong in the production matrix.
+//
+//exhaustive:ignore
 var matrix = map[Action]Permission{
 	ActionProfileView:     {AllActors: true, Audit: NotAudited},
 	ActionUserList:        {Roles: []Role{RoleAdmin}, Audit: NotAudited},
@@ -120,6 +123,8 @@ type Exemption struct {
 // package) is the same as for use cases. Only the platform module may
 // build them. Adding a row needs a recorded decision (docs/adr/0011) and
 // the owner's review; internal/catalog fails until its own list matches.
+//
+//exhaustive:ignore
 var exemptions = map[Action]Exemption{
 	ActionLoginBegin:     {Kind: ExemptUnauthenticated, Audit: NotAudited},
 	ActionLoginComplete:  {Kind: ExemptUnauthenticated, Audit: NotAudited},

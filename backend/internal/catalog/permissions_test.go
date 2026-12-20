@@ -88,7 +88,7 @@ func TestPermissionMatrix(t *testing.T) {
 		"Execute": usecase.Probe, "ExecuteIdempotent": usecase.ProbeIdempotent,
 	}
 
-	built := map[usecase.Action]bool{}
+	built := make(map[usecase.Action]bool)
 	for _, d := range operations().UseCases {
 		if built[d.Action] {
 			t.Errorf("action %s is used by more than one use case; give each use case its own action", d.Action)

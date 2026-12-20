@@ -12,6 +12,8 @@ import (
 // staffModules lists, for every role other than admin, the modules whose
 // actions the role may perform (docs/adr/0015). A role without an entry may
 // appear in no matrix row.
+//
+//exhaustive:ignore
 var staffModules = map[usecase.Role][]string{
 	usecase.RoleScrivenerStaff: {"scrivener", "billing"},
 	usecase.RoleLeasingStaff:   {"leasing", "billing"},

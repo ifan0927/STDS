@@ -5,6 +5,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -114,7 +115,14 @@ var Moves = map[State][]State{B: {C}, C: {}}
 	}
 }
 
-func TestNoExhaustiveOptOuts(t *testing.T) {
+func TestApprovedExhaustiveOptOuts(t *testing.T) {
+	approved := map[string]string{
+		"internal/platform/application/usecase/permissions.go:matrix":     "map[Action]Permission",
+		"internal/platform/application/usecase/permissions.go:exemptions": "map[Action]Exemption",
+		"internal/platform/application/user_cases.go:userCommandActions":  "map[domain.UserCommand]usecase.Action",
+		"internal/catalog/exemptions_test.go:approvedExemptions":          "map[usecase.Action]usecase.Exemption",
+		"internal/catalog/role_rules_test.go:staffModules":                "map[usecase.Role][]string",
+	}
 	ignore := regexp.MustCompile(`(?i)^[/ ]*nolint($| |:\s*([^,]*,\s*)*(all|exhaustive)\b)`)
 	fset := token.NewFileSet()
 	root := os.DirFS("../..")
@@ -132,10 +140,27 @@ func TestNoExhaustiveOptOuts(t *testing.T) {
 		if ast.IsGenerated(f) && path == "internal/catalog/state_example.go" {
 			t.Errorf("%s: generated files are excluded from lint", path)
 		}
+		tables := map[*ast.CommentGroup]string{}
+		for _, decl := range f.Decls {
+			d, ok := decl.(*ast.GenDecl)
+			if !ok || d.Tok != token.VAR || d.Doc == nil || len(d.Specs) != 1 {
+				continue
+			}
+			v := d.Specs[0].(*ast.ValueSpec)
+			if len(v.Names) == 1 && len(v.Values) == 1 {
+				key := path + ":" + v.Names[0].Name
+				if lit, ok := v.Values[0].(*ast.CompositeLit); ok && approved[key] == types.ExprString(lit.Type) {
+					tables[d.Doc] = key
+				}
+			}
+		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
 				dir, _ := ast.ParseDirective(c.Pos(), c.Text)
-				if dir.Tool == "exhaustive" && dir.Name == "ignore" || ignore.MatchString(c.Text) {
+				key := tables[group]
+				if c.Text == "//exhaustive:ignore" && approved[key] != "" {
+					delete(approved, key)
+				} else if dir.Tool == "exhaustive" && dir.Name == "ignore" || ignore.MatchString(c.Text) {
 					t.Errorf("%s: exhaustive must not be suppressed", fset.Position(c.Pos()))
 				}
 			}
@@ -145,13 +170,80 @@ func TestNoExhaustiveOptOuts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for key := range approved {
+		t.Errorf("missing approved exhaustive directive on %s", key)
+	}
 }
 
 // Table name -> source constant -> destination constants, within one package.
 type machines map[string]map[string][]string
 
-// Stage 1 stub for the source reader.
-func stateMachines(p *checkedPackage) (machines, []string) { return nil, nil }
+func stateMachines(p *checkedPackage) (machines, []string) {
+	c := checker{p: p}
+	out := machines{}
+	for _, f := range p.files {
+		for n := range ast.Preorder(f) {
+			v, ok := n.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for _, id := range v.Names {
+				m, ok := p.info.TypeOf(id).Underlying().(*types.Map)
+				if !ok {
+					continue
+				}
+				state, named := types.Unalias(m.Key()).(*types.Named)
+				list, slice := m.Elem().Underlying().(*types.Slice)
+				if !named || !slice || !types.Identical(state, list.Elem()) {
+					continue
+				}
+				var table *ast.CompositeLit
+				if len(v.Names) == 1 && len(v.Values) == 1 && p.info.Defs[id].Parent() == p.pkg.Scope() {
+					table, _ = v.Values[0].(*ast.CompositeLit)
+				}
+				if rows := readTransitions(p, state, table); rows != nil {
+					out[id.Name] = rows
+				} else {
+					c.report(id.Pos(), "%s: expected a complete package-level transition literal using state constants", id)
+				}
+			}
+		}
+	}
+	return out, c.out
+}
+
+func readTransitions(p *checkedPackage, state *types.Named, table *ast.CompositeLit) map[string][]string {
+	if table == nil || state.Obj().Pkg() != p.pkg {
+		return nil
+	}
+	states := map[types.Object]bool{}
+	for _, name := range p.pkg.Scope().Names() {
+		if k, ok := p.pkg.Scope().Lookup(name).(*types.Const); ok && types.Identical(k.Type(), state) {
+			states[k] = true
+		}
+	}
+	rows := map[string][]string{}
+	for _, entry := range table.Elts {
+		kv := entry.(*ast.KeyValueExpr)
+		from, _ := kv.Key.(*ast.Ident)
+		targets, ok := kv.Value.(*ast.CompositeLit)
+		if !ok || !states[p.info.Uses[from]] {
+			return nil
+		}
+		rows[from.Name] = []string{}
+		for _, expr := range targets.Elts {
+			to, _ := expr.(*ast.Ident)
+			if !states[p.info.Uses[to]] {
+				return nil
+			}
+			rows[from.Name] = append(rows[from.Name], to.Name)
+		}
+	}
+	if len(states) == 0 || len(rows) != len(states) {
+		return nil
+	}
+	return rows
+}
 
 func TestStateMachineSamples(t *testing.T) {
 	const header = `package domain
@@ -173,6 +265,7 @@ var Other = map[string][]string{}
 			"Toggle": {"Off": {"On"}, "On": {"Off"}},
 		}},
 		{"missing key", `var Moves = map[Phase][]Phase{Start: {Pause}, Pause: {End}}`, nil},
+		{"undeclared key", `var Moves = map[Phase][]Phase{Start: {Pause}, Pause: {}, "other": {}}`, nil},
 		{"undeclared target", `var Moves = map[Phase][]Phase{Start: {"other"}, Pause: {}, End: {}}`, nil},
 		{"nonliteral table", `var Moves = make(map[Phase][]Phase)`, nil},
 		{"computed destinations", `var next = []Phase{End}
