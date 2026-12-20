@@ -22,7 +22,7 @@ SCHEMA_DB_EXEC       = $(if $(SCHEMA_DB_CONTAINER),docker exec -i $(SCHEMA_DB_CO
 SCHEMA_DB_URL       := postgres://stds:stds@localhost:$(SCHEMA_DB_PORT)/$(SCHEMA_DB_NAME)?sslmode=disable
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
-.PHONY: help dev dev-down db-up migrate db-reset check pr-check test test-db test-run generate generate-schema \
+.PHONY: help dev dev-down jobs db-up migrate db-reset check pr-check test test-db test-run generate generate-schema \
 	e2e e2e-update-snapshots e2e-db ui-shots pr-threads
 
 help: ## List targets
@@ -39,6 +39,9 @@ dev: db-up migrate ## Start local DB, backend, and frontend (Ctrl-C stops apps)
 
 dev-down: ## Stop the local DB container (data is kept)
 	$(COMPOSE) down
+
+jobs: db-up migrate ## Run every background job once on the local DB
+	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/jobs
 
 db-up:
 	$(COMPOSE) up -d --wait
