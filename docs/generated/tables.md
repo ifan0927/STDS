@@ -54,6 +54,7 @@
 | `user_id` | `uuid` | 否 |  | 通知所說的人員 |
 | `created_at` | `timestamp with time zone` | 否 |  | 事件發生時間（UTC） |
 | `sent_at` | `timestamp with time zone` | 是 |  | 寄出時間（UTC）；NULL 表示尚未寄出 |
+| `probe` | `text` | 是 |  | 驗證用欄位，不合併 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |

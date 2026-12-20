@@ -172,6 +172,7 @@ CREATE TABLE public.platform_email_outbox (
     user_id uuid NOT NULL,
     created_at timestamp with time zone NOT NULL,
     sent_at timestamp with time zone,
+    probe text,
     CONSTRAINT platform_email_outbox_check CHECK (((sent_at IS NULL) OR (sent_at >= created_at))),
     CONSTRAINT platform_email_outbox_kind_check CHECK ((kind = 'user_first_login'::text))
 );
@@ -217,6 +218,13 @@ COMMENT ON COLUMN public.platform_email_outbox.created_at IS '事件發生時間
 --
 
 COMMENT ON COLUMN public.platform_email_outbox.sent_at IS '寄出時間（UTC）；NULL 表示尚未寄出';
+
+
+--
+-- Name: COLUMN platform_email_outbox.probe; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_email_outbox.probe IS '驗證用欄位，不合併';
 
 
 --

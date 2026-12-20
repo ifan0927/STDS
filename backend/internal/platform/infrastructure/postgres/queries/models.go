@@ -46,6 +46,8 @@ type PlatformEmailOutbox struct {
 	CreatedAt time.Time
 	// 寄出時間（UTC）；NULL 表示尚未寄出
 	SentAt *time.Time
+	// 驗證用欄位，不合併
+	Probe *string
 }
 
 // Google refresh token，用來定期確認 Google 帳號仍有效（帳號停用後登入狀態隨之失效）
