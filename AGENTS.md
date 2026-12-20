@@ -26,7 +26,7 @@ For agents working in this repository. Only what cannot be read from the code or
 
 `.github/CODEOWNERS` is the list: business rules, test files, domain layers, migrations, OpenAPI, the permission matrix, CI and lint settings, dependency manifests, and agent settings (`.claude/`, this file). The reviewer must approve any pull request that touches one.
 
-- Change one only when the item needs it, and list every protected path you changed, with the reason, in the pull request description.
+- Change one only when the item needs it. In the pull request description, give the reason for every file CI lists under 細讀.
 - If implementation turns out to need a change to a test the reviewer already approved, a business rule or a merged migration, stop and report it first.
 - Never edit a merged migration. Add a new one.
 
