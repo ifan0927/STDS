@@ -119,4 +119,6 @@ pr-threads: ## Print unresolved review threads on a pull request
 generate: ## Regenerate all derived files
 	cd backend && go generate ./...
 	cd backend && go tool sqlc generate
+# docs/generated (docs/adr/0023); make check runs the same test to compare.
+	cd backend && go test -run '^TestGeneratedDocuments$$' ./internal/catalog -update
 	cd frontend && npm run generate

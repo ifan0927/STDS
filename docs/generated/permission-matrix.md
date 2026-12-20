@@ -1,0 +1,30 @@
+# 權限矩陣表
+
+> 本檔由 `make generate` 產生，請勿手動修改。來源：`backend/internal/platform/application/usecase/permissions.go`。
+
+## 操作
+
+| 操作 | 可執行角色 | 稽核 |
+| --- | --- | --- |
+| `platform.profile.view` | 所有登入者 | 否 |
+| `platform.role.list` | `admin` | 否 |
+| `platform.user.assign_roles` | `admin` | 是 |
+| `platform.user.create` | `admin` | 是 |
+| `platform.user.deactivate` | `admin` | 是 |
+| `platform.user.list` | `admin` | 否 |
+| `platform.user.update` | `admin` | 是 |
+| `platform.user.view` | `admin` | 否 |
+
+## 例外操作
+
+以下操作不檢查權限。
+
+| 操作 | 類別 | 稽核 | 執行者 |
+| --- | --- | --- | --- |
+| `platform.admin.bootstrap` | 系統 | 是 | `system:bootstrap` |
+| `platform.login.begin` | 未登入 | 否 | 無 |
+| `platform.login.complete` | 未登入 | 否 | 無 |
+| `platform.login.test` | 未登入 | 否 | 無 |
+| `platform.session.end` | 未登入 | 否 | 無 |
+| `platform.session.resolve` | 未登入 | 否 | 無 |
+| `platform.user.first_login` | 系統 | 是 | `system:login` |
