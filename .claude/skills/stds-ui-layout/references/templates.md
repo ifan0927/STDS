@@ -28,7 +28,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 </app-page-frame>
 ```
 
-- `title` is the page's only `<h1>`. `subtitle` is a count or scope, built in the component: `共 ${total} 筆`.
+- `title` is the page's only `<h1>`. `subtitle` is a count or scope. Build a sentence that includes a count in a named function at the top of the page file.
 - `state` comes from `viewStateFor(...)` in `core/view-state.ts`; while it is not `ready` the frame shows it in a panel and the body does not exist.
 - Two or more actions: wrap them in one element so they project together: `<div pageActions nz-flex nzGap="small">…</div>`.
 - The body's direct children are templates: `app-list`, `app-panel`, `app-grid`, `app-form-page`. The frame stacks them 24px apart. Text, alerts and descriptions go inside an `app-panel`.
@@ -235,20 +235,32 @@ This edit form uses two columns.
 `templates/confirm-dialog/` is a service, not a component: the page provides `ConfirmDialog` and imports `NzModalModule`. Never call `NzModalService.confirm` in a page.
 
 ```ts
-@Component({ imports: [NzModalModule, /* … */], providers: [ConfirmDialog], /* … */ })
+const deactivateConsequence = '停用後此人會立即被登出。';
+const deactivateVerb = '停用';
 
-private readonly confirmDialog = inject(ConfirmDialog);
+function deactivateQuestion(displayName: string) {
+  return `確定要停用 ${displayName} 嗎？` as const;
+}
 
-protected confirmDeactivate(user: User): void {
-  this.confirmDialog.open({
-    question: `確定要停用 ${user.displayName} 嗎？`,
-    consequence: '停用後此人會立即被登出。',
-    verb: '停用',
-    destructive: true,
-    request: () => this.api.deactivateUser(user.id),
-    success: `已停用 ${user.displayName}`,
-    done: () => this.users.reload(),
-  });
+function deactivateSuccess(displayName: string) {
+  return `已停用 ${displayName}` as const;
+}
+
+@Component({ imports: [NzModalModule], providers: [ConfirmDialog] })
+export class UserListPage {
+  private readonly confirmDialog = inject(ConfirmDialog);
+
+  protected confirmDeactivate(user: User): void {
+    this.confirmDialog.open({
+      question: deactivateQuestion(user.displayName),
+      consequence: deactivateConsequence,
+      verb: deactivateVerb,
+      destructive: true,
+      request: () => this.api.deactivateUser(user.id),
+      success: deactivateSuccess(user.displayName),
+      done: () => this.users.reload(),
+    });
+  }
 }
 ```
 
@@ -260,20 +272,28 @@ protected confirmDeactivate(user: User): void {
 When a form belongs in a dialog: `feedback.md`, "Page, dialog or drawer". The page provides `DialogForm`, imports `NzModalModule`, and opens a content component:
 
 ```ts
-@Component({ imports: [NzModalModule, /* … */], providers: [DialogForm], /* … */ })
+import { savedMessage } from '../../../core/saved-message';
 
-private readonly dialogForm = inject(DialogForm);
+function assignRolesTitle(displayName: string) {
+  return `指派角色：${displayName}` as const;
+}
 
-protected assignRoles(user: User): void {
-  this.dialogForm.open({
-    title: `指派角色：${user.displayName}`,
-    content: UserRolesDialog,
-    data: { id: user.id },
-    saved: () => {
-      this.message.success('已儲存');
-      this.users.reload();
-    },
-  });
+@Component({ imports: [NzModalModule], providers: [DialogForm] })
+export class UserListPage {
+  private readonly dialogForm = inject(DialogForm);
+
+  protected assignRoles(user: User): void {
+    this.dialogForm.open({
+      title: assignRolesTitle(user.displayName),
+      content: UserRolesDialog,
+      // Only the id: the dialog loads the person afresh (UserRolesDialog).
+      data: { id: user.id },
+      saved: () => {
+        this.message.success(savedMessage);
+        this.users.reload();
+      },
+    });
+  }
 }
 ```
 
