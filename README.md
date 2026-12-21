@@ -49,13 +49,19 @@ STDS 是公司員工處理包租代管與代書業務的內部系統。前端使
 ```sh
 mise install                    # 安裝 mise.toml 指定的工具
 (cd frontend && npm ci)         # 安裝前端相依
-make db-reset                   # 起本機資料庫、跑 migration、載入假資料
+make db-reset                   # 重建本機資料庫、執行 migration（目前尚無假資料）
+test -e .env || install -m 600 .env.example .env
+```
+
+依照 `.env.example` 的註解填妥 `.env`，再啟動服務。
+
+```sh
 make dev                        # 啟動本機資料庫、後端與前端
 ```
 
 - 後端：<http://localhost:8080/healthz>
 - 前端：<http://localhost:4200/>
-- 本機 PostgreSQL：`localhost:55432`（僅供開發）
+- 本機資料庫：`postgres://stds:stds@localhost:55432/stds`（僅供開發）
 
 `make dev` 以 Ctrl-C 停止後端與前端；資料庫容器另以 `make dev-down` 停止，資料保留。
 
@@ -64,14 +70,14 @@ make dev                        # 啟動本機資料庫、後端與前端
 | 指令 | 用途 |
 | --- | --- |
 | `make check` | 每次推送前執行格式、型別、lint 與快速測試。 |
-| `make pr-check` | 每次推送前先執行 `git fetch`，再以本機的 `origin/dev` 為基準檢查已提交的變更。 |
+| `make pr-check` | 每次推送前執行，以本機的 `origin/dev` 為基準檢查已提交的變更。執行前先自行 `git fetch`。 |
 | `make test` | 執行後端與前端測試，含使用全新測試資料庫的整合測試。改動 `backend/` 時須在推送前執行。 |
 | `make e2e` | 使用全新資料庫執行端對端測試與截圖比對。需要 Docker。 |
 | `make generate` | 重新產生所有衍生檔案。需要 Docker。 |
 | `make migrate` | 對本機資料庫套用尚未執行的 migration。 |
 | `make jobs` | 在本機資料庫執行所有背景工作一次。 |
-| `make db-reset` | 重建本機資料庫、執行 migration 並載入假資料。 |
-| `make legacy-sample-import` | 啟動本機 MariaDB 並匯入去識別化樣本，可指定 `LEGACY_SAMPLE` 和 `LEGACY_PORT`。用 `make legacy-sample-remove` 刪除容器與資料。 |
+| `make db-reset` | 重建本機資料庫、執行 migration，有假資料時一併載入。 |
+| `make legacy-sample-import` | 啟動本機 MariaDB 並匯入去識別化樣本（預設 `../stds_old/xoops_db.sql`，可指定 `LEGACY_SAMPLE` 和 `LEGACY_PORT`）。用 `make legacy-sample-remove` 刪除容器與資料。 |
 | `make help` | 列出有說明的 Make 目標。 |
 
 ## 文件
