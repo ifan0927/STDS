@@ -390,6 +390,13 @@ func TestBusinessRuleSamples(t *testing.T) {
 		{"marked with two references", marked, covered + "\nfunc TestLEASE_001_Again(t *testing.T) {}", "rule LEASE-001 has a test: remove the marker"},
 		{"repeated marker without test", "## LEASE-001 租期（尚未實作）（尚未實作）", "", "malformed marker"},
 
+		{"half-width marker without test", "## LEASE-001 租期不可重疊(尚未實作)", "", "malformed marker"},
+		{"repeated marker with test", "## LEASE-001 租期（尚未實作）（尚未實作）", covered, "malformed marker"},
+		{"marked with trailing spaces", "## LEASE-001 租期（尚未實作）  \n", "", ""},
+		{"marked with CRLF", "## LEASE-001 租期（尚未實作）\r\n", "", ""},
+		{"duplicate marked second", doc + marked, covered, "already defined"},
+		{"duplicate marked first", marked + doc, "", "already defined"},
+
 		{"no test", doc, `func TestA(t *testing.T) {}`, "rule LEASE-001 has no test"},
 		{"named outside a test name", doc, `func TestA(t *testing.T) { t.Log("LEASE-001") }
 			func BenchmarkLEASE_001(b *testing.B) { b.Run("LEASE-001", f) }`, "rule LEASE-001 has no test"},
