@@ -10,8 +10,8 @@ import (
 )
 
 // prRuleIDs runs scripts/ci/pr-rule-ids.sh on a pull request description,
-// in a directory whose docs/rules holds one rule per module and text that
-// only looks like rules.
+// in a directory whose docs/rules holds a rule per module, a marked rule,
+// and text that only looks like rules.
 func prRuleIDs(t *testing.T, body string) (string, int) {
 	t.Helper()
 	script, err := filepath.Abs("../../../scripts/ci/pr-rule-ids.sh")
@@ -22,6 +22,7 @@ func prRuleIDs(t *testing.T, body string) (string, int) {
 	for code := range ruleCodes {
 		rules += "\n### " + code + "-001 標題\n"
 	}
+	rules += "\n## LEASE-004 押金（尚未實作）\n"
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "docs", "rules"), 0o700); err != nil {
 		t.Fatal(err)
@@ -61,6 +62,7 @@ func TestPRRuleIDs(t *testing.T) {
 		{"none after a comment", in("<!-- 例如 LEASE-999\n第二行 -->\n無"), ""},
 		{"CRLF from the web editor", strings.ReplaceAll(in("無"), "\n", "\r\n"), ""},
 		{"one rule of every module", in(strings.Join(every, "、")), ""},
+		{"marked rule", in("LEASE-004"), ""},
 		{"list", in("- `LEASE-001`\n* BILL-001, PLAT-001"), ""},
 		{"last section", "## 涉及的規則編號\nLEASE-001", ""},
 		{"comment marker quoted before the section", "用 `<!--` 註解\n" + in("無"), ""},

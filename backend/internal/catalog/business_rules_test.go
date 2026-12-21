@@ -21,6 +21,11 @@ import (
 
 // Business rules and the tests that cover them (docs/adr/0025). A rule is a
 // heading "LEASE-001 <title>" in docs/rules; a Go test refers to it by name.
+// Until implementation, the title ends in （尚未實作） and no test may
+// refer to the rule (docs/adr/0029).
+
+const unimplemented = "尚未實作"
+const ruleMarker = "（" + unimplemented + "）"
 
 // ruleCodes are the rule ID prefixes, one per module.
 var ruleCodes = map[string]string{"PLAT": "platform", "BILL": "billing", "LEASE": "leasing", "SCRIV": "scrivener"}
@@ -39,12 +44,13 @@ var (
 
 type businessRule struct {
 	id, title, file string
+	marked          bool
 	tests           []string // "<package directory>.<test name>", sorted
 }
 
 // trackRules reads the rules from docs and the references to them from
 // tests, both path to content, and returns every rule by ID and every
-// violation of docs/adr/0025.
+// violation of docs/adr/0025 and docs/adr/0029.
 func trackRules(docs, tests map[string]string) (rules []businessRule, problems []string) {
 	report := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	byID := map[string]*businessRule{}
@@ -60,11 +66,12 @@ func trackRules(docs, tests map[string]string) (rules []businessRule, problems [
 				continue
 			}
 			id, title, _ := strings.Cut(h[1], " ")
+			title, marked := strings.CutSuffix(strings.TrimSpace(title), ruleMarker)
 			switch title = strings.TrimSpace(title); {
 			case ruleID.MatchString(id) && title != "" && byID[id] != nil:
 				report("%s: rule %s is already defined in %s; IDs are never reused", at, id, byID[id].file)
 			case ruleID.MatchString(id) && title != "":
-				byID[id] = &businessRule{id: id, title: title, file: file}
+				byID[id] = &businessRule{id: id, title: title, file: file, marked: marked}
 			default:
 				for _, loc := range idLike.FindAllStringIndex(h[1], -1) {
 					if s := h[1][loc[0]:loc[1]]; knownCode.MatchString(s) || loc[0] == 0 && threeDigit.MatchString(s) {
@@ -93,11 +100,17 @@ func trackRules(docs, tests map[string]string) (rules []businessRule, problems [
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(byID)) {
-		if len(byID[id].tests) == 0 {
-			report("%s: rule %s has no test: name one after it, see docs/adr/0025", byID[id].file, id)
+		r := byID[id]
+		switch {
+		case strings.Contains(r.title, unimplemented):
+			report("%s: rule %s: malformed marker: end the title with %s", r.file, id, ruleMarker)
+		case r.marked && len(r.tests) > 0:
+			report("%s: rule %s has a test: remove the marker %s", r.file, id, ruleMarker)
+		case !r.marked && len(r.tests) == 0:
+			report("%s: rule %s has no test: name one after it, see docs/adr/0025", r.file, id)
 		}
-		slices.Sort(byID[id].tests)
-		rules = append(rules, *byID[id])
+		slices.Sort(r.tests)
+		rules = append(rules, *r)
 	}
 	return rules, problems
 }
@@ -292,14 +305,37 @@ func repositoryRules() ([]businessRule, []string) {
 
 func ruleTestsBody() string {
 	rules, _ := repositoryRules() // TestBusinessRules reports the problems
+	return renderRuleTests(rules)
+}
+
+func renderRuleTests(rules []businessRule) string {
 	if len(rules) == 0 {
 		return "目前沒有任何業務規則。\n"
 	}
 	var rows [][]string
 	for _, r := range rules {
-		rows = append(rows, []string{"[" + r.id + "](<../rules/" + r.file + ">)", r.title, strings.Join(r.tests, "\n")})
+		tests := strings.Join(r.tests, "\n")
+		if r.marked {
+			tests = unimplemented
+		}
+		rows = append(rows, []string{"[" + r.id + "](<../rules/" + r.file + ">)", r.title, tests})
 	}
 	return table([]string{"規則", "標題", "測試"}, rows)
+}
+
+func TestRuleTestsTable(t *testing.T) {
+	rules, _ := trackRules(
+		map[string]string{"a.md": "## LEASE-002 押金（尚未實作）\n## LEASE-001 租期不可重疊"},
+		map[string]string{"internal/x/a_test.go": "package x\nfunc TestLEASE_001_NoOverlap(t *testing.T) {}"},
+	)
+	const want = `| 規則 | 標題 | 測試 |
+| --- | --- | --- |
+| [LEASE-001](<../rules/a.md>) | 租期不可重疊 | internal/x.TestLEASE_001_NoOverlap |
+| [LEASE-002](<../rules/a.md>) | 押金 | 尚未實作 |
+`
+	if got := renderRuleTests(rules); got != want {
+		t.Errorf("got:\n%swant:\n%s", got, want)
+	}
 }
 
 func TestBusinessRules(t *testing.T) {
@@ -317,6 +353,7 @@ func TestBusinessRules(t *testing.T) {
 
 func TestBusinessRuleSamples(t *testing.T) {
 	const doc = "# 租賃規則\n\n## 押金與 2 個月\n\n### LEASE-001 租期不可重疊\n\n見 LEASE-009。\n"
+	const marked = "## LEASE-001 租期不可重疊（尚未實作）\n"
 	const covered = `func TestLEASE_001_NoOverlap(t *testing.T) {}`
 	tests := []struct {
 		name, doc, test string
@@ -339,6 +376,26 @@ func TestBusinessRuleSamples(t *testing.T) {
 		{"slice element", doc, `func TestA(t *testing.T) { for _, n := range []string{"LEASE-001"} { t.Run(n, f) } }`, ""},
 		{"unrelated numbers", doc, covered + `
 			func TestSHA_1(t *testing.T) { t.Run("ISO-8601 dates", f); t.Run("lease 2", f) }`, ""},
+
+		{"marked without test", marked, "", ""},
+		{"marked with function", marked, covered, "remove the marker"},
+		{"marked with subtest", marked, `func TestA(t *testing.T) { t.Run("LEASE-001 overlap", f) }`, "remove the marker"},
+		{"body only", "## LEASE-001 租期不可重疊\n\n（尚未實作）", "", "rule LEASE-001 has no test"},
+		{"covered then marked", "## LEASE-001 租期不可重疊\n## LEASE-002 押金（尚未實作）", covered, ""},
+		{"marked then uncovered", marked + "## LEASE-002 押金", "", "rule LEASE-002 has no test"},
+		{"marker without title", "## LEASE-001 （尚未實作）", "", "three digits"},
+		{"half-width marker", "## LEASE-001 租期不可重疊(尚未實作)", covered, "malformed marker"},
+		{"marker before end", "## LEASE-001 租期（尚未實作）不可重疊", covered, "malformed marker"},
+
+		{"marked with two references", marked, covered + "\nfunc TestLEASE_001_Again(t *testing.T) {}", "rule LEASE-001 has a test: remove the marker"},
+		{"repeated marker without test", "## LEASE-001 租期（尚未實作）（尚未實作）", "", "malformed marker"},
+
+		{"half-width marker without test", "## LEASE-001 租期不可重疊(尚未實作)", "", "malformed marker"},
+		{"repeated marker with test", "## LEASE-001 租期（尚未實作）（尚未實作）", covered, "malformed marker"},
+		{"marked with trailing spaces", "## LEASE-001 租期（尚未實作）  \n", "", ""},
+		{"marked with CRLF", "## LEASE-001 租期（尚未實作）\r\n", "", ""},
+		{"duplicate marked second", doc + marked, covered, "already defined"},
+		{"duplicate marked first", marked + doc, "", "already defined"},
 
 		{"no test", doc, `func TestA(t *testing.T) {}`, "rule LEASE-001 has no test"},
 		{"named outside a test name", doc, `func TestA(t *testing.T) { t.Log("LEASE-001") }
