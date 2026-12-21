@@ -20,6 +20,7 @@ check_sample() {
   marker="-- STDS de-identified sample, $version PASSED"
   local expected="First line must be: $marker"
   [[ -f $file ]] || fail "Sample file not found. $expected"
+  [[ -r $file ]] || fail "Cannot read sample file. $expected"
   [[ -s $file ]] || fail "Empty sample file. $expected"
   # Compare bytes, including any embedded NUL, without echoing the input.
   perl -e '$_ = <STDIN>; s/\r?\n?\z//; exit($_ ne $ARGV[0])' -- "$marker" < "$file" ||
