@@ -29,6 +29,16 @@ Use this process only when the issue's tier is `hard`, it lists rule IDs, and it
 
 Reconsider this process at the retrospective at the end of each feature block.
 
+## Prototype walkthrough
+
+For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-HTTP-與-OpenAPI-工具鏈.md) in stages as an exception to "in one go" above.
+
+1. Build the prototype with real pages and fixed data. Run the checks required under Commands before pushing. During the walkthrough you may push to the draft PR even if checks fail.
+2. Push and open a draft PR. Report local results in the PR description and add CI results when available. List every failed check and any checks skipped because an earlier step failed.
+3. Stop and wait for the human reviewer (the repository owner) to walk through the prototype. Only the owner can declare the walkthrough passed. Do not write the OpenAPI contract before then.
+4. Once it passes, stop and wait for the same story's backend PR to merge with the contract and implementation.
+5. Resume the same draft PR, connect the generated client and remove the walkthrough data. All checks must pass before you mark the PR ready for review.
+
 ## Commands
 
 - Run `make check` and `make pr-check` before pushing.
