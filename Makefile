@@ -5,6 +5,8 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 COMPOSE      := docker compose -f deploy/compose.dev.yaml
+LEGACY_SAMPLE ?= ../stds_old/xoops_db.sql
+LEGACY_PORT   ?= 53306
 DB_USER      := stds
 DB_NAME      := stds
 DATABASE_URL ?= postgres://stds:stds@localhost:55432/stds?sslmode=disable
@@ -23,7 +25,7 @@ SCHEMA_DB_URL       := postgres://stds:stds@localhost:$(SCHEMA_DB_PORT)/$(SCHEMA
 GOOSE        := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .PHONY: help dev dev-down jobs db-up migrate db-reset check pr-check test test-db test-run generate generate-schema \
-	e2e e2e-update-snapshots e2e-db ui-shots pr-threads
+	e2e e2e-update-snapshots e2e-db ui-shots pr-threads legacy-sample-import legacy-sample-remove
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-22s %s\n", $$1, $$2}'
@@ -42,6 +44,12 @@ dev-down: ## Stop the local DB container (data is kept)
 
 jobs: db-up migrate ## Run every background job once on the local DB
 	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/jobs
+
+legacy-sample-import: ## Start local MariaDB and import LEGACY_SAMPLE on LEGACY_PORT
+	scripts/legacy/sample-db.sh import "$(LEGACY_SAMPLE)" "$(LEGACY_PORT)"
+
+legacy-sample-remove: ## Remove the local legacy MariaDB container and its data
+	scripts/legacy/sample-db.sh remove
 
 db-up:
 	$(COMPOSE) up -d --wait

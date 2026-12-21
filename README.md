@@ -33,6 +33,7 @@ make dev                        # 啟動後端與前端
 | `make migrate` | 對本機資料庫套用尚未執行的 migration。 |
 | `make jobs` | 在本機資料庫執行所有背景工作一次。 |
 | `make db-reset` | 重建本機資料庫並載入假資料。 |
+| `make legacy-sample-import` | 啟動本機 MariaDB 並匯入去識別化樣本（預設 `../stds_old/xoops_db.sql`，可指定 `LEGACY_SAMPLE` 和 `LEGACY_PORT`）。用 `make legacy-sample-remove` 刪除容器與資料。 |
 | `make help` | 列出所有指令。 |
 
 ## 文件
