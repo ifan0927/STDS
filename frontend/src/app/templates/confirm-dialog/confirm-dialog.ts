@@ -46,18 +46,29 @@ export interface ConfirmDialogOptions<Verb extends string> {
  * what to ask and what to send. Provide it on the page, which also
  * imports NzModalModule (that is where NzModalService comes from):
  *
- *   @Component({ imports: [NzModalModule, ...], providers: [ConfirmDialog], ... })
+ *   const deactivateConsequence = '停用後此人會立即被登出。';
+ *   const deactivateVerb = '停用';
+ *
+ *   function deactivateQuestion(name: string) {
+ *     return `確定要停用 ${name} 嗎？` as const;
+ *   }
+ *
+ *   function deactivateSuccess(name: string) {
+ *     return `已停用 ${name}` as const;
+ *   }
+ *
+ *   @Component({ imports: [NzModalModule], providers: [ConfirmDialog] })
  *   export class ThingListPage {
  *     private readonly confirmDialog = inject(ConfirmDialog);
  *
  *     protected confirmDeactivate(thing: Thing): void {
  *       this.confirmDialog.open({
- *         question: `確定要停用 ${thing.name} 嗎？`,
- *         consequence: '停用後此人會立即被登出。',
- *         verb: '停用',
+ *         question: deactivateQuestion(thing.name),
+ *         consequence: deactivateConsequence,
+ *         verb: deactivateVerb,
  *         destructive: true,
  *         request: () => this.api.deactivateThing(thing.id),
- *         success: `已停用 ${thing.name}`,
+ *         success: deactivateSuccess(thing.name),
  *         done: () => this.things.reload(),
  *       });
  *     }

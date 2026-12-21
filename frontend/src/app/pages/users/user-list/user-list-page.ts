@@ -18,6 +18,7 @@ import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform
 import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime } from '../../../core/format';
 import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-query';
+import { savedMessage } from '../../../core/saved-message';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
 import { FilterWidth } from '../../../templates/list/filter-width';
@@ -38,6 +39,23 @@ import { userStatusColors, userStatusLabels } from './user-status-labels';
 
 /** The columns the backend can sort by (the contract's `sort` values, without `-`). */
 type SortColumn = 'displayName' | 'email' | 'createdAt';
+
+const allStatusesLabel = '全部';
+const roleSeparator = '、';
+const deactivateConsequence = '停用後此人會立即被登出。';
+const deactivateVerb = '停用';
+
+function deactivateQuestion(displayName: string) {
+  return `確定要停用 ${displayName} 嗎？` as const;
+}
+
+function deactivateSuccess(displayName: string) {
+  return `已停用 ${displayName}` as const;
+}
+
+function assignRolesTitle(displayName: string) {
+  return `指派角色：${displayName}` as const;
+}
 
 /**
  * 人員管理: one page of people, with search, a status filter, sorting, and
@@ -112,7 +130,7 @@ export class UserListPage {
   protected readonly statusColors = userStatusColors;
   // The status filter: 全部 (no filter, '') and each status.
   protected readonly statusOptions: NzSegmentedOption[] = [
-    { label: '全部', value: '' },
+    { label: allStatusesLabel, value: '' },
     ...Object.entries(userStatusLabels).map(([value, label]) => ({ label, value })),
   ];
   // Sortable headers switch between these two; see sortBy.
@@ -140,7 +158,7 @@ export class UserListPage {
 
   /** Role names from GET /roles; the codes until the names arrive. */
   protected rolesOf(user: User): string {
-    return user.roles.map((code) => this.roleNames()?.get(code) ?? code).join('、');
+    return user.roles.map((code) => this.roleNames()?.get(code) ?? code).join(roleSeparator);
   }
 
   protected sortOrder(column: SortColumn): 'ascend' | 'descend' | null {
@@ -176,12 +194,12 @@ export class UserListPage {
 
   protected confirmDeactivate(user: User): void {
     this.confirmDialog.open({
-      question: `確定要停用 ${user.displayName} 嗎？`,
-      consequence: '停用後此人會立即被登出。',
-      verb: '停用',
+      question: deactivateQuestion(user.displayName),
+      consequence: deactivateConsequence,
+      verb: deactivateVerb,
       destructive: true,
       request: () => this.api.deactivateUser(user.id),
-      success: `已停用 ${user.displayName}`,
+      success: deactivateSuccess(user.displayName),
       done: () => this.users.reload(),
     });
   }
@@ -189,12 +207,12 @@ export class UserListPage {
   /** 指派角色 in a dialog; after a save the list reloads in place, with its query. */
   protected assignRoles(user: User): void {
     this.dialogForm.open({
-      title: `指派角色：${user.displayName}`,
+      title: assignRolesTitle(user.displayName),
       content: UserRolesDialog,
       // Only the id: the dialog loads the person afresh (UserRolesDialog).
       data: { id: user.id },
       saved: () => {
-        this.message.success('已儲存');
+        this.message.success(savedMessage);
         this.users.reload();
       },
     });

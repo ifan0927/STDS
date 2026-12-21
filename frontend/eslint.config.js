@@ -5,7 +5,7 @@ const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
 
 // Project rules from .claude/skills/stds-ui-layout/SKILL.md ("Project rules")
-// that lint can see. CSS, file layout and screen copy are checked by
+// that lint can see. CSS, file layout and screen copy patterns are checked by
 // scripts/check-ui-rules.mjs instead. Each message says what to do instead.
 // ESLint replaces (does not merge) a rule's options when a later block sets
 // the same rule, so the option lists are built from these pieces.
@@ -71,6 +71,14 @@ const feedbackSyntax = [
     message: 'Use NzMessageService for action feedback or nz-alert for form errors.',
   },
 ];
+
+const pageFiles = ['src/app/pages/**/*.ts', 'src/app/layout/**/*.ts'];
+const pageSyntax = [...formatSyntax, componentStyleSyntax, ...feedbackSyntax];
+const chineseText = /[\p{Script=Han}\u3000-\u303f\uff01-\uff60]/u;
+const screenTextSyntax = {
+  selector: `ClassBody Literal[value=${chineseText}], ClassBody TemplateElement[value.cooked=${chineseText}]`,
+  message: 'Move screen text to a named constant or a named function at the top of the file.',
+};
 
 const replacements = new Map([
   ['nz-table', 'app-list'],
@@ -202,10 +210,13 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['src/app/pages/**/*.ts', 'src/app/layout/**/*.ts'],
-    rules: {
-      'no-restricted-syntax': ['error', ...formatSyntax, componentStyleSyntax, ...feedbackSyntax],
-    },
+    files: pageFiles,
+    rules: { 'no-restricted-syntax': ['error', ...pageSyntax] },
+  },
+  {
+    files: pageFiles,
+    ignores: ['**/*.spec.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...pageSyntax, screenTextSyntax] },
   },
   // Tests drive HTTP through HttpClient and HttpTestingController, and may be long.
   {

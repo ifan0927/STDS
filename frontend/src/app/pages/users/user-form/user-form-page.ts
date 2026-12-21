@@ -19,6 +19,7 @@ import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { checkedPathParam } from '../../../core/path-param';
 import { serverErrors } from '../../../core/problem';
+import { savedMessage } from '../../../core/saved-message';
 import { viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
@@ -44,6 +45,9 @@ const createUserRefusals = [
 
 // An address whose id the contract does not accept: never sent (core/path-param.ts).
 const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
+
+const creationRecoveryDescription =
+  '伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。';
 
 /**
  * 新增人員 (/users/new) and 編輯人員 (/users/:id/edit). The backend checks
@@ -174,14 +178,13 @@ export class UserFormPage {
   }
 
   protected readonly creationRecovery = {
-    description:
-      '伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。',
+    description: creationRecoveryDescription,
     saved: () => this.saved(),
   };
 
   /** After a save: a short message, and back to the list as it was. */
   private saved(): void {
-    this.message.success('已儲存');
+    this.message.success(savedMessage);
     // The list passed its query parameters along.
     void this.router.navigate(['/users'], { queryParamsHandling: 'preserve' });
   }

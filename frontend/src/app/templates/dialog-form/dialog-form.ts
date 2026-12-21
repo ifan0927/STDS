@@ -63,7 +63,7 @@ export interface DialogFormOptions<Data, Result> {
   data: Data;
   /**
    * The page's continuation after a save: the short message and what to
-   * reload (feedback.md), e.g. `message.success('已儲存')` and the list's
+   * reload (feedback.md), e.g. `message.success(savedMessage)` and the list's
    * reload(). Not called when the dialog closes without a save.
    */
   saved: (result: Result) => void;
@@ -75,17 +75,23 @@ export interface DialogFormOptions<Data, Result> {
  * returns to exactly where they were). Provide it on the page, which also
  * imports NzModalModule (that is where NzModalService comes from):
  *
- *   @Component({ imports: [NzModalModule, ...], providers: [DialogForm], ... })
+ *   import { savedMessage } from '../../../core/saved-message';
+ *
+ *   function editNoteTitle(name: string) {
+ *     return `改備註：${name}` as const;
+ *   }
+ *
+ *   @Component({ imports: [NzModalModule], providers: [DialogForm] })
  *   export class ThingListPage {
  *     private readonly dialogForm = inject(DialogForm);
  *
  *     protected editNote(thing: Thing): void {
  *       this.dialogForm.open({
- *         title: `改備註：${thing.name}`,
+ *         title: editNoteTitle(thing.name),
  *         content: ThingNoteDialog,
  *         data: thing,
  *         saved: () => {
- *           this.message.success('已儲存');
+ *           this.message.success(savedMessage);
  *           this.things.reload();
  *         },
  *       });
