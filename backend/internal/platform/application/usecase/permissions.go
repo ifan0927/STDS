@@ -12,11 +12,11 @@ type Role string
 // Action names one operation: "<module>.<resource>.<verb>".
 type Action string
 
-// Roles (docs/adr/0015). A person may hold several, or none.
+// Roles (docs/adr/0015 and docs/adr/0028). A person may hold several, or none.
 const (
 	RoleAdmin          Role = "admin"           // every action
-	RoleScrivenerStaff Role = "scrivener_staff" // scrivener and billing modules
-	RoleLeasingStaff   Role = "leasing_staff"   // leasing and billing modules
+	RoleScrivenerStaff Role = "scrivener_staff" // scrivener module
+	RoleLeasingStaff   Role = "leasing_staff"   // leasing module
 )
 
 // roles lists every role that can be assigned. The matrix may only name
