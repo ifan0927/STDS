@@ -19,10 +19,10 @@ For agents working in this repository. Only what cannot be read from the code or
 
 ## Tests first for hard backend issues
 
-Use this process only when the issue's tier is `hard`, it lists rule IDs, and it involves backend work. Do every other issue in one go.
+Use this process only when the issue's tier is `hard`, it lists rule IDs, and it is a backend issue. Do every other issue in one go.
 
-1. Commit only the tests. Run the checks required under Commands before pushing. Failures are expected on this tests-only push.
-2. Push and open a draft PR. Report the check results in the PR description, listing every failed check.
+1. Commit only the tests. Run the checks required under Commands before pushing. Only failures caused by the missing implementation are expected on this tests-only push.
+2. Push and open a draft PR. Report local results in the PR description and add CI results when available. List every failed check and any checks skipped because an earlier step failed.
 3. Stop and wait for the human reviewer (the repository owner) to review the tests. Only the owner can approve them. Start implementation only after approval.
 4. If an approved test needs to change, follow the stop-and-report rule under Protected paths.
 5. All checks must pass before you mark the PR ready for review.
