@@ -58,19 +58,20 @@ export interface FormSubmissionOptions<Resent> {
  * follows, in one place. Create one per form in a field initializer (it
  * needs an injection context), after the fields its options read:
  *
- *   protected readonly submission = new FormSubmission({
- *     record: this.id,
- *     form: this.form,
- *     canSave: this.canSave,
- *     applyEditable: (editable) => setEditable(this.form, editable),
- *   });
+ *   import { savedMessage } from '../../../core/saved-message';
  *
- *   protected save(): void {
- *     const body = this.form.getRawValue();
- *     this.submission.send(() => this.api.update(id, body), () => {
- *       this.message.success('已儲存');
- *       void this.router.navigate(['/things']);
+ *   export class ThingFormPage {
+ *     protected readonly submission = new FormSubmission({
+ *       record: this.id, form: this.form, canSave: this.canSave,
+ *       applyEditable: (editable) => setEditable(this.form, editable),
  *     });
+ *     protected save(): void {
+ *       const body = this.form.getRawValue();
+ *       this.submission.send(() => this.api.update(this.id(), body), () => {
+ *         this.message.success(savedMessage);
+ *         void this.router.navigate(['/things']);
+ *       });
+ *     }
  *   }
  *
  * The template shows `submission.saving()` on the button (loading and
