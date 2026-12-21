@@ -65,7 +65,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 
 | Split | Spans | Typical use |
 |---|---|---|
-| Halves | 12 + 12 | 兩份相關摘要 |
+| Halves | 12 + 12 | two related summaries |
 | One third, two thirds | 8 + 16 | a list to pick from on the left, the picked record on the right |
 | Thirds | 8 + 8 + 8 | three parties or three related records |
 | One quarter, three quarters | 6 + 18 | a short navigation list beside a wide table |
@@ -120,8 +120,9 @@ A column squeezed until Chinese text stands one character per line means a missi
 
 ## Forms (`templates/form-page/`)
 
-- 擁有者於 2026-12-21 決定一頁一個表單、一次儲存。所有段落共用 `app-form-page` 的面板，用 `app-form-section` 放小標題（16px、字重 500、下距 16px）。欄位保留原有下距 24px。
-- `*appFormFields` 裡放欄位。範本採直式標籤，預設單欄 640px，約八個欄位以內適用。長表單設 `[columns]="2"`，總寬 960px，用 `nz-row [nzGutter]="24"` 排兩個 `nz-col [nzSpan]="12"`，長文字跨 24 格。格線只排欄位，禁止巢狀面板。
+- The owner decided on 2026-12-21 that each page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
+- Put fields in `*appFormFields`. The template uses `nz-form` with `nzLayout="vertical"` for labels above fields. Chinese labels vary from two to eight characters, so side labels can misalign or waste width.
+- The default width is 640px of fields for up to about eight fields in one column. For longer forms, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
 - Order in a two-column form: read row by row, related fields side by side (起日/迄日, 縣市/區).
 - Field size follows content where it matters: an amount or date field need not fill its column, but do not hand-tune widths in pages; put such fields in a 12-column and accept the width.
 - Required mark and colon: ng-zorro's. Hints under a field: `nzExtra`, one sentence.
@@ -153,7 +154,7 @@ Every screen is shot in each state it can be in. A state that looks broken (text
 Special layouts are built from the grid, panels and ng-zorro parts inside panels; ask before inventing a new template for a one-off.
 
 - List on the left, record on the right: `app-grid` with spans 8 and 16, one panel in each.
-- 唯讀詳情可用多個具標題的面板直排或放在格線中。切換顯示不同段落時，在同一面板內用 `nz-tabs`。
+- Sections of one read-only record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
 - Totals of a ledger: a summary row at the end of the table, right-aligned like the column, not statistic cards above it.
 - A small table inside a panel (a record's payments): there is no template for it yet. `app-list` is for a page's main, URL-paged list. Ask before using a bare `nz-table`; when one is allowed it takes `nzSize="middle"`, `nzTableLayout="fixed"` and the column rules above.
 - Steps, in-cell editing, rich text and uploads are out of scope for now.

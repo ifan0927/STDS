@@ -23,11 +23,11 @@ For ADRs 0004 and 0019, `make check` runs these checks in `frontend/` alongside 
 
 - `scripts/check-dependencies.mjs` checks direct dependencies in `package.json`, including npm aliases, against lists of other UI libraries, state libraries and extra HTTP clients.
 - ESLint (`eslint.config.js`) checks explicit `any`, selector prefixes and template accessibility. In hand-written `src/` code it restricts formatter imports and calls (`toLocale*String` and `Intl` calls or access outside `core/format.ts`). Outside specs it also restricts `HttpClient` imports, `fetch`, `XMLHttpRequest`, `window.fetch` and `globalThis.fetch`, and limits TypeScript files to 250 lines.
-- In pages and layout, ESLint bans component styles, inline styles, `NzModalService` and `NzNotificationService`. It requires replacements for `nz-table`, `nz-card`, `nz-layout`, `nz-header` and `nz-popconfirm`. 在 `form` 或 `app-form-page` 內才可用 `nz-row`、`nz-col`。兩種表單、帶有 `nz-form` 或 `formGroup` 的元素及 `nz-flex` 內都禁止放入 `app-panel`、`app-list`、`app-grid` 或 `app-form-page`。`app-panel` 內也禁止放入 `app-form-page`。
+- In pages and layout, ESLint bans component styles, inline styles, `NzModalService` and `NzNotificationService`. It requires replacements for `nz-table`, `nz-card`, `nz-layout`, `nz-header` and `nz-popconfirm`. It rejects `nz-row` and `nz-col` outside `form` or `app-form-page`. It rejects `app-panel`, `app-list`, `app-grid` and `app-form-page` anywhere inside either form or an element with `nz-form`, `formGroup` or `nz-flex`. It also rejects `app-form-page` inside `app-panel`.
 - `scripts/check-ui-rules.mjs` rejects style files in pages and layout, global CSS in `src/styles.css`, and CSS colour patterns, `::ng-deep`, `.ant-*` and `!important` in app style files (`.css`, `.scss`, `.less`) and `src/styles.css`. It scans hand-written `src/app/` TypeScript strings and HTML for colour codes and functions, checks hash-prefixed `nzColor` in HTML, and flags screen copy patterns. It checks page location, recognized route imports, matching HTML files and the outer `app-page-frame` (login and pending are exempt from the frame).
 - `node --test scripts/*.test.mjs` runs violating samples against the real ESLint config and scripts and checks the expected diagnostics. It also checks that both scripts pass silently on clean fixtures.
 
-人工確認同一頁只有一個 `app-form-page`。若範本宣告在表單外、卻在表單內顯示，也要檢查展開後是否有巢狀面板。ESLint 只看宣告處的祖先元素。
+Check manually that each form page has only one `app-form-page`. For a template declared outside a form but rendered inside it, check the rendered form for nested panels. ESLint only sees the ancestors at the declaration.
 
 Check named colours manually in inline styles, `nzColor` and CSS. In `templates/`, inspect component `styles` for `::ng-deep`, `.ant-*` and `!important`. The TypeScript string scan still checks colour codes and functions there.
 
@@ -114,7 +114,7 @@ find frontend/src/app -name '*.ts' -not -path '*/generated/*' -not -name '*.spec
 - Page header: `<h1>` 20px/600, line-height 32px, margin 0; actions vertically centred on it; one primary button per screen.
 - Lists: `nz-table` size `middle`, fixed layout; short columns get `nzWidth`, one or two columns flex; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
 - Filters: one row that wraps; fixed widths (160/240/320); never a full-width search box.
-- 表單頁用一個 `app-form-page` 一次儲存，分段用 `app-form-section`。標籤在欄位上方，單欄 640px、雙欄共 960px。面板與按鈕靠左，主要按鈕在前。
+- Forms: labels above fields; the panel is only as wide as the form (640px of fields in one column, 960px in two) and sits at the left; buttons left, primary first. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.
 - One accent (indigo `#3461c9`) for the primary button, links, the selected menu entry and focus; everything else neutral. Surfaces are a soft white on a slightly darker page, each outlined by one hairline; no shadows.
 - The frame is light: sider and top bar in the surface colour; no dark surfaces.
 - One mechanism per message: success as a short message, field errors under the field, request errors in an alert above the form, confirmation in a dialog. Create and edit on pages; a dialog only for a small edit of up to four fields.

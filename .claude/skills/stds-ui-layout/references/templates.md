@@ -7,7 +7,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/shell/` | `app-shell` | sider, header, content padding |
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
-| `templates/form-page/` | `app-form-page`、`*appFormFields`、`app-form-section` | 表單面板、提示、小標題與按鈕 |
+| `templates/form-page/` | `app-form-page`, `*appFormFields`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
@@ -31,7 +31,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 - `title` is the page's only `<h1>`. `subtitle` is a count or scope, built in the component: `共 ${total} 筆`.
 - `state` comes from `viewStateFor(...)` in `core/view-state.ts`; while it is not `ready` the frame shows it in a panel and the body does not exist.
 - Two or more actions: wrap them in one element so they project together: `<div pageActions nz-flex nzGap="small">…</div>`.
-- 頁框內容直接放 `app-list`、`app-panel`、`app-grid` 或 `app-form-page`，間隔 24px。文字、提示與說明放在面板內。
+- The body's direct children are templates: `app-list`, `app-panel`, `app-grid`, `app-form-page`. The frame stacks them 24px apart. Text, alerts and descriptions go inside an `app-panel`.
 
 ## Panel
 
@@ -190,19 +190,19 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 
 ## Forms
 
-在 `*appPageBody` 放一個 `app-form-page`。欄位與小標都要放在同一個 `*appFormFields` 裡，旁邊的內容不會顯示。頁面元件的 `imports` 要包含下列項目。
+Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. Content beside the slot does not appear. Include the following in the page component's `imports`.
 
-- 頁框用 `PageFrame`、`PageBody`，表單用 `FormPage`、`FormFields`，分段時加 `FormSection`。
-- 頁面也要匯入 `ReactiveFormsModule`。`[formGroup]` 在範本裡，頁面漏匯入仍能編譯，但 `formControlName` 只會是普通屬性，輸入的值不會傳到表單。
-- 欄位元件與輸入框用 `NzFormModule`、`NzInputModule`。預設單欄，雙欄再加 `NzGridModule`。
+- Import `PageFrame` and `PageBody` for the frame, `FormPage` and `FormFields` for the form, and `FormSection` for section headings.
+- Import `ReactiveFormsModule` on the page too. Since `[formGroup]` is in the template, the page compiles without this import, but `formControlName` is then just an attribute and the values typed never reach the form.
+- Import `NzFormModule` and `NzInputModule` for form items and inputs. The default is one column. For two columns, add `NzGridModule`.
 
-以下是雙欄編輯頁的表單。
+This edit form uses two columns.
 
 ```html
 <app-form-page [form]="form" [submission]="submission" [canSave]="canSave()"
   listLink="/leases" [columns]="2" [recovery]="null" (save)="save()">
   <ng-container *appFormFields>
-    <app-form-section>期間</app-form-section>
+    <app-form-section>…</app-form-section>
     <div nz-row [nzGutter]="24">
       <div nz-col [nzSpan]="12">
         <nz-form-item>
@@ -214,7 +214,7 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
       </div>
       <div nz-col [nzSpan]="12">…</div>
     </div>
-    <app-form-section>其他資料</app-form-section>
+    <app-form-section>…</app-form-section>
     <div nz-row [nzGutter]="24">
       <div nz-col [nzSpan]="24">
         <nz-form-item>
@@ -227,8 +227,8 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 </app-form-page>
 ```
 
-- 頁面建立 `FormSubmission`，用同一組 `form` 和 `canSave`。欄位照用 `formControlName`、`nzErrorTip`。儲存時呼叫 `submission.send(...)`。範本管理面板、提示和按鈕，唯讀時只留返回連結，保留清單查詢參數。
-- `recovery` 必填。只做 PUT 的頁面明確傳 `null`。新增頁傳入 `{ description, saved }`，前者說明哪筆資料可能已新增及兩種處理方式，後者接收重送成功的結果。範本依 `submission.outcomeUnknown()` 切換警告與重送按鈕，按下時呼叫 `submission.resend(saved)`。鎖定和重送規則見 `core/form-submission.ts`，實例見 `pages/users/user-form/`。
+- The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and buttons. On a read-only form only the link back remains. It preserves the list query parameters.
+- `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
 
 ## Confirm
 
