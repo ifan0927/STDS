@@ -292,6 +292,10 @@ func repositoryRules() ([]businessRule, []string) {
 
 func ruleTestsBody() string {
 	rules, _ := repositoryRules() // TestBusinessRules reports the problems
+	return renderRuleTests(rules)
+}
+
+func renderRuleTests(rules []businessRule) string {
 	if len(rules) == 0 {
 		return "目前沒有任何業務規則。\n"
 	}
@@ -300,6 +304,21 @@ func ruleTestsBody() string {
 		rows = append(rows, []string{"[" + r.id + "](<../rules/" + r.file + ">)", r.title, strings.Join(r.tests, "\n")})
 	}
 	return table([]string{"規則", "標題", "測試"}, rows)
+}
+
+func TestRuleTestsTable(t *testing.T) {
+	rules, _ := trackRules(
+		map[string]string{"a.md": "## LEASE-002 押金（尚未實作）\n## LEASE-001 租期不可重疊"},
+		map[string]string{"internal/x/a_test.go": "package x\nfunc TestLEASE_001_NoOverlap(t *testing.T) {}"},
+	)
+	const want = `| 規則 | 標題 | 測試 |
+| --- | --- | --- |
+| [LEASE-001](<../rules/a.md>) | 租期不可重疊 | internal/x.TestLEASE_001_NoOverlap |
+| [LEASE-002](<../rules/a.md>) | 押金 | 尚未實作 |
+`
+	if got := renderRuleTests(rules); got != want {
+		t.Errorf("got:\n%swant:\n%s", got, want)
+	}
 }
 
 func TestBusinessRules(t *testing.T) {
@@ -317,6 +336,7 @@ func TestBusinessRules(t *testing.T) {
 
 func TestBusinessRuleSamples(t *testing.T) {
 	const doc = "# 租賃規則\n\n## 押金與 2 個月\n\n### LEASE-001 租期不可重疊\n\n見 LEASE-009。\n"
+	const marked = "## LEASE-001 租期不可重疊（尚未實作）\n"
 	const covered = `func TestLEASE_001_NoOverlap(t *testing.T) {}`
 	tests := []struct {
 		name, doc, test string
@@ -339,6 +359,16 @@ func TestBusinessRuleSamples(t *testing.T) {
 		{"slice element", doc, `func TestA(t *testing.T) { for _, n := range []string{"LEASE-001"} { t.Run(n, f) } }`, ""},
 		{"unrelated numbers", doc, covered + `
 			func TestSHA_1(t *testing.T) { t.Run("ISO-8601 dates", f); t.Run("lease 2", f) }`, ""},
+
+		{"marked without test", marked, "", ""},
+		{"marked with function", marked, covered, "remove the marker"},
+		{"marked with subtest", marked, `func TestA(t *testing.T) { t.Run("LEASE-001 overlap", f) }`, "remove the marker"},
+		{"body only", "## LEASE-001 租期不可重疊\n\n（尚未實作）", "", "rule LEASE-001 has no test"},
+		{"covered then marked", "## LEASE-001 租期不可重疊\n## LEASE-002 押金（尚未實作）", covered, ""},
+		{"marked then uncovered", marked + "## LEASE-002 押金", "", "rule LEASE-002 has no test"},
+		{"marker without title", "## LEASE-001 （尚未實作）", "", "three digits"},
+		{"half-width marker", "## LEASE-001 租期不可重疊(尚未實作)", covered, "malformed marker"},
+		{"marker before end", "## LEASE-001 租期（尚未實作）不可重疊", covered, "malformed marker"},
 
 		{"no test", doc, `func TestA(t *testing.T) {}`, "rule LEASE-001 has no test"},
 		{"named outside a test name", doc, `func TestA(t *testing.T) { t.Log("LEASE-001") }
