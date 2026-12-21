@@ -94,6 +94,41 @@ for (const [name, source, message] of [
 ])
   sample(page, name, source, syntax, message);
 
+const screenText = 'Move screen text to a named constant or a named function';
+const pageSpec = 'src/app/pages/sample.spec.ts';
+for (const [name, member] of [
+  ['method', "save() { return '已儲存'; }"],
+  ['field', "label = '全部';"],
+  ['template literal', 'title(name: string) { return `${name} 的角色`; }'],
+  ['separator', "join() { return [].join('、'); }"],
+  ['constructor', "constructor() { show('已儲存'); }"],
+  ['getter', "get title() { return '人員管理'; }"],
+  ['callback', "save() { later(() => show('已儲存')); }"],
+]) {
+  sample(page, name, `export class Sample { ${member} }`, syntax, screenText);
+}
+sample(
+  'src/app/layout/sample.ts',
+  'layout',
+  "export class Sample { mark = '：'; }",
+  syntax,
+  screenText,
+);
+sample(pageSpec, 'feedback in specs', 'inject(NzModalService)', syntax, 'Use ConfirmDialog');
+
+for (const [filePath, name, source] of [
+  [page, 'constant', "export const label = '全部';"],
+  [page, 'function', 'export function title(name: string) { return `指派角色：${name}`; }'],
+  [page, 'comment', "export class Sample { /* '全部' */ label = ''; }"],
+  [page, 'inline template', "@Component({template: '<p>人員管理</p>'}) export class Sample {}"],
+  [pageSpec, 'test data', "export class Sample { label = '全部'; }"],
+]) {
+  test(`${filePath} ${name}`, async () => {
+    const [result] = await eslint.lintText(source, { filePath });
+    assert.deepEqual(result.messages, []);
+  });
+}
+
 for (const [name, replacement] of [
   ['nz-table', 'app-list'],
   ['nz-card', 'app-panel'],

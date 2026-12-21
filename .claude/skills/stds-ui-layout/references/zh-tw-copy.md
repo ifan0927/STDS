@@ -1,5 +1,14 @@
 # Traditional Chinese typography and wording
 
+## Where screen text belongs
+
+1. Keep labels, titles and hints used on one screen in its HTML. See the email field's `nzExtra` in `user-form-page.html`.
+2. Write shared text once in a template, an enum label map or a fixed message in `core/`. Both `UserFormPage` and `UserListPage` use `savedMessage` from `core/saved-message.ts`.
+3. Put text needed by page TypeScript in named constants at the top of the file. Use named functions there for sentences with names or numbers. See `deactivateConsequence` and `deactivateQuestion` in `user-list-page.ts`.
+4. Do not create a central text resource or add i18n. For example, `user-list-page.html` supplies its own `emptyText` directly to `app-list`.
+
+ESLint's `no-restricted-syntax` checks class bodies in pages and layout for Chinese characters and full-width punctuation in strings and template literals. Specs are exempt.
+
 ## Typography
 
 - `index.html` has `lang="zh-Hant-TW"`. Keep it: ng-zorro's font stack names no Chinese font, so the browser picks one by language (PingFang TC on macOS, Microsoft JhengHei on Windows, Noto Sans CJK TC on Linux). Without the tag some characters come out in Simplified or Japanese forms.
