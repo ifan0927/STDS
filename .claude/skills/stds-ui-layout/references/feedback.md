@@ -43,6 +43,8 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 
 ## Errors on forms
 
+表單頁把 `FormSubmission` 傳給 `app-form-page`。頁面負責欄位提示，範本顯示表單錯誤或結果未知警告。新增時由頁面提供 `recovery.description` 和 `recovery.saved`，範本負責呼叫 `submission.resend(recovery.saved)`。只做編輯的頁面傳 `[recovery]="null"`。
+
 Who decides what is wrong: the backend, always. The frontend shows the backend's messages where they belong, and may catch a short, fixed list of mistakes earlier.
 
 ### The kinds
@@ -69,7 +71,7 @@ Rules that hold for all of them:
 - A message says what to do, in the words of the label: `請填寫顯示名稱`, `Email 格式不正確，例如 name@company.com.tw`. Not `無效的輸入`, not a code.
 - An error is always text, with ng-zorro's red border and icon; colour alone never carries it.
 - No green ticks on valid fields.
-- A field error never appears above the form as well, except for a field that is locked or not on the form (the template already handles this).
+- A field error never appears above the form as well, except for a field that is locked or not on the form （由 `showProblemOnForm` 處理）.
 
 ### Why these choices
 

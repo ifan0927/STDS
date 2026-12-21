@@ -101,25 +101,38 @@ const pageLayout = {
           /** @returns {a is TemplateElement & {type: 'Element'}} */
           (a) => a.type === 'Element',
         );
+        const inForm = ancestors.some((a) => a.name === 'form' || a.name === 'app-form-page');
         for (const name of selectors(element)) {
           const replacement = replacements.get(name);
           if (replacement) {
             context.report({ node, message: `Use ${replacement} instead of ${name}.` });
           }
-          if (
-            (name === 'nz-row' || name === 'nz-col') &&
-            !ancestors.some((a) => a.name === 'form')
-          ) {
+          if ((name === 'nz-row' || name === 'nz-col') && !inForm) {
             context.report({
               node,
               message: `Use app-grid for blocks. ${name} is only allowed inside a form.`,
             });
           }
         }
-        if (
-          ['app-panel', 'app-list', 'app-grid'].includes(element.name) &&
-          ancestors.some((a) => selectors(a).includes('nz-flex'))
-        ) {
+        const block = ['app-panel', 'app-list', 'app-grid', 'app-form-page'].includes(element.name);
+        const inFormDirective = ancestors.some((a) =>
+          [...a.attributes, ...a.inputs].some(
+            ({ name }) => name === 'nz-form' || name === 'formGroup',
+          ),
+        );
+        if (block && (inForm || inFormDirective)) {
+          context.report({
+            node,
+            message: `Keep ${element.name} outside forms. Use app-form-section to group fields.`,
+          });
+        }
+        if (element.name === 'app-form-page' && ancestors.some((a) => a.name === 'app-panel')) {
+          context.report({
+            node,
+            message: 'Remove the outer app-panel. app-form-page provides one.',
+          });
+        }
+        if (block && ancestors.some((a) => selectors(a).includes('nz-flex'))) {
           context.report({ node, message: 'Use app-grid instead of nz-flex to arrange blocks.' });
         }
       },
