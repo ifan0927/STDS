@@ -65,7 +65,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 
 | Split | Spans | Typical use |
 |---|---|---|
-| Halves | 12 + 12 | two small forms; two related summaries |
+| Halves | 12 + 12 | two related summaries |
 | One third, two thirds | 8 + 16 | a list to pick from on the left, the picked record on the right |
 | Thirds | 8 + 8 + 8 | three parties or three related records |
 | One quarter, three quarters | 6 + 18 | a short navigation list beside a wide table |
@@ -118,10 +118,11 @@ A column squeezed until Chinese text stands one character per line means a missi
 - Values go through `core/format.ts`; missing values are `—`.
 - Record with sections: one panel per section with a `title`, or `nz-tabs` inside one panel when sections are alternatives. A tab holds descriptions or a table directly, not another panel.
 
-## Forms
+## Forms (`templates/form-page/`)
 
-- `nz-form` with `nzLayout="vertical"`: labels above fields. Chinese labels vary from two to eight characters; side labels then misalign or waste width.
-- Width: `app-panel width="form"` (640px of fields) for up to about eight fields in one column. `width="form-wide"` (960px) with `nz-row [nzGutter]="24"` and `nz-col [nzSpan]="12"` for longer forms; fields that hold long text take `[nzSpan]="24"`.
+- The owner decided on 2026-12-21 that each page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
+- Put fields in `*appFormFields`. The template uses `nz-form` with `nzLayout="vertical"` for labels above fields. Chinese labels vary from two to eight characters, so side labels can misalign or waste width.
+- The default width is 640px of fields for up to about eight fields in one column. For longer forms, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
 - Order in a two-column form: read row by row, related fields side by side (起日/迄日, 縣市/區).
 - Field size follows content where it matters: an amount or date field need not fill its column, but do not hand-tune widths in pages; put such fields in a 12-column and accept the width.
 - Required mark and colon: ng-zorro's. Hints under a field: `nzExtra`, one sentence.
@@ -153,7 +154,7 @@ Every screen is shot in each state it can be in. A state that looks broken (text
 Special layouts are built from the grid, panels and ng-zorro parts inside panels; ask before inventing a new template for a one-off.
 
 - List on the left, record on the right: `app-grid` with spans 8 and 16, one panel in each.
-- Sections of one record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
+- Sections of one read-only record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
 - Totals of a ledger: a summary row at the end of the table, right-aligned like the column, not statistic cards above it.
 - A small table inside a panel (a record's payments): there is no template for it yet. `app-list` is for a page's main, URL-paged list. Ask before using a bare `nz-table`; when one is allowed it takes `nzSize="middle"`, `nzTableLayout="fixed"` and the column rules above.
 - Steps, in-cell editing, rich text and uploads are out of scope for now.

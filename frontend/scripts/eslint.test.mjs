@@ -131,3 +131,47 @@ sample(
   '@angular-eslint/template/alt-text',
   '<img/> element must have a text alternative.',
 );
+
+for (const form of ['form', 'app-form-page']) {
+  for (const block of ['app-panel', 'app-list', 'app-grid', 'app-form-page']) {
+    sample(
+      html,
+      `${block} inside ${form}`,
+      `<${form}>@if (ready) { <div nz-row><div nz-col><${block} /></div></div> }</${form}>`,
+      layout,
+      `Keep ${block} outside forms.`,
+    );
+  }
+  test(`field columns inside ${form}`, async () => {
+    const [result] = await eslint.lintText(
+      `<${form}><div nz-row><div nz-col><input /></div></div></${form}><app-panel />`,
+      { filePath: html },
+    );
+    assert.deepEqual(result.messages, []);
+  });
+}
+
+sample(
+  html,
+  'form page nested under a panel',
+  '<app-panel><div><app-form-page /></div></app-panel>',
+  layout,
+  'Remove the outer app-panel.',
+);
+
+for (const directive of ['nz-form', '[formGroup]="form"']) {
+  sample(
+    'src/app/layout/sample.html',
+    `panel under ${directive}`,
+    `<div ${directive}>@if (ready) { <div><app-panel /></div> }</div>`,
+    layout,
+    'Keep app-panel outside forms.',
+  );
+  test(`fields under ${directive} in a panel`, async () => {
+    const [result] = await eslint.lintText(
+      `<app-panel><div ${directive}><input /></div></app-panel>`,
+      { filePath: html },
+    );
+    assert.deepEqual(result.messages, []);
+  });
+}

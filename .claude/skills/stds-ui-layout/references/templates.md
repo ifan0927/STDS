@@ -7,6 +7,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/shell/` | `app-shell` | sider, header, content padding |
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
+| `templates/form-page/` | `app-form-page`, `*appFormFields`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
@@ -30,18 +31,9 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 - `title` is the page's only `<h1>`. `subtitle` is a count or scope, built in the component: `共 ${total} 筆`.
 - `state` comes from `viewStateFor(...)` in `core/view-state.ts`; while it is not `ready` the frame shows it in a panel and the body does not exist.
 - Two or more actions: wrap them in one element so they project together: `<div pageActions nz-flex nzGap="small">…</div>`.
-- The body's direct children are templates: `app-list`, `app-panel`, `app-grid`. The frame stacks them 24px apart. Text, alerts, forms and descriptions go inside an `app-panel`.
+- The body's direct children are templates: `app-list`, `app-panel`, `app-grid`, `app-form-page`. The frame stacks them 24px apart. Text, alerts and descriptions go inside an `app-panel`.
 
 ## Panel
-
-```html
-<app-panel width="form">
-  @for (message of formErrors(); track $index) {
-    <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
-  }
-  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">…</form>
-</app-panel>
-```
 
 ```html
 <app-panel title="基本資料">
@@ -196,13 +188,21 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 </nz-dropdown-menu>
 ```
 
-## Forms (no form template yet)
+## Forms
 
-Until a form template exists, a form page is `app-page-frame` + `app-panel width="form"` + `nz-form`; `pages/users/user-form/` is the working example, including field errors from the backend, form errors, and the outcome-unknown lock. Two columns:
+Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. Content beside the slot does not appear. Include the following in the page component's `imports`.
+
+- Import `PageFrame` and `PageBody` for the frame, `FormPage` and `FormFields` for the form, and `FormSection` for section headings.
+- Import `ReactiveFormsModule` on the page too. Since `[formGroup]` is in the template, the page compiles without this import, but `formControlName` is then just an attribute and the values typed never reach the form.
+- Import `NzFormModule` and `NzInputModule` for form items and inputs. The default is one column. For two columns, add `NzGridModule`.
+
+This edit form uses two columns.
 
 ```html
-<app-panel width="form-wide">
-  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+<app-form-page [form]="form" [submission]="submission" [canSave]="canSave()"
+  listLink="/leases" [columns]="2" [recovery]="null" (save)="save()">
+  <ng-container *appFormFields>
+    <app-form-section>…</app-form-section>
     <div nz-row [nzGutter]="24">
       <div nz-col [nzSpan]="12">
         <nz-form-item>
@@ -213,6 +213,9 @@ Until a form template exists, a form page is `app-page-frame` + `app-panel width
         </nz-form-item>
       </div>
       <div nz-col [nzSpan]="12">…</div>
+    </div>
+    <app-form-section>…</app-form-section>
+    <div nz-row [nzGutter]="24">
       <div nz-col [nzSpan]="24">
         <nz-form-item>
           <nz-form-label nzFor="note">備註</nz-form-label>
@@ -220,15 +223,12 @@ Until a form template exists, a form page is `app-page-frame` + `app-panel width
         </nz-form-item>
       </div>
     </div>
-    <div nz-flex nzGap="small">
-      <button nz-button nzType="primary" type="submit" [nzLoading]="saving()" [disabled]="saving()">儲存</button>
-      <a nz-button routerLink="/leases" queryParamsHandling="preserve">返回清單</a>
-    </div>
-  </form>
-</app-panel>
+  </ng-container>
+</app-form-page>
 ```
 
-When the form template is built it should own: the panel and width, the alert area, the button row, and the lock; pages keep the fields.
+- The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and buttons. On a read-only form only the link back remains. It preserves the list query parameters.
+- `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
 
 ## Confirm
 

@@ -1,10 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { NzAlertModule } from 'ng-zorro-antd/alert';
-import { NzButtonModule } from 'ng-zorro-antd/button';
-import { NzFlexModule } from 'ng-zorro-antd/flex';
+import { Router } from '@angular/router';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -25,7 +22,7 @@ import { serverErrors } from '../../../core/problem';
 import { viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { Panel } from '../../../templates/panel/panel';
+import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
 
 /**
  * The codes createUser refuses with: its validation (domain.ValidateNewUser
@@ -56,15 +53,12 @@ const personNotFound = { title: '找不到此人員', description: '網址中的
   selector: 'app-user-form-page',
   imports: [
     ReactiveFormsModule,
-    RouterLink,
-    NzAlertModule,
-    NzButtonModule,
-    NzFlexModule,
     NzFormModule,
     NzInputModule,
     PageBody,
     PageFrame,
-    Panel,
+    FormFields,
+    FormPage,
   ],
   templateUrl: './user-form-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -179,10 +173,11 @@ export class UserFormPage {
     }
   }
 
-  /** 重新送出: the create whose outcome is unknown, unchanged. */
-  protected resend(): void {
-    this.submission.resend(() => this.saved());
-  }
+  protected readonly creationRecovery = {
+    description:
+      '伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。',
+    saved: () => this.saved(),
+  };
 
   /** After a save: a short message, and back to the list as it was. */
   private saved(): void {
