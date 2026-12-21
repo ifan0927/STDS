@@ -1,0 +1,53 @@
+<app-panel [width]="columns() === 2 ? 'form-wide' : 'form'">
+  <!-- One alert per event: while the outcome is unknown, its reason is in the warning. -->
+  @if (submission().outcomeUnknown()) {
+    <nz-alert
+      nzType="warning"
+      nzShowIcon
+      nzMessage="無法確認是否已新增"
+      [nzDescription]="outcomeUnknown"
+    />
+  } @else {
+    @for (message of submission().formErrors(); track $index) {
+      <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+    }
+  }
+  <form nz-form nzLayout="vertical" [formGroup]="form()" (ngSubmit)="save.emit()">
+    <ng-container [ngTemplateOutlet]="fields().template" [ngTemplateOutletInjector]="'outlet'" />
+    <div nz-flex nzGap="small">
+      @if (canSave() && !submission().outcomeUnknown()) {
+        <button
+          nz-button
+          nzType="primary"
+          type="submit"
+          [nzLoading]="submission().saving()"
+          [disabled]="submission().saving()"
+        >
+          儲存
+        </button>
+      }
+      <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">返回清單</a>
+    </div>
+  </form>
+</app-panel>
+<ng-template #outcomeUnknown>
+  @for (message of submission().formErrors(); track $index) {
+    <p>原因：{{ message }}</p>
+  }
+  @if (recovery(); as retry) {
+    <p>{{ retry.description }}</p>
+    <div nz-flex nzGap="small">
+      <button
+        nz-button
+        nzType="primary"
+        type="button"
+        [nzLoading]="submission().saving()"
+        [disabled]="submission().saving()"
+        (click)="submission().resend(retry.saved)"
+      >
+        重新送出
+      </button>
+      <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">回到清單確認</a>
+    </div>
+  }
+</ng-template>
