@@ -53,6 +53,8 @@ If the rules in `AGENTS.md` do not allow that push yet, do not force it, stash i
 
 Read the issue first and choose the path that `AGENTS.md` prescribes. If the issue has no clear acceptance criteria, run `Q ask` before starting.
 
+The machine account cannot push changes to `.github/workflows/`. Before any work starts, check whether the issue needs one. If it does, run `Q ask` with kind `split` and give the exact file and lines, so that the owner can handle that part as its own issue first. If the need appears only later, stop there and ask in the same way; do not commit the workflow change.
+
 **Hard backend issue with rule IDs**
 
 1. The implementer writes tests only and opens a draft PR. Report `checkpoint tests`.
