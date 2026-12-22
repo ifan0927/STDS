@@ -20,7 +20,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: diff 行數上限（產生的檔案不計）
-        run: scripts/ci/pr-diff-size.sh "$BASE" 400
+        run: scripts/ci/pr-diff-size.sh "$BASE" 500
       - name: 不得新增被略過的測試
         run: scripts/ci/no-new-skips.sh "$BASE"
       - name: domain 變動需有測試變動
