@@ -1,5 +1,7 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideLocationMocks } from '@angular/common/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -35,6 +37,7 @@ describe('FacilityListPage', () => {
           [{ path: 'facilities', component: FacilityListPage }],
           withComponentInputBinding(),
         ),
+        provideLocationMocks(),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -70,7 +73,7 @@ describe('FacilityListPage', () => {
     return Array.from(root.querySelectorAll(selector), (cell) => cell.textContent.trim());
   }
 
-  it('renders both categories in response order without row actions and requests the next page', async () => {
+  it('renders rows without action buttons or links and requests the next page', async () => {
     await open();
     expect(await answer([room, shared], 21)).toEqual(defaults);
     expect(cells('th')).toEqual(['名稱', '清單', '狀態']);
@@ -83,6 +86,41 @@ describe('FacilityListPage', () => {
     expect(TestBed.inject(Router).url).toBe('/facilities?page=2');
     expect(cells('td')).toEqual(['冷氣機', '公共設施', '已停用']);
   });
+
+  it('replaces a page past the end with the last matching page in history', async () => {
+    await open();
+    await answer([room]);
+    await open('?page=3&status=active');
+    const pastEnd = await request();
+    expect(pastEnd.request.params.get('page')).toBe('3');
+    pastEnd.flush({ items: [], page: 3, pageSize: 20, total: 21 });
+    expect(await answer([room], 21)).toEqual({ ...defaults, page: '2', status: 'active' });
+    expect(TestBed.inject(Router).url).toBe('/facilities?page=2&status=active');
+    const location = TestBed.inject(Location);
+    location.back();
+    expect(location.path()).toBe('/facilities');
+  });
+
+  it('stays on the requested page when nothing matches', async () => {
+    await open('?page=3&q=missing');
+    expect(await answer([])).toEqual({ ...defaults, page: '3', q: 'missing' });
+    expect(TestBed.inject(Router).url).toBe('/facilities?page=3&q=missing');
+    expect(root.textContent).toContain('沒有符合條件的設施');
+  });
+
+  it('keeps the largest page the contract allows', async () => {
+    const page = '100000';
+    await open('?page=' + page);
+    expect(await answer([])).toEqual({ ...defaults, page });
+  });
+
+  it.each(['page=0', 'page=100001', 'pageSize=0', 'pageSize=101'])(
+    'requests defaults for out-of-range %s',
+    async (query) => {
+      await open('?' + query);
+      expect(await answer([])).toEqual(defaults);
+    },
+  );
 
   it('sends all URL conditions and renders the inactive tag', async () => {
     const params = {
