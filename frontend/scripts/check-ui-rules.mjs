@@ -208,11 +208,25 @@ function pagesInPagesDir() {
 
 function checkShotRoutes(path, development) {
   const file = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest);
+  const allowed = development ? ['@angular/router', './core/auth-guard'] : [];
+  let emptyRoutes = false;
   function visit(node) {
+    const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) {
+      if (!allowed.includes(node.moduleSpecifier.text)) {
+        report(path, line, 'Disallowed static import in shot routes.');
+      }
+    }
+    if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly) {
+      report(path, line, 'Disallowed static import in shot routes.');
+    }
+    if (ts.isVariableDeclaration(node) && node.name.getText(file) === 'shotRoutes') {
+      const value = node.initializer;
+      emptyRoutes = value && ts.isArrayLiteralExpression(value) && value.elements.length === 0;
+    }
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const arg = node.arguments[0];
       const target = arg && ts.isStringLiteralLike(arg) ? arg.text : '';
-      const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
       if (!development) {
         report(path, line, 'Production shot routes must not load any modules.');
       } else if (
@@ -226,6 +240,9 @@ function checkShotRoutes(path, development) {
     ts.forEachChild(node, visit);
   }
   visit(file);
+  if (!development && !emptyRoutes) {
+    report(path, 1, 'Production shotRoutes must be declared as an empty array.');
+  }
 }
 
 function routesLoadPages() {

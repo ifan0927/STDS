@@ -12,7 +12,27 @@ const routes = 'src/app/app.routes.ts';
 const productionShots = 'src/app/shot-routes.ts';
 const developmentShots = 'src/app/shot-routes.development.ts';
 const hostImport = "import('../../e2e/ui-shots/panel-table-host')";
+const emptyRoutes = 'export const shotRoutes = [];';
+const staticImportError = 'Disallowed static import in shot routes.';
 const ui = [
+  [
+    'production static import',
+    productionShots,
+    `import { Host } from '../../e2e/ui-shots/host';\n${emptyRoutes}`,
+    staticImportError,
+  ],
+  [
+    'production routes with a component',
+    productionShots,
+    'export const shotRoutes = [{ component: Host }];',
+    'Production shotRoutes must be declared as an empty array.',
+  ],
+  [
+    'development static import',
+    developmentShots,
+    "import { Page } from './pages/sample-page';",
+    staticImportError,
+  ],
   [
     'production shot route',
     productionShots,
@@ -123,7 +143,7 @@ check(
   {
     'src/styles.css': '',
     [routes]: '',
-    [productionShots]: '',
+    [productionShots]: emptyRoutes,
     [developmentShots]: hostImport,
     [page + '.ts']: '',
     [page + '.html']: '<app-page-frame />',
