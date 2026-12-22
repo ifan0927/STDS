@@ -5,6 +5,7 @@ import { catchError, map, of } from 'rxjs';
 import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './templates/shell/shell';
+import { shotRoutes } from './shot-routes';
 
 // Where each address leads. The backend decides the actions (on /me); the
 // guards only keep the screens consistent, the backend checks every request.
@@ -59,6 +60,7 @@ export const routes: Routes = [
     path: '',
     component: Shell,
     children: [
+      ...shotRoutes,
       {
         path: 'users',
         title: '人員管理 | STDS',

@@ -51,6 +51,12 @@
             },
             "development": {
               "optimization": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/shot-routes.ts",
+                  "with": "src/app/shot-routes.development.ts"
+                }
+              ],
               "extractLicenses": false,
               "sourceMap": true
             }

@@ -1,0 +1,11 @@
+<nz-table
+  nzSize="middle"
+  nzTableLayout="fixed"
+  [nzData]="rows()"
+  [nzFrontPagination]="false"
+  [nzShowPagination]="false"
+  [nzNoResult]="emptyText()"
+>
+  <!-- As in List, the projected cells need the enclosing table's injector. -->
+  <ng-container [ngTemplateOutlet]="table().template" [ngTemplateOutletInjector]="'outlet'" />
+</nz-table>
