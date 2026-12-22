@@ -33,6 +33,7 @@ import { LogoutButton } from '../../layout/logout-button/logout-button';
 export class Shell {
   protected readonly user = inject(CurrentUser);
   protected readonly collapsed = signal(false);
+  // Walkthrough only. Replace these fields with the menu entry allowed by /me.
   protected readonly facilities = facilities;
   protected readonly showLeasing = computed(() => canListFacilities(this.user.profile()));
   protected readonly entries = computed(() => menu.filter((entry) => this.user.can(entry.action)));

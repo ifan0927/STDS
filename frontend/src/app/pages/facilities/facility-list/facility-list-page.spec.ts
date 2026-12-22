@@ -3,6 +3,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { FacilityListPage } from './facility-list-page';
+import { facilityWalkthrough } from './facility-walkthrough';
 
 describe('FacilityListPage', () => {
   let harness: RouterTestingHarness;
@@ -52,6 +53,29 @@ describe('FacilityListPage', () => {
   ] as const)('filters by %s and active status', async (category, count, label) => {
     await open('?category=' + category + '&status=active');
     expect(cells('td:nth-child(2)')).toEqual(Array(count).fill(label));
+  });
+
+  it('shows only matching statuses and includes both under 全部', async () => {
+    const { listFacilities } = facilityWalkthrough;
+    const mixed = [
+      { name: '書桌', category: 'room', status: 'active' },
+      { name: '舊書桌', category: 'room', status: 'inactive' },
+    ] as const;
+    const source = vi
+      .spyOn(facilityWalkthrough, 'listFacilities')
+      .mockImplementation((query, state) => listFacilities(query, state, mixed));
+    try {
+      await open('?status=active');
+      expect(cells('td:first-child')).toEqual(['書桌']);
+      await open('?status=inactive');
+      expect(cells('td:first-child')).toEqual(['舊書桌']);
+      expect(cells('tbody nz-tag')).toEqual(['已停用']);
+      await open();
+      expect(cells('td:first-child')).toEqual(['書桌', '舊書桌']);
+      expect(cells('tbody nz-tag')).toEqual(['使用中', '已停用']);
+    } finally {
+      source.mockRestore();
+    }
   });
 
   it('searches by part of the name within the selected list and clears all conditions', async () => {

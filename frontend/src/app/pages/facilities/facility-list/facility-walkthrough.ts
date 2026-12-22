@@ -46,7 +46,11 @@ const facilities = [
   ]),
 ];
 
-export function listFacilities(query: FacilityQuery, walkthrough: UrlValue) {
+function listFacilities(
+  query: FacilityQuery,
+  walkthrough: UrlValue,
+  data: readonly Facility[] = facilities,
+) {
   if (walkthrough === 'loading') {
     return NEVER;
   }
@@ -56,7 +60,7 @@ export function listFacilities(query: FacilityQuery, walkthrough: UrlValue) {
   }
 
   const { category, status, q, page, pageSize } = query;
-  const matches = facilities.filter(
+  const matches = data.filter(
     (item) =>
       (!category || item.category === category) &&
       (!status || item.status === status) &&
@@ -65,3 +69,5 @@ export function listFacilities(query: FacilityQuery, walkthrough: UrlValue) {
   const start = (page - 1) * pageSize;
   return of({ items: matches.slice(start, start + pageSize), total: matches.length });
 }
+
+export const facilityWalkthrough = { listFacilities };

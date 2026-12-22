@@ -22,7 +22,7 @@ import { List } from '../../../templates/list/list';
 import { ListTable } from '../../../templates/list/list-table';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { Category, FacilityQuery, listFacilities, Status } from './facility-walkthrough';
+import { Category, FacilityQuery, facilityWalkthrough, Status } from './facility-walkthrough';
 
 const defaults: FacilityQuery = { page: 1, pageSize: 20, q: '', category: null, status: null };
 const categories: Record<Category, string> = { room: '房間設備', public: '公共設施' };
@@ -83,7 +83,7 @@ export class FacilityListPage {
 
   protected readonly result = rxResource({
     params: () => ({ query: this.query(), walkthrough: this.walkthrough() }),
-    stream: ({ params }) => listFacilities(params.query, params.walkthrough),
+    stream: ({ params }) => facilityWalkthrough.listFacilities(params.query, params.walkthrough),
   });
   protected readonly rows = computed(() =>
     this.result.hasValue() ? this.result.value().items : [],

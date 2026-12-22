@@ -66,6 +66,7 @@ export const routes: Routes = [
       {
         path: 'facilities',
         title: '設施清單 | STDS',
+        // Walkthrough only. Replace the role guard with requireAction after the contract lands.
         canActivate: [
           () => {
             const router = inject(Router);
