@@ -4,8 +4,14 @@
  */
 
 export * from './createUserHeaders';
+export * from './facility';
+export * from './facilityCategory';
+export * from './facilityList';
+export * from './facilityStatus';
 export * from './fieldError';
 export * from './idempotencyKeyParameter';
+export * from './listFacilitiesParams';
+export * from './listFacilitiesSort';
 export * from './listUsersParams';
 export * from './listUsersSort';
 export * from './me';

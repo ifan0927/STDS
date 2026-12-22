@@ -6,6 +6,7 @@
 
 ```mermaid
 erDiagram
+    leasing_facility
     platform_admin_bootstrap
     platform_audit_log
     platform_email_outbox

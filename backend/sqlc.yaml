@@ -24,3 +24,15 @@ sql:
               import: time
               type: Time
               pointer: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/leasing/infrastructure/postgres/queries
+    gen:
+      go:
+        package: queries
+        out: internal/leasing/infrastructure/postgres/queries
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        overrides:
+          - db_type: uuid
+            go_type: string

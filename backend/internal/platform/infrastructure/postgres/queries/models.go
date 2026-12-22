@@ -8,6 +8,22 @@ import (
 	"time"
 )
 
+// 設施項目，同一份清單內名稱唯一
+type LeasingFacility struct {
+	// 設施項目識別碼
+	ID string
+	// 所屬清單，room 為房間設備，public 為公共設施
+	Category string
+	// 項目名稱
+	Name string
+	// 狀態，active 為使用中，inactive 為已停用
+	Status string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 項目在舊系統的編號
+	LegacyID *string
+}
+
 // 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除
 type PlatformAdminBootstrap struct {
 	// 固定為 true，讓這張表最多只有一列
