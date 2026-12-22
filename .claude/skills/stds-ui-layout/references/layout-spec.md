@@ -89,7 +89,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 - Every control has an accessible name (`aria-label` or a label), since the row has no visible labels.
 - Secondary actions such as 匯出 go to the page header's `pageActions`, not into the filter row.
 
-## Table (`*appListTable` in `templates/list/`)
+## Table (`*appListTable` in `app-list` and `app-panel-table`)
 
 | Aspect | Rule |
 |---|---|
@@ -104,7 +104,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
 | Actions | last column, header `操作`, inside `app-row-actions`. Small link buttons, at most three; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Only actions the backend allows for that row. |
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
-| Pagination | bottom right (ng-zorro), server-side. |
+| Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows. |
 
 A column squeezed until Chinese text stands one character per line means a missing `nzWidth` somewhere.
 
@@ -156,7 +156,7 @@ Special layouts are built from the grid, panels and ng-zorro parts inside panels
 - List on the left, record on the right: `app-grid` with spans 8 and 16, one panel in each.
 - Sections of one read-only record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
 - Totals of a ledger: a summary row at the end of the table, right-aligned like the column, not statistic cards above it.
-- A small table inside a panel (a record's payments): there is no template for it yet. `app-list` is for a page's main, URL-paged list. Ask before using a bare `nz-table`; when one is allowed it takes `nzSize="middle"`, `nzTableLayout="fixed"` and the column rules above.
+- For the detail rows of one record, put `app-panel-table` inside a titled `app-panel`. Use the column rules above and supply `emptyText`. The panel may have one small link button in `*appPanelActions`. The table has no pagination or URL state.
 - Steps, in-cell editing, rich text and uploads are out of scope for now.
 
 ## What needs the reviewer

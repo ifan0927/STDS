@@ -130,7 +130,7 @@ for (const [filePath, name, source] of [
 }
 
 for (const [name, replacement] of [
-  ['nz-table', 'app-list'],
+  ['nz-table', 'app-list or app-panel-table'],
   ['nz-card', 'app-panel'],
   ['nz-layout', 'app-shell'],
   ['nz-header', 'app-shell or app-page-frame'],

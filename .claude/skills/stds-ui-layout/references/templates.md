@@ -10,6 +10,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
+| `templates/panel-table/` | `app-panel-table`, `*appListTable` | all detail rows of one record inside a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
 | `templates/confirm-dialog/` | none: the `ConfirmDialog` service | the question before a row or record action, then its request and its message |
 | `templates/dialog-form/` | `app-dialog-form`, and the `DialogForm` service | a small form in a dialog: alert area, loading state, footer, closing |
@@ -186,6 +187,44 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
     <li nz-menu-item nzDanger (click)="confirmTerminate(lease)">終止</li>
   </ul>
 </nz-dropdown-menu>
+```
+
+## Panel table
+
+Put `PanelTable` inside `Panel` for the detail rows of one record. Import `PanelActions` for one optional small link button beside the title. The table shows all rows without pagination or URL state. Set `emptyText` to name the missing records.
+
+Bind `loading` and `error` as for `app-list`. Loading keeps existing rows under an overlay and shows loading text in place of `emptyText` when there are no rows. Pass `undefined` for no error. A failure replaces the table with `app-view-state` and leaves the panel header in place.
+
+Reuse `ListTable`, `RowActions` and `NzTableModule` from the list example. Loop over the same array you pass to `rows`. Follow the list rules for widths, alignment, status tags and up to three visible row actions.
+
+```html
+<app-panel title="…">
+  <button *appPanelActions nz-button nzType="link" nzSize="small" type="button" (click)="add()">…</button>
+  <app-panel-table [rows]="rows()" [loading]="details.isLoading()" [error]="details.error()" emptyText="…">
+    <ng-container *appListTable>
+      <thead>
+        <tr>
+          <th nzEllipsis>…</th>
+          <th nzWidth="120px" nzAlign="right">…</th>
+          <th nzWidth="72px">…</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.id) {
+          <tr>
+            <td nzEllipsis [title]="row.name">{{ row.name }}</td>
+            <td nzAlign="right">{{ row.count }}</td>
+            <td>
+              <app-row-actions>
+                <button nz-button nzType="link" nzSize="small" type="button" (click)="edit(row)">…</button>
+              </app-row-actions>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </ng-container>
+  </app-panel-table>
+</app-panel>
 ```
 
 ## Forms
