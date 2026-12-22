@@ -10,6 +10,8 @@ servers:
 tags:
   - name: platform
     description: 共用平台：人員、權限、稽核
+  - name: leasing
+    description: 包租代管
 paths:
   /me:
     get:
@@ -163,6 +165,44 @@ paths:
                 $ref: "#/components/schemas/RoleList"
         default:
           $ref: "#/components/responses/Problem"
+  /facilities:
+    get:
+      operationId: listFacilities
+      tags: [leasing]
+      summary: 設施清單
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sort
+          in: query
+          description: 預設先列房間設備再列公共設施，各按名稱升冪。name 與 -name 跨清單依名稱升冪與降冪，同名依識別碼排序
+          schema:
+            type: string
+            enum: [default, name, -name]
+            default: default
+        - name: q
+          in: query
+          description: 不分大小寫，比對名稱的任一部分
+          schema:
+            type: string
+            maxLength: 100
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/FacilityCategory"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/FacilityStatus"
+      responses:
+        "200":
+          description: 一頁設施項目
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FacilityList"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Page:
@@ -308,6 +348,47 @@ components:
         total:
           type: integer
           description: 符合條件的總筆數
+    FacilityCategory:
+      type: string
+      enum: [room, public]
+      description: 房間設備、公共設施
+    FacilityStatus:
+      type: string
+      enum: [active, inactive]
+      description: 使用中、已停用
+    Facility:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, status, allowedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          $ref: "#/components/schemas/FacilityCategory"
+        status:
+          $ref: "#/components/schemas/FacilityStatus"
+        allowedActions:
+          type: array
+          items:
+            type: string
+    FacilityList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Facility"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
     UserDetails:
       type: object
       additionalProperties: false

@@ -119,6 +119,7 @@ func TestConcurrentRemovalsKeepAnAdmin(t *testing.T) {
 				Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 				Deps:           usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
 				AllowedDomains: []string{"estate.tw"},
+				Facilities:     sampleFacilities{},
 				Users:          store,
 				Ready:          pool.Ping,
 				Authenticate:   authenticateFromHeader,

@@ -19,6 +19,7 @@ import (
 	"github.com/getkin/kin-openapi/routers/gorillamux"
 
 	"stds/backend/internal/apigen"
+	leasing "stds/backend/internal/leasing/application"
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/server"
@@ -87,6 +88,19 @@ func contractCases() []contractCase {
 		// getMe
 		{name: "getMe", req: contractRequest{method: "GET", path: "/me", actor: asStaff}, status: 200},
 		{name: "getMe not logged in", req: contractRequest{method: "GET", path: "/me", actor: asNone}, status: 401, code: "platform.unauthenticated"},
+
+		// listFacilities
+		{name: "facilities admin", req: contractRequest{method: "GET", path: "/facilities", actor: asAdmin}, status: 200},
+		{name: "facilities leasing", req: contractRequest{method: "GET", path: "/facilities", actor: asStaff}, status: 200},
+		{name: "facilities scrivener", req: contractRequest{method: "GET", path: "/facilities", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
+		{name: "facilities no role", req: contractRequest{method: "GET", path: "/facilities", actor: pendingID + ":"}, status: 403, code: "platform.forbidden"},
+		{name: "facilities page", req: contractRequest{method: "GET", path: "/facilities?page=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "facilities page size", req: contractRequest{method: "GET", path: "/facilities?pageSize=101", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "facilities sort", req: contractRequest{method: "GET", path: "/facilities?sort=category", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "sort"},
+		{name: "facilities category", req: contractRequest{method: "GET", path: "/facilities?category=other", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "facilities status", req: contractRequest{method: "GET", path: "/facilities?status=pending", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
+		{name: "facilities long query", req: contractRequest{method: "GET", path: "/facilities?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+		{name: "facilities NUL", req: contractRequest{method: "GET", path: "/facilities?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
 		// listUsers
 		{name: "listUsers with defaults", req: contractRequest{method: "GET", path: "/users", actor: asAdmin}, status: 200},
@@ -188,6 +202,13 @@ type contractServer struct {
 	users   *memUsers
 }
 
+type sampleFacilities struct{}
+
+func (sampleFacilities) ListFacilities(context.Context, leasing.FacilityFilter) (leasing.FacilityPage, error) {
+	item := leasing.Facility{ID: activeID, Name: "床組", Category: "room", Status: "active"}
+	return leasing.FacilityPage{Items: []leasing.Facility{item}, Total: 1}, nil
+}
+
 func newContractServer(t *testing.T) *contractServer {
 	t.Helper()
 	users := newMemUsers(contractPeople()...)
@@ -196,6 +217,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Deps:           usecase.NewDeps(passTx{}, nopAudit{}, newMemKeys(), time.Now),
 		AllowedDomains: []string{"estate.tw"},
 		Users:          users,
+		Facilities:     sampleFacilities{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 	})

@@ -32,6 +32,7 @@ import (
 	"syscall"
 	"time"
 
+	leasingpg "stds/backend/internal/leasing/infrastructure/postgres"
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/google"
@@ -98,6 +99,7 @@ func run(logger *slog.Logger) error {
 		Logger:         logger,
 		Deps:           deps,
 		AllowedDomains: allowed,
+		Facilities:     leasingpg.FacilityStore{Pool: pool},
 		Users:          postgres.UserStore{Pool: pool},
 		Ready:          pool.Ping,
 		Login: &server.LoginConfig{

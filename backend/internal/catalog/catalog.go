@@ -4,6 +4,7 @@
 package catalog
 
 import (
+	leasingapp "stds/backend/internal/leasing/application"
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/domain"
@@ -20,6 +21,7 @@ func ErrorCodes() []domain.Code {
 // the tests in this package fail when an operation is built anywhere
 // without showing up in the result.
 func Operations(deps *usecase.Deps) usecase.Registry {
+	leasingapp.NewService(deps, nil)
 	platformapp.NewService(deps, nil, nil)
 	platformapp.NewAuth(deps, platformapp.AuthConfig{}, nil, nil)
 	platformapp.NewJobs(deps, nil)
