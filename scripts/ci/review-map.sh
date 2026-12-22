@@ -45,7 +45,7 @@ classify() {
     backend/sqlc.yaml|backend/internal/apigen/oapi-codegen.yaml|frontend/tsconfig${part}.json|frontend/angular.json|\
     frontend/playwright${part}.config.ts|frontend/orval.config.ts|frontend/.prettierrc)
       group=0; category='lint 與工具設定'; return ;;
-    .claude/*|AGENTS.md) group=0; category='agent 設定'; return ;;
+    .claude/*|AGENTS.md|docs/agents/*) group=0; category='agent 設定'; return ;;
     backend/go.mod|frontend/package.json) group=0; category=相依套件清單; return ;;
     backend/go.sum|frontend/package-lock.json)
       group=0

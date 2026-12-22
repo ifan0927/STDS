@@ -11,6 +11,7 @@
 /scripts/legacy/                @ifan0927
 /.claude/                       @ifan0927
 /AGENTS.md                      @ifan0927
+/docs/agents/                   @ifan0927
 /Makefile                       @ifan0927
 /.gitattributes                 @ifan0927
 /frontend/eslint.config.js      @ifan0927
