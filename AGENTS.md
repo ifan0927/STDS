@@ -49,7 +49,7 @@ For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-H
 
 ## Protected paths
 
-`.github/CODEOWNERS` is the list: business rules, test files, domain layers, migrations, OpenAPI, the permission matrix, CI and lint settings, dependency manifests, and agent settings (`.claude/`, this file). The reviewer must approve any pull request that touches one.
+`.github/CODEOWNERS` is the list: business rules, test files, domain layers, migrations, OpenAPI, the permission matrix, CI and lint settings, dependency manifests, and agent settings (`.claude/`, `docs/agents/`, this file). The reviewer must approve any pull request that touches one.
 
 - Change one only when the item needs it. In the pull request description, give the reason for every file CI lists under 細讀.
 - If implementation turns out to need a change to a test the reviewer already approved, a business rule or a merged migration, stop and report it first.
@@ -66,8 +66,9 @@ For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-H
 
 - One work item or story at a time.
 - When a coordinator delegates to you, do not start other agents.
+- A coordinator started by the dispatcher follows `docs/agents/coordinator.md`.
 - Either Claude Code or Codex may implement. The reviewer is always the other vendor's model, in a new session. It works in the same checkout, only while the implementer is idle; it reports findings and changes nothing.
 - Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
 - Read unresolved review comments with `make pr-threads PR=<number>`. Reply in the same thread with `gh api repos/ifan0927/STDS/pulls/<number>/comments/<comment id>/replies -f body='...'`; do not post a new top-level comment. Do not resolve review threads yourself; leave resolution to the reviewer.
 - This file sets no sandbox: each machine decides its own isolation. Nothing here is a permission to read secrets or to work outside the repository.
-- After each work item, stop and wait for review. Do not start the next one.
+- After each work item, stop. Do not pick up the next one yourself: the dispatcher or the owner decides what runs next.
