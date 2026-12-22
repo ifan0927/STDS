@@ -47,12 +47,15 @@ func TestFacilityList(t *testing.T) {
 			t.Errorf("unexpected page defaults: %s", rec.Body)
 		}
 		var got []string
-		for _, item := range page.Items {
+		for i, item := range page.Items {
 			if item.AllowedActions == nil || len(item.AllowedActions) != 0 {
 				t.Errorf("unexpected actions: %s", rec.Body)
 			}
 			if query == "" && (item.Status != "active" || (item.Category == "room") != (len(got) < 7)) {
 				t.Errorf("unexpected initial category or status: %+v", item)
+			}
+			if i > 0 && item.Name == page.Items[i-1].Name && item.Id.String() <= page.Items[i-1].Id.String() {
+				t.Errorf("tied names out of ID order: %s", rec.Body)
 			}
 			got = append(got, item.Name)
 		}
@@ -67,6 +70,12 @@ func TestFacilityList(t *testing.T) {
 	check("?q=電&sort=-name&pageSize=2", 4, "電視 電梯")
 	check("?page=3&pageSize=2&q=電", 4, "")
 	check("?status=inactive", 0, "")
+
+	if _, err := tx.Exec(ctx, `INSERT INTO leasing_facility (id, category, name) VALUES
+		($1, 'room', 'WiFi'), ($2, 'public', 'WiFi')`, activeID, adminID); err != nil {
+		t.Fatal(err)
+	}
+	check("?q=wifi&sort=name", 2, "WiFi WiFi")
 
 	const insert = "INSERT INTO leasing_facility(category, name, status) VALUES ('public', '冷氣', 'inactive')"
 	if _, err := tx.Exec(ctx, insert); err != nil {

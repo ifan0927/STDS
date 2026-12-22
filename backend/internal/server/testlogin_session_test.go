@@ -48,6 +48,8 @@ type googleStub struct{ platformapp.IdentityProvider }
 // from testLogin alone; the caller has no other way to set it.
 func authConfig(store platformapp.AuthStore, appEnv string, testLogin bool) server.Config {
 	return server.Config{
+		Facilities: sampleFacilities{},
+
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
 		Users:  newMemUsers(platformapp.UserRecord{ID: "u1", Email: "u1@estate.tw", Active: true, LoggedIn: true}),

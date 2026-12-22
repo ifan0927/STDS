@@ -93,6 +93,9 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Users == nil {
 		return nil, errors.New("server: no user store configured")
 	}
+	if cfg.Facilities == nil {
+		return nil, errors.New("server: no facility store configured")
+	}
 	var auth *platformapi.Auth
 	if l := cfg.Login; l != nil {
 		provider := l.Provider
