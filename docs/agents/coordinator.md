@@ -43,10 +43,10 @@ If the rules in `AGENTS.md` do not allow that push yet, do not force it, stash i
 ## Workspace
 
 - All agents work in the main checkout. Do not create worktrees.
-- New issue: the tree must be clean. Run `git switch dev && git pull --ff-only`, then have the implementer create the branch.
-- Resumed issue: the dispatcher has already switched to this issue's branch. Check the branch and HEAD against its message. If they differ, change nothing and run `Q fail`.
+- The dispatcher creates and pushes this issue's branch before it starts you, and switches back to it before it resumes you. Neither you nor a worker creates, renames or switches branches.
+- Whenever you are started or resumed, check that the tree is clean and that the branch and HEAD match the dispatcher's message. If they differ, change nothing and run `Q fail`.
 - Never run two agents at the same time. Start the reviewer only after the implementer is idle.
-- After each review, run `git status --short`. If the reviewer changed anything, restore it and record it in the pull request.
+- After each review, run `git status --short`. If it prints anything, stop: do not restore, stash, commit or delete it, and start no other agent. Run `Q fail` and list the files. The dispatcher keeps the checkout as it is for the owner.
 
 ## Stages
 

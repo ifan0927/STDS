@@ -118,7 +118,7 @@ func TestReviewMap(t *testing.T) {
 		{"細讀", "lint 與工具設定", 1, 0, "backend/.golangci.yml frontend/eslint.config.js frontend/scripts/a.test.mjs api/vacuum.yaml api/oasdiff-severity.txt"},
 		{"細讀", "lint 與工具設定", 1, 0, "backend/sqlc.yaml backend/internal/apigen/oapi-codegen.yaml frontend/tsconfig.json frontend/tsconfig.app.json frontend/angular.json"},
 		{"細讀", "lint 與工具設定", 1, 0, "frontend/playwright.config.ts frontend/playwright.ui.config.ts frontend/orval.config.ts frontend/.prettierrc"},
-		{"細讀", "agent 設定", 1, 0, ".claude/settings.json AGENTS.md"},
+		{"細讀", "agent 設定", 1, 0, ".claude/settings.json AGENTS.md docs/agents/coordinator.md"},
 		{"看變更處", "合約", 1, 0, "api/openapi.yaml api/acknowledged-breaking-changes.txt"},
 		{"看變更處", "截圖基準", 0, 0, shot},
 		{"例行", "產生檔", 1, 0, "docs/generated/a.md docs/generated/b.test.ts"},
