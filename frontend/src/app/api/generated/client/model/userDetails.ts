@@ -6,11 +6,13 @@
 export interface UserDetails {
   /**
    * 公司 Google Workspace 的 email；不分大小寫
+   * @minLength 1
    * @maxLength 254
    */
   email: string;
   /**
    * 顯示名稱，前後空白會去除
+   * @minLength 1
    * @maxLength 100
    */
   displayName: string;

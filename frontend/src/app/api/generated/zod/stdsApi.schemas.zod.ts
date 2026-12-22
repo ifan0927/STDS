@@ -66,16 +66,23 @@ export const UserList = zod.object({
 export type UserList = zod.input<typeof UserList>;
 export type UserListOutput = zod.output<typeof UserList>;
 
+export const userDetailsEmailMin = 1;
 export const userDetailsEmailMax = 254;
 
+export const userDetailsDisplayNameMin = 1;
 export const userDetailsDisplayNameMax = 100;
 
 export const UserDetails = zod.object({
   email: zod
     .string()
+    .min(userDetailsEmailMin)
     .max(userDetailsEmailMax)
     .describe('公司 Google Workspace 的 email；不分大小寫'),
-  displayName: zod.string().max(userDetailsDisplayNameMax).describe('顯示名稱，前後空白會去除'),
+  displayName: zod
+    .string()
+    .min(userDetailsDisplayNameMin)
+    .max(userDetailsDisplayNameMax)
+    .describe('顯示名稱，前後空白會去除'),
 });
 
 export type UserDetails = zod.input<typeof UserDetails>;
