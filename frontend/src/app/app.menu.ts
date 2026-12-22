@@ -1,3 +1,5 @@
+import { Me, Role } from './api/generated/client/model';
+
 /** One entry in the menu on the left of every screen after login. */
 export interface MenuEntry {
   /** Where the entry leads. */
@@ -17,3 +19,10 @@ export interface MenuEntry {
 export const menu: readonly MenuEntry[] = [
   { path: '/users', label: '人員管理', icon: 'team', action: 'platform.user.list' },
 ];
+
+// Walkthrough only. Replace with the list action from /me after the contract lands.
+export const facilities = { path: '/facilities', label: '設施清單' };
+
+export function canListFacilities(me: Me | null): boolean {
+  return !!me?.roles.some((role) => role === Role.admin || role === Role.leasing_staff);
+}

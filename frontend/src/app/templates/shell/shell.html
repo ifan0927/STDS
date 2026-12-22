@@ -19,6 +19,15 @@
             </a>
           </li>
         }
+        @if (showLeasing()) {
+          <li nz-submenu nzTitle="租賃" nzIcon="home" [nzOpen]="true">
+            <ul>
+              <li nz-menu-item nzMatchRouter>
+                <a [routerLink]="facilities.path">{{ facilities.label }}</a>
+              </li>
+            </ul>
+          </li>
+        }
       </ul>
     </nav>
   </nz-sider>

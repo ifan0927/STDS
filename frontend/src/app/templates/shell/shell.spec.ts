@@ -4,6 +4,7 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import {
+  HomeOutline,
   LogoutOutline,
   MenuFoldOutline,
   MenuUnfoldOutline,
@@ -27,6 +28,7 @@ describe('Shell', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideNzIcons([
+          HomeOutline,
           LogoutOutline,
           MenuFoldOutline,
           MenuUnfoldOutline,
@@ -66,6 +68,25 @@ describe('Shell', () => {
     expect(text).toContain('人員管理');
     expect(text).toContain('登出');
   });
+
+  it.each(['admin', 'leasing_staff'] as const)(
+    'shows facilities under 租賃 for %s',
+    async (role) => {
+      const shell = await render({ ...amy, roles: [role], allowedActions: [] });
+      const leasing = shell.querySelector('nav [nz-submenu]');
+      expect(leasing?.textContent).toContain('租賃');
+      expect(leasing?.querySelector('a[href="/facilities"]')?.textContent).toContain('設施清單');
+    },
+  );
+
+  it.each([{ roles: [] }, { roles: ['scrivener_staff'] }] satisfies Pick<Me, 'roles'>[])(
+    'hides the leasing menu for $roles',
+    async ({ roles }) => {
+      const shell = await render({ ...amy, roles });
+      expect(shell.textContent).not.toContain('租賃');
+      expect(shell.querySelector('a[href="/facilities"]')).toBeNull();
+    },
+  );
 
   it('logs out with a plain form post to /auth/logout', async () => {
     const form = (await render(amy)).querySelector('form');

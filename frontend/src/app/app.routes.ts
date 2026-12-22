@@ -1,7 +1,8 @@
 import { inject } from '@angular/core';
-import { Routes } from '@angular/router';
+import { Router, Routes } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
+import { canListFacilities } from './app.menu';
 import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './templates/shell/shell';
@@ -13,6 +14,7 @@ import { shotRoutes } from './shot-routes';
 //   address           allowed with           logged out  not allowed
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
+//   /facilities       walkthrough roles      /login      /
 //   /users            platform.user.list     /login      /
 //   /users/new        platform.user.create   /login      /
 //   /users/:id/edit   platform.user.view     /login      /
@@ -61,6 +63,25 @@ export const routes: Routes = [
     component: Shell,
     children: [
       ...shotRoutes,
+      {
+        path: 'facilities',
+        title: '設施清單 | STDS',
+        canActivate: [
+          () => {
+            const router = inject(Router);
+            return inject(CurrentUser)
+              .load()
+              .pipe(
+                map((me) => canListFacilities(me) || router.parseUrl('/')),
+                catchError(() => of(router.parseUrl('/login'))),
+              );
+          },
+        ],
+        loadComponent: () =>
+          import('./pages/facilities/facility-list/facility-list-page').then(
+            (m) => m.FacilityListPage,
+          ),
+      },
       {
         path: 'users',
         title: '人員管理 | STDS',
