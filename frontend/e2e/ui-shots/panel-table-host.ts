@@ -37,7 +37,12 @@ import { people } from './fixtures';
           <button *appPanelActions type="button" nz-button nzType="link" nzSize="small">
             新增人員
           </button>
-          <app-panel-table [rows]="rows()" emptyText="尚無人員">
+          <app-panel-table
+            [rows]="rows()"
+            [loading]="state() === 'loading'"
+            [error]="error()"
+            emptyText="尚無人員"
+          >
             <ng-container *appListTable>
               <thead>
                 <tr>
@@ -82,7 +87,8 @@ import { people } from './fixtures';
 })
 export class PanelTableHost {
   readonly state = input.required<string>();
-  protected readonly rows = computed(() => (this.state() === 'empty' ? [] : people));
+  protected readonly rows = computed(() => (this.state() === 'ready' ? people : []));
+  protected readonly error = computed(() => (this.state() === 'error' ? new Error() : undefined));
   protected readonly colors = userStatusColors;
   protected readonly labels = userStatusLabels;
 }

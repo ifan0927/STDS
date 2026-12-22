@@ -10,7 +10,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | A field's value is not accepted | text under that field (`nzErrorTip`) | next to its cause |
 | A save failed for a reason not tied to one field | `nz-alert nzType="error" nzShowIcon` above the form, inside the panel; stays | the person reads it while fixing |
 | It is unknown whether a save happened | `nz-alert nzType="warning"` above the form with the two ways on; fields locked | see `IdempotentSubmission` |
-| A page or a list failed to load | the state in place of the content (`app-view-state`, or `app-list`'s `error`) | nothing else to show |
+| A page, list or panel table failed to load | the state in place of the content (`app-view-state`, or the `error` input of `app-list` or `app-panel-table`) | nothing else to show |
 | A row action failed | `NzMessageService.error(readProblem(error).message)` | there is no form to put it on |
 | Before something that cannot be undone, or that affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
 | Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |

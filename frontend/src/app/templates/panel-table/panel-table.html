@@ -1,11 +1,16 @@
-<nz-table
-  nzSize="middle"
-  nzTableLayout="fixed"
-  [nzData]="rows()"
-  [nzFrontPagination]="false"
-  [nzShowPagination]="false"
-  [nzNoResult]="emptyText()"
->
-  <!-- As in List, the projected cells need the enclosing table's injector. -->
-  <ng-container [ngTemplateOutlet]="table().template" [ngTemplateOutletInjector]="'outlet'" />
-</nz-table>
+@if (failure(); as failure) {
+  <app-view-state [state]="failure" />
+} @else {
+  <nz-table
+    nzSize="middle"
+    nzTableLayout="fixed"
+    [nzData]="rows()"
+    [nzFrontPagination]="false"
+    [nzShowPagination]="false"
+    [nzLoading]="loading()"
+    [nzNoResult]="noResult()"
+  >
+    <!-- As in List, the projected cells need the enclosing table's injector. -->
+    <ng-container [ngTemplateOutlet]="table().template" [ngTemplateOutletInjector]="'outlet'" />
+  </nz-table>
+}

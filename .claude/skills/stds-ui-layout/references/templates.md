@@ -193,12 +193,14 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 
 Put `PanelTable` inside `Panel` for the detail rows of one record. Import `PanelActions` for one optional small link button beside the title. The table shows all rows without pagination or URL state. Set `emptyText` to name the missing records.
 
+Bind `loading` and `error` as for `app-list`. Loading keeps existing rows under an overlay and shows loading text in place of `emptyText` when there are no rows. Pass `undefined` for no error. A failure replaces the table with `app-view-state` and leaves the panel header in place.
+
 Reuse `ListTable`, `RowActions` and `NzTableModule` from the list example. Loop over the same array you pass to `rows`. Follow the list rules for widths, alignment, status tags and up to three visible row actions.
 
 ```html
 <app-panel title="…">
   <button *appPanelActions nz-button nzType="link" nzSize="small" type="button" (click)="add()">…</button>
-  <app-panel-table [rows]="rows()" emptyText="…">
+  <app-panel-table [rows]="rows()" [loading]="details.isLoading()" [error]="details.error()" emptyText="…">
     <ng-container *appListTable>
       <thead>
         <tr>

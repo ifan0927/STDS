@@ -1,7 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, contentChild, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, contentChild, input } from '@angular/core';
 import { NzTableModule } from 'ng-zorro-antd/table';
 
+import { errorState } from '../../core/view-state';
+import { ViewStateDisplay } from '../view-state/view-state';
 import { ListTable } from '../list/list-table';
 
 /**
@@ -14,13 +16,21 @@ import { ListTable } from '../list/list-table';
  */
 @Component({
   selector: 'app-panel-table',
-  imports: [NgTemplateOutlet, NzTableModule],
+  imports: [NgTemplateOutlet, NzTableModule, ViewStateDisplay],
   templateUrl: './panel-table.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PanelTable {
   readonly rows = input.required<readonly unknown[]>();
+  readonly loading = input.required<boolean>();
+  readonly error = input.required<unknown>();
   readonly emptyText = input.required<string>();
 
   protected readonly table = contentChild.required(ListTable);
+  protected readonly noResult = computed(() => (this.loading() ? '載入中' : this.emptyText()));
+  /** What to show in place of the table; null while the table shows. */
+  protected readonly failure = computed(() => {
+    const error = this.error();
+    return error === undefined ? null : errorState(error);
+  });
 }

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -22,7 +23,7 @@ const rooms = Array.from({ length: 12 }, (_, index) => ({
       @if (canAdd()) {
         <button *appPanelActions type="button" (click)="add()">新增房間</button>
       }
-      <app-panel-table [rows]="rows()" emptyText="尚無房間">
+      <app-panel-table [rows]="rows()" [loading]="loading()" [error]="error()" emptyText="尚無房間">
         <ng-container *appListTable>
           <thead>
             <tr>
@@ -55,6 +56,8 @@ const rooms = Array.from({ length: 12 }, (_, index) => ({
 })
 class Host {
   readonly rows = signal(rooms);
+  readonly loading = signal(false);
+  readonly error = signal<unknown>(undefined);
   readonly canAdd = signal(true);
   readonly add = vi.fn();
   readonly edit = vi.fn();
@@ -73,6 +76,9 @@ describe('PanelTable', () => {
   it('shows every row beyond the default page size without a pager', () => {
     const table = fixture.debugElement.query(By.directive(NzTableComponent))
       .componentInstance as NzTableComponent<unknown>;
+    expect(table.nzSize).toBe('middle');
+    expect(table.nzTableLayout).toBe('fixed');
+    expect(table.nzData).toEqual(rooms);
     expect(table.nzFrontPagination).toBe(false);
     expect(table.nzShowPagination).toBe(false);
     expect(element.querySelector('nz-pagination')).toBeNull();
@@ -94,10 +100,55 @@ describe('PanelTable', () => {
   });
 
   it('keeps three row actions bound to their row', () => {
+    const lastCell = element.querySelector(
+      'nz-table tbody tr.ant-table-row:last-child td.ant-table-cell:last-child',
+    );
+    expect(lastCell?.querySelector(':scope > app-row-actions')).toBeTruthy();
     const actions = element.querySelectorAll('tbody tr:last-child app-row-actions button');
     expect([...actions].map((action) => action.textContent)).toEqual(['編輯', '複製', '刪除']);
     (actions[0] as HTMLButtonElement).click();
     expect(fixture.componentInstance.edit).toHaveBeenCalledWith('Room 11');
+  });
+
+  it('distinguishes an initial load from an empty result', async () => {
+    const host = fixture.componentInstance;
+    host.rows.set([]);
+    host.loading.set(true);
+    await fixture.whenStable();
+    expect(element.querySelector('tbody')?.textContent).toContain('載入中');
+    expect(element.textContent).not.toContain('尚無房間');
+
+    host.loading.set(false);
+    await fixture.whenStable();
+    expect(element.querySelector('tbody')?.textContent).toContain('尚無房間');
+  });
+
+  it('keeps existing rows under the loading overlay', async () => {
+    fixture.componentInstance.loading.set(true);
+    await fixture.whenStable();
+    expect(element.querySelector('nz-table .ant-spin-spinning')).not.toBeNull();
+    expect(element.querySelectorAll('tbody tr.ant-table-row')).toHaveLength(12);
+  });
+
+  it('shows the forbidden state for a denied request', async () => {
+    fixture.componentInstance.error.set(new HttpErrorResponse({ status: 403 }));
+    await fixture.whenStable();
+    expect(element.querySelector('app-view-state nz-result')?.textContent).toContain(
+      '您沒有檢視此頁的權限',
+    );
+    expect(element.querySelector('nz-table')).toBeNull();
+  });
+
+  it('replaces the table on failure and restores it on recovery', async () => {
+    fixture.componentInstance.error.set(new Error());
+    await fixture.whenStable();
+    expect(element.querySelector('app-view-state nz-alert')?.textContent).toContain('系統發生錯誤');
+    expect(element.querySelector('nz-table')).toBeNull();
+
+    fixture.componentInstance.error.set(undefined);
+    await fixture.whenStable();
+    expect(element.querySelector('app-view-state')).toBeNull();
+    expect(element.querySelectorAll('tbody tr.ant-table-row')).toHaveLength(12);
   });
 
   it('shows the empty text and keeps the optional panel action usable', async () => {

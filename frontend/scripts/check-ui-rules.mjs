@@ -206,7 +206,31 @@ function pagesInPagesDir() {
   }
 }
 
+function checkShotRoutes(path, development) {
+  const file = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest);
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const arg = node.arguments[0];
+      const target = arg && ts.isStringLiteralLike(arg) ? arg.text : '';
+      const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+      if (!development) {
+        report(path, line, 'Production shot routes must not load any modules.');
+      } else if (
+        !target.startsWith('../../e2e/ui-shots/') ||
+        target.includes('\\') ||
+        target.split('/').slice(2).includes('..')
+      ) {
+        report(path, line, 'Development shot routes load only from ../../e2e/ui-shots/.');
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+}
+
 function routesLoadPages() {
+  checkShotRoutes(`${app}/shot-routes.ts`, false);
+  checkShotRoutes(`${app}/shot-routes.development.ts`, true);
   const path = `${app}/app.routes.ts`;
   eachLine(path, (line) => {
     const target = /import\('([^']+)'\)/.exec(line)?.[1];
