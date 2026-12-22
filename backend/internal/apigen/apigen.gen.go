@@ -23,6 +23,42 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for FacilityCategory.
+const (
+	Public FacilityCategory = "public"
+	Room   FacilityCategory = "room"
+)
+
+// Valid indicates whether the value is a known member of the FacilityCategory enum.
+func (e FacilityCategory) Valid() bool {
+	switch e {
+	case Public:
+		return true
+	case Room:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FacilityStatus.
+const (
+	FacilityStatusActive   FacilityStatus = "active"
+	FacilityStatusInactive FacilityStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the FacilityStatus enum.
+func (e FacilityStatus) Valid() bool {
+	switch e {
+	case FacilityStatusActive:
+		return true
+	case FacilityStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	Admin          Role = "admin"
@@ -67,19 +103,40 @@ func (e UserAction) Valid() bool {
 
 // Defines values for UserStatus.
 const (
-	Active   UserStatus = "active"
-	Inactive UserStatus = "inactive"
-	Pending  UserStatus = "pending"
+	UserStatusActive   UserStatus = "active"
+	UserStatusInactive UserStatus = "inactive"
+	UserStatusPending  UserStatus = "pending"
 )
 
 // Valid indicates whether the value is a known member of the UserStatus enum.
 func (e UserStatus) Valid() bool {
 	switch e {
-	case Active:
+	case UserStatusActive:
 		return true
-	case Inactive:
+	case UserStatusInactive:
 		return true
-	case Pending:
+	case UserStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListFacilitiesParamsSort.
+const (
+	Default   ListFacilitiesParamsSort = "default"
+	MinusName ListFacilitiesParamsSort = "-name"
+	Name      ListFacilitiesParamsSort = "name"
+)
+
+// Valid indicates whether the value is a known member of the ListFacilitiesParamsSort enum.
+func (e ListFacilitiesParamsSort) Valid() bool {
+	switch e {
+	case Default:
+		return true
+	case MinusName:
+		return true
+	case Name:
 		return true
 	default:
 		return false
@@ -115,6 +172,33 @@ func (e ListUsersParamsSort) Valid() bool {
 		return false
 	}
 }
+
+// Facility defines model for Facility.
+type Facility struct {
+	AllowedActions []string `json:"allowedActions"`
+
+	// Category 房間設備、公共設施
+	Category FacilityCategory   `json:"category"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+
+	// Status 使用中、已停用
+	Status FacilityStatus `json:"status"`
+}
+
+// FacilityCategory 房間設備、公共設施
+type FacilityCategory string
+
+// FacilityList defines model for FacilityList.
+type FacilityList struct {
+	Items    []Facility `json:"items"`
+	Page     int        `json:"page"`
+	PageSize int        `json:"pageSize"`
+	Total    int        `json:"total"`
+}
+
+// FacilityStatus 使用中、已停用
+type FacilityStatus string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -265,6 +349,26 @@ type Query = string
 // UserId defines model for UserId.
 type UserId = openapi_types.UUID
 
+// ListFacilitiesParams defines parameters for ListFacilities.
+type ListFacilitiesParams struct {
+	// Page 頁碼，從 1 開始
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// PageSize 每頁筆數
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// Sort 預設先列房間設備再列公共設施，各按名稱升冪。name 與 -name 跨清單依名稱升冪與降冪，同名依識別碼排序
+	Sort *ListFacilitiesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Q 不分大小寫，比對名稱的任一部分
+	Q        *string           `form:"q,omitempty" json:"q,omitempty"`
+	Category *FacilityCategory `form:"category,omitempty" json:"category,omitempty"`
+	Status   *FacilityStatus   `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListFacilitiesParamsSort defines parameters for ListFacilities.
+type ListFacilitiesParamsSort string
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Page 頁碼，從 1 開始
@@ -303,6 +407,9 @@ type AssignUserRolesJSONRequestBody = RoleAssignment
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListFacilities 設施清單
+	// (GET /facilities)
+	ListFacilities(w http.ResponseWriter, r *http.Request, params ListFacilitiesParams)
 	// GetMe 目前登入者與其允許的操作
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -337,6 +444,104 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListFacilities operation middleware
+func (siw *ServerInterfaceWrapper) ListFacilities(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFacilitiesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", r.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFacilities(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -728,11 +933,51 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/users/{id}/deactivate", wrapper.DeactivateUser)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/users/{id}/roles", wrapper.AssignUserRoles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/roles", wrapper.ListRoles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/facilities", wrapper.ListFacilities)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type ListFacilitiesRequestObject struct {
+	Params ListFacilitiesParams
+}
+
+type ListFacilitiesResponseObject interface {
+	VisitListFacilitiesResponse(w http.ResponseWriter) error
+}
+
+type ListFacilities200JSONResponse FacilityList
+
+func (response ListFacilities200JSONResponse) VisitListFacilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFacilitiesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListFacilitiesdefaultApplicationProblemPlusJSONResponse) VisitListFacilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -1049,6 +1294,9 @@ func (response AssignUserRolesdefaultApplicationProblemPlusJSONResponse) VisitAs
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListFacilities 設施清單
+	// (GET /facilities)
+	ListFacilities(ctx context.Context, request ListFacilitiesRequestObject) (ListFacilitiesResponseObject, error)
 	// GetMe 目前登入者與其允許的操作
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -1115,6 +1363,32 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListFacilities operation middleware
+func (sh *strictHandler) ListFacilities(w http.ResponseWriter, r *http.Request, params ListFacilitiesParams) {
+	var request ListFacilitiesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFacilities(ctx, request.(ListFacilitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFacilities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFacilitiesResponseObject); ok {
+		if err := validResponse.VisitListFacilitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetMe operation middleware
@@ -1347,51 +1621,57 @@ func (sh *strictHandler) AssignUserRoles(w http.ResponseWriter, r *http.Request,
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"u984K6XX8YRdPUDrDd9/IOluujCz8J8AAAD//w==",
+	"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",
+	"//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

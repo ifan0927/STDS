@@ -66,6 +66,37 @@ export const UserList = zod.object({
 export type UserList = zod.input<typeof UserList>;
 export type UserListOutput = zod.output<typeof UserList>;
 
+export const FacilityCategory = zod.enum(['room', 'public']).describe('房間設備、公共設施');
+
+export type FacilityCategory = zod.input<typeof FacilityCategory>;
+export type FacilityCategoryOutput = zod.output<typeof FacilityCategory>;
+
+export const FacilityStatus = zod.enum(['active', 'inactive']).describe('使用中、已停用');
+
+export type FacilityStatus = zod.input<typeof FacilityStatus>;
+export type FacilityStatusOutput = zod.output<typeof FacilityStatus>;
+
+export const Facility = zod.object({
+  id: zod.uuid(),
+  name: zod.string(),
+  category: FacilityCategory,
+  status: FacilityStatus,
+  allowedActions: zod.array(zod.string()),
+});
+
+export type Facility = zod.input<typeof Facility>;
+export type FacilityOutput = zod.output<typeof Facility>;
+
+export const FacilityList = zod.object({
+  items: zod.array(Facility),
+  page: zod.int(),
+  pageSize: zod.int(),
+  total: zod.int(),
+});
+
+export type FacilityList = zod.input<typeof FacilityList>;
+export type FacilityListOutput = zod.output<typeof FacilityList>;
+
 export const userDetailsEmailMin = 1;
 export const userDetailsEmailMax = 254;
 

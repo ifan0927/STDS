@@ -4,6 +4,27 @@
 
 主鍵、唯一與排除限制自帶的索引不另外列出。資料表之間的關聯見 [ER 圖](er-diagram.md)。
 
+## leasing_facility
+
+設施項目，同一份清單內名稱唯一
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 設施項目識別碼 |
+| `category` | `text` | 否 |  | 所屬清單，room 為房間設備，public 為公共設施 |
+| `name` | `text` | 否 |  | 項目名稱 |
+| `status` | `text` | 否 | `'active'::text` | 狀態，active 為使用中，inactive 為已停用 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 項目在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_facility_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_facility_category_name_key` | 唯一 | `UNIQUE (category, name)` |
+| `leasing_facility_category_check` | CHECK | `CHECK ((category = ANY (ARRAY['room'::text, 'public'::text])))` |
+| `leasing_facility_name_check` | CHECK | `CHECK (((name = btrim(name)) AND ((char_length(name) >= 1) AND (char_length(name) <= 20))))` |
+| `leasing_facility_status_check` | CHECK | `CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))` |
+
 ## platform_admin_bootstrap
 
 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除

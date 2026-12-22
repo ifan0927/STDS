@@ -47,6 +47,8 @@ func staticDir(t *testing.T) string {
 
 func staticConfig(dir string) server.Config {
 	return server.Config{
+		Facilities: sampleFacilities{},
+
 		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:      usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),
 		Users:     newMemUsers(platformapp.UserRecord{ID: "u1", Email: "u1@estate.tw", Active: true, LoggedIn: true}),

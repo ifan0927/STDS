@@ -44,6 +44,72 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: leasing_facility; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_facility (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    category text NOT NULL,
+    name text NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_facility_category_check CHECK ((category = ANY (ARRAY['room'::text, 'public'::text]))),
+    CONSTRAINT leasing_facility_name_check CHECK (((name = btrim(name)) AND ((char_length(name) >= 1) AND (char_length(name) <= 20)))),
+    CONSTRAINT leasing_facility_status_check CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
+);
+
+
+--
+-- Name: TABLE leasing_facility; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_facility IS '設施項目，同一份清單內名稱唯一';
+
+
+--
+-- Name: COLUMN leasing_facility.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_facility.id IS '設施項目識別碼';
+
+
+--
+-- Name: COLUMN leasing_facility.category; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_facility.category IS '所屬清單，room 為房間設備，public 為公共設施';
+
+
+--
+-- Name: COLUMN leasing_facility.name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_facility.name IS '項目名稱';
+
+
+--
+-- Name: COLUMN leasing_facility.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_facility.status IS '狀態，active 為使用中，inactive 為已停用';
+
+
+--
+-- Name: COLUMN leasing_facility.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_facility.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_facility.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_facility.legacy_id IS '項目在舊系統的編號';
+
+
+--
 -- Name: platform_admin_bootstrap; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -556,6 +622,22 @@ COMMENT ON COLUMN public.platform_user_role.role IS '角色代碼，例如 admin
 --
 
 COMMENT ON COLUMN public.platform_user_role.granted_at IS '指派時間（UTC）';
+
+
+--
+-- Name: leasing_facility leasing_facility_category_name_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_facility
+    ADD CONSTRAINT leasing_facility_category_name_key UNIQUE (category, name);
+
+
+--
+-- Name: leasing_facility leasing_facility_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_facility
+    ADD CONSTRAINT leasing_facility_pkey PRIMARY KEY (id);
 
 
 --

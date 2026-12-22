@@ -6,6 +6,7 @@
 
 | 操作 | 可執行角色 | 稽核 |
 | --- | --- | --- |
+| `leasing.facility.list` | `admin`、`leasing_staff` | 否 |
 | `platform.profile.view` | 所有登入者 | 否 |
 | `platform.role.list` | `admin` | 否 |
 | `platform.user.assign_roles` | `admin` | 是 |

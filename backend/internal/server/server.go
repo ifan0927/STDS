@@ -17,6 +17,8 @@ import (
 	nethttpmw "github.com/oapi-codegen/nethttp-middleware"
 
 	"stds/backend/internal/apigen"
+	leasingapi "stds/backend/internal/leasing/api"
+	leasingapp "stds/backend/internal/leasing/application"
 	platformapi "stds/backend/internal/platform/api"
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
@@ -31,7 +33,8 @@ type Config struct {
 	// People can be created only with an email in one of them.
 	AllowedDomains []string
 	// Users stores the people administrators manage.
-	Users platformapp.UserStore
+	Users      platformapp.UserStore
+	Facilities leasingapp.FacilityStore
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
 	// Login serves /auth/login, /auth/callback, and /auth/logout and
@@ -79,6 +82,7 @@ func CheckTestLogin(appEnv string, enabled bool) error {
 // handlers combines every module's handlers into apigen.StrictServerInterface.
 type handlers struct {
 	platformapi.Handlers
+	leasingapi.LeasingHandlers
 }
 
 // New returns the root HTTP handler.
@@ -88,6 +92,9 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	if cfg.Users == nil {
 		return nil, errors.New("server: no user store configured")
+	}
+	if cfg.Facilities == nil {
+		return nil, errors.New("server: no facility store configured")
 	}
 	var auth *platformapi.Auth
 	if l := cfg.Login; l != nil {
@@ -114,7 +121,10 @@ func New(cfg Config) (http.Handler, error) {
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(
-		handlers{Handlers: platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)}},
+		handlers{
+			Handlers:        platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)},
+			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities)},
+		},
 		nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  invalidRequest,
