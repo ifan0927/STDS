@@ -44,7 +44,8 @@ If the rules in `AGENTS.md` do not allow that push yet, do not force it, stash i
 
 - All agents work in the main checkout. Do not create worktrees.
 - The dispatcher creates and pushes this issue's branch before it starts you, and switches back to it before it resumes you. Neither you nor a worker creates, renames or switches branches.
-- Whenever you are started or resumed, check that the tree is clean and that the branch and HEAD match the dispatcher's message. If they differ, change nothing and run `Q fail`.
+- Whenever you are started or resumed, check that the branch and HEAD match the dispatcher's message and that the tree is clean. If they differ, change nothing and run `Q fail`.
+- One exception: when the dispatcher's message says this run kept uncommitted work, the dispatcher has already verified that the work is unchanged. Then `git status --short` must list exactly the files named in that message. Continue from that state; if the list differs, change nothing and run `Q fail`.
 - Never run two agents at the same time. Start the reviewer only after the implementer is idle.
 - After each review, run `git status --short`. If it prints anything, stop: do not restore, stash, commit or delete it, and start no other agent. Run `Q fail` and list the files. The dispatcher keeps the checkout as it is for the owner.
 
