@@ -90,12 +90,23 @@ describe('the routing table', () => {
     'list only': { ...person, roles: ['scrivener_staff'], allowedActions: ['platform.user.list'] },
   };
 
+  it('opens facilities with just the facility list action', async () => {
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/facilities');
+    const http = TestBed.inject(HttpTestingController);
+    const me = await vi.waitFor(() => http.expectOne('/api/v1/me'));
+    me.flush({ ...person, roles: ['leasing_staff'], allowedActions: ['leasing.facility.list'] });
+    await navigation;
+    expect(TestBed.inject(Router).url).toBe('/facilities');
+  });
+
   // Where each person lands, in the order of `people`.
   // prettier-ignore
   const table: [string, ...string[]][] = [
     // address          logged out  no roles    staff only  admin              list only
     ['/',               '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/pending',        '/login',   '/pending', '/pending', '/pending',        '/pending'],
+    ['/facilities',     '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/users',          '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/users/new',      '/login',   '/pending', '/pending', '/users/new',      '/users'],
     ['/users/u2/edit',  '/login',   '/pending', '/pending', '/users/u2/edit',  '/users'],

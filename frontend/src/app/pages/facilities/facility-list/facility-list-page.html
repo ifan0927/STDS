@@ -1,0 +1,75 @@
+<app-page-frame title="設施清單">
+  <ng-container *appPageBody>
+    <app-list
+      [rows]="rows()"
+      [total]="total()"
+      [page]="query().page"
+      [pageSize]="query().pageSize"
+      [loading]="result.isLoading()"
+      [error]="result.error()"
+      emptyText="沒有符合條件的設施"
+      (pageChange)="show({ page: $event })"
+    >
+      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
+        <input
+          #search
+          nz-input
+          appFilterWidth="md"
+          type="search"
+          aria-label="搜尋名稱"
+          placeholder="名稱"
+          [value]="query().q"
+          [attr.maxlength]="searchMaxLength"
+          (keyup.enter)="show({ q: search.value.trim() })"
+        />
+        <nz-select
+          appFilterWidth="sm"
+          nzAllowClear
+          nzPlaceHolder="清單"
+          aria-label="清單"
+          [nzOptions]="categoryOptions"
+          [ngModel]="query().category"
+          (ngModelChange)="show({ category: $event ?? null })"
+        />
+        <nz-segmented
+          aria-label="狀態"
+          [nzOptions]="statusOptions"
+          [ngModel]="query().status ?? ''"
+          (ngModelChange)="show({ status: $event || null })"
+        />
+        <button nz-button nzType="primary" type="button" (click)="show({ q: search.value.trim() })">
+          搜尋
+        </button>
+        <button nz-button type="button" (click)="clear(search)">清除</button>
+      </div>
+      <ng-container *appListTable>
+        <thead>
+          <tr>
+            <th
+              nzEllipsis
+              [nzSortFn]="true"
+              [nzSortDirections]="sortDirections"
+              [nzSortOrder]="sortOrder()"
+              (nzSortOrderChange)="sortByName($event)"
+            >
+              名稱
+            </th>
+            <th nzWidth="160px">清單</th>
+            <th nzWidth="96px">狀態</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of rows(); track item.id) {
+            <tr>
+              <td nzEllipsis [title]="item.name">{{ item.name }}</td>
+              <td>{{ categories[item.category] }}</td>
+              <td>
+                <nz-tag [nzColor]="colors[item.status]">{{ statuses[item.status] }}</nz-tag>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </ng-container>
+    </app-list>
+  </ng-container>
+</app-page-frame>

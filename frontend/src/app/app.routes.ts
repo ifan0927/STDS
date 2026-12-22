@@ -13,6 +13,7 @@ import { shotRoutes } from './shot-routes';
 //   address           allowed with           logged out  not allowed
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
+//   /facilities       leasing.facility.list  /login      /
 //   /users            platform.user.list     /login      /
 //   /users/new        platform.user.create   /login      /
 //   /users/:id/edit   platform.user.view     /login      /
@@ -61,6 +62,15 @@ export const routes: Routes = [
     component: Shell,
     children: [
       ...shotRoutes,
+      {
+        path: 'facilities',
+        title: '設施清單 | STDS',
+        canActivate: [requireAction('leasing.facility.list')],
+        loadComponent: () =>
+          import('./pages/facilities/facility-list/facility-list-page').then(
+            (m) => m.FacilityListPage,
+          ),
+      },
       {
         path: 'users',
         title: '人員管理 | STDS',
