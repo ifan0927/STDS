@@ -72,7 +72,11 @@ describe('Shell', () => {
   it.each(['admin', 'leasing_staff'] as const)(
     'shows facilities under 租賃 for %s',
     async (role) => {
-      const shell = await render({ ...amy, roles: [role], allowedActions: [] });
+      const shell = await render({
+        ...amy,
+        roles: [role],
+        allowedActions: ['leasing.facility.list'],
+      });
       const leasing = shell.querySelector('nav [nz-submenu]');
       expect(leasing?.textContent).toContain('租賃');
       expect(leasing?.querySelector('a[href="/facilities"]')?.textContent).toContain('設施清單');

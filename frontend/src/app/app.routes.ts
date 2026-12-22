@@ -1,8 +1,7 @@
 import { inject } from '@angular/core';
-import { Router, Routes } from '@angular/router';
+import { Routes } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
-import { canListFacilities } from './app.menu';
 import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './templates/shell/shell';
@@ -14,7 +13,7 @@ import { shotRoutes } from './shot-routes';
 //   address           allowed with           logged out  not allowed
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
-//   /facilities       walkthrough roles      /login      /
+//   /facilities       leasing.facility.list  /login      /
 //   /users            platform.user.list     /login      /
 //   /users/new        platform.user.create   /login      /
 //   /users/:id/edit   platform.user.view     /login      /
@@ -66,18 +65,7 @@ export const routes: Routes = [
       {
         path: 'facilities',
         title: '設施清單 | STDS',
-        // Walkthrough only. Replace the role guard with requireAction after the contract lands.
-        canActivate: [
-          () => {
-            const router = inject(Router);
-            return inject(CurrentUser)
-              .load()
-              .pipe(
-                map((me) => canListFacilities(me) || router.parseUrl('/')),
-                catchError(() => of(router.parseUrl('/login'))),
-              );
-          },
-        ],
+        canActivate: [requireAction('leasing.facility.list')],
         loadComponent: () =>
           import('./pages/facilities/facility-list/facility-list-page').then(
             (m) => m.FacilityListPage,

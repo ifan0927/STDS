@@ -19,6 +19,7 @@
           aria-label="搜尋名稱"
           placeholder="名稱"
           [value]="query().q"
+          [attr.maxlength]="searchMaxLength"
           (keyup.enter)="show({ q: search.value.trim() })"
         />
         <nz-select
@@ -44,13 +45,21 @@
       <ng-container *appListTable>
         <thead>
           <tr>
-            <th nzEllipsis>名稱</th>
+            <th
+              nzEllipsis
+              [nzSortFn]="true"
+              [nzSortDirections]="sortDirections"
+              [nzSortOrder]="sortOrder()"
+              (nzSortOrderChange)="sortByName($event)"
+            >
+              名稱
+            </th>
             <th nzWidth="160px">清單</th>
             <th nzWidth="96px">狀態</th>
           </tr>
         </thead>
         <tbody>
-          @for (item of rows(); track item) {
+          @for (item of rows(); track item.id) {
             <tr>
               <td nzEllipsis [title]="item.name">{{ item.name }}</td>
               <td>{{ categories[item.category] }}</td>

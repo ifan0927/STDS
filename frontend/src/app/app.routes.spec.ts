@@ -96,7 +96,7 @@ describe('the routing table', () => {
     // address          logged out  no roles    staff only  admin              list only
     ['/',               '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/pending',        '/login',   '/pending', '/pending', '/pending',        '/pending'],
-    ['/facilities',      '/login',   '/pending', '/facilities', '/facilities', '/users'],
+    ['/facilities',     '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/users',          '/login',   '/pending', '/pending', '/users',          '/users'],
     ['/users/new',      '/login',   '/pending', '/pending', '/users/new',      '/users'],
     ['/users/u2/edit',  '/login',   '/pending', '/pending', '/users/u2/edit',  '/users'],

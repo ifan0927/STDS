@@ -7,10 +7,18 @@ import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzSelectModule } from 'ng-zorro-antd/select';
-import { NzTableModule } from 'ng-zorro-antd/table';
+import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
+import { LeasingService } from '../../../api/generated/client';
 import {
+  FacilityCategory,
+  FacilityStatus,
+  ListFacilitiesSort,
+} from '../../../api/generated/client/model';
+import * as contract from '../../../api/generated/zod/leasing/leasing.zod';
+import {
+  atMost,
   lastPageIfPastEnd,
   oneOf,
   toUrlParams,
@@ -22,12 +30,27 @@ import { List } from '../../../templates/list/list';
 import { ListTable } from '../../../templates/list/list-table';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { Category, FacilityQuery, facilityWalkthrough, Status } from './facility-walkthrough';
 
-const defaults: FacilityQuery = { page: 1, pageSize: 20, q: '', category: null, status: null };
-const categories: Record<Category, string> = { room: '房間設備', public: '公共設施' };
-const statuses: Record<Status, string> = { active: '使用中', inactive: '已停用' };
-const colors: Record<Status, string> = { active: 'success', inactive: 'default' };
+interface FacilityQuery {
+  page: number;
+  pageSize: number;
+  sort: ListFacilitiesSort;
+  q: string;
+  category: FacilityCategory | null;
+  status: FacilityStatus | null;
+}
+
+const defaults: FacilityQuery = {
+  page: contract.listFacilitiesQueryPageDefault,
+  pageSize: contract.listFacilitiesQueryPageSizeDefault,
+  sort: contract.listFacilitiesQuerySortDefault,
+  q: '',
+  category: null,
+  status: null,
+};
+const categories: Record<FacilityCategory, string> = { room: '房間設備', public: '公共設施' };
+const statuses: Record<FacilityStatus, string> = { active: '使用中', inactive: '已停用' };
+const colors: Record<FacilityStatus, string> = { active: 'success', inactive: 'default' };
 const all = '全部';
 
 @Component({
@@ -51,12 +74,17 @@ const all = '全部';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FacilityListPage {
+  private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
   readonly page = input<UrlValue>();
   readonly q = input<UrlValue>();
   readonly category = input<UrlValue>();
   readonly status = input<UrlValue>();
-  readonly walkthrough = input<UrlValue>();
+  readonly pageSize = input<UrlValue>();
+  readonly sort = input<UrlValue>();
+
+  protected readonly searchMaxLength = contract.listFacilitiesQueryQMax;
+  protected readonly sortDirections: NzTableSortOrder[] = ['ascend', 'descend'];
 
   protected readonly categories = categories;
   protected readonly statuses = statuses;
@@ -70,20 +98,36 @@ export class FacilityListPage {
     ...Object.entries(statuses).map(([value, label]) => ({ value, label })),
   ];
 
-  protected readonly query = computed<FacilityQuery>(() => {
-    const q = this.q();
-    return {
-      page: wholeNumber(this.page(), 1, Number.MAX_SAFE_INTEGER) ?? 1,
-      pageSize: defaults.pageSize,
-      q: typeof q === 'string' ? q : '',
-      category: oneOf<Category>(this.category(), ['room', 'public']),
-      status: oneOf<Status>(this.status(), ['active', 'inactive']),
-    };
-  });
+  protected readonly query = computed<FacilityQuery>(() => ({
+    page:
+      wholeNumber(
+        this.page(),
+        contract.listFacilitiesQueryPageMin,
+        contract.listFacilitiesQueryPageMax,
+      ) ?? defaults.page,
+    pageSize:
+      wholeNumber(
+        this.pageSize(),
+        contract.listFacilitiesQueryPageSizeMin,
+        contract.listFacilitiesQueryPageSizeMax,
+      ) ?? defaults.pageSize,
+    sort: oneOf(this.sort(), Object.values(ListFacilitiesSort)) ?? defaults.sort,
+    q: atMost(this.q(), this.searchMaxLength) ?? '',
+    category: oneOf(this.category(), Object.values(FacilityCategory)),
+    status: oneOf(this.status(), Object.values(FacilityStatus)),
+  }));
 
   protected readonly result = rxResource({
-    params: () => ({ query: this.query(), walkthrough: this.walkthrough() }),
-    stream: ({ params }) => facilityWalkthrough.listFacilities(params.query, params.walkthrough),
+    params: () => this.query(),
+    stream: ({ params: { page, pageSize, sort, q, category, status } }) =>
+      this.api.listFacilities({
+        page,
+        pageSize,
+        sort,
+        ...(q ? { q } : {}),
+        ...(category ? { category } : {}),
+        ...(status ? { status } : {}),
+      }),
   });
   protected readonly rows = computed(() =>
     this.result.hasValue() ? this.result.value().items : [],
@@ -101,6 +145,17 @@ export class FacilityListPage {
         this.show({ page: last }, true);
       }
     });
+  }
+
+  protected readonly sortOrder = computed(() => {
+    const sort = this.query().sort;
+    return sort === 'name' ? 'ascend' : sort === '-name' ? 'descend' : null;
+  });
+
+  protected sortByName(order: string | null): void {
+    if (order !== null) {
+      this.show({ sort: order === 'descend' ? '-name' : 'name' });
+    }
   }
 
   protected show(changes: Partial<FacilityQuery>, replaceUrl = false): void {

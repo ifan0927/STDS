@@ -12,22 +12,22 @@
     <nav aria-label="主選單">
       <ul nz-menu nzMode="inline">
         @for (entry of entries(); track entry.path) {
-          <li nz-menu-item nzMatchRouter>
-            <a [routerLink]="entry.path">
-              <nz-icon [nzType]="entry.icon" />
-              <span>{{ entry.label }}</span>
-            </a>
-          </li>
-        }
-        <!-- Walkthrough only. Render the leasing menu from allowed entries after the contract lands. -->
-        @if (showLeasing()) {
-          <li nz-submenu nzTitle="租賃" nzIcon="home" [nzOpen]="true">
-            <ul>
-              <li nz-menu-item nzMatchRouter>
-                <a [routerLink]="facilities.path">{{ facilities.label }}</a>
-              </li>
-            </ul>
-          </li>
+          @if (entry.group) {
+            <li nz-submenu [nzTitle]="entry.group" [nzIcon]="entry.icon" [nzOpen]="true">
+              <ul>
+                <li nz-menu-item nzMatchRouter>
+                  <a [routerLink]="entry.path">{{ entry.label }}</a>
+                </li>
+              </ul>
+            </li>
+          } @else {
+            <li nz-menu-item nzMatchRouter>
+              <a [routerLink]="entry.path">
+                <nz-icon [nzType]="entry.icon" />
+                <span>{{ entry.label }}</span>
+              </a>
+            </li>
+          }
         }
       </ul>
     </nav>

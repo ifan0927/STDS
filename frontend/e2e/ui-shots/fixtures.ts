@@ -1,4 +1,5 @@
 import type {
+  FacilityList,
   Me,
   Problem,
   RoleList,
@@ -19,6 +20,7 @@ export const adminMe: Me = {
   displayName: '陳管理',
   roles: ['admin'],
   allowedActions: [
+    'leasing.facility.list',
     'platform.user.list',
     'platform.user.view',
     'platform.user.create',
@@ -115,3 +117,18 @@ export const loggedIn = {
   'GET /api/v1/me': { json: adminMe },
   'GET /api/v1/roles': { json: roles },
 } as const satisfies Record<string, ApiReply>;
+
+export const facilityPage: FacilityList = {
+  page: 1,
+  pageSize: 20,
+  total: 10,
+  items: ['冷氣', '床組', '書桌', '椅子', '矮櫃', '衣櫥', '電視', '洗衣機', '門禁設備', '電梯'].map(
+    (name, index) => ({
+      id: `0193f0a0-0000-7000-8000-00000000001${index}`,
+      name,
+      category: index < 7 ? 'room' : 'public',
+      status: index === 3 ? 'inactive' : 'active',
+      allowedActions: [],
+    }),
+  ),
+};
