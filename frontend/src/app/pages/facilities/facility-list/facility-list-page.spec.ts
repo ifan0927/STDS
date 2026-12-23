@@ -7,6 +7,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import type { Facility, FacilityList } from '../../../api/generated/client/model';
+import { CurrentUser } from '../../../core/current-user';
 import { FacilityListPage } from './facility-list-page';
 
 const room: Facility = {
@@ -72,6 +73,95 @@ describe('FacilityListPage', () => {
   function cells(selector: string) {
     return Array.from(root.querySelectorAll(selector), (cell) => cell.textContent.trim());
   }
+
+  it.each([true, false])(
+    'shows the create link only with create permission (%s)',
+    async (allowed) => {
+      TestBed.inject(CurrentUser).load().subscribe();
+      const allowedActions = ['leasing.facility.list'];
+      if (allowed) allowedActions.push('leasing.facility.create');
+      http.expectOne('/api/v1/me').flush({ allowedActions });
+      await open('?q=冷氣');
+      await answer([room]);
+      expect(!!root.querySelector('a[href^="/facilities/new"]')).toBe(allowed);
+    },
+  );
+
+  it('shows only the actions granted on each row, even for matching statuses', async () => {
+    await open();
+    await answer([
+      { ...room, allowedActions: ['leasing.facility.rename', 'leasing.facility.deactivate'] },
+      { ...room, id: '3', allowedActions: ['leasing.facility.rename'] },
+      { ...shared, allowedActions: ['leasing.facility.restore'] },
+    ]);
+    const buttons = Array.from(root.querySelectorAll('tbody tr'), (row) =>
+      Array.from(row.querySelectorAll('button'), (button) => button.textContent.trim()),
+    );
+    expect(buttons).toEqual([['改名', '停用'], ['改名'], ['恢復']]);
+  });
+
+  it.each([
+    { verb: '停用', action: 'deactivate', item: room, status: 'inactive', label: '已停用' },
+    { verb: '恢復', action: 'restore', item: shared, status: 'active', label: '使用中' },
+  ] as const)(
+    'posts $action only after confirmation and reloads the page',
+    async ({ verb, action, item, status, label }) => {
+      await open('?page=2');
+      await answer([{ ...item, allowedActions: ['leasing.facility.' + action] }], 21);
+
+      async function prompt() {
+        const trigger = root.querySelector<HTMLButtonElement>('tbody button')!;
+        expect(trigger.textContent.trim()).toBe(verb);
+        trigger.click();
+        await harness.fixture.whenStable();
+        const dialog = document.querySelector('.ant-modal-confirm')!;
+        expect(dialog.textContent).toContain(`確定要${verb} ${item.name} 嗎？`);
+        expect(dialog.textContent).toContain('停用後不能再勾選這項設施，已勾選的不受影響');
+        http.expectNone(() => true);
+        return (text: string) => {
+          const buttons = Array.from(dialog.querySelectorAll('button'));
+          buttons.find((button) => button.textContent.trim() === text)!.click();
+        };
+      }
+
+      const cancel = await prompt();
+      cancel('取消');
+      await vi.waitFor(() => expect(document.querySelector('.ant-modal-confirm')).toBeNull());
+      http.expectNone(() => true);
+
+      const confirm = await prompt();
+      confirm(verb);
+      const req = http.expectOne({
+        method: 'POST',
+        url: `/api/v1/facilities/${item.id}/${action}`,
+      });
+      http.expectNone(() => true);
+      const changed = { ...item, status };
+      req.flush(changed);
+      expect(await answer([changed], 21)).toEqual({ ...defaults, page: '2' });
+      expect(cells('tbody nz-tag')).toEqual([label]);
+    },
+  );
+
+  it('sends only the new name and reloads the filtered list after rename', async () => {
+    await open('?category=room');
+    await answer([{ ...room, allowedActions: ['leasing.facility.rename'] }]);
+    root.querySelector<HTMLButtonElement>('tbody button')!.click();
+    await harness.fixture.whenStable();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const inputs = dialog.querySelectorAll('input');
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0].value).toBe(room.name);
+    const name = '分離式冷氣';
+    inputs[0].value = name;
+    inputs[0].dispatchEvent(new Event('input'));
+    dialog.querySelector<HTMLButtonElement>('button.ant-btn-primary')!.click();
+    const req = http.expectOne({ method: 'POST', url: '/api/v1/facilities/1/rename' });
+    expect(req.request.body).toEqual({ name });
+    req.flush({ ...room, name });
+    expect(await answer([{ ...room, name }])).toEqual({ ...defaults, category: 'room' });
+    expect(cells('td')[0]).toBe(name);
+  });
 
   it('renders rows without action buttons or links and requests the next page', async () => {
     await open();

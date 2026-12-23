@@ -1,4 +1,15 @@
 <app-page-frame title="設施清單">
+  @if (currentUser.can('leasing.facility.create')) {
+    <a
+      pageActions
+      nz-button
+      nzType="primary"
+      routerLink="/facilities/new"
+      queryParamsHandling="preserve"
+    >
+      <nz-icon nzType="plus" />新增設施
+    </a>
+  }
   <ng-container *appPageBody>
     <app-list
       [rows]="rows()"
@@ -37,9 +48,7 @@
           [ngModel]="query().status ?? ''"
           (ngModelChange)="show({ status: $event || null })"
         />
-        <button nz-button nzType="primary" type="button" (click)="show({ q: search.value.trim() })">
-          搜尋
-        </button>
+        <button nz-button type="button" (click)="show({ q: search.value.trim() })">搜尋</button>
         <button nz-button type="button" (click)="clear(search)">清除</button>
       </div>
       <ng-container *appListTable>
@@ -56,6 +65,9 @@
             </th>
             <th nzWidth="160px">清單</th>
             <th nzWidth="96px">狀態</th>
+            @if (hasActions()) {
+              <th nzWidth="112px">操作</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -66,6 +78,37 @@
               <td>
                 <nz-tag [nzColor]="colors[item.status]">{{ statuses[item.status] }}</nz-tag>
               </td>
+              @if (hasActions()) {
+                <td>
+                  <app-row-actions>
+                    @if (item.allowedActions.includes('leasing.facility.rename')) {
+                      <button
+                        nz-button
+                        nzType="link"
+                        nzSize="small"
+                        type="button"
+                        (click)="rename(item)"
+                      >
+                        改名
+                      </button>
+                    }
+                    @for (action of statusActions; track action.permission) {
+                      @if (item.allowedActions.includes(action.permission)) {
+                        <button
+                          nz-button
+                          nzType="link"
+                          nzSize="small"
+                          type="button"
+                          [nzDanger]="action.disable"
+                          (click)="changeStatus(item, action)"
+                        >
+                          {{ action.verb }}
+                        </button>
+                      }
+                    }
+                  </app-row-actions>
+                </td>
+              }
             </tr>
           }
         </tbody>

@@ -1,0 +1,18 @@
+<app-dialog-form [submission]="submission" [canSave]="true" (save)="save()">
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <nz-form-item (focusout)="checks.blur('name')">
+      <nz-form-label nzFor="name">名稱</nz-form-label>
+      <nz-form-control nzExtra="最多 20 字" [nzErrorTip]="tip">
+        <input nz-input id="name" formControlName="name" autocomplete="off" />
+      </nz-form-control>
+    </nz-form-item>
+  </form>
+</app-dialog-form>
+<ng-template #tip let-control>
+  @if (control.getError('contract'); as hint) {
+    <div>{{ hint }}</div>
+  }
+  @for (message of serverErrors(control); track $index) {
+    <div>{{ message }}</div>
+  }
+</ng-template>

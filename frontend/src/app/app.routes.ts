@@ -14,6 +14,7 @@ import { shotRoutes } from './shot-routes';
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
 //   /facilities       leasing.facility.list  /login      /
+//   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
 //   /users/new        platform.user.create   /login      /
 //   /users/:id/edit   platform.user.view     /login      /
@@ -66,6 +67,15 @@ export const routes: Routes = [
     component: Shell,
     children: [
       ...shotRoutes,
+      {
+        path: 'facilities/new',
+        title: '新增設施 | STDS',
+        canActivate: [requireAction('leasing.facility.create')],
+        loadComponent: () =>
+          import('./pages/facilities/facility-create/facility-create-page').then(
+            (m) => m.FacilityCreatePage,
+          ),
+      },
       {
         path: 'facilities',
         title: '設施清單 | STDS',
