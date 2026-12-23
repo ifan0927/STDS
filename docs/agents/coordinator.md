@@ -41,7 +41,8 @@ A finding is something you learned that other issues need to know: a decision th
 
 - `ref`: where it is written down, normally the file you changed in this pull request.
 - `targets`: the issues it affects, or `[]` if you do not know of any. `sections`: the headings affected in those issues.
-- `kind`: `decision` (someone must decide), `change` (something is now different) or `note`.
+- `kind`: `decision` (someone must decide), `change` (something is now different) or `note` (good to know, nothing has to change, such as two issues touching the same file).
+- Name `驗收條件` in `sections` only if that issue's acceptance criteria really have to change. It always stops that issue until the owner answers.
 - The findings go to the analysis, not into the pull request. Do not repeat them there.
 
 ### Before you report
@@ -92,6 +93,7 @@ The machine account cannot push changes to `.github/workflows/`. Before any work
 ### When you are resumed
 
 - **CI failed**: have the implementer fix the cause and push, then report `Q pr` again.
+- **Conflict with the base branch**: have the implementer merge the current base branch and resolve the conflicts, keeping the approved behaviour and tests of both sides. Then push and report `Q pr` again.
 - **Owner requested changes**: the implementer handles only the owner's unresolved comments, listed by `make pr-threads PR=<number>`, and replies in each thread. Then report again at the same point: `checkpoint` or `pr`.
 - **Planning decision**: read the issue again, including the comment named in the message, because its text may have changed. Then continue from where you stopped.
 - **Issue updated** or **branch changed**: compare the work with the current issue or the new commits, adjust it if needed, and report at the same stage.
