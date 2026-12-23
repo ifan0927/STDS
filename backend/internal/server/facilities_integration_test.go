@@ -156,6 +156,7 @@ func TestLEASE_001_CreateFacility(t *testing.T) {
 	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &item) != nil || item.Name != "Wifi" || item.Category != "room" || item.Status != "active" {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}
+	wantFacilityActions(t, item)
 	_, again := s.send(r)
 	if again.Code != 201 || again.Body.String() != rec.Body.String() {
 		t.Errorf("replay = %d %s, want 201 %s", again.Code, again.Body, rec.Body)
