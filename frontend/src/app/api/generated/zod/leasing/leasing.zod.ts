@@ -78,3 +78,21 @@ export const CreateFacilityHeader = zod.object({
 export const CreateFacilityBody = NewFacility;
 
 export const CreateFacilityResponse = Facility;
+
+/**
+ * @summary 停用設施項目
+ */
+export const DeactivateFacilityParams = zod.object({
+  id: zod.uuid().describe('設施項目識別碼'),
+});
+
+export const DeactivateFacilityResponse = Facility;
+
+/**
+ * @summary 恢復設施項目
+ */
+export const RestoreFacilityParams = zod.object({
+  id: zod.uuid().describe('設施項目識別碼'),
+});
+
+export const RestoreFacilityResponse = Facility;

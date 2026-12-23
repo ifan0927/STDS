@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -58,4 +59,32 @@ func (s FacilityStore) CreateFacility(ctx context.Context, category domain.Categ
 	return application.Facility{
 		ID: row.ID, Name: row.Name, Category: domain.Category(row.Category), Status: domain.Status(row.Status),
 	}, nil
+}
+
+func (s FacilityStore) LockFacilityByID(ctx context.Context, id string) (application.Facility, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	if _, err := q.LockFacility(ctx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return application.Facility{}, platform.New(domain.ErrFacilityNotFound)
+		}
+		return application.Facility{}, fmt.Errorf("postgres: lock facility: %w", err)
+	}
+	row, err := q.FacilityByID(ctx, id)
+	if err != nil {
+		return application.Facility{}, fmt.Errorf("postgres: read facility: %w", err)
+	}
+	category, status := domain.Category(row.Category), domain.Status(row.Status)
+	if !domain.Known(category, status) {
+		return application.Facility{}, errors.New("postgres: unknown facility category or status")
+	}
+	return application.Facility{ID: row.ID, Name: row.Name, Category: category, Status: status}, nil
+}
+
+func (s FacilityStore) UpdateFacilityStatus(ctx context.Context, id string, status domain.Status) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	err := q.UpdateFacilityStatus(ctx, queries.UpdateFacilityStatusParams{ID: id, Status: string(status)})
+	if err != nil {
+		return fmt.Errorf("postgres: update facility status: %w", err)
+	}
+	return nil
 }

@@ -96,6 +96,10 @@ func createFacility(actor, key, body string) contractRequest {
 	return contractRequest{method: "POST", path: "/facilities", actor: actor, idempotencyKey: key, body: body}
 }
 
+func changeFacility(id, verb, body string) contractRequest {
+	return contractRequest{method: "POST", path: "/facilities/" + id + "/" + verb, actor: asStaff, body: body}
+}
+
 func contractCases() []contractCase {
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
@@ -135,6 +139,12 @@ func contractCases() []contractCase {
 		{name: "LEASE-001 blank name", req: room(facilitySpace + facilityFullWidthSpace + facilitySpace), status: 422, code: "leasing.facility_name_required", field: "name"},
 		{name: "LEASE-001 long name", req: room(strings.Repeat(facilityName, facilityMaxLength+1)), status: 422, code: "platform.invalid_request", field: "name"},
 		{name: "LEASE-001 NUL", req: room(facilityName + `\u0000組`), status: 422, code: "leasing.facility_name_invalid", field: "name"},
+
+		// deactivateFacility, restoreFacility
+		{name: "LEASE-002 deactivate", req: changeFacility(activeID, "deactivate", ""), status: 200},
+		{name: "LEASE-002 deactivate malformed ID", req: changeFacility("bad", "deactivate", ""), status: 422, code: "platform.invalid_request", field: "id"},
+		{name: "LEASE-002 restore", req: changeFacility(inactiveID, "restore", ""), status: 200},
+		{name: "LEASE-002 restore malformed ID", req: changeFacility("bad", "restore", ""), status: 422, code: "platform.invalid_request", field: "id"},
 
 		// listUsers
 		{name: "listUsers with defaults", req: contractRequest{method: "GET", path: "/users", actor: asAdmin}, status: 200},
@@ -245,6 +255,18 @@ func (sampleFacilities) ListFacilities(context.Context, leasing.FacilityFilter) 
 
 func (sampleFacilities) CreateFacility(_ context.Context, category domain.Category, name string) (leasing.Facility, error) {
 	return leasing.Facility{ID: activeID, Name: name, Category: category, Status: domain.Active}, nil
+}
+
+func (sampleFacilities) LockFacilityByID(_ context.Context, id string) (leasing.Facility, error) {
+	status := domain.Active
+	if id == inactiveID {
+		status = domain.Inactive
+	}
+	return leasing.Facility{ID: id, Name: "床組", Category: domain.Room, Status: status}, nil
+}
+
+func (sampleFacilities) UpdateFacilityStatus(context.Context, string, domain.Status) error {
+	return nil
 }
 
 func TestLEASE_001_CreatePermissionAndMe(t *testing.T) {

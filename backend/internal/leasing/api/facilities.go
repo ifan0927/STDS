@@ -7,6 +7,7 @@ import (
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/api"
+	"stds/backend/internal/platform/application/usecase"
 )
 
 type LeasingHandlers struct {
@@ -56,11 +57,38 @@ func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFa
 	if err != nil {
 		return nil, err
 	}
+	// Older saved results predate per-item actions and originally returned [].
+	if row.AllowedActions == nil {
+		row.AllowedActions = []string{}
+	}
 	item, err := toFacility(row)
 	if err != nil {
 		return nil, err
 	}
 	return apigen.CreateFacility201JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) DeactivateFacility(ctx context.Context, req apigen.DeactivateFacilityRequestObject) (apigen.DeactivateFacilityResponseObject, error) {
+	item, err := changeFacility(ctx, h.App.DeactivateFacility, req.Id.String())
+	return apigen.DeactivateFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
+}
+
+func (h LeasingHandlers) RestoreFacility(ctx context.Context, req apigen.RestoreFacilityRequestObject) (apigen.RestoreFacilityResponseObject, error) {
+	item, err := changeFacility(ctx, h.App.RestoreFacility, req.Id.String())
+	return apigen.RestoreFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
+}
+
+func changeFacility(ctx context.Context, op usecase.UseCase[string, application.Facility], id string) (apigen.ChangedFacilityJSONResponse, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return apigen.ChangedFacilityJSONResponse{}, err
+	}
+	row, err := op.Execute(ctx, actor, id)
+	if err != nil {
+		return apigen.ChangedFacilityJSONResponse{}, err
+	}
+	item, err := toFacility(row)
+	return apigen.ChangedFacilityJSONResponse(item), err
 }
 
 func toFacility(row application.Facility) (apigen.Facility, error) {
@@ -71,6 +99,6 @@ func toFacility(row application.Facility) (apigen.Facility, error) {
 	item.Name = row.Name
 	item.Category = apigen.FacilityCategory(row.Category)
 	item.Status = apigen.FacilityStatus(row.Status)
-	item.AllowedActions = []string{}
+	item.AllowedActions = row.AllowedActions
 	return item, nil
 }

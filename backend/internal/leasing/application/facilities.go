@@ -15,9 +15,10 @@ type FacilityFilter struct {
 }
 
 type Facility struct {
-	ID, Name string
-	Category domain.Category
-	Status   domain.Status
+	ID, Name       string
+	Category       domain.Category
+	Status         domain.Status
+	AllowedActions []string
 }
 
 type FacilityPage struct {
@@ -33,33 +34,88 @@ type NewFacility struct {
 type FacilityStore interface {
 	ListFacilities(context.Context, FacilityFilter) (FacilityPage, error)
 	CreateFacility(context.Context, domain.Category, string) (Facility, error)
+	LockFacilityByID(context.Context, string) (Facility, error)
+	UpdateFacilityStatus(context.Context, string, domain.Status) error
 }
 
 type Service struct {
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
 	CreateFacility usecase.UseCase[NewFacility, Facility]
+
+	DeactivateFacility usecase.UseCase[string, Facility]
+	RestoreFacility    usecase.UseCase[string, Facility]
+}
+
+// Each status change has a distinct permission and audit action.
+var facilityActions = map[domain.Status]usecase.Action{
+	domain.Inactive: usecase.ActionFacilityDeactivate,
+	domain.Active:   usecase.ActionFacilityRestore,
+}
+
+func describeFacility(actor usecase.Actor, item Facility) Facility {
+	item.AllowedActions = []string{}
+	for _, next := range []domain.Status{domain.Inactive, domain.Active} {
+		action := facilityActions[next]
+		if item.Status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
+			item.AllowedActions = append(item.AllowedActions, string(action))
+		}
+	}
+	return item
 }
 
 func NewService(deps *usecase.Deps, store FacilityStore) *Service {
-	list := func(ctx context.Context, _ usecase.Call, f FacilityFilter) (FacilityPage, error) {
+	list := func(ctx context.Context, c usecase.Call, f FacilityFilter) (FacilityPage, error) {
 		if platform.HasControlCharacter(f.Query) {
 			return FacilityPage{}, platform.AtField(platform.ErrInvalidRequest, "q")
 		}
-		return store.ListFacilities(ctx, f)
+		page, err := store.ListFacilities(ctx, f)
+		if err != nil {
+			return FacilityPage{}, err
+		}
+		for i, item := range page.Items {
+			page.Items[i] = describeFacility(c.Actor, item)
+		}
+		return page, nil
 	}
-	create := func(ctx context.Context, _ usecase.Call, in NewFacility) (Facility, error) {
+	create := func(ctx context.Context, c usecase.Call, in NewFacility) (Facility, error) {
 		category := domain.Category(in.Category)
 		name, err := domain.ValidateNewFacility(category, in.Name)
 		if err != nil {
 			return Facility{}, err
 		}
-		return store.CreateFacility(ctx, category, name)
+		item, err := store.CreateFacility(ctx, category, name)
+		if err != nil {
+			return Facility{}, err
+		}
+		return describeFacility(c.Actor, item), nil
+	}
+	change := func(next domain.Status) func(context.Context, usecase.Call, string) (Facility, error) {
+		return func(ctx context.Context, c usecase.Call, id string) (Facility, error) {
+			item, err := store.LockFacilityByID(ctx, id)
+			if err != nil {
+				return Facility{}, err
+			}
+			if !item.Status.CanTransitionTo(next) {
+				return Facility{}, platform.New(domain.ErrFacilityState)
+			}
+			if err := store.UpdateFacilityStatus(ctx, item.ID, next); err != nil {
+				return Facility{}, err
+			}
+			item.Status = next
+			return describeFacility(c.Actor, item), nil
+		}
 	}
 	audit := usecase.AuditTarget(func(_ NewFacility, out Facility) (string, string) {
+		return "facility", out.ID
+	})
+	auditChange := usecase.AuditTarget(func(_ string, out Facility) (string, string) {
 		return "facility", out.ID
 	})
 	return &Service{
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
 		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),
+
+		DeactivateFacility: usecase.New(deps, facilityActions[domain.Inactive], auditChange, change(domain.Inactive)),
+		RestoreFacility:    usecase.New(deps, facilityActions[domain.Active], auditChange, change(domain.Active)),
 	}
 }

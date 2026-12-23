@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -10,6 +11,8 @@ import (
 const FacilityNameMaxLength = 20
 
 var (
+	ErrFacilityNotFound     = platform.Define("leasing.facility_not_found", platform.KindNotFound, "找不到設施項目")
+	ErrFacilityState        = platform.Define("leasing.facility_state", platform.KindConflict, "設施項目目前的狀態不允許此操作")
 	ErrFacilityNameRequired = platform.Define("leasing.facility_name_required", platform.KindInvalid, "請輸入設施名稱")
 	ErrFacilityNameInvalid  = platform.Define("leasing.facility_name_invalid", platform.KindInvalid, "設施名稱含有無法使用的字元")
 	ErrFacilityNameTooLong  = platform.Define("leasing.facility_name_too_long", platform.KindInvalid, "設施名稱最多 20 個字")
@@ -27,9 +30,20 @@ const (
 	Inactive Status = "inactive"
 )
 
+var facilityTransitions = map[Status][]Status{
+	Active:   {Inactive},
+	Inactive: {Active},
+}
+
+// CanTransitionTo governs both the available actions and the write.
+func (current Status) CanTransitionTo(next Status) bool {
+	return slices.Contains(facilityTransitions[current], next)
+}
+
 // Known reports whether the stored values describe a facility.
 func Known(category Category, status Status) bool {
-	return (category == Room || category == Public) && (status == Active || status == Inactive)
+	_, ok := facilityTransitions[status]
+	return (category == Room || category == Public) && ok
 }
 
 // ValidateNewFacility returns the trimmed spelling. The database enforces

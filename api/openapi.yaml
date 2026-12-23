@@ -224,6 +224,30 @@ paths:
                 $ref: "#/components/schemas/Facility"
         default:
           $ref: "#/components/responses/Problem"
+  /facilities/{id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    post:
+      operationId: deactivateFacility
+      tags: [leasing]
+      summary: 停用設施項目
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedFacility"
+        default:
+          $ref: "#/components/responses/Problem"
+  /facilities/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    post:
+      operationId: restoreFacility
+      tags: [leasing]
+      summary: 恢復設施項目
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedFacility"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Page:
@@ -269,7 +293,21 @@ components:
       schema:
         type: string
         format: uuid
+    FacilityId:
+      name: id
+      in: path
+      required: true
+      description: 設施項目識別碼
+      schema:
+        type: string
+        format: uuid
   responses:
+    ChangedFacility:
+      description: 異動後的設施項目
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Facility"
     Problem:
       description: 錯誤
       content:

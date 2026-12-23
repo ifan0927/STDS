@@ -13,3 +13,13 @@ stateDiagram-v2
     s_Ready --> s_Done
     s_Done --> [*]
 ```
+
+## internal/leasing/domain.facilityTransitions
+
+```mermaid
+stateDiagram-v2
+    state "Active" as s_Active
+    state "Inactive" as s_Inactive
+    s_Active --> s_Inactive
+    s_Inactive --> s_Active
+```

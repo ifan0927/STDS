@@ -21,3 +21,14 @@ WHERE (@category::text = '' OR category = @category)
 INSERT INTO leasing_facility (category, name)
 VALUES (@category, @name)
 RETURNING id, category, name, status;
+
+-- name: LockFacility :one
+SELECT id FROM leasing_facility WHERE id = @id FOR UPDATE;
+
+-- name: FacilityByID :one
+SELECT id, category, name, status FROM leasing_facility WHERE id = @id;
+
+-- name: UpdateFacilityStatus :exec
+UPDATE leasing_facility
+SET status = @status
+WHERE id = @id;

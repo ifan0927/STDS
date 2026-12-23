@@ -10,6 +10,7 @@ import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
 import type {
+  ChangedFacilityResponse,
   CreateFacilityHeaders,
   Facility,
   FacilityList,
@@ -307,7 +308,85 @@ export class LeasingService {
             },
     });
   }
+  /**
+   * @summary 停用設施項目
+   */
+  deactivateFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  deactivateFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deactivateFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deactivateFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/facilities/${id}/deactivate`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/facilities/${id}/deactivate`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/facilities/${id}/deactivate`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 恢復設施項目
+   */
+  restoreFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  restoreFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  restoreFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  restoreFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/facilities/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/facilities/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/facilities/${id}/restore`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
 }
 
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
+export type DeactivateFacilityClientResult = NonNullable<ChangedFacilityResponse>;
+export type RestoreFacilityClientResult = NonNullable<ChangedFacilityResponse>;

@@ -3,6 +3,7 @@
  * Change the contract and run `make generate` instead.
  */
 
+export * from './changedFacilityResponse';
 export * from './createFacilityHeaders';
 export * from './createUserHeaders';
 export * from './facility';
