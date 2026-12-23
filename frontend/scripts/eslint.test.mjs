@@ -151,6 +151,35 @@ for (const [filePath, name, source] of [
   });
 }
 
+for (const [tag, attr] of [
+  ['a', 'nzType="link"'],
+  ['button', 'nzType="text"'],
+  ['button', `[nzType]="'link'"`],
+  ['a', `[nzType]="'text'"`],
+]) {
+  sample(
+    html,
+    `row action ${tag} ${attr}`,
+    `<app-row-actions>@if (allowed) { <${tag} nz-button ${attr}>Edit</${tag}> }</app-row-actions>`,
+    'stdsButtons/row-actions',
+    'Use default buttons inside app-row-actions.',
+  );
+}
+
+test('default row buttons and unrelated link and text controls', async () => {
+  const [result] = await eslint.lintText(
+    `<app-row-actions>
+      <a nz-button nzSize="small" href="/edit">Edit</a>
+      <button nz-button nzDanger nzSize="small">Delete</button>
+      <nz-icon nzType="link" />
+    </app-row-actions>
+    <button nz-button nzType="text">Logout</button>
+    <a nz-button nzType="link" href="/add">Add</a>`,
+    { filePath: html },
+  );
+  assert.deepEqual(result.messages, []);
+});
+
 for (const [name, replacement] of [
   ['nz-table', 'app-list or app-panel-table'],
   ['nz-card', 'app-panel'],

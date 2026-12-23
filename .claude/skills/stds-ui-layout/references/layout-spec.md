@@ -95,14 +95,14 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 |---|---|
 | Density | `nzSize="middle"` (set by the template): cell padding 12px 8px, single-line row 49px, at least 8 rows visible at 720px height. `small` only for ledgers the reviewer asks to be dense. |
 | Layout | `nzTableLayout="fixed"` (set by the template). Give `nzWidth` to every column whose content has a known length; leave one or two free-text columns without a width so they take the rest. |
-| Typical widths | status 96 · date 120 · date-time 160 · amount 120 · short code 120 · person name 176 · three actions 160, two 112, one 72 |
+| Typical widths | status 96 · date 120 · date-time 160 · amount 120 · short code 120 · person name 176 · three actions 176, two 120, one 72 (two-character labels) |
 | Long text | `nzEllipsis` on `th` and `td`, plus `[title]` with the full value. Names may wrap to two lines instead. |
 | Numbers | amounts, counts, areas: `nzAlign="right"` on both `th` and `td`. Tabular figures are already on (ng-zorro sets `font-variant: tabular-nums` on `body`). |
 | Dates | `formatDate`/`formatDateTime`; never wrap: give the column its width. |
 | Missing | `—` (the format functions return it); for text, write `—` too, never an empty cell where a value is expected. An empty list of things (no roles) stays empty. |
 | Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone), `error` (failed, overdue), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
-| Actions | last column, header `操作`, inside `app-row-actions`. Small link buttons, at most three; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Only actions the backend allows for that row. |
+| Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Only actions the backend allows for that row. |
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
 | Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows. |
 

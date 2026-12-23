@@ -50,7 +50,7 @@ import { people } from './fixtures';
                   <th nzEllipsis>Email</th>
                   <th nzWidth="120px" nzAlign="right">角色數</th>
                   <th nzWidth="96px">狀態</th>
-                  <th nzWidth="160px">操作</th>
+                  <th nzWidth="176px">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -64,14 +64,12 @@ import { people } from './fixtures';
                     </td>
                     <td>
                       <app-row-actions>
-                        <button nz-button nzType="link" nzSize="small" type="button">編輯</button>
+                        <button nz-button nzSize="small" type="button">編輯</button>
                         @if (user.allowedActions.includes('platform.user.assign_roles')) {
-                          <button nz-button nzType="link" nzSize="small" type="button">指派</button>
+                          <button nz-button nzSize="small" type="button">指派</button>
                         }
                         @if (user.allowedActions.includes('platform.user.deactivate')) {
-                          <button nz-button nzType="link" nzSize="small" nzDanger type="button">
-                            停用
-                          </button>
+                          <button nz-button nzSize="small" nzDanger type="button">停用</button>
                         }
                       </app-row-actions>
                     </td>

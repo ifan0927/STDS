@@ -87,13 +87,13 @@ test('measure people list', async ({ page, api }) => {
     const filters = box('[listFilters]');
     const table = box('nz-table');
     const lastHeader = [...document.querySelectorAll('th')].at(-1);
-    const firstAction = document.querySelector('app-row-actions > *');
+    const firstAction = box('app-row-actions > [nz-button]');
     return {
       titleToAction: title && action ? mid(action) - mid(textBox(title)) : null,
       filtersToTable: filters && table ? table.top - filters.bottom : null,
       tableOverflow: table ? table.right - (box('.ant-card-body')?.right ?? 0) + 24 : null,
       actionsUnderHeader:
-        lastHeader && firstAction ? textBox(firstAction).left - textBox(lastHeader).left : null,
+        lastHeader && firstAction ? firstAction.left - textBox(lastHeader).left : null,
       rowHeights: [...document.querySelectorAll('tbody tr')].map((r) => r.getBoundingClientRect().height),
     };
   });
@@ -103,7 +103,7 @@ test('measure people list', async ({ page, api }) => {
 });
 ```
 
-Expected on the people list: `titleToAction` 0, `filtersToTable` 16, `tableOverflow` 0, `actionsUnderHeader` within 1, single-line rows 49. Reading `.ant-*` selectors in a measurement is fine; styling them is not.
+Expected on the people list: `titleToAction` 0, `filtersToTable` 16, `tableOverflow` 0, `actionsUnderHeader` within 1px of zero (first button border relative to the header text), single-line rows 49. Reading `.ant-*` selectors in a measurement is fine; styling them is not.
 
 ## What reading alone catches
 
