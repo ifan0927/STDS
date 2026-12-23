@@ -8,7 +8,7 @@ For agents working in this repository. Only what cannot be read from the code or
 - Do not cite work item numbers such as 6.3 in commit messages.
 - Do only the item you were given. No refactoring on the side, no wider scope.
 - Ask when unsure, above all about business rules. Do not guess.
-- Work that is out of scope, or that must wait for a design or business decision, goes in `docs/deferred.md`: add a line with its trigger and mention it in the pull request. Do not do it on the side.
+- Work that is out of scope, or that must wait for a design or business decision, goes in `docs/deferred.md`: add a line with its trigger. The diff shows it, so do not repeat it in the pull request description. Do not do it on the side.
 - When a pull request resolves an entry in `docs/deferred.md`, delete that line in the same pull request.
 - Write the pull request description with the sections of `.github/pull_request_template.md`; `gh pr create --body` does not fill them in. CI checks the rule IDs.
 - If the same problem is still unsolved after three attempts, stop and explain.
@@ -22,7 +22,7 @@ For agents working in this repository. Only what cannot be read from the code or
 Use this process only when the issue's tier is `hard`, it lists rule IDs, and it is a backend issue. Do every other issue in one go.
 
 1. Commit only the tests. Run the checks required under Commands before pushing. Only failures caused by the missing implementation are expected on this tests-only push.
-2. Push and open a draft PR. Report local results in the PR description and add CI results when available. List every failed check and any checks skipped because an earlier step failed.
+2. Push and open a draft PR. List the checks you expect to fail under CI 未涵蓋的驗證, and any that were skipped because an earlier step failed.
 3. Stop and wait for the human reviewer (the repository owner) to review the tests. Only the owner can approve them. Start implementation only after approval.
 4. If an approved test needs to change, follow the stop-and-report rule under Protected paths.
 5. All checks must pass before you mark the PR ready for review.
@@ -34,7 +34,7 @@ Reconsider this process at the retrospective at the end of each feature block.
 For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-HTTP-與-OpenAPI-工具鏈.md) in stages as an exception to "in one go" above.
 
 1. Build the prototype with real pages and fixed data. Run the checks required under Commands before pushing. During the walkthrough you may push to the draft PR even if checks fail.
-2. Push and open a draft PR. Report local results in the PR description and add CI results when available. List every failed check and any checks skipped because an earlier step failed.
+2. Push and open a draft PR. List the checks you expect to fail under CI 未涵蓋的驗證, and any that were skipped because an earlier step failed.
 3. Stop and wait for the human reviewer (the repository owner) to walk through the prototype. Only the owner can declare the walkthrough passed. Do not write the OpenAPI contract before then.
 4. Once it passes, stop and wait for the same story's backend PR to merge with the contract and implementation.
 5. Resume the same draft PR, connect the generated client and remove the walkthrough data. All checks must pass before you mark the PR ready for review.
