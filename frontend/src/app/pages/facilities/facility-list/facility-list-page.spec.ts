@@ -100,6 +100,49 @@ describe('FacilityListPage', () => {
     expect(buttons).toEqual([['改名', '停用'], ['改名'], ['恢復']]);
   });
 
+  it.each([
+    { verb: '停用', action: 'deactivate', item: room, status: 'inactive', label: '已停用' },
+    { verb: '恢復', action: 'restore', item: shared, status: 'active', label: '使用中' },
+  ] as const)(
+    'posts $action only after confirmation and reloads the page',
+    async ({ verb, action, item, status, label }) => {
+      await open('?page=2');
+      await answer([{ ...item, allowedActions: ['leasing.facility.' + action] }], 21);
+
+      async function prompt() {
+        const trigger = root.querySelector<HTMLButtonElement>('tbody button')!;
+        expect(trigger.textContent.trim()).toBe(verb);
+        trigger.click();
+        await harness.fixture.whenStable();
+        const dialog = document.querySelector('.ant-modal-confirm')!;
+        expect(dialog.textContent).toContain(`確定要${verb} ${item.name} 嗎？`);
+        expect(dialog.textContent).toContain('停用後不能再勾選這項設施，已勾選的不受影響');
+        http.expectNone(() => true);
+        return (text: string) => {
+          const buttons = Array.from(dialog.querySelectorAll('button'));
+          buttons.find((button) => button.textContent.trim() === text)!.click();
+        };
+      }
+
+      const cancel = await prompt();
+      cancel('取消');
+      await vi.waitFor(() => expect(document.querySelector('.ant-modal-confirm')).toBeNull());
+      http.expectNone(() => true);
+
+      const confirm = await prompt();
+      confirm(verb);
+      const req = http.expectOne({
+        method: 'POST',
+        url: `/api/v1/facilities/${item.id}/${action}`,
+      });
+      http.expectNone(() => true);
+      const changed = { ...item, status };
+      req.flush(changed);
+      expect(await answer([changed], 21)).toEqual({ ...defaults, page: '2' });
+      expect(cells('tbody nz-tag')).toEqual([label]);
+    },
+  );
+
   it('sends only the new name and reloads the filtered list after rename', async () => {
     await open('?category=room');
     await answer([{ ...room, allowedActions: ['leasing.facility.rename'] }]);

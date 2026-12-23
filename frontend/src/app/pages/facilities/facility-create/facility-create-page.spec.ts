@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { NzMessageService } from 'ng-zorro-antd/message';
 
 import { FacilityCreatePage } from './facility-create-page';
 
@@ -39,6 +40,22 @@ describe('FacilityCreatePage', () => {
     name.setValue(body.name);
     expect(name.errors).toBeNull();
     http.expectNone(url);
+  });
+
+  it('shows 已儲存 and returns to the filtered list on 201', async () => {
+    const { page, request } = await open();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+    page['form'].setValue(body);
+    page['save']();
+    expect(success).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    request().flush(
+      { ...body, id: '1', status: 'active', allowedActions: [] },
+      { status: 201, statusText: 'Created' },
+    );
+    expect(success).toHaveBeenCalledWith('已儲存');
+    expect(navigate).toHaveBeenCalledWith(['/facilities'], { queryParamsHandling: 'preserve' });
   });
 
   it('reuses the original facility and key only while the result is unknown', async () => {
@@ -93,6 +110,13 @@ describe('FacilityCreatePage', () => {
     expect(page['form'].disabled).toBe(true);
     resend().flush(conflict, options);
     expect(page['form'].enabled).toBe(true);
+
+    page['save']();
+    const fresh = request();
+    expect(fresh.request.body).toEqual(corrected);
+    expect(fresh.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(fresh.request.headers.get('Idempotency-Key')).not.toBe(key);
+    fresh.flush(conflict, options);
     expect(navigate).not.toHaveBeenCalled();
   });
 });
