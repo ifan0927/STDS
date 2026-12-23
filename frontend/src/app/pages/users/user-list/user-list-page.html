@@ -79,7 +79,7 @@
             >
               建立時間
             </th>
-            <th nzWidth="160px">操作</th>
+            <th nzWidth="176px">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -100,7 +100,6 @@
                   @if (allows(user, 'platform.user.update')) {
                     <a
                       nz-button
-                      nzType="link"
                       nzSize="small"
                       [routerLink]="['/users', user.id, 'edit']"
                       queryParamsHandling="preserve"
@@ -108,20 +107,13 @@
                     >
                   }
                   @if (allows(user, 'platform.user.assign_roles')) {
-                    <button
-                      nz-button
-                      nzType="link"
-                      nzSize="small"
-                      type="button"
-                      (click)="assignRoles(user)"
-                    >
+                    <button nz-button nzSize="small" type="button" (click)="assignRoles(user)">
                       角色
                     </button>
                   }
                   @if (allows(user, 'platform.user.deactivate')) {
                     <button
                       nz-button
-                      nzType="link"
                       nzSize="small"
                       nzDanger
                       type="button"

@@ -48,9 +48,11 @@ The surface is a soft white, not `#ffffff`, on purpose: people look at these scr
 
 ## Proportion
 
-Roughly 60% page background and surface, 30% text and lines, 10% or less accent. In practice: on any screen the accent appears on the one primary button, links and row actions, the selected menu entry, and whatever has focus. If a screenshot shows the accent anywhere else (a coloured panel, a tinted heading, a second filled button, coloured icons), that is a finding.
+Roughly 60% page background and surface, 30% text and lines, 10% or less accent. In practice: on any screen the accent appears on the one primary button, links, the selected menu entry, and whatever has focus. If a screenshot shows the accent anywhere else (a coloured panel, a tinted heading, a second filled button, coloured icons), that is a finding.
 
-Colour carries meaning in exactly two ways: the accent means "you can act here / you are here", and status colours mean a state (`success` in effect, `warning` waiting, `error` failed or overdue, `processing` running, `default` ended). Never use a colour to decorate or to tell sections apart.
+Row actions use neutral default buttons. Use `nzDanger` for the red border and text of destructive actions.
+
+For navigation and status, the accent means "you can act here / you are here", and status colours mean a state (`success` in effect, `warning` waiting, `error` failed or overdue, `processing` running, `default` ended). Never use a colour to decorate or to tell sections apart.
 
 ## Rules
 

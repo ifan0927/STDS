@@ -177,6 +177,25 @@ function selectors(node) {
 }
 
 /** @type {import('eslint').Rule.RuleModule} */
+const rowActions = {
+  create(context) {
+    const row = "Element[name='app-row-actions']";
+    const type = ":matches(TextAttribute, BoundAttribute)[name='nzType']";
+    return {
+      [`${row} Element > ${type}`](node) {
+        const parent = context.sourceCode.getAncestors(node).at(-1);
+        const element = /** @type {TemplateElement} */ (/** @type {unknown} */ (parent));
+        if (!selectors(element).includes('nz-button')) return;
+        context.report({
+          node,
+          message: 'Use default buttons inside app-row-actions. Omit nzType.',
+        });
+      },
+    };
+  },
+};
+
+/** @type {import('eslint').Rule.RuleModule} */
 const pageLayout = {
   create(context) {
     return {
@@ -348,7 +367,8 @@ module.exports = defineConfig([
   {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    rules: {},
+    plugins: { stdsButtons: { rules: { 'row-actions': rowActions } } },
+    rules: { 'stdsButtons/row-actions': 'error' },
   },
   // Rule 3: no inline styles in page or layout templates (inline templates included).
   {

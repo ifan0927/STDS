@@ -66,7 +66,7 @@
             <th nzWidth="160px">清單</th>
             <th nzWidth="96px">狀態</th>
             @if (hasActions()) {
-              <th nzWidth="112px">操作</th>
+              <th nzWidth="120px">操作</th>
             }
           </tr>
         </thead>
@@ -82,13 +82,7 @@
                 <td>
                   <app-row-actions>
                     @if (item.allowedActions.includes('leasing.facility.rename')) {
-                      <button
-                        nz-button
-                        nzType="link"
-                        nzSize="small"
-                        type="button"
-                        (click)="rename(item)"
-                      >
+                      <button nz-button nzSize="small" type="button" (click)="rename(item)">
                         改名
                       </button>
                     }
@@ -96,7 +90,6 @@
                       @if (item.allowedActions.includes(action.permission)) {
                         <button
                           nz-button
-                          nzType="link"
                           nzSize="small"
                           type="button"
                           [nzDanger]="action.disable"

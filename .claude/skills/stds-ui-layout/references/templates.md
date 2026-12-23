@@ -126,7 +126,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
         <th nzWidth="96px">狀態</th>
         <th nzWidth="120px">起租日</th>
         <th nzWidth="120px" nzAlign="right">月租金</th>
-        <th nzWidth="112px">操作</th>
+        <th nzWidth="120px">操作</th>
       </tr>
     </thead>
     <tbody>
@@ -142,10 +142,10 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
           <td>
             <app-row-actions>
               @if (allows(lease, 'leasing.lease.update')) {
-                <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease.id, 'edit']">{{ common.edit }}</a>
+                <a nz-button nzSize="small" [routerLink]="['/leases', lease.id, 'edit']">{{ common.edit }}</a>
               }
               @if (allows(lease, 'leasing.lease.terminate')) {
-                <button nz-button nzType="link" nzSize="small" nzDanger type="button" (click)="confirmTerminate(lease)">
+                <button nz-button nzSize="small" nzDanger type="button" (click)="confirmTerminate(lease)">
                   終止
                 </button>
               }
@@ -175,13 +175,14 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 };
 ```
 
-- `app-row-actions` exists because a link button carries 7px of side padding; the template pulls the row left so the first action's text starts under the `操作` header. Use `nzSize="small"` link buttons for every action, `<a>` for navigation and `<button type="button">` for actions.
+- `app-row-actions` keeps buttons on one line with 8px gaps. Align the first border with the left edge of the `操作` header text. For two-character labels, allow 72px for one action, 120px for two or 176px for three.
+- Use `nz-button` with `nzSize="small"` and omit `nzType` to keep the default border. Use `<a>` for navigation and `<button type="button">` for other actions. Put destructive actions last with `nzDanger`.
 - More than three actions:
 
 ```html
 <app-row-actions>
-  <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease.id]">檢視</a>
-  <button nz-button nzType="link" nzSize="small" type="button" nz-dropdown [nzDropdownMenu]="more">更多</button>
+  <a nz-button nzSize="small" [routerLink]="['/leases', lease.id]">檢視</a>
+  <button nz-button nzSize="small" type="button" nz-dropdown [nzDropdownMenu]="more">更多</button>
 </app-row-actions>
 <nz-dropdown-menu #more="nzDropdownMenu">
   <ul nz-menu>
@@ -218,7 +219,7 @@ Reuse `ListTable`, `RowActions` and `NzTableModule` from the list example. Loop 
             <td nzAlign="right">{{ row.count }}</td>
             <td>
               <app-row-actions>
-                <button nz-button nzType="link" nzSize="small" type="button" (click)="edit(row)">…</button>
+                <button nz-button nzSize="small" type="button" (click)="edit(row)">…</button>
               </app-row-actions>
             </td>
           </tr>
