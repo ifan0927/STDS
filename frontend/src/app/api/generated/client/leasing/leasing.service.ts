@@ -14,6 +14,7 @@ import type {
   CreateFacilityHeaders,
   Facility,
   FacilityList,
+  FacilityRename,
   ListFacilitiesParams,
   NewFacility,
 } from '../model';
@@ -309,6 +310,48 @@ export class LeasingService {
     });
   }
   /**
+   * @summary 改名設施項目
+   */
+  renameFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    facilityRename: FacilityRename,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  renameFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    facilityRename: FacilityRename,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  renameFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    facilityRename: FacilityRename,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  renameFacility<TData = ChangedFacilityResponse>(
+    id: string,
+    facilityRename: FacilityRename,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/facilities/${id}/rename`, facilityRename, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/facilities/${id}/rename`, facilityRename, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/facilities/${id}/rename`, facilityRename, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 停用設施項目
    */
   deactivateFacility<TData = ChangedFacilityResponse>(
@@ -388,5 +431,6 @@ export class LeasingService {
 
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
+export type RenameFacilityClientResult = NonNullable<ChangedFacilityResponse>;
 export type DeactivateFacilityClientResult = NonNullable<ChangedFacilityResponse>;
 export type RestoreFacilityClientResult = NonNullable<ChangedFacilityResponse>;

@@ -31,10 +31,15 @@ type NewFacility struct {
 	Name     string
 }
 
+type FacilityRename struct {
+	ID, Name string
+}
+
 type FacilityStore interface {
 	ListFacilities(context.Context, FacilityFilter) (FacilityPage, error)
 	CreateFacility(context.Context, domain.Category, string) (Facility, error)
 	LockFacilityByID(context.Context, string) (Facility, error)
+	UpdateFacilityName(context.Context, string, string) error
 	UpdateFacilityStatus(context.Context, string, domain.Status) error
 }
 
@@ -42,6 +47,7 @@ type Service struct {
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
 	CreateFacility usecase.UseCase[NewFacility, Facility]
 
+	RenameFacility     usecase.UseCase[FacilityRename, Facility]
 	DeactivateFacility usecase.UseCase[string, Facility]
 	RestoreFacility    usecase.UseCase[string, Facility]
 }
@@ -54,6 +60,9 @@ var facilityActions = map[domain.Status]usecase.Action{
 
 func describeFacility(actor usecase.Actor, item Facility) Facility {
 	item.AllowedActions = []string{}
+	if item.Status.CanRename() && usecase.Allowed(actor, usecase.ActionFacilityRename) {
+		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionFacilityRename))
+	}
 	for _, next := range []domain.Status{domain.Inactive, domain.Active} {
 		action := facilityActions[next]
 		if item.Status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
@@ -89,6 +98,23 @@ func NewService(deps *usecase.Deps, store FacilityStore) *Service {
 		}
 		return describeFacility(c.Actor, item), nil
 	}
+	rename := func(ctx context.Context, c usecase.Call, in FacilityRename) (Facility, error) {
+		item, err := store.LockFacilityByID(ctx, in.ID)
+		if err != nil {
+			return Facility{}, err
+		}
+		if !item.Status.CanRename() {
+			return Facility{}, platform.New(domain.ErrFacilityState)
+		}
+		item.Name, err = domain.ValidateNewFacility(item.Category, in.Name)
+		if err != nil {
+			return Facility{}, err
+		}
+		if err := store.UpdateFacilityName(ctx, item.ID, item.Name); err != nil {
+			return Facility{}, err
+		}
+		return describeFacility(c.Actor, item), nil
+	}
 	change := func(next domain.Status) func(context.Context, usecase.Call, string) (Facility, error) {
 		return func(ctx context.Context, c usecase.Call, id string) (Facility, error) {
 			item, err := store.LockFacilityByID(ctx, id)
@@ -108,6 +134,9 @@ func NewService(deps *usecase.Deps, store FacilityStore) *Service {
 	audit := usecase.AuditTarget(func(_ NewFacility, out Facility) (string, string) {
 		return "facility", out.ID
 	})
+	auditRename := usecase.AuditTarget(func(_ FacilityRename, out Facility) (string, string) {
+		return "facility", out.ID
+	})
 	auditChange := usecase.AuditTarget(func(_ string, out Facility) (string, string) {
 		return "facility", out.ID
 	})
@@ -115,6 +144,7 @@ func NewService(deps *usecase.Deps, store FacilityStore) *Service {
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
 		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),
 
+		RenameFacility:     usecase.New(deps, usecase.ActionFacilityRename, auditRename, rename),
 		DeactivateFacility: usecase.New(deps, facilityActions[domain.Inactive], auditChange, change(domain.Inactive)),
 		RestoreFacility:    usecase.New(deps, facilityActions[domain.Active], auditChange, change(domain.Active)),
 	}

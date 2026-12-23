@@ -8,6 +8,7 @@ import {
   Facility,
   FacilityCategory,
   FacilityList,
+  FacilityRename,
   FacilityStatus,
   NewFacility,
 } from '../stdsApi.schemas.zod';
@@ -78,6 +79,17 @@ export const CreateFacilityHeader = zod.object({
 export const CreateFacilityBody = NewFacility;
 
 export const CreateFacilityResponse = Facility;
+
+/**
+ * @summary 改名設施項目
+ */
+export const RenameFacilityParams = zod.object({
+  id: zod.uuid().describe('設施項目識別碼'),
+});
+
+export const RenameFacilityBody = FacilityRename;
+
+export const RenameFacilityResponse = Facility;
 
 /**
  * @summary 停用設施項目

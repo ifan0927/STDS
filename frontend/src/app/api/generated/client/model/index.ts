@@ -9,6 +9,8 @@ export * from './createUserHeaders';
 export * from './facility';
 export * from './facilityCategory';
 export * from './facilityList';
+export * from './facilityName';
+export * from './facilityRename';
 export * from './facilityStatus';
 export * from './fieldError';
 export * from './idempotencyKeyParameter';

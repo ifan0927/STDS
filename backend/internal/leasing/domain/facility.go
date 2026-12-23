@@ -40,6 +40,10 @@ func (current Status) CanTransitionTo(next Status) bool {
 	return slices.Contains(facilityTransitions[current], next)
 }
 
+func (current Status) CanRename() bool {
+	return current == Active
+}
+
 // Known reports whether the stored values describe a facility.
 func Known(category Category, status Status) bool {
 	_, ok := facilityTransitions[status]

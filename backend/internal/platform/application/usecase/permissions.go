@@ -25,6 +25,7 @@ var roles = []Role{RoleAdmin, RoleScrivenerStaff, RoleLeasingStaff}
 
 // Use case actions: every one needs a row in the matrix.
 const (
+	ActionFacilityRename     Action = "leasing.facility.rename"
 	ActionFacilityDeactivate Action = "leasing.facility.deactivate"
 	ActionFacilityRestore    Action = "leasing.facility.restore"
 
@@ -78,6 +79,7 @@ func (p Permission) saysWhoOnce() bool { return p.AllActors != (len(p.Roles) != 
 //
 //exhaustive:ignore
 var matrix = map[Action]Permission{
+	ActionFacilityRename:     {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionFacilityDeactivate: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionFacilityRestore:    {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 

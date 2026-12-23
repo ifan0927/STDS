@@ -3,13 +3,9 @@
  * Change the contract and run `make generate` instead.
  */
 import type { FacilityCategory } from './facilityCategory';
+import type { FacilityName } from './facilityName';
 
 export interface NewFacility {
   category: FacilityCategory;
-  /**
-   * 去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複
-   * @minLength 1
-   * @pattern ^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,19}[ \u3000]*)?$
-   */
-  name: string;
+  name: FacilityName;
 }

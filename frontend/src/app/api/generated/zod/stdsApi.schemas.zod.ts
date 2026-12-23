@@ -76,23 +76,35 @@ export const FacilityStatus = zod.enum(['active', 'inactive']).describe('使用�
 export type FacilityStatus = zod.input<typeof FacilityStatus>;
 export type FacilityStatusOutput = zod.output<typeof FacilityStatus>;
 
-export const newFacilityNameMin = 1;
+export const FacilityNameMin = 1;
 
-export const newFacilityNameRegExp = new RegExp(
+export const FacilityNameRegExp = new RegExp(
   '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,19}[ \\u3000]*)?$',
 );
 
+export const FacilityName = zod
+  .string()
+  .min(FacilityNameMin)
+  .regex(FacilityNameRegExp)
+  .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複');
+
+export type FacilityName = zod.input<typeof FacilityName>;
+export type FacilityNameOutput = zod.output<typeof FacilityName>;
+
 export const NewFacility = zod.object({
   category: FacilityCategory,
-  name: zod
-    .string()
-    .min(newFacilityNameMin)
-    .regex(newFacilityNameRegExp)
-    .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複'),
+  name: FacilityName,
 });
 
 export type NewFacility = zod.input<typeof NewFacility>;
 export type NewFacilityOutput = zod.output<typeof NewFacility>;
+
+export const FacilityRename = zod.object({
+  name: FacilityName,
+});
+
+export type FacilityRename = zod.input<typeof FacilityRename>;
+export type FacilityRenameOutput = zod.output<typeof FacilityRename>;
 
 export const Facility = zod.object({
   id: zod.uuid(),
