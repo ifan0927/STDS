@@ -51,8 +51,9 @@ export default defineConfig({
         channel: 'chromium',
         launchOptions: {
           // The forms create Idempotency-Keys with crypto.randomUUID, which
-          // browsers offer only on https or localhost. From the container
-          // the backend is http://host.docker.internal:18080.
+          // browsers offer only on https or localhost. The backend is
+          // http://127.0.0.1:18080 from Linux local containers (host network),
+          // and http://host.docker.internal:18080 from macOS and CI containers.
           args: [`--unsafely-treat-insecure-origin-as-secure=${new URL(baseURL).origin}`],
         },
       },
