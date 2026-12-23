@@ -100,6 +100,11 @@ func changeFacility(id, verb, body string) contractRequest {
 	return contractRequest{method: "POST", path: "/facilities/" + id + "/" + verb, actor: asStaff, body: body}
 }
 
+func renameFacility(id, name string) contractRequest {
+	value, _ := json.Marshal(name)
+	return changeFacility(id, "rename", `{"name":`+string(value)+`}`)
+}
+
 func contractCases() []contractCase {
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
@@ -140,7 +145,14 @@ func contractCases() []contractCase {
 		{name: "LEASE-001 long name", req: room(strings.Repeat(facilityName, facilityMaxLength+1)), status: 422, code: "platform.invalid_request", field: "name"},
 		{name: "LEASE-001 NUL", req: room(facilityName + `\u0000組`), status: 422, code: "leasing.facility_name_invalid", field: "name"},
 
-		// deactivateFacility, restoreFacility
+		// renameFacility, deactivateFacility, restoreFacility
+		{name: "LEASE-002 rename", req: renameFacility(activeID, facilityName), status: 200},
+		{name: "LEASE-002 missing name", req: changeFacility(activeID, "rename", `{}`), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-002 empty name", req: renameFacility(activeID, ""), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-002 blank name", req: renameFacility(activeID, " 　 "), status: 422, code: "leasing.facility_name_required", field: "name"},
+		{name: "LEASE-002 long name", req: renameFacility(activeID, strings.Repeat(facilityName, facilityMaxLength+1)), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-002 NUL", req: renameFacility(activeID, facilityName+"\x00組"), status: 422, code: "leasing.facility_name_invalid", field: "name"},
+		{name: "LEASE-002 rename malformed ID", req: renameFacility("bad", facilityName), status: 422, code: "platform.invalid_request", field: "id"},
 		{name: "LEASE-002 deactivate", req: changeFacility(activeID, "deactivate", ""), status: 200},
 		{name: "LEASE-002 deactivate malformed ID", req: changeFacility("bad", "deactivate", ""), status: 422, code: "platform.invalid_request", field: "id"},
 		{name: "LEASE-002 restore", req: changeFacility(inactiveID, "restore", ""), status: 200},

@@ -57,15 +57,17 @@ func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFa
 	if err != nil {
 		return nil, err
 	}
-	// Older saved results predate per-item actions and originally returned [].
-	if row.AllowedActions == nil {
-		row.AllowedActions = []string{}
-	}
 	item, err := toFacility(row)
 	if err != nil {
 		return nil, err
 	}
 	return apigen.CreateFacility201JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) RenameFacility(ctx context.Context, req apigen.RenameFacilityRequestObject) (apigen.RenameFacilityResponseObject, error) {
+	command := application.FacilityRename{ID: req.Id.String(), Name: req.Body.Name}
+	item, err := changeFacility(ctx, h.App.RenameFacility, command)
+	return apigen.RenameFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
 }
 
 func (h LeasingHandlers) DeactivateFacility(ctx context.Context, req apigen.DeactivateFacilityRequestObject) (apigen.DeactivateFacilityResponseObject, error) {
@@ -78,12 +80,12 @@ func (h LeasingHandlers) RestoreFacility(ctx context.Context, req apigen.Restore
 	return apigen.RestoreFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
 }
 
-func changeFacility(ctx context.Context, op usecase.UseCase[string, application.Facility], id string) (apigen.ChangedFacilityJSONResponse, error) {
+func changeFacility[Command any](ctx context.Context, op usecase.UseCase[Command, application.Facility], command Command) (apigen.ChangedFacilityJSONResponse, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {
 		return apigen.ChangedFacilityJSONResponse{}, err
 	}
-	row, err := op.Execute(ctx, actor, id)
+	row, err := op.Execute(ctx, actor, command)
 	if err != nil {
 		return apigen.ChangedFacilityJSONResponse{}, err
 	}

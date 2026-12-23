@@ -155,6 +155,22 @@ func (q *Queries) LockFacility(ctx context.Context, id string) (string, error) {
 	return id_2, err
 }
 
+const updateFacilityName = `-- name: UpdateFacilityName :exec
+UPDATE leasing_facility
+SET name = $1
+WHERE id = $2
+`
+
+type UpdateFacilityNameParams struct {
+	Name string
+	ID   string
+}
+
+func (q *Queries) UpdateFacilityName(ctx context.Context, arg UpdateFacilityNameParams) error {
+	_, err := q.db.Exec(ctx, updateFacilityName, arg.Name, arg.ID)
+	return err
+}
+
 const updateFacilityStatus = `-- name: UpdateFacilityStatus :exec
 UPDATE leasing_facility
 SET status = $1
