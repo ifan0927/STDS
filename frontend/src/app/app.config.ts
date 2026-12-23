@@ -3,6 +3,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import {
   GoogleOutline,
+  HomeOutline,
   LogoutOutline,
   MenuFoldOutline,
   MenuUnfoldOutline,
@@ -27,6 +28,7 @@ export const appConfig: ApplicationConfig = {
     // Only the icons the screens use, so the others stay out of the bundle.
     provideNzIcons([
       GoogleOutline,
+      HomeOutline,
       LogoutOutline,
       MenuFoldOutline,
       MenuUnfoldOutline,

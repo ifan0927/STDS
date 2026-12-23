@@ -11,13 +11,25 @@
     </div>
     <nav aria-label="主選單">
       <ul nz-menu nzMode="inline">
-        @for (entry of entries(); track entry.path) {
-          <li nz-menu-item nzMatchRouter>
-            <a [routerLink]="entry.path">
-              <nz-icon [nzType]="entry.icon" />
-              <span>{{ entry.label }}</span>
-            </a>
-          </li>
+        @for (entry of entries(); track 'children' in entry ? entry.label : entry.path) {
+          @if ('children' in entry) {
+            <li nz-submenu [nzTitle]="entry.label" [nzIcon]="entry.icon" [nzOpen]="true">
+              <ul>
+                @for (child of entry.children; track child.path) {
+                  <li nz-menu-item nzMatchRouter>
+                    <a [routerLink]="child.path">{{ child.label }}</a>
+                  </li>
+                }
+              </ul>
+            </li>
+          } @else {
+            <li nz-menu-item nzMatchRouter>
+              <a [routerLink]="entry.path">
+                <nz-icon [nzType]="entry.icon" />
+                <span>{{ entry.label }}</span>
+              </a>
+            </li>
+          }
         }
       </ul>
     </nav>
