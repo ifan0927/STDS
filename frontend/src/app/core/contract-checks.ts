@@ -139,6 +139,18 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
   }
 
   return {
+    // Clear the previous record's hints before form.reset runs validators.
+    reset(): void {
+      saveBlocked = false;
+      for (const name of names) {
+        const control = controls[name];
+        if (control.hasError('contract')) {
+          const errors = { ...control.errors };
+          delete errors['contract'];
+          control.setErrors(Object.keys(errors).length ? errors : null);
+        }
+      }
+    },
     blur(name: keyof Shape): void {
       show(name, false);
     },

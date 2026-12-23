@@ -74,13 +74,22 @@ const feedbackSyntax = [
 
 // ADR 0031: reserve the test injection token even in aliased imports,
 // re-exports and namespace access. Keep this independent of page syntax rules.
+const checksModule = String.raw`/contract-checks(\.[jt]s)?$/`;
+const restrictedSchemas = [
+  "Identifier[name='generatedSchemas']",
+  "Literal[value='generatedSchemas']",
+  "TemplateElement[value.cooked='generatedSchemas']",
+  `ExportAllDeclaration[source.value=${checksModule}]`,
+  `ImportDeclaration[source.value=${checksModule}] > ImportNamespaceSpecifier`,
+  `ImportExpression[source.value=${checksModule}]`,
+  `ImportExpression > TemplateLiteral > TemplateElement[value.cooked=${checksModule}]`,
+].join(', ');
+
 /** @type {import('eslint').Rule.RuleModule} */
 const testSchemasOnly = {
   create(context) {
     return {
-      "Identifier[name='generatedSchemas'], Literal[value='generatedSchemas'], ExportAllDeclaration[source.value=/contract-checks(\\.[jt]s)?$/]"(
-        node,
-      ) {
+      [restrictedSchemas](node) {
         context.report({
           node,
           message: 'Only specs may use generatedSchemas. Use contractChecks instead.',
@@ -91,11 +100,21 @@ const testSchemasOnly = {
 };
 
 const validationMessage = 'Use contractChecks from core instead of page validation.';
+const builderGroup = 'CallExpression[callee.property.name="group"]';
 const validationSyntax = [
-  'Identifier[name=/^(Validators|ValidatorFn|AsyncValidatorFn|NG_VALIDATORS|NG_ASYNC_VALIDATORS)$/]',
+  'Identifier[name=/^(Validators|ValidationErrors|ValidatorFn|AsyncValidatorFn|NG_VALIDATORS|NG_ASYNC_VALIDATORS)$/]',
   'MemberExpression[property.name=/^(setErrors|addValidators|setValidators|addAsyncValidators|setAsyncValidators|safeParse|test|match)$/]',
-  'NewExpression[callee.name="FormControl"] > :matches(ArrowFunctionExpression, FunctionExpression, ArrayExpression):nth-child(2)',
+  ...[
+    'NewExpression[callee.name=/^Form(Control|Group|Array)$/]',
+    'CallExpression[callee.property.name=/^(control|group|array)$/]',
+  ].flatMap((call) => [
+    `${call} > .arguments:nth-child(2):not(ObjectExpression)`,
+    `${call} > .arguments:nth-child(3)`,
+  ]),
+  // A group entry is either a control or [initialValue, ...validators].
+  `${builderGroup} > ObjectExpression.arguments:first-child > Property > ArrayExpression.value > .elements:not(:first-child)`,
   'Property[key.name=/^(validators|asyncValidators)$/]',
+  'Property[key.value=/^(validators|asyncValidators)$/]',
   'BinaryExpression[operator=/^(<|>|<=|>=|===|!==|==|!=)$/] > MemberExpression[property.name="length"]',
   'BinaryExpression[operator=/^(===|!==|==|!=)$/] > Literal[value=""]',
   'UnaryExpression[operator="!"] > MemberExpression[property.name=/^(value|length)$/]',
@@ -144,12 +163,12 @@ const pageLayout = {
           for (const attr of [...element.attributes, ...element.inputs]) {
             // Allow a native cap bound to a named limit, not Angular's validator.
             if (
-              attr.keySpan?.toString() === 'attr.maxlength' &&
+              attr.keySpan?.toString().toLowerCase() === 'attr.maxlength' &&
               /^[A-Za-z_$][\w$]*$/.test(attr.valueSpan?.toString() ?? '')
             ) {
               continue;
             }
-            if (/^(required|pattern|minlength|maxlength|min|max|email)$/.test(attr.name)) {
+            if (/^(required|pattern|minlength|maxlength|min|max|email)$/i.test(attr.name)) {
               context.report({ node, message: validationMessage });
             }
           }

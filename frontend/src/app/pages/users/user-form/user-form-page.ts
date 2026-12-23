@@ -162,9 +162,10 @@ export class UserFormPage {
   constructor() {
     // Fill the form once the person has loaded; not again when they reload,
     // which would overwrite what the person typed and the backend's errors.
-    fillOncePerRecord(this.id, this.person, ({ email, displayName }) =>
-      this.form.setValue({ email, displayName }),
-    );
+    fillOncePerRecord(this.id, this.person, ({ email, displayName }) => {
+      this.checks.reset();
+      this.form.reset({ email, displayName });
+    });
   }
 
   protected save(): void {

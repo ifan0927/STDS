@@ -214,6 +214,19 @@ for (const directive of ['nz-form', '[formGroup]="form"']) {
 for (const source of [
   "import { Validators as V } from '@angular/forms'; export const check = V.required;",
   'control.addValidators(check);',
+  'const v = c => null; new FormControl("", v);',
+  'new FormGroup({}, check);',
+  'new FormArray([], [check]);',
+  'new FormControl("", {}, asyncCheck);',
+  'new FormGroup({}, { validators: check });',
+  'new FormArray([], { "asyncValidators": asyncCheck });',
+  'fb.control("", check);',
+  'fb.group({}, check);',
+  'fb.array([], check);',
+  'fb.control("", {}, asyncCheck);',
+  'fb.group({ email: ["", check] });',
+  'fb.group({ email: ["", , asyncCheck] });',
+  'export type Errors = ValidationErrors;',
   'new FormControl("", c => c.value ? null : { missing: true });',
   'export const invalid = value.length > 100;',
   'export const missing = control.value === "";',
@@ -223,7 +236,13 @@ for (const source of [
 ]) {
   sample(page, source, source, syntax, 'Use contractChecks');
 }
-for (const attribute of ['required', '[pattern]="rule"', 'maxlength="100"']) {
+for (const attribute of [
+  'required',
+  '[pattern]="rule"',
+  'maxlength="100"',
+  'maxLength="100"',
+  '[maxLength]="100"',
+]) {
   sample(html, attribute, `<input ${attribute} />`, layout, 'Use contractChecks');
 }
 
@@ -231,6 +250,10 @@ for (const source of [
   "import { generatedSchemas as token } from './core/contract-checks'; export { token };",
   "export * from './core/contract-checks';",
   'inject(checks.generatedSchemas);',
+  'inject(checks[`generatedSchemas`]);',
+  "import * as c from '../core/contract-checks'; Object.values(c);",
+  "import('../core/contract-checks');",
+  'import(`../core/contract-checks`);',
   "inject(checks['generatedSchemas']);",
 ]) {
   sample(app, source, source, 'stdsContract/test-schemas-only', 'Only specs');
@@ -242,6 +265,8 @@ for (const [filePath, source] of [
     "import { contractChecks } from '../core/contract-checks'; contractChecks(schema, controls, labels, focus);",
   ],
   [page, 'new FormControl([], { nonNullable: true });'],
+  [page, 'fb.group({ email: [""] }, { updateOn: "blur" });'],
+  [html, '<input [attr.maxLength]="emailMax" />'],
   [html, '<input [attr.maxlength]="emailMax" />'],
   [spec, "import { generatedSchemas } from './core/contract-checks'; inject(generatedSchemas);"],
   ['src/app/core/contract-checks.ts', 'export const generatedSchemas = token;'],

@@ -168,6 +168,8 @@ describe('UserFormPage', () => {
     expect(formItem('顯示名稱').textContent).toContain('顯示名稱最多 100 字');
     type('顯示名稱', 'Amy');
     const request = save(`/api/v1/users/${amyId}`);
+    await harness.fixture.whenStable();
+    expect(saveButton()!.disabled).toBe(true);
     expect(request.request.body).toEqual({ email, displayName: 'Amy' });
     request.flush(amy);
   });
@@ -537,6 +539,25 @@ describe('UserFormPage', () => {
     const request = save(`/api/v1/users/${amyId}`);
     expect(request.request.method).toBe('PUT');
     request.flush(amy);
+  });
+
+  it('resets blocked saves and untouched hints when switching people', async () => {
+    await edit(amy);
+    type('顯示名稱', '');
+    saveButton()!.click();
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).toContain('請填寫顯示名稱');
+
+    await edit({ ...amy, id: bobId, displayName: '名'.repeat(101) });
+    expect(field('顯示名稱').classList.contains('ng-untouched')).toBe(true);
+    expect(formItem('顯示名稱').textContent).not.toContain('顯示名稱最多');
+    field('顯示名稱').focus();
+    field('顯示名稱').blur();
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).toContain('顯示名稱最多 100 字');
+    type('顯示名稱', '');
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).not.toContain('請填寫顯示名稱');
   });
 
   it('loads the next person when the address moves to them', async () => {
