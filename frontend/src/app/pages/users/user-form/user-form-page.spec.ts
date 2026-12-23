@@ -552,6 +552,9 @@ describe('UserFormPage', () => {
     expect(field('顯示名稱').classList.contains('ng-untouched')).toBe(true);
     expect(formItem('顯示名稱').textContent).not.toContain('顯示名稱最多');
     field('顯示名稱').focus();
+    type('顯示名稱', '名'.repeat(102));
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).not.toContain('顯示名稱最多');
     field('顯示名稱').blur();
     await harness.fixture.whenStable();
     expect(formItem('顯示名稱').textContent).toContain('顯示名稱最多 100 字');

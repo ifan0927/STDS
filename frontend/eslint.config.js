@@ -100,21 +100,38 @@ const testSchemasOnly = {
 };
 
 const validationMessage = 'Use contractChecks from core instead of page validation.';
-const builderGroup = 'CallExpression[callee.property.name="group"]';
+const builderGroup = 'CallExpression[callee.property.name=/^(group|record)$/]';
+const formsImport = 'ImportDeclaration[source.value="@angular/forms"]';
+const signalsImport = 'ImportDeclaration[source.value="@angular/forms/signals"]';
+const formClasses = ['Control', 'Group', 'Array', 'Record'].flatMap((kind) => [
+  `Form${kind}`,
+  `UntypedForm${kind}`,
+]);
 const validationSyntax = [
+  // Keep constructors visible to the argument checks below.
+  `${formsImport} > ImportNamespaceSpecifier`,
+  ...formClasses.map(
+    (name) => `${formsImport} > ImportSpecifier[imported.name="${name}"][local.name!="${name}"]`,
+  ),
+  `${signalsImport} > ImportNamespaceSpecifier`,
+  `${signalsImport} > ImportSpecifier[imported.name=/^(required|email|pattern|min|max|minLength|maxLength|minDate|maxDate|validate|validateAsync|validateHttp|validateTree|validateStandardSchema)$/]`,
   'Identifier[name=/^(Validators|ValidationErrors|ValidatorFn|AsyncValidatorFn|NG_VALIDATORS|NG_ASYNC_VALIDATORS)$/]',
   'MemberExpression[property.name=/^(setErrors|addValidators|setValidators|addAsyncValidators|setAsyncValidators|safeParse|test|match)$/]',
   ...[
-    'NewExpression[callee.name=/^Form(Control|Group|Array)$/]',
-    'CallExpression[callee.property.name=/^(control|group|array)$/]',
+    'NewExpression[callee.name=/^(Untyped)?Form(Control|Group|Array|Record)$/]',
+    'CallExpression[callee.property.name=/^(control|group|array|record)$/]',
   ].flatMap((call) => [
+    `${call} > SpreadElement.arguments`,
     `${call} > .arguments:nth-child(2):not(ObjectExpression)`,
     `${call} > .arguments:nth-child(3)`,
   ]),
-  // A group entry is either a control or [initialValue, ...validators].
+  // Inspect group and record configs where they are declared.
+  `${builderGroup} > .arguments:first-child:not(ObjectExpression)`,
+  // A builder entry is either a control or [initialValue, ...validators].
   `${builderGroup} > ObjectExpression.arguments:first-child > Property > ArrayExpression.value > .elements:not(:first-child)`,
-  'Property[key.name=/^(validators|asyncValidators)$/]',
-  'Property[key.value=/^(validators|asyncValidators)$/]',
+  'CallExpression[callee.property.name="array"] > ArrayExpression.arguments:first-child > ArrayExpression.elements > .elements:not(:first-child)',
+  'Property[key.name=/^(validators?|asyncValidators?)$/]',
+  'Property[key.value=/^(validators?|asyncValidators?)$/]',
   'BinaryExpression[operator=/^(<|>|<=|>=|===|!==|==|!=)$/] > MemberExpression[property.name="length"]',
   'BinaryExpression[operator=/^(===|!==|==|!=)$/] > Literal[value=""]',
   'UnaryExpression[operator="!"] > MemberExpression[property.name=/^(value|length)$/]',

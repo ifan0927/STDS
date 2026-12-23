@@ -92,6 +92,8 @@ function messageFor(
  * control.getError('contract') in nzErrorTip and call save(() => ...)
  * around the normal FormSubmission.send path. Keep the button bound to
  * submission.saving(). Values are in request format (e.g. ISO dates).
+ * When switching records on the same page, call checks.reset() first, then
+ * form.reset(value) because checks.reset() does not clear touched state.
  */
 export function contractChecks<Shape extends Record<string, z.ZodType>>(
   schema: z.ZodObject<Shape>,
