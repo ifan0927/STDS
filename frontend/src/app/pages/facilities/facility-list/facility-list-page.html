@@ -1,16 +1,26 @@
-<app-page-frame title="設施清單">
+<app-page-frame title="設施清單" [subtitle]="preview() ? '走查範例（重新整理後重設）' : ''">
+  <div pageActions nz-flex nzGap="small">
+    @if (preview()) {
+      <a nz-button routerLink="/facilities">返回清單</a>
+    } @else {
+      <a nz-button routerLink="/facilities" [queryParams]="{ walkthrough: 1 }">走查範例</a>
+    }
+    <a nz-button nzType="primary" routerLink="/facilities/new" [queryParams]="{ walkthrough: 1 }">
+      <nz-icon nzType="plus" />新增設施
+    </a>
+  </div>
   <ng-container *appPageBody>
     <app-list
       [rows]="rows()"
       [total]="total()"
       [page]="query().page"
-      [pageSize]="query().pageSize"
+      [pageSize]="preview() ? rows().length || 20 : query().pageSize"
       [loading]="result.isLoading()"
       [error]="result.error()"
       emptyText="沒有符合條件的設施"
       (pageChange)="show({ page: $event })"
     >
-      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
+      <div listFilters [hidden]="preview()" nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
         <input
           #search
           nz-input
@@ -37,9 +47,7 @@
           [ngModel]="query().status ?? ''"
           (ngModelChange)="show({ status: $event || null })"
         />
-        <button nz-button nzType="primary" type="button" (click)="show({ q: search.value.trim() })">
-          搜尋
-        </button>
+        <button nz-button type="button" (click)="show({ q: search.value.trim() })">搜尋</button>
         <button nz-button type="button" (click)="clear(search)">清除</button>
       </div>
       <ng-container *appListTable>
@@ -48,6 +56,7 @@
             <th
               nzEllipsis
               [nzSortFn]="true"
+              [nzShowSort]="!preview()"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder()"
               (nzSortOrderChange)="sortByName($event)"
@@ -56,6 +65,9 @@
             </th>
             <th nzWidth="160px">清單</th>
             <th nzWidth="96px">狀態</th>
+            @if (preview()) {
+              <th nzWidth="112px">操作</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -66,6 +78,37 @@
               <td>
                 <nz-tag [nzColor]="colors[item.status]">{{ statuses[item.status] }}</nz-tag>
               </td>
+              @if (preview()) {
+                <td>
+                  <app-row-actions>
+                    @if (item.allowedActions.includes('rename')) {
+                      <button
+                        nz-button
+                        nzType="link"
+                        nzSize="small"
+                        type="button"
+                        (click)="rename(item)"
+                      >
+                        改名
+                      </button>
+                    }
+                    @for (action of ['disable', 'restore']; track action) {
+                      @if (item.allowedActions.includes(action)) {
+                        <button
+                          nz-button
+                          nzType="link"
+                          nzSize="small"
+                          type="button"
+                          [nzDanger]="action === 'disable'"
+                          (click)="changeStatus(item, action === 'disable')"
+                        >
+                          {{ action === 'disable' ? verbs.disable : verbs.restore }}
+                        </button>
+                      }
+                    }
+                  </app-row-actions>
+                </td>
+              }
             </tr>
           }
         </tbody>

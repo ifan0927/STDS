@@ -1,10 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
+import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
 import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
@@ -12,6 +16,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import { LeasingService } from '../../../api/generated/client';
 import {
+  Facility,
   FacilityCategory,
   FacilityStatus,
   ListFacilitiesSort,
@@ -25,11 +30,33 @@ import {
   UrlValue,
   wholeNumber,
 } from '../../../core/list-query';
+import { savedMessage } from '../../../core/saved-message';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { DialogForm } from '../../../templates/dialog-form/dialog-form';
 import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListTable } from '../../../templates/list/list-table';
+import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { FacilityRenameDialog } from '../facility-rename/facility-rename-dialog';
+import { FacilityWalkthrough } from '../facility-walkthrough';
+
+const renameTitle = (name: string) => `改名：${name}` as const;
+const verbs = { disable: '停用', restore: '恢復' } as const;
+
+function confirmation(name: string, disable: boolean) {
+  const verb = disable ? verbs.disable : verbs.restore;
+  return {
+    verb,
+    question: `確定要${verb} ${name} 嗎？`,
+    consequence: disable
+      ? '停用後不能再勾選這項設施，已勾選的不受影響。'
+      : '停用後不能再勾選這項設施，已勾選的不受影響，恢復後可再次勾選。',
+    success: `已${verb} ${name}`,
+    destructive: disable,
+  } as const;
+}
 
 interface FacilityQuery {
   page: number;
@@ -57,6 +84,10 @@ const all = '全部';
   selector: 'app-facility-list-page',
   imports: [
     FormsModule,
+    RouterLink,
+    NzIconModule,
+    NzModalModule,
+    RowActions,
     NzButtonModule,
     NzFlexModule,
     NzInputModule,
@@ -70,12 +101,41 @@ const all = '全部';
     PageBody,
     PageFrame,
   ],
+  providers: [ConfirmDialog, DialogForm, provideNzIconsPatch([PlusOutline])],
   templateUrl: './facility-list-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FacilityListPage {
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
+  private readonly demo = inject(FacilityWalkthrough);
+  private readonly dialog = inject(DialogForm);
+  private readonly confirm = inject(ConfirmDialog);
+  private readonly message = inject(NzMessageService);
+  readonly walkthrough = input<UrlValue>();
+  protected readonly preview = computed(() => this.walkthrough() === '1');
+  protected readonly verbs = verbs;
+
+  protected rename(item: Facility) {
+    this.dialog.open({
+      title: renameTitle(item.name),
+      content: FacilityRenameDialog,
+      data: item,
+      saved: () => {
+        this.message.success(savedMessage);
+        this.result.reload();
+      },
+    });
+  }
+
+  protected changeStatus(item: Facility, disable: boolean) {
+    this.confirm.open({
+      ...confirmation(item.name, disable),
+      request: () => this.demo.changeStatus(item, disable),
+      done: () => this.result.reload(),
+    });
+  }
+
   readonly page = input<UrlValue>();
   readonly q = input<UrlValue>();
   readonly category = input<UrlValue>();
@@ -118,16 +178,19 @@ export class FacilityListPage {
   }));
 
   protected readonly result = rxResource({
-    params: () => this.query(),
-    stream: ({ params: { page, pageSize, sort, q, category, status } }) =>
-      this.api.listFacilities({
+    params: () => (this.preview() ? { ...defaults, preview: true } : this.query()),
+    stream: ({ params }) => {
+      if ('preview' in params) return this.demo.list();
+      const { page, pageSize, sort, q, category, status } = params;
+      return this.api.listFacilities({
         page,
         pageSize,
         sort,
         ...(q ? { q } : {}),
         ...(category ? { category } : {}),
         ...(status ? { status } : {}),
-      }),
+      });
+    },
   });
   protected readonly rows = computed(() =>
     this.result.hasValue() ? this.result.value().items : [],

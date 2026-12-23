@@ -67,6 +67,15 @@ export const routes: Routes = [
     children: [
       ...shotRoutes,
       {
+        path: 'facilities/new',
+        title: '新增設施 | STDS',
+        canActivate: [requireAction(facilityList)],
+        loadComponent: () =>
+          import('./pages/facilities/facility-create/facility-create-page').then(
+            (m) => m.FacilityCreatePage,
+          ),
+      },
+      {
         path: 'facilities',
         title: '設施清單 | STDS',
         canActivate: [requireAction(facilityList)],
