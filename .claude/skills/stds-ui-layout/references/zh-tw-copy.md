@@ -7,7 +7,11 @@
 3. Put text needed by page TypeScript in named constants at the top of the file. Use named functions there for sentences with names or numbers. See `deactivateConsequence` and `deactivateQuestion` in `user-list-page.ts`.
 4. Do not create a central text resource or add i18n. For example, `user-list-page.html` supplies its own `emptyText` directly to `app-list`.
 
-ESLint's `no-restricted-syntax` checks class bodies in pages and layout for Chinese characters and full-width punctuation in strings and template literals. Specs are exempt.
+Use `pageNames` from `core/shared-text.ts` for menu entries, browser tab titles, page headings and buttons that match a page name exactly. Append ` | STDS` only in the route title. Use `common` from the same file for shared controls and loading text. When a second screen needs the same common wording, add it to `common` and update both screens. Keep field labels and whole hints local. Keep enum labels in their feature's map, such as `pages/facilities/facility-labels.ts`.
+
+`scripts/check-ui-rules.mjs` reads these two sets of labels and rejects exact copies in hand-written HTML and TypeScript under `src/app/`, including inline templates, bindings and tab titles after removing the suffix. It ignores comments, tests, generated code and matches inside longer sentences.
+
+ESLint's `no-restricted-syntax` checks class bodies in pages, layout, templates and core for Chinese characters and full-width punctuation in strings and template literals. Specs are exempt.
 
 ## Typography
 

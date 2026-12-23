@@ -7,6 +7,7 @@
 // and exits 0 when clean. Run from anywhere: `node scripts/check-ui-rules.mjs`.
 
 import { HtmlParser, RecursiveVisitor } from '@angular/compiler';
+import angular from 'angular-eslint';
 import ts from 'typescript';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -150,7 +151,7 @@ function visitStrings(path, source, check) {
       const property = node.parent;
       const inline = ts.isPropertyAssignment(property) && property.name.text === 'template';
       const value = source.slice(start + 1, node.end - 1);
-      check(inline ? templateSource(value) : value, line);
+      check(inline ? templateSource(value) : value, line, node, inline);
     }
     ts.forEachChild(node, visit);
   }
@@ -322,6 +323,78 @@ function pagesUsePageFrame() {
   }
 }
 
+// Angular separates visible text, static attributes and literals inside
+// bindings (including interpolations and control flow) from comments.
+function visitTemplateText(path, source, firstLine, check) {
+  const { ast, visitorKeys } = angular.templateParser.parseForESLint(source, {
+    filePath: path,
+    suppressParseErrors: true,
+  });
+  function visit(node) {
+    if (!node) return;
+    if (
+      ['Text', 'TextAttribute', 'LiteralPrimitive'].includes(node.type) &&
+      typeof node.value === 'string'
+    ) {
+      check(node.value, firstLine + node.loc.start.line - 1);
+    }
+    if (node.type === 'TemplateLiteral' && node.expressions.length === 0) {
+      check(node.elements[0].text, firstLine + node.loc.start.line - 1);
+    }
+    for (const key of visitorKeys[node.type] ?? []) {
+      const child = node[key];
+      if (Array.isArray(child)) child.forEach(visit);
+      else visit(child);
+    }
+  }
+  visit(ast);
+}
+
+function noDuplicateText() {
+  const shared = `${app}/core/shared-text.ts`;
+  const labels = new Set();
+  visitStrings(shared, read(shared), (_, line, node) => {
+    if (!ts.isStringLiteralLike(node)) return;
+    if (labels.has(node.text)) report(shared, line, `Duplicate shared text: ${node.text}`);
+    labels.add(node.text);
+  });
+
+  for (const path of files(app)) {
+    if (path === shared || /\.(spec|test)\.(html|ts)$/.test(path)) continue;
+    function check(value, line) {
+      const label = value.trim().replace(/ \| STDS$/, '');
+      if (labels.has(label)) {
+        report(path, line, `Use core/shared-text.ts for ${label}.`);
+      }
+    }
+    if (path.endsWith('.html')) {
+      visitTemplateText(path, read(path), 1, check);
+    } else if (path.endsWith('.ts')) {
+      visitStrings(path, read(path), (_, line, node, inline) => {
+        if (ts.isTemplateHead(node)) {
+          const property = node.parent.parent;
+          if (ts.isPropertyAssignment(property) && property.name.text === 'template') {
+            // Keep dynamic text attached to its neighbours and preserve line numbers.
+            const file = node.getSourceFile();
+            let html = node.text;
+            for (const span of node.parent.templateSpans) {
+              const start = file.getLineAndCharacterOfPosition(span.getFullStart()).line;
+              const end = file.getLineAndCharacterOfPosition(span.literal.getStart()).line;
+              const newlines = end - start;
+              html += '__dynamic__' + '\n'.repeat(newlines) + span.literal.text;
+            }
+            visitTemplateText(path, html, line, check);
+          }
+        }
+        // A fragment of an interpolated sentence is not a whole label.
+        if (!ts.isStringLiteralLike(node)) return;
+        if (inline) visitTemplateText(path, node.text, line, check);
+        else check(node.text, line);
+      });
+    }
+  }
+}
+
 // zh-TW copy (references/zh-tw-copy.md): no full-width exclamation marks,
 // mainland terms or emoji in screen text.
 // Mainland term, then the Taiwanese wording to use instead.
@@ -358,6 +431,7 @@ pagesInPagesDir();
 routesLoadPages();
 pagesUsePageFrame();
 screenCopy();
+noDuplicateText();
 
 if (violations.length > 0) {
   console.log(violations.join('\n'));

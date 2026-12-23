@@ -75,7 +75,7 @@ for (const name of ['window.fetch', 'globalThis.fetch']) {
     `'${name}' is restricted from being used. ${backend}`,
   );
 }
-for (const file of [app, page]) {
+for (const file of [app, page, 'src/app/templates/sample.ts', 'src/app/core/sample.ts']) {
   sample(file, 'toLocaleString', 'new Date().toLocaleString()', syntax, format);
   sample(file, 'Intl', 'new Intl.NumberFormat()', syntax, format);
 }
@@ -95,6 +95,27 @@ for (const [name, source, message] of [
   sample(page, name, source, syntax, message);
 
 const screenText = 'Move screen text to a named constant or a named function';
+for (const filePath of [
+  'src/app/templates/sample.ts',
+  'src/app/core/sample.ts',
+  'src/app/core/format.ts',
+]) {
+  sample(filePath, 'class text', "export class Sample { label = '載入中'; }", syntax, screenText);
+  sample(
+    filePath,
+    'class template',
+    'export class Sample { label = `停用${name}`; }',
+    syntax,
+    screenText,
+  );
+  test(`${filePath} named text outside class`, async () => {
+    const [result] = await eslint.lintText(
+      "const question = '確定要停用某人嗎？'; export class Sample { label = question; }",
+      { filePath },
+    );
+    assert.deepEqual(result.messages, []);
+  });
+}
 const pageSpec = 'src/app/pages/sample.spec.ts';
 for (const [name, member] of [
   ['method', "save() { return '已儲存'; }"],
@@ -117,6 +138,7 @@ sample(
 sample(pageSpec, 'feedback in specs', 'inject(NzModalService)', syntax, 'Use ConfirmDialog');
 
 for (const [filePath, name, source] of [
+  ['src/app/core/format.ts', 'formatting', 'new Date().toLocaleString();'],
   [page, 'constant', "export const label = '全部';"],
   [page, 'function', 'export function title(name: string) { return `指派角色：${name}`; }'],
   [page, 'comment', "export class Sample { /* '全部' */ label = ''; }"],

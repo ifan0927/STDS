@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
+import { pageNames } from './core/shared-text';
 import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './templates/shell/shell';
@@ -51,12 +52,12 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: home },
   {
     path: 'login',
-    title: '登入 | STDS',
+    title: `${pageNames.login} | STDS`,
     loadComponent: () => import('./pages/login/login-page').then((m) => m.LoginPage),
   },
   {
     path: 'pending',
-    title: '帳號待開通 | STDS',
+    title: `${pageNames.pending} | STDS`,
     canActivate: [requireLogin],
     loadComponent: () => import('./pages/pending/pending-page').then((m) => m.PendingPage),
   },
@@ -69,7 +70,7 @@ export const routes: Routes = [
       ...shotRoutes,
       {
         path: 'facilities/new',
-        title: '新增設施 | STDS',
+        title: `${pageNames.createFacility} | STDS`,
         canActivate: [requireAction('leasing.facility.create')],
         loadComponent: () =>
           import('./pages/facilities/facility-create/facility-create-page').then(
@@ -78,7 +79,7 @@ export const routes: Routes = [
       },
       {
         path: 'facilities',
-        title: '設施清單 | STDS',
+        title: `${pageNames.facilities} | STDS`,
         canActivate: [requireAction(facilityList)],
         loadComponent: () =>
           import('./pages/facilities/facility-list/facility-list-page').then(
@@ -87,20 +88,20 @@ export const routes: Routes = [
       },
       {
         path: 'users',
-        title: '人員管理 | STDS',
+        title: `${pageNames.users} | STDS`,
         canActivate: [requireAction(peopleList)],
         loadComponent: () =>
           import('./pages/users/user-list/user-list-page').then((m) => m.UserListPage),
       },
       {
         path: 'users/new',
-        title: '新增人員 | STDS',
+        title: `${pageNames.createUser} | STDS`,
         canActivate: [requireAction('platform.user.create')],
         loadComponent: userForm,
       },
       {
         path: 'users/:id/edit',
-        title: '編輯人員 | STDS',
+        title: `${pageNames.editUser} | STDS`,
         canActivate: [requireAction('platform.user.view')],
         loadComponent: userForm,
       },

@@ -14,7 +14,39 @@ const developmentShots = 'src/app/shot-routes.development.ts';
 const hostImport = "import('../../e2e/ui-shots/panel-table-host')";
 const emptyRoutes = 'export const shotRoutes = [];';
 const staticImportError = 'Disallowed static import in shot routes.';
+const shared = 'src/app/core/shared-text.ts';
+const sample = 'src/app/sample.ts';
+const duplicate = 'Use core/shared-text.ts for ';
 const ui = [
+  ['button text', html, '<button> 停用 </button>', duplicate + '停用.'],
+  ['page title', html, '<header title="測試頁"></header>', duplicate + '測試頁.'],
+  ['binding', html, `<p [title]="ok ? '測試頁' : other"></p>`, duplicate + '測試頁.'],
+  ['interpolation', html, "{{ '停用' }}", duplicate + '停用.'],
+  ['Angular template literal', html, '<p>{{ `停用` }}</p>', duplicate + '停用.'],
+  ['conditional template literal', html, '{{ a ? `停用` : "x" }}', duplicate + '停用.'],
+  [
+    'interpolated inline template',
+    sample,
+    '@Component({ template: `<p>${a}</p><b>停用</b>` }) class Sample {}',
+    duplicate + '停用.',
+  ],
+  [
+    'multiline inline template line number',
+    sample,
+    '@Component({ template: `<p>${\n  a\n}</p>\n<b>停用</b>` }) class Sample {}',
+    duplicate + '停用.',
+    4,
+  ],
+  ['inline template', sample, "const c = {template: '<p>停用</p>'};", duplicate + '停用.'],
+  ['literal', sample, "const verb = '停用';", duplicate + '停用.'],
+  ['tab title', routes, 'const title = `測試頁 | STDS`;', duplicate + '測試頁.'],
+  [
+    'duplicate definition',
+    shared,
+    "const words = { a: '停用', b: '停用' };",
+    'Duplicate shared text: 停用',
+  ],
+
   [
     'production static import',
     productionShots,
@@ -130,10 +162,10 @@ function check(script, files, samples) {
     return stdout;
   }
   test(`${script} clean`, (t) => assert.equal(run(t), ''));
-  for (const [name, file, text, message] of samples) {
+  for (const [name, file, text, message, line = 1] of samples) {
     test(`${script} ${name}`, (t) => {
       const output = run(t, { [file]: text });
-      assert.ok(output.startsWith(`${file}:1: ${message}`), output);
+      assert.ok(output.startsWith(`${file}:${line}: ${message}`), output);
     });
   }
 }
@@ -142,6 +174,20 @@ check(
   'check-ui-rules.mjs',
   {
     'src/styles.css': '',
+    [shared]:
+      "export const pageNames = { test: '測試頁' }; export const common = { deactivate: '停用' };",
+    [html]: '<!-- <p>停用</p> --><p title="測試頁說明">確定要停用某人嗎？</p>',
+    'src/app/dynamic.html': '<p>{{ `停用${name}` }}</p>',
+    [sample]: [
+      'const c = { template: `<p>停用${name}</p><b>${name}停用</b>` };',
+      "// '停用'",
+      "/* '測試頁' */",
+      "const question = '確定要停用某人嗎？';",
+      'const message = `停用${name}`;',
+      "const title = '測試頁 | STDS 其他';",
+    ].join('\n'),
+    'src/app/example.spec.ts': "const expected = '停用';",
+    'src/app/api/generated/example.ts': "const label = '測試頁';",
     [routes]: '',
     [productionShots]: emptyRoutes,
     [developmentShots]: hostImport,

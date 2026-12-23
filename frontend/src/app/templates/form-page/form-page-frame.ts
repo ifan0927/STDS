@@ -16,6 +16,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 
+import { common } from '../../core/shared-text';
 import { FormSubmission } from '../../core/form-submission';
 import { Panel } from '../panel/panel';
 
@@ -62,6 +63,8 @@ export class FormSection {}
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FormPage<Result> {
+  protected readonly common = common;
+
   readonly form = input.required<FormGroup>();
   readonly submission =
     input.required<

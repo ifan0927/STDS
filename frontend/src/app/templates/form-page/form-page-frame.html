@@ -23,10 +23,12 @@
           [nzLoading]="submission().saving()"
           [disabled]="submission().saving()"
         >
-          儲存
+          {{ common.save }}
         </button>
       }
-      <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">返回清單</a>
+      <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">{{
+        common.backToList
+      }}</a>
     </div>
   </form>
 </app-panel>
@@ -45,7 +47,7 @@
         [disabled]="submission().saving()"
         (click)="submission().resend(retry.saved)"
       >
-        重新送出
+        {{ common.resend }}
       </button>
       <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">回到清單確認</a>
     </div>

@@ -14,6 +14,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
+import { pageNames, common } from '../../../core/shared-text';
 import { LeasingService } from '../../../api/generated/client';
 import {
   Facility,
@@ -40,12 +41,13 @@ import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { categories, statuses } from '../facility-labels';
 import { FacilityRenameDialog } from '../facility-rename/facility-rename-dialog';
 
 const renameTitle = (name: string) => `改名：${name}` as const;
 const statusActions = [
-  { permission: 'leasing.facility.deactivate', verb: '停用', disable: true },
-  { permission: 'leasing.facility.restore', verb: '恢復', disable: false },
+  { permission: 'leasing.facility.deactivate', verb: common.deactivate, disable: true },
+  { permission: 'leasing.facility.restore', verb: common.restore, disable: false },
 ] as const;
 type StatusAction = (typeof statusActions)[number];
 
@@ -78,10 +80,7 @@ const defaults: FacilityQuery = {
   category: null,
   status: null,
 };
-const categories: Record<FacilityCategory, string> = { room: '房間設備', public: '公共設施' };
-const statuses: Record<FacilityStatus, string> = { active: '使用中', inactive: '已停用' };
 const colors: Record<FacilityStatus, string> = { active: 'success', inactive: 'default' };
-const all = '全部';
 
 @Component({
   selector: 'app-facility-list-page',
@@ -109,6 +108,9 @@ const all = '全部';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FacilityListPage {
+  protected readonly pageNames = pageNames;
+  protected readonly common = common;
+
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
   protected readonly currentUser = inject(CurrentUser);
@@ -163,7 +165,7 @@ export class FacilityListPage {
     label,
   }));
   protected readonly statusOptions = [
-    { value: '', label: all },
+    { value: '', label: common.all },
     ...Object.entries(statuses).map(([value, label]) => ({ value, label })),
   ];
 
@@ -230,6 +232,10 @@ export class FacilityListPage {
   protected show(changes: Partial<FacilityQuery>, replaceUrl = false): void {
     const query = { ...this.query(), page: 1, ...changes };
     void this.router.navigate([], { queryParams: toUrlParams(query, defaults), replaceUrl });
+  }
+
+  protected applySearch(search: HTMLInputElement): void {
+    this.show({ q: search.value.trim() });
   }
 
   protected clear(search: HTMLInputElement): void {

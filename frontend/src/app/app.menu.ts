@@ -1,3 +1,5 @@
+import { pageNames } from './core/shared-text';
+
 const groups = {
   leasing: { label: '租賃', icon: 'home' },
 } as const;
@@ -23,10 +25,10 @@ export type MenuEntry = TopLevelLink | (MenuLink & { readonly group: GroupKey })
 
 /** The menu, in the order it shows. The shell shows the entries the backend allows. */
 export const menu: readonly MenuEntry[] = [
-  { path: '/users', label: '人員管理', icon: 'team', action: 'platform.user.list' },
+  { path: '/users', label: pageNames.users, icon: 'team', action: 'platform.user.list' },
   {
     path: '/facilities',
-    label: '設施清單',
+    label: pageNames.facilities,
     group: 'leasing',
     action: 'leasing.facility.list',
   },

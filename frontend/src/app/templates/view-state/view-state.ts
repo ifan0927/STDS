@@ -5,6 +5,7 @@ import { NzResultModule } from 'ng-zorro-antd/result';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
+import { common } from '../../core/shared-text';
 import { ViewState } from '../../core/view-state';
 
 /**
@@ -23,5 +24,7 @@ import { ViewState } from '../../core/view-state';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ViewStateDisplay {
+  protected readonly common = common;
+
   readonly state = input.required<ViewState>();
 }

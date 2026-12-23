@@ -1,4 +1,4 @@
-<app-page-frame title="新增設施">
+<app-page-frame [title]="pageNames.createFacility">
   <ng-container *appPageBody>
     <app-form-page
       [form]="form"
@@ -13,8 +13,8 @@
           <nz-form-label nzFor="category">清單</nz-form-label>
           <nz-form-control [nzErrorTip]="tip">
             <nz-select nzId="category" formControlName="category" nzPlaceHolder="請選擇清單">
-              <nz-option nzValue="room" nzLabel="房間設備" />
-              <nz-option nzValue="public" nzLabel="公共設施" />
+              <nz-option nzValue="room" [nzLabel]="categories.room" />
+              <nz-option nzValue="public" [nzLabel]="categories.public" />
             </nz-select>
           </nz-form-control>
         </nz-form-item>

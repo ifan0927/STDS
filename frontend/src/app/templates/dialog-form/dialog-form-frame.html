@@ -10,7 +10,8 @@
 
 <!-- nzModalFooter hands this to the dialog as its footer. -->
 <ng-container *nzModalFooter>
-  <button nz-button type="button" (click)="close()">{{ canSave() ? '取消' : '關閉' }}</button>
+  @let closeLabel = canSave() ? common.cancel : common.close;
+  <button nz-button type="button" (click)="close()">{{ closeLabel }}</button>
   @if (canSave() && ready()) {
     <button
       nz-button
@@ -20,7 +21,7 @@
       [disabled]="submission().saving()"
       (click)="save.emit()"
     >
-      儲存
+      {{ common.save }}
     </button>
   }
 </ng-container>

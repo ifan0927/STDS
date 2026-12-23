@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NzTableModule } from 'ng-zorro-antd/table';
 
+import { common } from '../../core/shared-text';
 import { errorState } from '../../core/view-state';
 import { Panel } from '../panel/panel';
 import { ViewStateDisplay } from '../view-state/view-state';
@@ -57,7 +58,9 @@ export class List {
    * The table's text when it has no rows. During the first load there are
    * none yet either, and `emptyText` would claim that nothing matches.
    */
-  protected readonly noResult = computed(() => (this.loading() ? '載入中' : this.emptyText()));
+  protected readonly noResult = computed(() =>
+    this.loading() ? common.loading : this.emptyText(),
+  );
   /** What to show in place of the table; null while the table shows. */
   protected readonly failure = computed(() => {
     const error = this.error();

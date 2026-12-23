@@ -11,6 +11,7 @@ import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzModalModule, NzModalRef } from 'ng-zorro-antd/modal';
 
+import { common } from '../../core/shared-text';
 import { ViewState } from '../../core/view-state';
 import { ViewStateDisplay } from '../view-state/view-state';
 
@@ -43,6 +44,8 @@ export interface DialogFormSubmission {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DialogFormFrame {
+  protected readonly common = common;
+
   readonly submission = input.required<DialogFormSubmission>();
   /** Whether the backend allows saving; without it the dialog only shows. */
   readonly canSave = input.required<boolean>();

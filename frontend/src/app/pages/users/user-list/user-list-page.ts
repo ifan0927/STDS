@@ -12,6 +12,7 @@ import { NzSegmentedModule, NzSegmentedOption } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
+import { pageNames, common } from '../../../core/shared-text';
 import { PlatformService } from '../../../api/generated/client';
 import type { User, UserAction, UserStatus } from '../../../api/generated/client/model';
 import { listUsersQueryQMax } from '../../../api/generated/zod/platform/platform.zod';
@@ -40,10 +41,8 @@ import { userStatusColors, userStatusLabels } from './user-status-labels';
 /** The columns the backend can sort by (the contract's `sort` values, without `-`). */
 type SortColumn = 'displayName' | 'email' | 'createdAt';
 
-const allStatusesLabel = '全部';
 const roleSeparator = '、';
 const deactivateConsequence = '停用後此人會立即被登出。';
-const deactivateVerb = '停用';
 
 function deactivateQuestion(displayName: string) {
   return `確定要停用 ${displayName} 嗎？` as const;
@@ -87,6 +86,9 @@ function assignRolesTitle(displayName: string) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UserListPage {
+  protected readonly pageNames = pageNames;
+  protected readonly common = common;
+
   private readonly api = inject(PlatformService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -130,7 +132,7 @@ export class UserListPage {
   protected readonly statusColors = userStatusColors;
   // The status filter: 全部 (no filter, '') and each status.
   protected readonly statusOptions: NzSegmentedOption[] = [
-    { label: allStatusesLabel, value: '' },
+    { label: common.all, value: '' },
     ...Object.entries(userStatusLabels).map(([value, label]) => ({ label, value })),
   ];
   // Sortable headers switch between these two; see sortBy.
@@ -196,7 +198,7 @@ export class UserListPage {
     this.confirmDialog.open({
       question: deactivateQuestion(user.displayName),
       consequence: deactivateConsequence,
-      verb: deactivateVerb,
+      verb: common.deactivate,
       destructive: true,
       request: () => this.api.deactivateUser(user.id),
       success: deactivateSuccess(user.displayName),

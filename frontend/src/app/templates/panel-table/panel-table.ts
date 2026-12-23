@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, contentChild, input } from '@angular/core';
 import { NzTableModule } from 'ng-zorro-antd/table';
 
+import { common } from '../../core/shared-text';
 import { errorState } from '../../core/view-state';
 import { ViewStateDisplay } from '../view-state/view-state';
 import { ListTable } from '../list/list-table';
@@ -27,7 +28,9 @@ export class PanelTable {
   readonly emptyText = input.required<string>();
 
   protected readonly table = contentChild.required(ListTable);
-  protected readonly noResult = computed(() => (this.loading() ? '載入中' : this.emptyText()));
+  protected readonly noResult = computed(() =>
+    this.loading() ? common.loading : this.emptyText(),
+  );
   /** What to show in place of the table; null while the table shows. */
   protected readonly failure = computed(() => {
     const error = this.error();

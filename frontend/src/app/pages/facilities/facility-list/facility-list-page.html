@@ -1,4 +1,4 @@
-<app-page-frame title="設施清單">
+<app-page-frame [title]="pageNames.facilities">
   @if (currentUser.can('leasing.facility.create')) {
     <a
       pageActions
@@ -7,7 +7,7 @@
       routerLink="/facilities/new"
       queryParamsHandling="preserve"
     >
-      <nz-icon nzType="plus" />新增設施
+      <nz-icon nzType="plus" />{{ pageNames.createFacility }}
     </a>
   }
   <ng-container *appPageBody>
@@ -48,8 +48,8 @@
           [ngModel]="query().status ?? ''"
           (ngModelChange)="show({ status: $event || null })"
         />
-        <button nz-button type="button" (click)="show({ q: search.value.trim() })">搜尋</button>
-        <button nz-button type="button" (click)="clear(search)">清除</button>
+        <button nz-button type="button" (click)="applySearch(search)">{{ common.search }}</button>
+        <button nz-button type="button" (click)="clear(search)">{{ common.clear }}</button>
       </div>
       <ng-container *appListTable>
         <thead>

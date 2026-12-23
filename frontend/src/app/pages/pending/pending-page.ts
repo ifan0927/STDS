@@ -3,6 +3,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzResultModule } from 'ng-zorro-antd/result';
 
+import { pageNames } from '../../core/shared-text';
 import { LogoutButton } from '../../layout/logout-button/logout-button';
 
 /**
@@ -16,4 +17,6 @@ import { LogoutButton } from '../../layout/logout-button/logout-button';
   templateUrl: './pending-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PendingPage {}
+export class PendingPage {
+  protected readonly pageNames = pageNames;
+}

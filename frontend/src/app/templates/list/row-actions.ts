@@ -5,8 +5,8 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
  * small link button, so links and buttons look the same:
  *
  *   <app-row-actions>
- *     <a nz-button nzType="link" nzSize="small" [routerLink]="...">編輯</a>
- *     <button nz-button nzType="link" nzSize="small" nzDanger type="button" (click)="...">停用</button>
+ *     <a nz-button nzType="link" nzSize="small" [routerLink]="...">{{ common.edit }}</a>
+ *     <button nz-button nzType="link" nzSize="small" nzDanger type="button" (click)="...">{{ common.deactivate }}</button>
  *   </app-row-actions>
  */
 @Component({
