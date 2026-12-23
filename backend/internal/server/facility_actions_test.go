@@ -21,14 +21,14 @@ func TestLEASE_002_NoFacilityDelete(t *testing.T) {
 	}
 	for action := range usecase.Matrix() {
 		if verb, ok := strings.CutPrefix(string(action), "leasing.facility."); ok &&
-			!slices.Contains([]string{"list", "create", "rename", "deactivate", "restore"}, verb) {
+			!slices.Contains([]string{"list", "create", "deactivate", "restore"}, verb) {
 			t.Errorf("unexpected facility action %s", action)
 		}
 	}
 }
 
 func TestLEASE_002_FacilityPermissions(t *testing.T) {
-	for _, verb := range []string{"rename", "deactivate", "restore"} {
+	for _, verb := range []string{"deactivate", "restore"} {
 		action := usecase.Action("leasing.facility." + verb)
 		if usecase.Matrix()[action].Audit != usecase.Audited {
 			t.Errorf("%s must be audited", action)

@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,7 +17,7 @@ import (
 
 func wantFacilityActions(t *testing.T, item apigen.Facility) {
 	t.Helper()
-	want := []string{"leasing.facility.deactivate", "leasing.facility.rename"}
+	want := []string{"leasing.facility.deactivate"}
 	switch item.Status {
 	case "active":
 	case "inactive":
@@ -35,26 +34,15 @@ func wantFacilityActions(t *testing.T, item apigen.Facility) {
 
 func TestLEASE_002_FacilityChanges(t *testing.T) {
 	ctx, pool := t.Context(), openDB(t)
-	longest := strings.Repeat(facilityName, facilityMaxLength)
 	for _, tc := range []struct {
-		name, before, verb, input string
-		code                      int
-		wantName, wantStatus      string
+		name, before, verb   string
+		code                 int
+		wantName, wantStatus string
 	}{
-		{"trim at limit", "active", "rename", "　 " + longest + " 　", 200, longest, "active"},
-		{"same list duplicate", "active", "rename", "LAN", 409, "wifi", "active"},
-		{"other item case only", "active", "rename", "lan", 409, "wifi", "active"},
-		{"inactive duplicate", "active", "rename", "舊設備", 409, "wifi", "active"},
-		{"padded duplicate", "active", "rename", "　LAN　", 409, "wifi", "active"},
-		{"own case only", "active", "rename", "WiFi", 200, "WiFi", "active"},
-		{"other list", "active", "rename", "共享", 200, "共享", "active"},
-		{"full width letters", "active", "rename", "ＬＡＮ", 200, "ＬＡＮ", "active"},
-		{"invisible characters", "active", "rename", "\tLAN\u200b", 200, "\tLAN\u200b", "active"},
-		{"deactivate", "active", "deactivate", "", 200, "wifi", "inactive"},
-		{"restore", "inactive", "restore", "", 200, "wifi", "active"},
-		{"rename inactive", "inactive", "rename", "新版", 409, "wifi", "inactive"},
-		{"deactivate inactive", "inactive", "deactivate", "", 409, "wifi", "inactive"},
-		{"restore active", "active", "restore", "", 409, "wifi", "active"},
+		{"deactivate", "active", "deactivate", 200, "wifi", "inactive"},
+		{"restore", "inactive", "restore", 200, "wifi", "active"},
+		{"deactivate inactive", "inactive", "deactivate", 409, "wifi", "inactive"},
+		{"restore active", "active", "restore", 409, "wifi", "active"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx, err := pool.Begin(ctx)
@@ -71,9 +59,6 @@ func TestLEASE_002_FacilityChanges(t *testing.T) {
 			}
 			s := facilityServer(t, pool, tx)
 			req := changeFacility(pendingID, tc.verb, "")
-			if tc.verb == "rename" {
-				req = renameFacility(pendingID, tc.input)
-			}
 			_, rec := s.send(req)
 			if rec.Code != tc.code {
 				t.Fatalf("got %d %s, want %d", rec.Code, rec.Body, tc.code)
@@ -87,8 +72,6 @@ func TestLEASE_002_FacilityChanges(t *testing.T) {
 					t.Fatalf("unexpected facility: %s", rec.Body)
 				}
 				wantFacilityActions(t, item)
-			} else if tc.verb == "rename" && tc.before == "active" {
-				wantDuplicateFacility(t, rec)
 			}
 			var name, status string
 			err = tx.QueryRow(ctx, "SELECT name, status FROM leasing_facility WHERE id = $1 AND category = 'room'", pendingID).Scan(&name, &status)
@@ -136,7 +119,6 @@ func TestLEASE_002_LockBeforeRead(t *testing.T) {
 	s := facilityServer(t, pool, pool)
 	lockOnly := regexp.MustCompile(`(?is)\bselect\s+(?:\w+\.)?id\s+from\s+leasing_facility\b.*\bfor\s+update\b`)
 	for _, tc := range []struct{ verb, before, after string }{
-		{"rename", "active", "inactive"},
 		{"deactivate", "active", "inactive"},
 		{"restore", "inactive", "active"},
 	} {
@@ -165,9 +147,6 @@ func TestLEASE_002_LockBeforeRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			req := changeFacility(id, tc.verb, "")
-			if tc.verb == "rename" {
-				req = renameFacility(id, "網路")
-			}
 			result := make(chan *httptest.ResponseRecorder, 1)
 			requests.Go(func() {
 				_, rec := s.send(req)

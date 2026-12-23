@@ -28,7 +28,7 @@ SELECT id FROM leasing_facility WHERE id = @id FOR UPDATE;
 -- name: FacilityByID :one
 SELECT id, category, name, status FROM leasing_facility WHERE id = @id;
 
--- name: UpdateFacility :exec
+-- name: UpdateFacilityStatus :exec
 UPDATE leasing_facility
-SET name = @name, status = @status
+SET status = @status
 WHERE id = @id;

@@ -31,37 +31,32 @@ type NewFacility struct {
 	Name     string
 }
 
-type FacilityChange struct {
-	ID, Name string
-}
-
 type FacilityStore interface {
 	ListFacilities(context.Context, FacilityFilter) (FacilityPage, error)
 	CreateFacility(context.Context, domain.Category, string) (Facility, error)
 	LockFacilityByID(context.Context, string) (Facility, error)
-	UpdateFacility(context.Context, Facility) error
+	UpdateFacilityStatus(context.Context, string, domain.Status) error
 }
 
 type Service struct {
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
 	CreateFacility usecase.UseCase[NewFacility, Facility]
 
-	RenameFacility     usecase.UseCase[FacilityChange, Facility]
-	DeactivateFacility usecase.UseCase[FacilityChange, Facility]
-	RestoreFacility    usecase.UseCase[FacilityChange, Facility]
+	DeactivateFacility usecase.UseCase[string, Facility]
+	RestoreFacility    usecase.UseCase[string, Facility]
 }
 
-var facilityActions = map[domain.FacilityCommand]usecase.Action{
-	domain.Rename:     usecase.ActionFacilityRename,
-	domain.Deactivate: usecase.ActionFacilityDeactivate,
-	domain.Restore:    usecase.ActionFacilityRestore,
+// Each status change has a distinct permission and audit action.
+var facilityActions = map[domain.Status]usecase.Action{
+	domain.Inactive: usecase.ActionFacilityDeactivate,
+	domain.Active:   usecase.ActionFacilityRestore,
 }
 
 func describeFacility(actor usecase.Actor, item Facility) Facility {
 	item.AllowedActions = []string{}
-	for _, cmd := range []domain.FacilityCommand{domain.Rename, domain.Deactivate, domain.Restore} {
-		action := facilityActions[cmd]
-		if _, ok := cmd.Next(item.Status); ok && usecase.Allowed(actor, action) {
+	for _, next := range []domain.Status{domain.Inactive, domain.Active} {
+		action := facilityActions[next]
+		if item.Status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
 			item.AllowedActions = append(item.AllowedActions, string(action))
 		}
 	}
@@ -94,41 +89,33 @@ func NewService(deps *usecase.Deps, store FacilityStore) *Service {
 		}
 		return describeFacility(c.Actor, item), nil
 	}
-	change := func(cmd domain.FacilityCommand) func(context.Context, usecase.Call, FacilityChange) (Facility, error) {
-		return func(ctx context.Context, c usecase.Call, in FacilityChange) (Facility, error) {
-			item, err := store.LockFacilityByID(ctx, in.ID)
+	change := func(next domain.Status) func(context.Context, usecase.Call, string) (Facility, error) {
+		return func(ctx context.Context, c usecase.Call, id string) (Facility, error) {
+			item, err := store.LockFacilityByID(ctx, id)
 			if err != nil {
 				return Facility{}, err
 			}
-			next, ok := cmd.Next(item.Status)
-			if !ok {
+			if !item.Status.CanTransitionTo(next) {
 				return Facility{}, platform.New(domain.ErrFacilityState)
 			}
-			if cmd == domain.Rename {
-				item.Name, err = domain.ValidateNewFacility(item.Category, in.Name)
-				if err != nil {
-					return Facility{}, err
-				}
-			}
-			item.Status = next
-			if err := store.UpdateFacility(ctx, item); err != nil {
+			if err := store.UpdateFacilityStatus(ctx, item.ID, next); err != nil {
 				return Facility{}, err
 			}
+			item.Status = next
 			return describeFacility(c.Actor, item), nil
 		}
 	}
 	audit := usecase.AuditTarget(func(_ NewFacility, out Facility) (string, string) {
 		return "facility", out.ID
 	})
-	auditChange := usecase.AuditTarget(func(_ FacilityChange, out Facility) (string, string) {
+	auditChange := usecase.AuditTarget(func(_ string, out Facility) (string, string) {
 		return "facility", out.ID
 	})
 	return &Service{
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
 		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),
 
-		RenameFacility:     usecase.New(deps, facilityActions[domain.Rename], auditChange, change(domain.Rename)),
-		DeactivateFacility: usecase.New(deps, facilityActions[domain.Deactivate], auditChange, change(domain.Deactivate)),
-		RestoreFacility:    usecase.New(deps, facilityActions[domain.Restore], auditChange, change(domain.Restore)),
+		DeactivateFacility: usecase.New(deps, facilityActions[domain.Inactive], auditChange, change(domain.Inactive)),
+		RestoreFacility:    usecase.New(deps, facilityActions[domain.Active], auditChange, change(domain.Active)),
 	}
 }

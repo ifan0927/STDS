@@ -35,25 +35,9 @@ var facilityTransitions = map[Status][]Status{
 	Inactive: {Active},
 }
 
-type FacilityCommand int
-
-const (
-	Rename FacilityCommand = iota
-	Deactivate
-	Restore
-)
-
-// Next also decides which commands to offer for the current status.
-func (cmd FacilityCommand) Next(current Status) (Status, bool) {
-	switch cmd {
-	case Rename:
-		return current, current == Active
-	case Deactivate:
-		return Inactive, slices.Contains(facilityTransitions[current], Inactive)
-	case Restore:
-		return Active, slices.Contains(facilityTransitions[current], Active)
-	}
-	return current, false
+// CanTransitionTo governs both the available actions and the write.
+func (current Status) CanTransitionTo(next Status) bool {
+	return slices.Contains(facilityTransitions[current], next)
 }
 
 // Known reports whether the stored values describe a facility.

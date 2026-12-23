@@ -7,7 +7,9 @@
 | 操作 | 可執行角色 | 稽核 |
 | --- | --- | --- |
 | `leasing.facility.create` | `admin`、`leasing_staff` | 是 |
+| `leasing.facility.deactivate` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.list` | `admin`、`leasing_staff` | 否 |
+| `leasing.facility.restore` | `admin`、`leasing_staff` | 是 |
 | `platform.profile.view` | 所有登入者 | 否 |
 | `platform.role.list` | `admin` | 否 |
 | `platform.user.assign_roles` | `admin` | 是 |

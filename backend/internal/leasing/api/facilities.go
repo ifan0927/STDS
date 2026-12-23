@@ -64,30 +64,22 @@ func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFa
 	return apigen.CreateFacility201JSONResponse(item), nil
 }
 
-func (h LeasingHandlers) RenameFacility(ctx context.Context, req apigen.RenameFacilityRequestObject) (apigen.RenameFacilityResponseObject, error) {
-	in := application.FacilityChange{ID: req.Id.String(), Name: req.Body.Name}
-	item, err := changeFacility(ctx, h.App.RenameFacility, in)
-	return apigen.RenameFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
-}
-
 func (h LeasingHandlers) DeactivateFacility(ctx context.Context, req apigen.DeactivateFacilityRequestObject) (apigen.DeactivateFacilityResponseObject, error) {
-	in := application.FacilityChange{ID: req.Id.String()}
-	item, err := changeFacility(ctx, h.App.DeactivateFacility, in)
+	item, err := changeFacility(ctx, h.App.DeactivateFacility, req.Id.String())
 	return apigen.DeactivateFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
 }
 
 func (h LeasingHandlers) RestoreFacility(ctx context.Context, req apigen.RestoreFacilityRequestObject) (apigen.RestoreFacilityResponseObject, error) {
-	in := application.FacilityChange{ID: req.Id.String()}
-	item, err := changeFacility(ctx, h.App.RestoreFacility, in)
+	item, err := changeFacility(ctx, h.App.RestoreFacility, req.Id.String())
 	return apigen.RestoreFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
 }
 
-func changeFacility(ctx context.Context, op usecase.UseCase[application.FacilityChange, application.Facility], in application.FacilityChange) (apigen.ChangedFacilityJSONResponse, error) {
+func changeFacility(ctx context.Context, op usecase.UseCase[string, application.Facility], id string) (apigen.ChangedFacilityJSONResponse, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {
 		return apigen.ChangedFacilityJSONResponse{}, err
 	}
-	row, err := op.Execute(ctx, actor, in)
+	row, err := op.Execute(ctx, actor, id)
 	if err != nil {
 		return apigen.ChangedFacilityJSONResponse{}, err
 	}
