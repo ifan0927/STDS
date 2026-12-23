@@ -66,6 +66,13 @@ test('a person assigned the leasing staff role sees the facility list on first l
   await personPage.goto('/');
   await expect(personPage).toHaveURL(/\/facilities$/);
   await expect(personPage.getByRole('heading', { name: '設施清單', exact: true })).toBeVisible();
+  // The table also renders while loading. Wait for a facility category or the empty result.
+  const table = personPage.getByRole('table');
+  const category = table.getByRole('cell', { name: /^(房間設備|公共設施)$/ });
+  const empty = table.getByText('沒有符合條件的設施', { exact: true });
+  await expect(category.or(empty).first()).toBeVisible();
+  // The list renders all load failures, including 403, through app-view-state.
+  await expect(personPage.locator('app-list app-view-state')).toHaveCount(0);
   // The session carries the role the administrator assigned before.
   const me = await meOf(personPage);
   expect(me.email).toBe(email);
