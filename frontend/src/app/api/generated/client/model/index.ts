@@ -3,6 +3,7 @@
  * Change the contract and run `make generate` instead.
  */
 
+export * from './createFacilityHeaders';
 export * from './createUserHeaders';
 export * from './facility';
 export * from './facilityCategory';
@@ -15,6 +16,7 @@ export * from './listFacilitiesSort';
 export * from './listUsersParams';
 export * from './listUsersSort';
 export * from './me';
+export * from './newFacility';
 export * from './pageParameter';
 export * from './pageSizeParameter';
 export * from './problem';

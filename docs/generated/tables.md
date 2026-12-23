@@ -20,10 +20,13 @@
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
 | `leasing_facility_pkey` | 主鍵 | `PRIMARY KEY (id)` |
-| `leasing_facility_category_name_key` | 唯一 | `UNIQUE (category, name)` |
 | `leasing_facility_category_check` | CHECK | `CHECK ((category = ANY (ARRAY['room'::text, 'public'::text])))` |
-| `leasing_facility_name_check` | CHECK | `CHECK (((name = btrim(name)) AND ((char_length(name) >= 1) AND (char_length(name) <= 20))))` |
+| `leasing_facility_name_check` | CHECK | `CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 20))))` |
 | `leasing_facility_status_check` | CHECK | `CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))` |
+
+索引：
+
+- `CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_facility USING btree (category, lower(name))`
 
 ## platform_admin_bootstrap
 

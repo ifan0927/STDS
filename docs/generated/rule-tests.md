@@ -4,7 +4,7 @@
 
 | 規則 | 標題 | 測試 |
 | --- | --- | --- |
-| [LEASE-001](<../rules/leasing.md>) | 設施清單與名稱 | 尚未實作 |
+| [LEASE-001](<../rules/leasing.md>) | 設施清單與名稱 | internal/leasing/api.TestLEASE_001_CreateContractMatchesDomain<br>internal/leasing/domain.TestLEASE_001_ValidateNewFacility<br>internal/server.TestContract/LEASE-001 NUL<br>internal/server.TestContract/LEASE-001 blank name<br>internal/server.TestContract/LEASE-001 create admin<br>internal/server.TestContract/LEASE-001 create leasing<br>internal/server.TestContract/LEASE-001 create no role<br>internal/server.TestContract/LEASE-001 create scrivener<br>internal/server.TestContract/LEASE-001 empty name<br>internal/server.TestContract/LEASE-001 invalid category<br>internal/server.TestContract/LEASE-001 invalid key<br>internal/server.TestContract/LEASE-001 long name<br>internal/server.TestContract/LEASE-001 missing category<br>internal/server.TestContract/LEASE-001 missing key<br>internal/server.TestContract/LEASE-001 missing name<br>internal/server.TestLEASE_001_ConcurrentCreate<br>internal/server.TestLEASE_001_CreateFacility<br>internal/server.TestLEASE_001_CreatePermissionAndMe<br>internal/server.TestLEASE_001_FacilityConstraints |
 | [LEASE-002](<../rules/leasing.md>) | 設施項目的異動 | 尚未實作 |
 | [LEASE-003](<../rules/leasing.md>) | 停用項目的勾選與顯示 | 尚未實作 |
 | [LEASE-004](<../rules/leasing.md>) | 當事人的類別與名稱 | 尚未實作 |
