@@ -57,6 +57,10 @@ func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFa
 	if err != nil {
 		return nil, err
 	}
+	// Older saved results predate per-item actions and originally returned [].
+	if row.AllowedActions == nil {
+		row.AllowedActions = []string{}
+	}
 	item, err := toFacility(row)
 	if err != nil {
 		return nil, err
