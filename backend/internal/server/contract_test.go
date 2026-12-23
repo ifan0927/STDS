@@ -41,25 +41,10 @@ const contractFile = "../../../api/openapi.yaml"
 const (
 	facilityName           = "床"
 	facilityMaxLength      = 20
-	facilityOverMaxLength  = facilityMaxLength + 1
 	facilitySpace          = " "
 	facilityFullWidthSpace = "\u3000"
-	facilityPaddingLeft    = facilityFullWidthSpace + facilitySpace
-	facilityPaddingRight   = facilitySpace + facilityFullWidthSpace
-	facilityEmptyName      = ""
-	facilityBlankName      = facilitySpace + facilityFullWidthSpace + facilitySpace
-	facilityNULName        = facilityName + `\u0000組`
-
-	facilityScrivener           = activeID + ":scrivener_staff"
-	facilityNoRole              = pendingID + ":"
-	facilityKey                 = "k"
-	facilityMissingKey          = ""
-	facilityInvalidKey          = "a b"
-	facilityWifiBody            = `{"category":"room","name":"Wifi"}`
-	facilityRoomBodyFormat      = `{"category":"room","name":"%s"}`
-	facilityMissingCategoryBody = `{"name":"` + facilityName + `"}`
-	facilityInvalidCategoryBody = `{"category":"other","name":"` + facilityName + `"}`
-	facilityMissingNameBody     = `{"category":"room"}`
+	facilityKey            = "k"
+	facilityWifiBody       = `{"category":"room","name":"Wifi"}`
 )
 
 // The people every contract test starts with.
@@ -115,7 +100,7 @@ func contractCases() []contractCase {
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
 	room := func(name string) contractRequest {
-		return createFacility(asStaff, facilityKey, fmt.Sprintf(facilityRoomBodyFormat, name))
+		return createFacility(asStaff, facilityKey, fmt.Sprintf(`{"category":"room","name":"%s"}`, name))
 	}
 	longestName := strings.Repeat("名", 100)
 	return []contractCase{
@@ -137,19 +122,19 @@ func contractCases() []contractCase {
 		{name: "facilities NUL", req: contractRequest{method: "GET", path: "/facilities?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
 		// createFacility
-		{name: "LEASE-001 create leasing", req: room(facilityPaddingLeft + strings.Repeat(facilityName, facilityMaxLength) + facilityPaddingRight), status: 201},
+		{name: "LEASE-001 create leasing", req: room(facilityFullWidthSpace + facilitySpace + strings.Repeat(facilityName, facilityMaxLength) + facilitySpace + facilityFullWidthSpace), status: 201},
 		{name: "LEASE-001 create admin", req: createFacility(asAdmin, facilityKey, facilityWifiBody), status: 201},
-		{name: "LEASE-001 create scrivener", req: createFacility(facilityScrivener, facilityKey, facilityWifiBody), status: 403, code: "platform.forbidden"},
-		{name: "LEASE-001 create no role", req: createFacility(facilityNoRole, facilityKey, facilityWifiBody), status: 403, code: "platform.forbidden"},
-		{name: "LEASE-001 missing key", req: createFacility(asStaff, facilityMissingKey, facilityWifiBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
-		{name: "LEASE-001 invalid key", req: createFacility(asStaff, facilityInvalidKey, facilityWifiBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
-		{name: "LEASE-001 missing category", req: createFacility(asStaff, facilityKey, facilityMissingCategoryBody), status: 422, code: "platform.invalid_request", field: "category"},
-		{name: "LEASE-001 invalid category", req: createFacility(asStaff, facilityKey, facilityInvalidCategoryBody), status: 422, code: "platform.invalid_request", field: "category"},
-		{name: "LEASE-001 missing name", req: createFacility(asStaff, facilityKey, facilityMissingNameBody), status: 422, code: "platform.invalid_request", field: "name"},
-		{name: "LEASE-001 empty name", req: room(facilityEmptyName), status: 422, code: "platform.invalid_request", field: "name"},
-		{name: "LEASE-001 blank name", req: room(facilityBlankName), status: 422, code: "leasing.facility_name_required", field: "name"},
-		{name: "LEASE-001 long name", req: room(strings.Repeat(facilityName, facilityOverMaxLength)), status: 422, code: "platform.invalid_request", field: "name"},
-		{name: "LEASE-001 NUL", req: room(facilityNULName), status: 422, code: "leasing.facility_name_invalid", field: "name"},
+		{name: "LEASE-001 create scrivener", req: createFacility(activeID+":scrivener_staff", facilityKey, facilityWifiBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-001 create no role", req: createFacility(pendingID+":", facilityKey, facilityWifiBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-001 missing key", req: createFacility(asStaff, "", facilityWifiBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-001 invalid key", req: createFacility(asStaff, "a b", facilityWifiBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-001 missing category", req: createFacility(asStaff, facilityKey, `{"name":"`+facilityName+`"}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-001 invalid category", req: createFacility(asStaff, facilityKey, `{"category":"other","name":"`+facilityName+`"}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-001 missing name", req: createFacility(asStaff, facilityKey, `{"category":"room"}`), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-001 empty name", req: room(""), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-001 blank name", req: room(facilitySpace + facilityFullWidthSpace + facilitySpace), status: 422, code: "leasing.facility_name_required", field: "name"},
+		{name: "LEASE-001 long name", req: room(strings.Repeat(facilityName, facilityMaxLength+1)), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-001 NUL", req: room(facilityName + `\u0000組`), status: 422, code: "leasing.facility_name_invalid", field: "name"},
 
 		// listUsers
 		{name: "listUsers with defaults", req: contractRequest{method: "GET", path: "/users", actor: asAdmin}, status: 200},
