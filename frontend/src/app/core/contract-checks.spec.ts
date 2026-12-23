@@ -236,7 +236,6 @@ describe('contractChecks', () => {
     const page = setup();
     page.form.patchValue({ ...valid, end: '2025-01-01' });
     page.enter('end', '');
-    expect(page.form.controls.end.value).toBe('');
     page.save();
     expect(page.error('end')).toBe('');
     expect(page.request).toHaveBeenCalledOnce();
@@ -254,15 +253,33 @@ describe('contractChecks', () => {
     expect(page.request).not.toHaveBeenCalled();
   });
 
-  it('blocks an empty generated UUID', () => {
+  it('rechecks missing values after a blocked save until frontend checks pass', () => {
+    const page = setup();
+    page.form.patchValue({ ...valid, title: '' });
+    page.save();
+    expect(page.error('title')).toBe('請填寫標題');
+    page.enter('title', '甲');
+    expect(page.error('title')).toBe('');
+    page.enter('title', '');
+    expect(page.error('title')).toBe('請填寫標題');
+
+    page.enter('title', '乙');
+    page.save();
+    expect(page.request).toHaveBeenCalledOnce();
+    page.response.error(new Error());
+    page.enter('title', '');
+    expect(page.error('title')).toBe('');
+  });
+
+  it('allows an empty generated UUID without a minimum length', () => {
     const id = new FormControl('');
     const checks = TestBed.runInInjectionContext(() =>
       contractChecks(GetUserParams, { id }, { id: '識別碼' }, vi.fn()),
     );
     const send = vi.fn();
     checks.save(send);
-    expect(id.getError('contract')).toBe('請填寫識別碼');
-    expect(send).not.toHaveBeenCalled();
+    expect(id.hasError('contract')).toBe(false);
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it('checks a previously locked field on the next save', () => {

@@ -18,8 +18,18 @@ function missing(schema: z.ZodType, label: string): string | undefined {
   if (['', null, undefined].some((empty) => schema.safeParse(empty).success)) {
     return undefined;
   }
-  if (schema instanceof z.ZodString && schema.minLength !== null && schema.minLength > 1) {
-    return minimumLength(label, schema.minLength);
+  if (
+    (schema instanceof z.ZodString || schema instanceof z.ZodStringFormat) &&
+    schema.format !== 'date' &&
+    schema.format !== 'datetime'
+  ) {
+    const minimum = schema.minLength ?? 0;
+    if (minimum < 1) {
+      return undefined;
+    }
+    if (minimum > 1) {
+      return minimumLength(label, minimum);
+    }
   }
   if (schema instanceof z.ZodEnum || schema instanceof z.ZodBoolean) {
     return `請選擇${label}`;
@@ -27,14 +37,18 @@ function missing(schema: z.ZodType, label: string): string | undefined {
   return `請填寫${label}`;
 }
 
+function isEmpty(value: unknown): boolean {
+  return value == null || value === '';
+}
+
 function messageFor(
   schema: z.ZodType,
   label: string,
   value: unknown,
-  saving: boolean,
+  checkMissing: boolean,
 ): string | undefined {
-  if (value == null || value === '') {
-    return saving ? missing(schema, label) : undefined;
+  if (isEmpty(value)) {
+    return checkMissing ? missing(schema, label) : undefined;
   }
 
   const result = schema.safeParse(value);
@@ -92,26 +106,31 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
   }
   const names = Object.keys(labels) as (keyof Shape)[];
 
-  function check(name: keyof Shape, saving: boolean): ValidationErrors | null {
+  let saveBlocked = false;
+
+  function check(name: keyof Shape, checkMissing: boolean): ValidationErrors | null {
     const control = controls[name];
     if (control.disabled) {
       return null;
     }
-    const message = messageFor(schema.shape[name], labels[name], control.value, saving);
+    const message = messageFor(schema.shape[name], labels[name], control.value, checkMissing);
     return message ? { contract: message } : null;
   }
 
   for (const name of names) {
-    // Angular runs validators on edits. Only recheck a visible error;
-    // once fixed, a new error must wait for another blur or save.
-    controls[name].addValidators((control) =>
-      control.hasError('contract') ? check(name, false) : null,
-    );
+    // After a blocked save, clearing a corrected field must bring back
+    // its missing message. New nonempty errors still wait for blur.
+    controls[name].addValidators((control) => {
+      if (control.hasError('contract') || (saveBlocked && isEmpty(control.value))) {
+        return check(name, saveBlocked);
+      }
+      return null;
+    });
   }
 
-  function show(name: keyof Shape, saving: boolean): boolean {
+  function show(name: keyof Shape, checkMissing: boolean): boolean {
     const control = controls[name];
-    const error = check(name, saving);
+    const error = check(name, checkMissing);
     if (error) {
       control.markAsTouched();
       control.setErrors({ ...control.errors, ...error });
@@ -125,7 +144,8 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
     },
     save(send: () => void): void {
       const invalid = names.filter((name) => show(name, true));
-      if (invalid.length) {
+      saveBlocked = invalid.length > 0;
+      if (saveBlocked) {
         focus(invalid[0]);
         return;
       }
