@@ -65,8 +65,8 @@ func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFa
 }
 
 func (h LeasingHandlers) RenameFacility(ctx context.Context, req apigen.RenameFacilityRequestObject) (apigen.RenameFacilityResponseObject, error) {
-	in := application.FacilityRename{ID: req.Id.String(), Name: req.Body.Name}
-	item, err := changeFacility(ctx, h.App.RenameFacility, in)
+	command := application.FacilityRename{ID: req.Id.String(), Name: req.Body.Name}
+	item, err := changeFacility(ctx, h.App.RenameFacility, command)
 	return apigen.RenameFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
 }
 
@@ -80,12 +80,12 @@ func (h LeasingHandlers) RestoreFacility(ctx context.Context, req apigen.Restore
 	return apigen.RestoreFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
 }
 
-func changeFacility[In any](ctx context.Context, op usecase.UseCase[In, application.Facility], in In) (apigen.ChangedFacilityJSONResponse, error) {
+func changeFacility[Command any](ctx context.Context, op usecase.UseCase[Command, application.Facility], command Command) (apigen.ChangedFacilityJSONResponse, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {
 		return apigen.ChangedFacilityJSONResponse{}, err
 	}
-	row, err := op.Execute(ctx, actor, in)
+	row, err := op.Execute(ctx, actor, command)
 	if err != nil {
 		return apigen.ChangedFacilityJSONResponse{}, err
 	}
