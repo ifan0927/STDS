@@ -1,26 +1,27 @@
-<app-page-frame title="設施清單" [subtitle]="preview() ? '走查範例（重新整理後重設）' : ''">
-  <div pageActions nz-flex nzGap="small">
-    @if (preview()) {
-      <a nz-button routerLink="/facilities">返回清單</a>
-    } @else {
-      <a nz-button routerLink="/facilities" [queryParams]="{ walkthrough: 1 }">走查範例</a>
-    }
-    <a nz-button nzType="primary" routerLink="/facilities/new" [queryParams]="{ walkthrough: 1 }">
+<app-page-frame title="設施清單">
+  @if (currentUser.can('leasing.facility.create')) {
+    <a
+      pageActions
+      nz-button
+      nzType="primary"
+      routerLink="/facilities/new"
+      queryParamsHandling="preserve"
+    >
       <nz-icon nzType="plus" />新增設施
     </a>
-  </div>
+  }
   <ng-container *appPageBody>
     <app-list
       [rows]="rows()"
       [total]="total()"
       [page]="query().page"
-      [pageSize]="preview() ? rows().length || 20 : query().pageSize"
+      [pageSize]="query().pageSize"
       [loading]="result.isLoading()"
       [error]="result.error()"
       emptyText="沒有符合條件的設施"
       (pageChange)="show({ page: $event })"
     >
-      <div listFilters [hidden]="preview()" nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
+      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
         <input
           #search
           nz-input
@@ -56,7 +57,6 @@
             <th
               nzEllipsis
               [nzSortFn]="true"
-              [nzShowSort]="!preview()"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder()"
               (nzSortOrderChange)="sortByName($event)"
@@ -65,7 +65,7 @@
             </th>
             <th nzWidth="160px">清單</th>
             <th nzWidth="96px">狀態</th>
-            @if (preview()) {
+            @if (hasActions()) {
               <th nzWidth="112px">操作</th>
             }
           </tr>
@@ -78,10 +78,10 @@
               <td>
                 <nz-tag [nzColor]="colors[item.status]">{{ statuses[item.status] }}</nz-tag>
               </td>
-              @if (preview()) {
+              @if (hasActions()) {
                 <td>
                   <app-row-actions>
-                    @if (item.allowedActions.includes('rename')) {
+                    @if (item.allowedActions.includes('leasing.facility.rename')) {
                       <button
                         nz-button
                         nzType="link"
@@ -92,17 +92,17 @@
                         改名
                       </button>
                     }
-                    @for (action of ['disable', 'restore']; track action) {
-                      @if (item.allowedActions.includes(action)) {
+                    @for (action of statusActions; track action.permission) {
+                      @if (item.allowedActions.includes(action.permission)) {
                         <button
                           nz-button
                           nzType="link"
                           nzSize="small"
                           type="button"
-                          [nzDanger]="action === 'disable'"
-                          (click)="changeStatus(item, action === 'disable')"
+                          [nzDanger]="action.disable"
+                          (click)="changeStatus(item, action)"
                         >
-                          {{ action === 'disable' ? verbs.disable : verbs.restore }}
+                          {{ action.verb }}
                         </button>
                       }
                     }

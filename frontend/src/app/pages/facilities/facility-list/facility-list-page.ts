@@ -30,6 +30,7 @@ import {
   UrlValue,
   wholeNumber,
 } from '../../../core/list-query';
+import { CurrentUser } from '../../../core/current-user';
 import { savedMessage } from '../../../core/saved-message';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
@@ -40,13 +41,15 @@ import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { FacilityRenameDialog } from '../facility-rename/facility-rename-dialog';
-import { FacilityWalkthrough } from '../facility-walkthrough';
 
 const renameTitle = (name: string) => `改名：${name}` as const;
-const verbs = { disable: '停用', restore: '恢復' } as const;
+const statusActions = [
+  { permission: 'leasing.facility.deactivate', verb: '停用', disable: true },
+  { permission: 'leasing.facility.restore', verb: '恢復', disable: false },
+] as const;
+type StatusAction = (typeof statusActions)[number];
 
-function confirmation(name: string, disable: boolean) {
-  const verb = disable ? verbs.disable : verbs.restore;
+function confirmation(name: string, { verb, disable }: StatusAction) {
   return {
     verb,
     question: `確定要${verb} ${name} 嗎？`,
@@ -108,13 +111,18 @@ const all = '全部';
 export class FacilityListPage {
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
-  private readonly demo = inject(FacilityWalkthrough);
+  protected readonly currentUser = inject(CurrentUser);
   private readonly dialog = inject(DialogForm);
   private readonly confirm = inject(ConfirmDialog);
   private readonly message = inject(NzMessageService);
-  readonly walkthrough = input<UrlValue>();
-  protected readonly preview = computed(() => this.walkthrough() === '1');
-  protected readonly verbs = verbs;
+  protected readonly hasActions = computed(() =>
+    this.rows().some(
+      (item) =>
+        item.allowedActions.includes('leasing.facility.rename') ||
+        statusActions.some((action) => item.allowedActions.includes(action.permission)),
+    ),
+  );
+  protected readonly statusActions = statusActions;
 
   protected rename(item: Facility) {
     this.dialog.open({
@@ -128,10 +136,11 @@ export class FacilityListPage {
     });
   }
 
-  protected changeStatus(item: Facility, disable: boolean) {
+  protected changeStatus(item: Facility, action: StatusAction) {
     this.confirm.open({
-      ...confirmation(item.name, disable),
-      request: () => this.demo.changeStatus(item, disable),
+      ...confirmation(item.name, action),
+      request: () =>
+        action.disable ? this.api.deactivateFacility(item.id) : this.api.restoreFacility(item.id),
       done: () => this.result.reload(),
     });
   }
@@ -178,19 +187,16 @@ export class FacilityListPage {
   }));
 
   protected readonly result = rxResource({
-    params: () => (this.preview() ? { ...defaults, preview: true } : this.query()),
-    stream: ({ params }) => {
-      if ('preview' in params) return this.demo.list();
-      const { page, pageSize, sort, q, category, status } = params;
-      return this.api.listFacilities({
+    params: () => this.query(),
+    stream: ({ params: { page, pageSize, sort, q, category, status } }) =>
+      this.api.listFacilities({
         page,
         pageSize,
         sort,
         ...(q ? { q } : {}),
         ...(category ? { category } : {}),
         ...(status ? { status } : {}),
-      });
-    },
+      }),
   });
   protected readonly rows = computed(() =>
     this.result.hasValue() ? this.result.value().items : [],

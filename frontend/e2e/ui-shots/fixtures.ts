@@ -21,6 +21,7 @@ export const adminMe: Me = {
   roles: ['admin'],
   allowedActions: [
     'leasing.facility.list',
+    'leasing.facility.create',
     'platform.user.list',
     'platform.user.view',
     'platform.user.create',
@@ -128,7 +129,10 @@ export const facilityPage: FacilityList = {
       name,
       category: index < 7 ? 'room' : 'public',
       status: index === 3 ? 'inactive' : 'active',
-      allowedActions: [],
+      allowedActions:
+        index === 3
+          ? ['leasing.facility.restore']
+          : ['leasing.facility.rename', 'leasing.facility.deactivate'],
     }),
   ),
 };

@@ -1,27 +1,98 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 
-import { FacilityWalkthrough } from '../facility-walkthrough';
 import { FacilityCreatePage } from './facility-create-page';
 
-it('reuses the original facility and key only while the result is unknown', async () => {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
-  vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-  const create = vi.spyOn(TestBed.inject(FacilityWalkthrough), 'create');
-  const fixture = TestBed.createComponent(FacilityCreatePage);
-  const page = fixture.componentInstance;
-  await fixture.whenStable();
-  page['save']();
-  expect(page['form'].controls.name.getError('server')).toEqual(['請填寫名稱']);
-  const body = { category: 'room', name: '結果未知' } as const;
-  page['form'].setValue(body);
-  page['save']();
-  expect(page['form'].disabled).toBe(true);
-  page['save']();
-  expect(create).toHaveBeenCalledTimes(2);
-  const key = create.mock.calls[1][1];
-  expect(key).toBeTruthy();
-  expect(key).not.toBe(create.mock.calls[0][1]);
-  page['submission'].resend(page['recovery'].saved);
-  expect(create).toHaveBeenNthCalledWith(3, body, key);
+const url = '/api/v1/facilities';
+const body = { category: 'room', name: '冷氣' } as const;
+
+describe('FacilityCreatePage', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  async function open() {
+    const fixture = TestBed.createComponent(FacilityCreatePage);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const request = () => http.expectOne({ method: 'POST', url });
+    return { fixture, page, http, request };
+  }
+
+  it('blocks missing fields and names outside the generated pattern', async () => {
+    const { page, http, fixture } = await open();
+    page['save']();
+    const { category, name } = page['form'].controls;
+    expect(category.getError('contract')).toBe('請選擇清單');
+    expect(name.getError('contract')).toBe('請填寫名稱');
+    page['form'].setValue({ ...body, name: '字'.repeat(21) });
+    page['save']();
+    expect(name.getError('contract')).toBe('名稱格式不正確');
+    expect(fixture.nativeElement.textContent).toContain('最多 20 字');
+    name.setValue(body.name);
+    expect(name.errors).toBeNull();
+    http.expectNone(url);
+  });
+
+  it('reuses the original facility and key only while the result is unknown', async () => {
+    const { page, request, http, fixture } = await open();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    page['form'].setValue(body);
+    page['save']();
+    const first = request();
+    const code = 'leasing.facility_name_taken';
+    const message = '此清單已有同名的設施';
+    const conflict = {
+      type: 'about:blank',
+      code,
+      title: message,
+      status: 409,
+      errors: [{ field: 'name', code, message }],
+    };
+    const options = {
+      status: 409,
+      statusText: 'Conflict',
+      headers: { 'Content-Type': 'application/problem+json' },
+    };
+    first.flush(conflict, options);
+    await fixture.whenStable();
+    expect(page['form'].controls.name.getError('server')).toEqual([message]);
+    expect(
+      fixture.nativeElement.querySelector('.ant-form-item-explain-error').textContent,
+    ).toContain(message);
+
+    const corrected = { ...body, name: '分離式冷氣' };
+    page['form'].setValue(corrected);
+    page['save']();
+    page['save']();
+    const next = request();
+    const key = next.request.headers.get('Idempotency-Key');
+    expect(key).toBeTruthy();
+    expect(first.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(key).not.toBe(first.request.headers.get('Idempotency-Key'));
+    expect(next.request.body).toEqual(corrected);
+    next.flush(null, { status: 503, statusText: 'Unavailable' });
+    expect(page['form'].disabled).toBe(true);
+    page['save']();
+    http.expectNone(url);
+    const resend = () => {
+      page['submission'].resend(page['recovery'].saved);
+      const retry = request();
+      expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+      expect(retry.request.body).toEqual(corrected);
+      return retry;
+    };
+    resend().flush(null, { status: 403, statusText: 'Forbidden' });
+    expect(page['form'].disabled).toBe(true);
+    resend().flush(conflict, options);
+    expect(page['form'].enabled).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

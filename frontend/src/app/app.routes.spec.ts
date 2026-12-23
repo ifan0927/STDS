@@ -123,6 +123,19 @@ describe('the routing table', () => {
     expect(TestBed.inject(Router).url).toBe('/facilities');
   });
 
+  it.each([
+    ['leasing.facility.list', '/facilities'],
+    ['leasing.facility.create', '/facilities/new'],
+  ])('guards facility creation with %s', async (action, destination) => {
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/facilities/new');
+    const http = TestBed.inject(HttpTestingController);
+    const me = await vi.waitFor(() => http.expectOne('/api/v1/me'));
+    me.flush({ ...person, roles: ['leasing_staff'], allowedActions: [action] });
+    await navigation;
+    expect(TestBed.inject(Router).url).toBe(destination);
+  });
+
   // Where each person lands, in the order of `people`.
   // prettier-ignore
   const table: [string, ...string[]][] = [
