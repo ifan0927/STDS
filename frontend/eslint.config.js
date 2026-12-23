@@ -72,6 +72,36 @@ const feedbackSyntax = [
   },
 ];
 
+// ADR 0031: reserve the test injection token even in aliased imports,
+// re-exports and namespace access. Keep this independent of page syntax rules.
+/** @type {import('eslint').Rule.RuleModule} */
+const testSchemasOnly = {
+  create(context) {
+    return {
+      "Identifier[name='generatedSchemas'], Literal[value='generatedSchemas'], ExportAllDeclaration[source.value=/contract-checks(\\.[jt]s)?$/]"(
+        node,
+      ) {
+        context.report({
+          node,
+          message: 'Only specs may use generatedSchemas. Use contractChecks instead.',
+        });
+      },
+    };
+  },
+};
+
+const validationMessage = 'Use contractChecks from core instead of page validation.';
+const validationSyntax = [
+  'Identifier[name=/^(Validators|ValidatorFn|AsyncValidatorFn|NG_VALIDATORS|NG_ASYNC_VALIDATORS)$/]',
+  'MemberExpression[property.name=/^(setErrors|addValidators|setValidators|addAsyncValidators|setAsyncValidators|safeParse|test|match)$/]',
+  'NewExpression[callee.name="FormControl"] > :matches(ArrowFunctionExpression, FunctionExpression, ArrayExpression):nth-child(2)',
+  'Property[key.name=/^(validators|asyncValidators)$/]',
+  'BinaryExpression[operator=/^(<|>|<=|>=|===|!==|==|!=)$/] > MemberExpression[property.name="length"]',
+  'BinaryExpression[operator=/^(===|!==|==|!=)$/] > Literal[value=""]',
+  'UnaryExpression[operator="!"] > MemberExpression[property.name=/^(value|length)$/]',
+  'ImportDeclaration[source.value=/^zod(\\/|$)/]',
+].map((selector) => ({ selector, message: validationMessage }));
+
 const pageFiles = ['src/app/pages/**/*.ts', 'src/app/layout/**/*.ts'];
 const pageSyntax = [...formatSyntax, componentStyleSyntax, ...feedbackSyntax];
 const chineseText = /[\p{Script=Han}\u3000-\u303f\uff01-\uff60]/u;
@@ -110,6 +140,20 @@ const pageLayout = {
           (a) => a.type === 'Element',
         );
         const inForm = ancestors.some((a) => a.name === 'form' || a.name === 'app-form-page');
+        if (context.filename.includes('/pages/')) {
+          for (const attr of [...element.attributes, ...element.inputs]) {
+            // Allow a native cap bound to a named limit, not Angular's validator.
+            if (
+              attr.keySpan?.toString() === 'attr.maxlength' &&
+              /^[A-Za-z_$][\w$]*$/.test(attr.valueSpan?.toString() ?? '')
+            ) {
+              continue;
+            }
+            if (/^(required|pattern|minlength|maxlength|min|max|email)$/.test(attr.name)) {
+              context.report({ node, message: validationMessage });
+            }
+          }
+        }
         for (const name of selectors(element)) {
           const replacement = replacements.get(name);
           if (replacement) {
@@ -179,6 +223,12 @@ module.exports = defineConfig([
       ],
     },
   },
+  {
+    files: ['**/*.ts'],
+    ignores: ['**/*.spec.ts', 'src/app/core/contract-checks.ts'],
+    plugins: { stdsContract: { rules: { 'test-schemas-only': testSchemasOnly } } },
+    rules: { 'stdsContract/test-schemas-only': 'error' },
+  },
   // App code (not e2e: Playwright's own request API is fine there).
   {
     files: ['src/**/*.ts'],
@@ -217,6 +267,13 @@ module.exports = defineConfig([
     files: pageFiles,
     ignores: ['**/*.spec.ts'],
     rules: { 'no-restricted-syntax': ['error', ...pageSyntax, screenTextSyntax] },
+  },
+  {
+    files: ['src/app/pages/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...pageSyntax, screenTextSyntax, ...validationSyntax],
+    },
   },
   // Tests drive HTTP through HttpClient and HttpTestingController, and may be long.
   {

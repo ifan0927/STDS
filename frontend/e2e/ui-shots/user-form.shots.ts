@@ -78,3 +78,13 @@ for (const { state, reply, waitFor } of saves) {
     await shot(`user-form-${state}`);
   });
 }
+
+test('user form contract hints', async ({ page, api, shot }) => {
+  api(loggedIn);
+  await page.goto('/users/new');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('請填寫Email')).toBeVisible();
+  await expect(page.getByText('請填寫顯示名稱')).toBeVisible();
+  await expect(page.locator('#email')).toBeFocused();
+  await shot('user-form-contract-hints');
+});

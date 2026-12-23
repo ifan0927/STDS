@@ -210,3 +210,44 @@ for (const directive of ['nz-form', '[formGroup]="form"']) {
     assert.deepEqual(result.messages, []);
   });
 }
+
+for (const source of [
+  "import { Validators as V } from '@angular/forms'; export const check = V.required;",
+  'control.addValidators(check);',
+  'new FormControl("", c => c.value ? null : { missing: true });',
+  'export const invalid = value.length > 100;',
+  'export const missing = control.value === "";',
+  'export const missing = !control.value;',
+  'export const invalid = /abc/.test(value);',
+  "import { z } from 'zod'; export const name = z.string();",
+]) {
+  sample(page, source, source, syntax, 'Use contractChecks');
+}
+for (const attribute of ['required', '[pattern]="rule"', 'maxlength="100"']) {
+  sample(html, attribute, `<input ${attribute} />`, layout, 'Use contractChecks');
+}
+
+for (const source of [
+  "import { generatedSchemas as token } from './core/contract-checks'; export { token };",
+  "export * from './core/contract-checks';",
+  'inject(checks.generatedSchemas);',
+  "inject(checks['generatedSchemas']);",
+]) {
+  sample(app, source, source, 'stdsContract/test-schemas-only', 'Only specs');
+}
+
+for (const [filePath, source] of [
+  [
+    page,
+    "import { contractChecks } from '../core/contract-checks'; contractChecks(schema, controls, labels, focus);",
+  ],
+  [page, 'new FormControl([], { nonNullable: true });'],
+  [html, '<input [attr.maxlength]="emailMax" />'],
+  [spec, "import { generatedSchemas } from './core/contract-checks'; inject(generatedSchemas);"],
+  ['src/app/core/contract-checks.ts', 'export const generatedSchemas = token;'],
+]) {
+  test(`${filePath} allows ${source}`, async () => {
+    const [result] = await eslint.lintText(source, { filePath });
+    assert.deepEqual(result.messages, []);
+  });
+}
