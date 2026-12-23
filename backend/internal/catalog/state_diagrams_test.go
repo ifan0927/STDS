@@ -62,7 +62,7 @@ func drawDiagrams(all []diagram) string {
 		return cmp.Or(cmp.Compare(a.pkg, b.pkg), cmp.Compare(a.table, b.table))
 	})
 	var b strings.Builder
-	b.WriteString("轉換表沒有宣告起始狀態，因此圖上不標起點；指向終點的狀態不能再轉換。\n")
+	b.WriteString("有中文對照表的轉換表顯示中文狀態名稱，其餘節點顯示 Go 常數名稱。轉換表沒有宣告起始狀態，因此圖上不標起點；指向終點的狀態不能再轉換。\n")
 	for _, d := range all {
 		b.WriteString("\n## " + d.pkg + "." + d.table + "\n\n```mermaid\nstateDiagram-v2\n")
 		for _, s := range d.states {
