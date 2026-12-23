@@ -107,12 +107,19 @@ const formClasses = ['Control', 'Group', 'Array', 'Record'].flatMap((kind) => [
   `Form${kind}`,
   `UntypedForm${kind}`,
 ]);
-// A value() call has a method named value, but its result is the receiver of
-// the next property access. Only count value itself when it is the receiver.
+// Match the receiver or a wrapped operand, never the callee of value().
 const fieldValue =
   ':matches(Identifier[name="value"], MemberExpression[property.name="value"], CallExpression[callee.property.name="getRawValue"])';
-const fieldAccess = `:has(MemberExpression > ${fieldValue}.object)`;
-const fieldOperand = `:matches(${fieldValue}, :matches(MemberExpression, CallExpression, ChainExpression)${fieldAccess}, ChainExpression[expression.property.name="value"])`;
+const expressionWrapper =
+  ':matches(ChainExpression, TSNonNullExpression, TSAsExpression, TSSatisfiesExpression)';
+const fallback = ':matches(LogicalExpression[operator="??"], LogicalExpression[operator="||"])';
+const fieldSources = [
+  `MemberExpression > ${fieldValue}.object`,
+  `${expressionWrapper} > ${fieldValue}.expression`,
+  `${fallback} > ${fieldValue}`,
+];
+const fieldAccess = `:has(${fieldSources.join(', ')})`;
+const fieldOperand = `:matches(${fieldValue}, :matches(MemberExpression, CallExpression, ${expressionWrapper}, ${fallback})${fieldAccess})`;
 const fieldLength = `:matches(MemberExpression[property.name="length"], ChainExpression[expression.property.name="length"])${fieldAccess}`;
 const validationSyntax = [
   // Keep constructors visible to the argument checks below.
