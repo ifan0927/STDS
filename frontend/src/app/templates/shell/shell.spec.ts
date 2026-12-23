@@ -18,7 +18,7 @@ import type { Me } from '../../api/generated/client/model';
 import { groupMenu, menu } from '../../app.menu';
 import { routes } from '../../app.routes';
 import { CurrentUser } from '../../core/current-user';
-import { Shell } from './shell';
+import { Shell, SHELL_MENU } from './shell';
 
 describe('Shell', () => {
   beforeEach(() => {
@@ -104,11 +104,55 @@ describe('Shell', () => {
   });
 
   it('combines two entries in 租賃 into one submenu in menu order', () => {
-    const first = { group: '租賃', icon: 'home', path: '/a', label: 'A', action: 'a' };
+    const first = { group: 'leasing' as const, path: '/a', label: 'A', action: 'a' };
     const second = { ...first, path: '/b', label: 'B', action: 'b' };
     expect(groupMenu([first, second])).toEqual([
       { label: '租賃', icon: 'home', children: [first, second] },
     ]);
+  });
+
+  const facilities = {
+    group: 'leasing',
+    path: '/facilities',
+    label: '設施清單',
+    action: 'leasing.facility.list',
+  } as const;
+  const people = { path: '/users', label: '人員管理', icon: 'team', action: 'platform.user.list' };
+  const later = { group: 'leasing', path: '/later', label: 'Later', action: 'later' } as const;
+  const separated = [facilities, people, later];
+
+  it('combines entries separated by an ungrouped link at the first group position', () => {
+    expect(groupMenu(separated)).toEqual([
+      { label: '租賃', icon: 'home', children: [facilities, later] },
+      people,
+    ]);
+  });
+
+  it('renders one 租賃 submenu containing both visible links in order', async () => {
+    TestBed.overrideProvider(SHELL_MENU, { useValue: separated });
+    const shell = await render({ ...amy, allowedActions: separated.map((entry) => entry.action) });
+    const submenus = shell.querySelectorAll('nav [nz-submenu]');
+    expect(submenus).toHaveLength(1);
+    expect(submenus[0].querySelector('[nz-submenu-title]')?.textContent?.trim()).toBe('租賃');
+    expect(submenus[0].querySelector('[nz-submenu-title] nz-icon[aria-label="home"]')).toBeTruthy();
+    expect(
+      Array.from(submenus[0].querySelectorAll('a'), (link) => [
+        link.getAttribute('href'),
+        link.textContent,
+      ]),
+    ).toEqual([
+      ['/facilities', '設施清單'],
+      ['/later', 'Later'],
+    ]);
+  });
+
+  it('keeps the 租賃 home icon when only the later link is visible', async () => {
+    TestBed.overrideProvider(SHELL_MENU, { useValue: separated });
+    const shell = await render({ ...amy, allowedActions: [later.action] });
+    const submenu = shell.querySelector('nav [nz-submenu]');
+    expect(submenu?.querySelector('[nz-submenu-title] nz-icon[aria-label="home"]')).toBeTruthy();
+    expect(submenu?.querySelectorAll('a')).toHaveLength(1);
+    expect(submenu?.querySelector('a')?.getAttribute('href')).toBe('/later');
   });
 
   it('logs out with a plain form post to /auth/logout', async () => {
