@@ -9,10 +9,10 @@
       (save)="save()"
     >
       <ng-container *appFormFields>
-        <nz-form-item>
+        <nz-form-item (focusout)="checks.blur('email')">
           <nz-form-label nzFor="email">Email</nz-form-label>
           <nz-form-control
-            [nzErrorTip]="serverErrorTip"
+            [nzErrorTip]="fieldErrorTip"
             [nzExtra]="emailLocked() ? '已登入過的人員，email 隨 Google 帳號同步，無法修改' : ''"
           >
             <!-- attr.maxlength: a plain HTML limit, not an Angular validator. -->
@@ -26,9 +26,9 @@
             />
           </nz-form-control>
         </nz-form-item>
-        <nz-form-item>
+        <nz-form-item (focusout)="checks.blur('displayName')">
           <nz-form-label nzFor="displayName">顯示名稱</nz-form-label>
-          <nz-form-control [nzErrorTip]="serverErrorTip">
+          <nz-form-control [nzErrorTip]="fieldErrorTip">
             <input
               nz-input
               id="displayName"
@@ -43,8 +43,10 @@
   </ng-container>
 </app-page-frame>
 
-<!-- Every message the backend gave for a field; nz-form-control passes its control. -->
-<ng-template #serverErrorTip let-control>
+<ng-template #fieldErrorTip let-control>
+  @if (control.getError('contract'); as hint) {
+    <div>{{ hint }}</div>
+  }
   @for (message of serverErrors(control); track $index) {
     <div>{{ message }}</div>
   }

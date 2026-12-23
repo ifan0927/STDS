@@ -3,10 +3,14 @@
  * Change the contract and run `make generate` instead.
  */
 
+export * from './changedFacilityResponse';
+export * from './createFacilityHeaders';
 export * from './createUserHeaders';
 export * from './facility';
 export * from './facilityCategory';
 export * from './facilityList';
+export * from './facilityName';
+export * from './facilityRename';
 export * from './facilityStatus';
 export * from './fieldError';
 export * from './idempotencyKeyParameter';
@@ -15,6 +19,7 @@ export * from './listFacilitiesSort';
 export * from './listUsersParams';
 export * from './listUsersSort';
 export * from './me';
+export * from './newFacility';
 export * from './pageParameter';
 export * from './pageSizeParameter';
 export * from './problem';

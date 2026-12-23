@@ -197,6 +197,15 @@ type FacilityList struct {
 	Total    int        `json:"total"`
 }
 
+// FacilityName 去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複
+type FacilityName = string
+
+// FacilityRename defines model for FacilityRename.
+type FacilityRename struct {
+	// Name 去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複
+	Name FacilityName `json:"name"`
+}
+
 // FacilityStatus 使用中、已停用
 type FacilityStatus string
 
@@ -225,6 +234,15 @@ type Me struct {
 
 	// UserId 使用者識別碼
 	UserId string `json:"userId"`
+}
+
+// NewFacility defines model for NewFacility.
+type NewFacility struct {
+	// Category 房間設備、公共設施
+	Category FacilityCategory `json:"category"`
+
+	// Name 去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複
+	Name FacilityName `json:"name"`
 }
 
 // Problem RFC 9457 Problem Details，擴充 code 與 errors
@@ -334,6 +352,9 @@ type UserList struct {
 // - inactive：已停用，無法登入
 type UserStatus string
 
+// FacilityId defines model for FacilityId.
+type FacilityId = openapi_types.UUID
+
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
@@ -348,6 +369,9 @@ type Query = string
 
 // UserId defines model for UserId.
 type UserId = openapi_types.UUID
+
+// ChangedFacility defines model for ChangedFacility.
+type ChangedFacility = Facility
 
 // ListFacilitiesParams defines parameters for ListFacilities.
 type ListFacilitiesParams struct {
@@ -368,6 +392,12 @@ type ListFacilitiesParams struct {
 
 // ListFacilitiesParamsSort defines parameters for ListFacilities.
 type ListFacilitiesParamsSort string
+
+// CreateFacilityParams defines parameters for CreateFacility.
+type CreateFacilityParams struct {
+	// IdempotencyKey 冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
 
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
@@ -396,6 +426,12 @@ type CreateUserParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// CreateFacilityJSONRequestBody defines body for CreateFacility for application/json ContentType.
+type CreateFacilityJSONRequestBody = NewFacility
+
+// RenameFacilityJSONRequestBody defines body for RenameFacility for application/json ContentType.
+type RenameFacilityJSONRequestBody = FacilityRename
+
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = UserDetails
 
@@ -410,6 +446,18 @@ type ServerInterface interface {
 	// ListFacilities 設施清單
 	// (GET /facilities)
 	ListFacilities(w http.ResponseWriter, r *http.Request, params ListFacilitiesParams)
+	// CreateFacility 新增設施項目
+	// (POST /facilities)
+	CreateFacility(w http.ResponseWriter, r *http.Request, params CreateFacilityParams)
+	// DeactivateFacility 停用設施項目
+	// (POST /facilities/{id}/deactivate)
+	DeactivateFacility(w http.ResponseWriter, r *http.Request, id FacilityId)
+	// RenameFacility 改名設施項目
+	// (POST /facilities/{id}/rename)
+	RenameFacility(w http.ResponseWriter, r *http.Request, id FacilityId)
+	// RestoreFacility 恢復設施項目
+	// (POST /facilities/{id}/restore)
+	RestoreFacility(w http.ResponseWriter, r *http.Request, id FacilityId)
 	// GetMe 目前登入者與其允許的操作
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -534,6 +582,129 @@ func (siw *ServerInterfaceWrapper) ListFacilities(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListFacilities(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFacility operation middleware
+func (siw *ServerInterfaceWrapper) CreateFacility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateFacilityParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFacility(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeactivateFacility operation middleware
+func (siw *ServerInterfaceWrapper) DeactivateFacility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id FacilityId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeactivateFacility(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenameFacility operation middleware
+func (siw *ServerInterfaceWrapper) RenameFacility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id FacilityId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameFacility(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreFacility operation middleware
+func (siw *ServerInterfaceWrapper) RestoreFacility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id FacilityId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreFacility(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -934,9 +1105,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/users/{id}/roles", wrapper.AssignUserRoles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/roles", wrapper.ListRoles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/facilities", wrapper.ListFacilities)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/facilities", wrapper.CreateFacility)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/facilities/{id}/rename", wrapper.RenameFacility)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/facilities/{id}/deactivate", wrapper.DeactivateFacility)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/facilities/{id}/restore", wrapper.RestoreFacility)
 
 	return m
 }
+
+type ChangedFacilityJSONResponse Facility
 
 type ProblemApplicationProblemPlusJSONResponse Problem
 
@@ -968,6 +1145,164 @@ type ListFacilitiesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListFacilitiesdefaultApplicationProblemPlusJSONResponse) VisitListFacilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFacilityRequestObject struct {
+	Params CreateFacilityParams
+	Body   *CreateFacilityJSONRequestBody
+}
+
+type CreateFacilityResponseObject interface {
+	VisitCreateFacilityResponse(w http.ResponseWriter) error
+}
+
+type CreateFacility201JSONResponse Facility
+
+func (response CreateFacility201JSONResponse) VisitCreateFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFacilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateFacilitydefaultApplicationProblemPlusJSONResponse) VisitCreateFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateFacilityRequestObject struct {
+	Id FacilityId `json:"id"`
+}
+
+type DeactivateFacilityResponseObject interface {
+	VisitDeactivateFacilityResponse(w http.ResponseWriter) error
+}
+
+type DeactivateFacility200JSONResponse struct{ ChangedFacilityJSONResponse }
+
+func (response DeactivateFacility200JSONResponse) VisitDeactivateFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangedFacilityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateFacilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeactivateFacilitydefaultApplicationProblemPlusJSONResponse) VisitDeactivateFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameFacilityRequestObject struct {
+	Id   FacilityId `json:"id"`
+	Body *RenameFacilityJSONRequestBody
+}
+
+type RenameFacilityResponseObject interface {
+	VisitRenameFacilityResponse(w http.ResponseWriter) error
+}
+
+type RenameFacility200JSONResponse struct{ ChangedFacilityJSONResponse }
+
+func (response RenameFacility200JSONResponse) VisitRenameFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangedFacilityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameFacilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RenameFacilitydefaultApplicationProblemPlusJSONResponse) VisitRenameFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFacilityRequestObject struct {
+	Id FacilityId `json:"id"`
+}
+
+type RestoreFacilityResponseObject interface {
+	VisitRestoreFacilityResponse(w http.ResponseWriter) error
+}
+
+type RestoreFacility200JSONResponse struct{ ChangedFacilityJSONResponse }
+
+func (response RestoreFacility200JSONResponse) VisitRestoreFacilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangedFacilityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreFacilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RestoreFacilitydefaultApplicationProblemPlusJSONResponse) VisitRestoreFacilityResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1297,6 +1632,18 @@ type StrictServerInterface interface {
 	// ListFacilities 設施清單
 	// (GET /facilities)
 	ListFacilities(ctx context.Context, request ListFacilitiesRequestObject) (ListFacilitiesResponseObject, error)
+	// CreateFacility 新增設施項目
+	// (POST /facilities)
+	CreateFacility(ctx context.Context, request CreateFacilityRequestObject) (CreateFacilityResponseObject, error)
+	// DeactivateFacility 停用設施項目
+	// (POST /facilities/{id}/deactivate)
+	DeactivateFacility(ctx context.Context, request DeactivateFacilityRequestObject) (DeactivateFacilityResponseObject, error)
+	// RenameFacility 改名設施項目
+	// (POST /facilities/{id}/rename)
+	RenameFacility(ctx context.Context, request RenameFacilityRequestObject) (RenameFacilityResponseObject, error)
+	// RestoreFacility 恢復設施項目
+	// (POST /facilities/{id}/restore)
+	RestoreFacility(ctx context.Context, request RestoreFacilityRequestObject) (RestoreFacilityResponseObject, error)
 	// GetMe 目前登入者與其允許的操作
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -1384,6 +1731,124 @@ func (sh *strictHandler) ListFacilities(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListFacilitiesResponseObject); ok {
 		if err := validResponse.VisitListFacilitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFacility operation middleware
+func (sh *strictHandler) CreateFacility(w http.ResponseWriter, r *http.Request, params CreateFacilityParams) {
+	var request CreateFacilityRequestObject
+
+	request.Params = params
+
+	var body CreateFacilityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateFacility(ctx, request.(CreateFacilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFacility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFacilityResponseObject); ok {
+		if err := validResponse.VisitCreateFacilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeactivateFacility operation middleware
+func (sh *strictHandler) DeactivateFacility(w http.ResponseWriter, r *http.Request, id FacilityId) {
+	var request DeactivateFacilityRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeactivateFacility(ctx, request.(DeactivateFacilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeactivateFacility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeactivateFacilityResponseObject); ok {
+		if err := validResponse.VisitDeactivateFacilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameFacility operation middleware
+func (sh *strictHandler) RenameFacility(w http.ResponseWriter, r *http.Request, id FacilityId) {
+	var request RenameFacilityRequestObject
+
+	request.Id = id
+
+	var body RenameFacilityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameFacility(ctx, request.(RenameFacilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameFacility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameFacilityResponseObject); ok {
+		if err := validResponse.VisitRenameFacilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreFacility operation middleware
+func (sh *strictHandler) RestoreFacility(w http.ResponseWriter, r *http.Request, id FacilityId) {
+	var request RestoreFacilityRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreFacility(ctx, request.(RestoreFacilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreFacility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreFacilityResponseObject); ok {
+		if err := validResponse.VisitRestoreFacilityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1621,57 +2086,63 @@ func (sh *strictHandler) AssignUserRoles(w http.ResponseWriter, r *http.Request,
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"//8=",
+	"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",
+	"AAD//w==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

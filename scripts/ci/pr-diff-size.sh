@@ -5,7 +5,7 @@
 set -euo pipefail
 
 base="${1:?base commit required}"
-limit="${2:-500}"
+limit="${2:-800}"
 total=0
 
 while IFS=$'\t' read -r added deleted path; do

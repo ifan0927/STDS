@@ -15,9 +15,10 @@ type FacilityFilter struct {
 }
 
 type Facility struct {
-	ID, Name string
-	Category domain.Category
-	Status   domain.Status
+	ID, Name       string
+	Category       domain.Category
+	Status         domain.Status
+	AllowedActions []string
 }
 
 type FacilityPage struct {
@@ -25,22 +26,126 @@ type FacilityPage struct {
 	Total int
 }
 
+type NewFacility struct {
+	Category string
+	Name     string
+}
+
+type FacilityRename struct {
+	ID, Name string
+}
+
 type FacilityStore interface {
 	ListFacilities(context.Context, FacilityFilter) (FacilityPage, error)
+	CreateFacility(context.Context, domain.Category, string) (Facility, error)
+	LockFacilityByID(context.Context, string) (Facility, error)
+	UpdateFacilityName(context.Context, string, string) error
+	UpdateFacilityStatus(context.Context, string, domain.Status) error
 }
 
 type Service struct {
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
+	CreateFacility usecase.UseCase[NewFacility, Facility]
+
+	RenameFacility     usecase.UseCase[FacilityRename, Facility]
+	DeactivateFacility usecase.UseCase[string, Facility]
+	RestoreFacility    usecase.UseCase[string, Facility]
+}
+
+// Each status change has a distinct permission and audit action.
+var facilityActions = map[domain.Status]usecase.Action{
+	domain.Inactive: usecase.ActionFacilityDeactivate,
+	domain.Active:   usecase.ActionFacilityRestore,
+}
+
+func describeFacility(actor usecase.Actor, item Facility) Facility {
+	item.AllowedActions = []string{}
+	if item.Status.CanRename() && usecase.Allowed(actor, usecase.ActionFacilityRename) {
+		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionFacilityRename))
+	}
+	for _, next := range []domain.Status{domain.Inactive, domain.Active} {
+		action := facilityActions[next]
+		if item.Status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
+			item.AllowedActions = append(item.AllowedActions, string(action))
+		}
+	}
+	return item
 }
 
 func NewService(deps *usecase.Deps, store FacilityStore) *Service {
-	list := func(ctx context.Context, _ usecase.Call, f FacilityFilter) (FacilityPage, error) {
+	list := func(ctx context.Context, c usecase.Call, f FacilityFilter) (FacilityPage, error) {
 		if platform.HasControlCharacter(f.Query) {
 			return FacilityPage{}, platform.AtField(platform.ErrInvalidRequest, "q")
 		}
-		return store.ListFacilities(ctx, f)
+		page, err := store.ListFacilities(ctx, f)
+		if err != nil {
+			return FacilityPage{}, err
+		}
+		for i, item := range page.Items {
+			page.Items[i] = describeFacility(c.Actor, item)
+		}
+		return page, nil
 	}
+	create := func(ctx context.Context, c usecase.Call, in NewFacility) (Facility, error) {
+		category := domain.Category(in.Category)
+		name, err := domain.ValidateNewFacility(category, in.Name)
+		if err != nil {
+			return Facility{}, err
+		}
+		item, err := store.CreateFacility(ctx, category, name)
+		if err != nil {
+			return Facility{}, err
+		}
+		return describeFacility(c.Actor, item), nil
+	}
+	rename := func(ctx context.Context, c usecase.Call, in FacilityRename) (Facility, error) {
+		item, err := store.LockFacilityByID(ctx, in.ID)
+		if err != nil {
+			return Facility{}, err
+		}
+		if !item.Status.CanRename() {
+			return Facility{}, platform.New(domain.ErrFacilityState)
+		}
+		item.Name, err = domain.ValidateNewFacility(item.Category, in.Name)
+		if err != nil {
+			return Facility{}, err
+		}
+		if err := store.UpdateFacilityName(ctx, item.ID, item.Name); err != nil {
+			return Facility{}, err
+		}
+		return describeFacility(c.Actor, item), nil
+	}
+	change := func(next domain.Status) func(context.Context, usecase.Call, string) (Facility, error) {
+		return func(ctx context.Context, c usecase.Call, id string) (Facility, error) {
+			item, err := store.LockFacilityByID(ctx, id)
+			if err != nil {
+				return Facility{}, err
+			}
+			if !item.Status.CanTransitionTo(next) {
+				return Facility{}, platform.New(domain.ErrFacilityState)
+			}
+			if err := store.UpdateFacilityStatus(ctx, item.ID, next); err != nil {
+				return Facility{}, err
+			}
+			item.Status = next
+			return describeFacility(c.Actor, item), nil
+		}
+	}
+	audit := usecase.AuditTarget(func(_ NewFacility, out Facility) (string, string) {
+		return "facility", out.ID
+	})
+	auditRename := usecase.AuditTarget(func(_ FacilityRename, out Facility) (string, string) {
+		return "facility", out.ID
+	})
+	auditChange := usecase.AuditTarget(func(_ string, out Facility) (string, string) {
+		return "facility", out.ID
+	})
 	return &Service{
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
+		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),
+
+		RenameFacility:     usecase.New(deps, usecase.ActionFacilityRename, auditRename, rename),
+		DeactivateFacility: usecase.New(deps, facilityActions[domain.Inactive], auditChange, change(domain.Inactive)),
+		RestoreFacility:    usecase.New(deps, facilityActions[domain.Active], auditChange, change(domain.Active)),
 	}
 }

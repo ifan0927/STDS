@@ -203,6 +203,69 @@ paths:
                 $ref: "#/components/schemas/FacilityList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createFacility
+      tags: [leasing]
+      summary: 新增設施項目
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewFacility"
+      responses:
+        "201":
+          description: 新增的設施項目，以相同冪等鍵重送時回傳同一筆
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Facility"
+        default:
+          $ref: "#/components/responses/Problem"
+  /facilities/{id}/rename:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    post:
+      operationId: renameFacility
+      tags: [leasing]
+      summary: 改名設施項目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FacilityRename"
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedFacility"
+        default:
+          $ref: "#/components/responses/Problem"
+  /facilities/{id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    post:
+      operationId: deactivateFacility
+      tags: [leasing]
+      summary: 停用設施項目
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedFacility"
+        default:
+          $ref: "#/components/responses/Problem"
+  /facilities/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    post:
+      operationId: restoreFacility
+      tags: [leasing]
+      summary: 恢復設施項目
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedFacility"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Page:
@@ -248,7 +311,21 @@ components:
       schema:
         type: string
         format: uuid
+    FacilityId:
+      name: id
+      in: path
+      required: true
+      description: 設施項目識別碼
+      schema:
+        type: string
+        format: uuid
   responses:
+    ChangedFacility:
+      description: 異動後的設施項目
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Facility"
     Problem:
       description: 錯誤
       content:
@@ -356,6 +433,29 @@ components:
       type: string
       enum: [active, inactive]
       description: 使用中、已停用
+    NewFacility:
+      type: object
+      additionalProperties: false
+      required: [category, name]
+      properties:
+        category:
+          $ref: "#/components/schemas/FacilityCategory"
+        name:
+          $ref: "#/components/schemas/FacilityName"
+    FacilityRename:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/FacilityName"
+    FacilityName:
+      type: string
+      minLength: 1
+      # Count a UTF-16 surrogate pair as one character in the generated JS regex.
+      # Leave whitespace-only names to the domain for the required-field error.
+      pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,19}[ \u3000]*)?$'
+      description: 去掉首尾的一般空格與全形空格後必填且最多 20 字，同一份清單內不分大小寫不得重複
     Facility:
       type: object
       additionalProperties: false

@@ -4,7 +4,14 @@
  */
 import * as zod from 'zod';
 
-import { FacilityCategory, FacilityList, FacilityStatus } from '../stdsApi.schemas.zod';
+import {
+  Facility,
+  FacilityCategory,
+  FacilityList,
+  FacilityRename,
+  FacilityStatus,
+  NewFacility,
+} from '../stdsApi.schemas.zod';
 
 /**
  * @summary 設施清單
@@ -49,3 +56,55 @@ export const ListFacilitiesQueryParams = zod.object({
 });
 
 export const ListFacilitiesResponse = FacilityList;
+
+/**
+ * @summary 新增設施項目
+ */
+export const createFacilityHeaderIdempotencyKeyMin = 1;
+export const createFacilityHeaderIdempotencyKeyMax = 200;
+
+export const createFacilityHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreateFacilityHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createFacilityHeaderIdempotencyKeyMin)
+    .max(createFacilityHeaderIdempotencyKeyMax)
+    .regex(createFacilityHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const CreateFacilityBody = NewFacility;
+
+export const CreateFacilityResponse = Facility;
+
+/**
+ * @summary 改名設施項目
+ */
+export const RenameFacilityParams = zod.object({
+  id: zod.uuid().describe('設施項目識別碼'),
+});
+
+export const RenameFacilityBody = FacilityRename;
+
+export const RenameFacilityResponse = Facility;
+
+/**
+ * @summary 停用設施項目
+ */
+export const DeactivateFacilityParams = zod.object({
+  id: zod.uuid().describe('設施項目識別碼'),
+});
+
+export const DeactivateFacilityResponse = Facility;
+
+/**
+ * @summary 恢復設施項目
+ */
+export const RestoreFacilityParams = zod.object({
+  id: zod.uuid().describe('設施項目識別碼'),
+});
+
+export const RestoreFacilityResponse = Facility;

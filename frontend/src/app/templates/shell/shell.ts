@@ -1,13 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  InjectionToken,
+  signal,
+} from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzLayoutModule } from 'ng-zorro-antd/layout';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 
-import { menu } from '../../app.menu';
+import { groupMenu, menu } from '../../app.menu';
 import { CurrentUser } from '../../core/current-user';
 import { LogoutButton } from '../../layout/logout-button/logout-button';
+
+export const SHELL_MENU = new InjectionToken('Shell menu', { factory: () => menu });
 
 /**
  * The frame around every screen after login: the system name and the menu
@@ -31,7 +40,10 @@ import { LogoutButton } from '../../layout/logout-button/logout-button';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Shell {
+  private readonly menu = inject(SHELL_MENU);
   protected readonly user = inject(CurrentUser);
   protected readonly collapsed = signal(false);
-  protected readonly entries = computed(() => menu.filter((entry) => this.user.can(entry.action)));
+  protected readonly entries = computed(() =>
+    groupMenu(this.menu.filter((entry) => this.user.can(entry.action))),
+  );
 }
