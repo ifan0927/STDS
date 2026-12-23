@@ -31,7 +31,7 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 | Use | When |
 |---|---|
 | A page (the default) | creating anything; editing more than four fields; any form that can end in "outcome unknown"; anything worth a link or the back button |
-| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: 指派角色, 改備註, 指派負責人 |
+| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: assign a role, edit a note, change the person responsible |
 | A drawer (`nz-drawer`) | looking at a record's details without leaving a list; read-only or one small action |
 
 - Never open a dialog from a dialog, or a drawer from a dialog.
@@ -52,23 +52,25 @@ Who decides what is wrong: the backend, always. The frontend shows the backend's
 | # | Kind | Text comes from | Shown | Appears | Goes away |
 |---|---|---|---|---|---|
 | 1 | Prevented | — | cannot be entered: `maxlength`, input type, a select instead of free text, a disabled option | — | — |
-| 2 | Contract check: required | fixed text: `請填寫{欄位}` | under the field | on save | as soon as the field has a value |
-| 3 | Contract check: format (email, phone, number, date) | fixed text: `{欄位}格式不正確`, with an example in `nzExtra` | under the field | when the person leaves the field, if it is not empty | as soon as the value is valid |
-| 4 | Contract check: range (min, max of a number or date) | fixed text: `{欄位}不可小於 {min}` and the like | under the field | when the person leaves the field | as soon as the value is valid |
+| 2 | Contract check for missing values | `請填寫名稱`, `請選擇類別` | under the field | on save | as soon as filled |
+| 3 | Contract check for format or pattern | `名稱格式不正確`, with an example in `nzExtra` | under the field | on blur with a value | as soon as corrected |
+| 4 | Contract check for length or range | `名稱至少 2 字`, `名稱最多 100 字`, `數量不可小於 0`, `數量不可大於 5` | under the field | on blur with a value | as soon as corrected |
 | 5 | Backend, about a field | the backend (`Problem.errors`) | under the field (`showProblemOnForm`, `serverErrors`) | after a save | when the person edits that field |
 | 6 | Backend, about the request | the backend (`Problem.title`) | alert above the form | after a save | on the next save |
 | 7 | Outcome unknown | fixed text on the page | warning alert, form locked | after a save with no clear answer | when a resend gets a clear answer |
 
 Rules that hold for all of them:
 
-- Kinds 2 to 4 may only repeat what the API contract states (`required`, `minLength`, `format`, `pattern`, `minimum`, `maximum`), read from the generated zod schemas under `api/generated/zod`. If the contract does not state it, the frontend does not check it: add it to the contract, do not hand-write a rule in a page. Business rules (allowed domains, duplicates, dates that depend on other records) are kind 5 or 6 only.
-- The fixed texts of kinds 2 to 4 live in one place in `core/`, not in pages. **That helper does not exist yet**; until it does, pages use kind 1 and kinds 5 to 7 only, as `pages/users/user-form/` does. Do not build per-page validators in the meantime.
+- Use `contractChecks` in `core/contract-checks.ts` for kinds 2 to 4. Pass the generated request schema from `api/generated/zod`, the form controls, field labels in screen order and a focus callback. The helper builds the fixed messages from the labels. Display `control.getError('contract')` in the field's error tip alongside backend messages.
+- Only repeat the contract's `minLength`, `maxLength`, `format`, `pattern`, `minimum` and `maximum` checks. Leave `format: email` unchecked (ADR 0031). Never write rules in a page. Business rules such as allowed domains and duplicates are kind 5 or 6 only.
+- A required key only has to be present. Only `minLength: 1` makes text required. Leave whitespace for the backend. A higher minimum is a length check. Keep `maxlength` for ordinary input.
+- Bind `blur(name)` to each field. On save, use `save(send)` to check every enabled field, including untouched prefilled values. Skip locked fields. Report an empty select, number or date on save only if the schema rejects its empty value.
 - Never show an error on a field the person has not left or tried to save. No message on focus, none while they are still typing the first time.
 - An empty required field is not an error until save: leaving it empty on the way through the form is not a mistake.
 - Once a field shows an error, recheck it on every change, so the message disappears the moment it is fixed.
 - Save with client-side errors: do not send; move focus to the first field with an error.
 - The save button is disabled only while a request is in flight, never because the form is incomplete: a disabled button cannot say what is missing.
-- A message says what to do, in the words of the label: `請填寫顯示名稱`, `Email 格式不正確，例如 name@company.com.tw`. Not `無效的輸入`, not a code.
+- A message says what to do, in the words of the label: `請填寫顯示名稱`, `名稱格式不正確`. Not `無效的輸入`, not a code.
 - An error is always text, with ng-zorro's red border and icon; colour alone never carries it.
 - No green ticks on valid fields.
 - A field error never appears above the form as well, except for a field that is locked or not on the form (`showProblemOnForm` handles this).
