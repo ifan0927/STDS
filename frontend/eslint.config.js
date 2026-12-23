@@ -107,6 +107,20 @@ const formClasses = ['Control', 'Group', 'Array', 'Record'].flatMap((kind) => [
   `Form${kind}`,
   `UntypedForm${kind}`,
 ]);
+// Match the receiver or a wrapped operand, never the callee of value().
+const fieldValue =
+  ':matches(Identifier[name="value"], MemberExpression[property.name="value"], CallExpression[callee.property.name="getRawValue"])';
+const expressionWrapper =
+  ':matches(ChainExpression, TSNonNullExpression, TSAsExpression, TSSatisfiesExpression)';
+const fallback = ':matches(LogicalExpression[operator="??"], LogicalExpression[operator="||"])';
+const fieldSources = [
+  `MemberExpression > ${fieldValue}.object`,
+  `${expressionWrapper} > ${fieldValue}.expression`,
+  `${fallback} > ${fieldValue}`,
+];
+const fieldAccess = `:has(${fieldSources.join(', ')})`;
+const fieldOperand = `:matches(${fieldValue}, :matches(MemberExpression, CallExpression, ${expressionWrapper}, ${fallback})${fieldAccess})`;
+const fieldLength = `:matches(MemberExpression[property.name="length"], ChainExpression[expression.property.name="length"])${fieldAccess}`;
 const validationSyntax = [
   // Keep constructors visible to the argument checks below.
   `${formsImport} > ImportNamespaceSpecifier`,
@@ -132,9 +146,9 @@ const validationSyntax = [
   'CallExpression[callee.property.name="array"] > ArrayExpression.arguments:first-child > ArrayExpression.elements > .elements:not(:first-child)',
   'Property[key.name=/^(validators?|asyncValidators?)$/]',
   'Property[key.value=/^(validators?|asyncValidators?)$/]',
-  'BinaryExpression[operator=/^(<|>|<=|>=|===|!==|==|!=)$/] > MemberExpression[property.name="length"]',
-  'BinaryExpression[operator=/^(===|!==|==|!=)$/] > Literal[value=""]',
-  'UnaryExpression[operator="!"] > MemberExpression[property.name=/^(value|length)$/]',
+  `BinaryExpression[operator=/^(<|>|<=|>=|===|!==|==|!=)$/] > ${fieldLength}`,
+  `BinaryExpression[operator=/^(===|!==|==|!=)$/]:matches([left.value=""], [right.value=""]) > ${fieldOperand}`,
+  `UnaryExpression[operator="!"] > ${fieldOperand}`,
   'ImportDeclaration[source.value=/^zod(\\/|$)/]',
 ].map((selector) => ({ selector, message: validationMessage }));
 
