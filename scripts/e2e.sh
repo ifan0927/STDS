@@ -5,9 +5,10 @@
 #   1. Builds the backend with the test login double and the frontend's
 #      production build, once for the whole run.
 #   2. Starts the backend on E2E_DATABASE_URL (a migrated *_e2e database,
-#      normally empty), serving the built frontend, without Google, on a
-#      free port of the loopback (all interfaces in CI), and waits until
-#      it, not something else on the port, is ready.
+#      normally empty), serving the built frontend without Google. It listens
+#      on loopback locally (all interfaces in CI); Linux local containers use
+#      the host network, while macOS and CI containers use host.docker.internal.
+#      It waits until this backend, not something else on the port, is ready.
 #   3. Runs Playwright in the official Docker image of the installed
 #      @playwright/test version; screenshots are compared only there.
 #   4. Stops the backend, whatever happened, and prints the time taken.
@@ -25,20 +26,27 @@ port=${E2E_PORT:-18080}
 case $port in
 '' | *[!0-9]*) echo "e2e: E2E_PORT must be a port number, not '$port'" >&2; exit 1 ;;
 esac
+if [ "$(uname -s)" = Linux ] && [ -z "${CI:-}" ]; then
+	base_url_default=http://127.0.0.1:$port
+	container_network=(--network host)
+else
+	base_url_default=http://host.docker.internal:$port
+	container_network=(--add-host=host.docker.internal:host-gateway)
+fi
 # The browser runs in a container and reaches the backend on the host. The
 # URL must lead to the backend started here, so its port is the backend's.
-base_url=${E2E_BASE_URL:-http://host.docker.internal:$port}
+base_url=${E2E_BASE_URL:-$base_url_default}
 authority=${base_url#*://}
 authority=${authority%%[/?#]*}
 if [ "$authority" = "$base_url" ] || [ "${authority##*:}" != "$port" ]; then
 	echo "e2e: E2E_BASE_URL ($base_url) must name the backend's port, $port (E2E_PORT)" >&2
 	exit 1
 fi
-# The test login double lets anyone log in as anyone, so the backend
-# listens only on this machine's loopback; Docker Desktop (macOS) forwards
-# host.docker.internal there. On a Linux runner the container reaches the
-# host through the Docker bridge gateway (host-gateway), which needs all
-# interfaces: allowed only in CI, whose runner is ephemeral.
+# The test login double lets anyone log in as anyone, so the backend listens
+# only on this machine's loopback outside CI. Linux local containers share the
+# host network and use 127.0.0.1; macOS Docker Desktop forwards
+# host.docker.internal to loopback. CI uses the Docker bridge gateway
+# (host-gateway), which needs all interfaces on its ephemeral runner.
 if [ -n "${CI:-}" ]; then
 	listen_host=0.0.0.0
 else
@@ -112,7 +120,7 @@ fi
 
 echo "e2e: running Playwright $pw_version in $image ($platform)"
 docker run --rm --init --ipc=host --platform "$platform" \
-	--add-host=host.docker.internal:host-gateway \
+	"${container_network[@]}" \
 	--user "$(id -u):$(id -g)" -e HOME=/tmp -e CI -e E2E_BASE_URL="$base_url" -e E2E_IN_CONTAINER=1 \
 	-v "$root/frontend:/work" -w /work \
 	"$image" node_modules/.bin/playwright test "$@"
