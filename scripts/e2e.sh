@@ -27,6 +27,9 @@ case $port in
 '' | *[!0-9]*) echo "e2e: E2E_PORT must be a port number, not '$port'" >&2; exit 1 ;;
 esac
 if [ "$(uname -s)" = Linux ] && [ -z "${CI:-}" ]; then
+	# The Linux local default assumes standard Docker Engine host networking is
+	# the machine's own; Linux Docker Desktop and rootless Docker are unsupported,
+	# and E2E_BASE_URL does not change that.
 	base_url_default=http://127.0.0.1:$port
 	container_network=(--network host)
 else
