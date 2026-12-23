@@ -31,7 +31,7 @@
           placeholder="名稱"
           [value]="query().q"
           [attr.maxlength]="searchMaxLength"
-          (keyup.enter)="applySearch(search)"
+          (keyup.enter)="show({ q: search.value.trim() })"
         />
         <nz-select
           appFilterWidth="sm"

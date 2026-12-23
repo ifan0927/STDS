@@ -375,9 +375,12 @@ function noDuplicateText() {
           const property = node.parent.parent;
           if (ts.isPropertyAssignment(property) && property.name.text === 'template') {
             // Keep dynamic text attached to its neighbours and preserve line numbers.
+            const file = node.getSourceFile();
             let html = node.text;
             for (const span of node.parent.templateSpans) {
-              const newlines = span.expression.getFullText().match(/\n/g)?.length ?? 0;
+              const start = file.getLineAndCharacterOfPosition(span.getFullStart()).line;
+              const end = file.getLineAndCharacterOfPosition(span.literal.getStart()).line;
+              const newlines = end - start;
               html += '__dynamic__' + '\n'.repeat(newlines) + span.literal.text;
             }
             visitTemplateText(path, html, line, check);

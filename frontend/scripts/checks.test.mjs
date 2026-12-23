@@ -30,6 +30,13 @@ const ui = [
     '@Component({ template: `<p>${a}</p><b>停用</b>` }) class Sample {}',
     duplicate + '停用.',
   ],
+  [
+    'multiline inline template line number',
+    sample,
+    '@Component({ template: `<p>${\n  a\n}</p>\n<b>停用</b>` }) class Sample {}',
+    duplicate + '停用.',
+    4,
+  ],
   ['inline template', sample, "const c = {template: '<p>停用</p>'};", duplicate + '停用.'],
   ['literal', sample, "const verb = '停用';", duplicate + '停用.'],
   ['tab title', routes, 'const title = `測試頁 | STDS`;', duplicate + '測試頁.'],
@@ -155,10 +162,10 @@ function check(script, files, samples) {
     return stdout;
   }
   test(`${script} clean`, (t) => assert.equal(run(t), ''));
-  for (const [name, file, text, message] of samples) {
+  for (const [name, file, text, message, line = 1] of samples) {
     test(`${script} ${name}`, (t) => {
       const output = run(t, { [file]: text });
-      assert.ok(output.startsWith(`${file}:1: ${message}`), output);
+      assert.ok(output.startsWith(`${file}:${line}: ${message}`), output);
     });
   }
 }
