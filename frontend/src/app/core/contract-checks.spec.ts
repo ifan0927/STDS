@@ -5,6 +5,7 @@ import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { GetUserParams } from '../api/generated/zod/platform/platform.zod';
 import { UserDetails } from '../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks, generatedSchemas } from './contract-checks';
 import { FormSubmission, setEditable } from './form-submission';
@@ -43,14 +44,14 @@ type Field = keyof typeof labels;
       @for (key of keys; track key) {
         <label [for]="key">{{ labels[key] }}</label>
         @if (key === 'category') {
-          <select [id]="key" [formControlName]="key" (blur)="checks.blur(key)">
+          <select [id]="key" [formControlName]="key" (focusout)="checks.blur(key)">
             <option value=""></option>
             <option value="room">房間</option>
           </select>
         } @else if (key === 'count') {
-          <input [id]="key" type="number" [formControlName]="key" (blur)="checks.blur(key)" />
+          <input [id]="key" type="number" [formControlName]="key" (focusout)="checks.blur(key)" />
         } @else {
-          <input [id]="key" [formControlName]="key" (blur)="checks.blur(key)" />
+          <input [id]="key" [formControlName]="key" (focusout)="checks.blur(key)" />
         }
         <span [id]="key + '-error'">{{ form.controls[key].getError('contract') }}</span>
       }
@@ -231,10 +232,58 @@ describe('contractChecks', () => {
     expect(page.button.disabled).toBe(false);
   });
 
-  it('preserves backend errors when checking other fields', () => {
+  it('allows a nullable date cleared to an empty string', () => {
     const page = setup();
+    page.form.patchValue({ ...valid, end: '2025-01-01' });
+    page.enter('end', '');
+    expect(page.form.controls.end.value).toBe('');
+    page.save();
+    expect(page.error('end')).toBe('');
+    expect(page.request).toHaveBeenCalledOnce();
+  });
+
+  it('reports the minimum length for empty text only on save', () => {
+    const page = setup();
+    page.form.patchValue(valid);
+    page.enter('name', '');
+    page.field('name').blur();
+    expect(page.error('name')).toBe('');
+    page.save();
+    expect(page.error('name')).toBe('名稱至少 2 字');
+    expect(document.activeElement).toBe(page.field('name'));
+    expect(page.request).not.toHaveBeenCalled();
+  });
+
+  it('blocks an empty generated UUID', () => {
+    const id = new FormControl('');
+    const checks = TestBed.runInInjectionContext(() =>
+      contractChecks(GetUserParams, { id }, { id: '識別碼' }, vi.fn()),
+    );
+    const send = vi.fn();
+    checks.save(send);
+    expect(id.getError('contract')).toBe('請填寫識別碼');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('checks a previously locked field on the next save', () => {
+    const page = setup();
+    page.save();
+    expect(page.error('locked')).toBe('');
+    page.form.patchValue(valid);
+    page.form.controls.locked.enable();
+    page.save();
+    expect(page.error('locked')).toBe('請填寫帳號');
+    expect(document.activeElement).toBe(page.field('locked'));
+    expect(page.request).not.toHaveBeenCalled();
+  });
+
+  it('preserves backend errors alongside a contract error on the same field', () => {
+    const page = setup();
+    page.form.patchValue({ ...valid, note: '12345' });
     page.form.controls.note.setErrors({ server: ['拒絕'] });
     page.save();
+    expect(page.error('note')).toBe('備註最多 4 字');
+    expect(page.request).not.toHaveBeenCalled();
     expect(page.form.controls.note.getError('server')).toEqual(['拒絕']);
   });
 });

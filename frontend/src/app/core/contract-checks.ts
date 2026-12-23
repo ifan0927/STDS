@@ -9,29 +9,22 @@ export const generatedSchemas = new InjectionToken<ReadonlySet<unknown>>('genera
   factory: () => new Set([...Object.values(models), ...Object.values(operations)]),
 });
 
-function unwrapped(schema: z.core.$ZodType): z.core.$ZodType {
-  while (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
-    schema = schema.unwrap();
-  }
-  return schema;
+function minimumLength(label: string, minimum: number | bigint): string {
+  return `${label}至少 ${minimum} 字`;
 }
 
 function missing(schema: z.ZodType, label: string): string | undefined {
-  const field = unwrapped(schema);
-  if (field instanceof z.ZodEnum) {
+  // A cleared widget can represent the same absence in different ways.
+  if (['', null, undefined].some((empty) => schema.safeParse(empty).success)) {
+    return undefined;
+  }
+  if (schema instanceof z.ZodString && schema.minLength !== null && schema.minLength > 1) {
+    return minimumLength(label, schema.minLength);
+  }
+  if (schema instanceof z.ZodEnum || schema instanceof z.ZodBoolean) {
     return `請選擇${label}`;
   }
-  if (
-    field instanceof z.ZodNumber ||
-    field instanceof z.ZodDate ||
-    field instanceof z.iso.ZodISODate ||
-    field instanceof z.iso.ZodISODateTime ||
-    (field instanceof z.ZodString &&
-      (field.minLength === 1 || field.format === 'date' || field.format === 'datetime'))
-  ) {
-    return `請填寫${label}`;
-  }
-  return undefined;
+  return `請填寫${label}`;
 }
 
 function messageFor(
@@ -41,7 +34,7 @@ function messageFor(
   saving: boolean,
 ): string | undefined {
   if (value == null || value === '') {
-    return saving && !schema.safeParse(value).success ? missing(schema, label) : undefined;
+    return saving ? missing(schema, label) : undefined;
   }
 
   const result = schema.safeParse(value);
@@ -52,7 +45,7 @@ function messageFor(
     switch (issue.code) {
       case 'too_small':
         if (issue.origin === 'string') {
-          return `${label}至少 ${issue.minimum} 字`;
+          return minimumLength(label, issue.minimum);
         }
         if (issue.origin === 'number') {
           return `${label}不可小於 ${issue.minimum}`;
@@ -81,7 +74,7 @@ function messageFor(
 
 /**
  * Create in a field initializer with the generated request schema and labels in
- * screen order. Bind blur(name) to each field's blur event, display
+ * screen order. Bind blur(name) to each field host's focusout event, display
  * control.getError('contract') in nzErrorTip and call save(() => ...)
  * around the normal FormSubmission.send path. Keep the button bound to
  * submission.saving(). Values are in request format (e.g. ISO dates).
