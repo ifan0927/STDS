@@ -180,3 +180,27 @@ func TestLEASE_002_LockBeforeRead(t *testing.T) {
 		})
 	}
 }
+
+func TestLEASE_002_UnknownFacility(t *testing.T) {
+	ctx, pool := t.Context(), openDB(t)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	s := facilityServer(t, pool, tx)
+	for _, verb := range []string{"deactivate", "restore"} {
+		t.Run(verb, func(t *testing.T) {
+			_, rec := s.send(changeFacility(unknownID, verb, ""))
+			if rec.Code != 404 || decodeProblem(t, rec).Code != "leasing.facility_not_found" {
+				t.Errorf("got %d %s, want 404 leasing.facility_not_found", rec.Code, rec.Body)
+			}
+			var audits int
+			err := tx.QueryRow(ctx, `SELECT count(*) FROM platform_audit_log
+				WHERE target_type = 'facility' AND target_id = $1`, unknownID).Scan(&audits)
+			if err != nil || audits != 0 {
+				t.Errorf("audits = %d, %v, want 0", audits, err)
+			}
+		})
+	}
+}
