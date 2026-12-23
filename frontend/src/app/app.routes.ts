@@ -18,21 +18,25 @@ import { shotRoutes } from './shot-routes';
 //   /users/new        platform.user.create   /login      /
 //   /users/:id/edit   platform.user.view     /login      /
 //   /                 picks the first screen: /users with platform.user.list,
+//                     then /facilities with leasing.facility.list,
 //                     otherwise /pending; /login when logged out
 //
 // The edit page opens read-only when the person's row lacks the update
 // action; 指派角色 is a dialog on /users, not an address of its own.
-// Sending a person to / cannot loop: / picks /users only with the action
-// /users needs (peopleList), and /pending needs only a session.
+// Sending a person to / cannot loop: home checks the same action as each
+// list's guard, and /pending needs only a session.
 
 const peopleList = 'platform.user.list';
+const facilityList = 'leasing.facility.list';
 
-// The first screen after login: the people list when the backend allows it,
-// otherwise 待開通. Without a session, the login page.
 const home = () => {
   const user = inject(CurrentUser);
   return user.load().pipe(
-    map(() => (user.can(peopleList) ? '/users' : '/pending')),
+    map(() => {
+      if (user.can(peopleList)) return '/users';
+      if (user.can(facilityList)) return '/facilities';
+      return '/pending';
+    }),
     catchError(() => of('/login')),
   );
 };
@@ -65,7 +69,7 @@ export const routes: Routes = [
       {
         path: 'facilities',
         title: '設施清單 | STDS',
-        canActivate: [requireAction('leasing.facility.list')],
+        canActivate: [requireAction(facilityList)],
         loadComponent: () =>
           import('./pages/facilities/facility-list/facility-list-page').then(
             (m) => m.FacilityListPage,

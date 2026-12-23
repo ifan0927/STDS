@@ -51,7 +51,7 @@ test('an administrator assigns a role in the roles dialog', async ({ page, peopl
   ).toBeVisible();
 });
 
-test('a person with a staff role logs in for the first time and waits for activation', async ({
+test('a person assigned the leasing staff role sees the facility list on first login', async ({
   page,
   people,
   browser,
@@ -61,11 +61,11 @@ test('a person with a staff role logs in for the first time and waits for activa
   const person = await people.create({ email, displayName: '第一次登入' });
   await people.assignRoles(person.id, [Role.leasing_staff]);
 
-  // Staff roles have no screens yet, so the person lands on 帳號待開通.
+  // The assigned leasing staff role grants access to 設施清單 on first login.
   const personPage = await pageAs(browser, appURL, { email, name: '第一次登入', roles: [] });
   await personPage.goto('/');
-  await expect(personPage).toHaveURL(/\/pending$/);
-  await expect(personPage.getByText('帳號待開通', { exact: true })).toBeVisible();
+  await expect(personPage).toHaveURL(/\/facilities$/);
+  await expect(personPage.getByRole('heading', { name: '設施清單', exact: true })).toBeVisible();
   // The session carries the role the administrator assigned before.
   const me = await meOf(personPage);
   expect(me.email).toBe(email);

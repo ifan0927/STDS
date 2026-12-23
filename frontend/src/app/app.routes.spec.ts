@@ -19,6 +19,16 @@ const amy: Me = {
   allowedActions: ['platform.user.list'],
 };
 
+const leasingStaff: Me = {
+  ...amy,
+  roles: ['leasing_staff'],
+  allowedActions: ['leasing.facility.list'],
+};
+const adminWithBothLists: Me = {
+  ...amy,
+  allowedActions: ['platform.user.list', 'leasing.facility.list'],
+};
+
 describe('the first screen', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -42,7 +52,17 @@ describe('the first screen', () => {
     expect(url).toBe('/users');
   });
 
-  it('is 待開通 when the backend does not allow the people list', async () => {
+  it('is the facility list for leasing staff with only that action', async () => {
+    const url = await openHome((me) => me.flush(leasingStaff));
+    expect(url).toBe('/facilities');
+  });
+
+  it('prefers the people list for an administrator with both list actions', async () => {
+    const url = await openHome((me) => me.flush(adminWithBothLists));
+    expect(url).toBe('/users');
+  });
+
+  it('is 待開通 when the backend allows neither list', async () => {
     const url = await openHome((me) =>
       me.flush({ ...amy, roles: ['leasing_staff'], allowedActions: [] }),
     );
@@ -88,6 +108,9 @@ describe('the routing table', () => {
       allowedActions: ['platform.user.list', 'platform.user.create', 'platform.user.view'],
     },
     'list only': { ...person, roles: ['scrivener_staff'], allowedActions: ['platform.user.list'] },
+    'scrivener staff': { ...person, roles: ['scrivener_staff'], allowedActions: [] },
+    'leasing staff': leasingStaff,
+    'admin with both lists': adminWithBothLists,
   };
 
   it('opens facilities with just the facility list action', async () => {
@@ -103,16 +126,16 @@ describe('the routing table', () => {
   // Where each person lands, in the order of `people`.
   // prettier-ignore
   const table: [string, ...string[]][] = [
-    // address          logged out  no roles    staff only  admin              list only
-    ['/',               '/login',   '/pending', '/pending', '/users',          '/users'],
-    ['/pending',        '/login',   '/pending', '/pending', '/pending',        '/pending'],
-    ['/facilities',     '/login',   '/pending', '/pending', '/users',          '/users'],
-    ['/users',          '/login',   '/pending', '/pending', '/users',          '/users'],
-    ['/users/new',      '/login',   '/pending', '/pending', '/users/new',      '/users'],
-    ['/users/u2/edit',  '/login',   '/pending', '/pending', '/users/u2/edit',  '/users'],
+    // address          logged out  no roles    staff only  admin              list only   scrivener   leasing        admin with both lists
+    ['/',               '/login',   '/pending', '/pending', '/users',          '/users',   '/pending', '/facilities', '/users'],
+    ['/pending',        '/login',   '/pending', '/pending', '/pending',        '/pending', '/pending', '/pending',    '/pending'],
+    ['/facilities',     '/login',   '/pending', '/pending', '/users',          '/users',   '/pending', '/facilities', '/facilities'],
+    ['/users',          '/login',   '/pending', '/pending', '/users',          '/users',   '/pending', '/facilities', '/users'],
+    ['/users/new',      '/login',   '/pending', '/pending', '/users/new',      '/users',   '/pending', '/facilities', '/users'],
+    ['/users/u2/edit',  '/login',   '/pending', '/pending', '/users/u2/edit',  '/users',   '/pending', '/facilities', '/users'],
     // Unknown addresses, e.g. the removed roles page: wherever / sends.
-    ['/users/u2/roles', '/login',   '/pending', '/pending', '/users',          '/users'],
-    ['/nowhere',        '/login',   '/pending', '/pending', '/users',          '/users'],
+    ['/users/u2/roles', '/login',   '/pending', '/pending', '/users',          '/users',   '/pending', '/facilities', '/users'],
+    ['/nowhere',        '/login',   '/pending', '/pending', '/users',          '/users',   '/pending', '/facilities', '/users'],
   ];
 
   for (const [address, ...landings] of table) {
