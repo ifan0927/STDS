@@ -5,7 +5,7 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzLayoutModule } from 'ng-zorro-antd/layout';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 
-import { menu } from '../../app.menu';
+import { groupMenu, menu } from '../../app.menu';
 import { CurrentUser } from '../../core/current-user';
 import { LogoutButton } from '../../layout/logout-button/logout-button';
 
@@ -33,5 +33,7 @@ import { LogoutButton } from '../../layout/logout-button/logout-button';
 export class Shell {
   protected readonly user = inject(CurrentUser);
   protected readonly collapsed = signal(false);
-  protected readonly entries = computed(() => menu.filter((entry) => this.user.can(entry.action)));
+  protected readonly entries = computed(() =>
+    groupMenu(menu.filter((entry) => this.user.can(entry.action))),
+  );
 }

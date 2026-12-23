@@ -4,6 +4,7 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import {
+  HomeOutline,
   LogoutOutline,
   MenuFoldOutline,
   MenuUnfoldOutline,
@@ -14,7 +15,7 @@ import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { firstValueFrom } from 'rxjs';
 
 import type { Me } from '../../api/generated/client/model';
-import { menu } from '../../app.menu';
+import { groupMenu, menu } from '../../app.menu';
 import { routes } from '../../app.routes';
 import { CurrentUser } from '../../core/current-user';
 import { Shell } from './shell';
@@ -27,6 +28,7 @@ describe('Shell', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideNzIcons([
+          HomeOutline,
           LogoutOutline,
           MenuFoldOutline,
           MenuUnfoldOutline,
@@ -65,6 +67,48 @@ describe('Shell', () => {
     expect(text).toContain('Amy');
     expect(text).toContain('人員管理');
     expect(text).toContain('登出');
+  });
+
+  it.each(['admin', 'leasing_staff'] as const)(
+    'shows facilities under 租賃 for %s',
+    async (role) => {
+      const shell = await render({
+        ...amy,
+        roles: [role],
+        allowedActions: ['leasing.facility.list'],
+      });
+      const leasing = shell.querySelector('nav [nz-submenu]');
+      expect(leasing?.textContent).toContain('租賃');
+      expect(leasing?.querySelector('a[href="/facilities"]')?.textContent).toContain('設施清單');
+    },
+  );
+
+  it.each([{ roles: [] }, { roles: ['scrivener_staff'] }] satisfies Pick<Me, 'roles'>[])(
+    'hides the leasing menu for $roles',
+    async ({ roles }) => {
+      const shell = await render({ ...amy, roles, allowedActions: [] });
+      expect(shell.textContent).not.toContain('租賃');
+      expect(shell.textContent).not.toContain('設施清單');
+      expect(shell.querySelector('a[href="/facilities"]')).toBeNull();
+    },
+  );
+
+  it('keeps 人員管理 as a top-level link with its team icon', async () => {
+    const shell = await render({
+      ...amy,
+      allowedActions: ['platform.user.list', 'leasing.facility.list'],
+    });
+    const link = shell.querySelector('nav > ul > li[nz-menu-item] > span > a[href="/users"]');
+    expect(link?.querySelector('nz-icon[aria-label="team"]')).toBeTruthy();
+    expect(link?.querySelector('span')?.textContent).toBe('人員管理');
+  });
+
+  it('combines two entries in 租賃 into one submenu in menu order', () => {
+    const first = { group: '租賃', icon: 'home', path: '/a', label: 'A', action: 'a' };
+    const second = { ...first, path: '/b', label: 'B', action: 'b' };
+    expect(groupMenu([first, second])).toEqual([
+      { label: '租賃', icon: 'home', children: [first, second] },
+    ]);
   });
 
   it('logs out with a plain form post to /auth/logout', async () => {
