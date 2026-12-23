@@ -20,6 +20,7 @@ import (
 
 	"stds/backend/internal/apigen"
 	leasing "stds/backend/internal/leasing/application"
+	"stds/backend/internal/leasing/domain"
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/server"
@@ -80,9 +81,17 @@ type contractCase struct {
 	check func(t *testing.T, body []byte)
 }
 
+func createFacility(actor, key, body string) contractRequest {
+	return contractRequest{method: "POST", path: "/facilities", actor: actor, idempotencyKey: key, body: body}
+}
+
 func contractCases() []contractCase {
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
+	facility := `{"category":"room","name":"Wifi"}`
+	room := func(name string) contractRequest {
+		return createFacility(asStaff, "k", `{"category":"room","name":"`+name+`"}`)
+	}
 	longestName := strings.Repeat("名", 100)
 	return []contractCase{
 		// getMe
@@ -101,6 +110,21 @@ func contractCases() []contractCase {
 		{name: "facilities status", req: contractRequest{method: "GET", path: "/facilities?status=pending", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 		{name: "facilities long query", req: contractRequest{method: "GET", path: "/facilities?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "facilities NUL", req: contractRequest{method: "GET", path: "/facilities?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+
+		// createFacility
+		{name: "LEASE-001 create leasing", req: room("　 " + strings.Repeat("床", 20) + " 　"), status: 201},
+		{name: "LEASE-001 create admin", req: createFacility(asAdmin, "k", facility), status: 201},
+		{name: "LEASE-001 create scrivener", req: createFacility(activeID+":scrivener_staff", "k", facility), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-001 create no role", req: createFacility(pendingID+":", "k", facility), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-001 missing key", req: createFacility(asStaff, "", facility), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-001 invalid key", req: createFacility(asStaff, "a b", facility), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-001 missing category", req: createFacility(asStaff, "k", `{"name":"床"}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-001 invalid category", req: createFacility(asStaff, "k", `{"category":"other","name":"床"}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-001 missing name", req: createFacility(asStaff, "k", `{"category":"room"}`), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-001 empty name", req: room(""), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-001 blank name", req: room(" 　 "), status: 422, code: "leasing.facility_name_required", field: "name"},
+		{name: "LEASE-001 long name", req: room(strings.Repeat("床", 21)), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-001 NUL", req: room(`床\u0000組`), status: 422, code: "leasing.facility_name_invalid", field: "name"},
 
 		// listUsers
 		{name: "listUsers with defaults", req: contractRequest{method: "GET", path: "/users", actor: asAdmin}, status: 200},
@@ -207,6 +231,30 @@ type sampleFacilities struct{}
 func (sampleFacilities) ListFacilities(context.Context, leasing.FacilityFilter) (leasing.FacilityPage, error) {
 	item := leasing.Facility{ID: activeID, Name: "床組", Category: "room", Status: "active"}
 	return leasing.FacilityPage{Items: []leasing.Facility{item}, Total: 1}, nil
+}
+
+func (sampleFacilities) CreateFacility(_ context.Context, category domain.Category, name string) (leasing.Facility, error) {
+	return leasing.Facility{ID: activeID, Name: name, Category: category, Status: domain.Active}, nil
+}
+
+func TestLEASE_001_CreatePermissionAndMe(t *testing.T) {
+	const action = "leasing.facility.create"
+	if usecase.Matrix()[action].Audit != usecase.Audited {
+		t.Errorf("%s must be audited", action)
+	}
+	s := newContractServer(t)
+	for _, role := range []usecase.Role{usecase.RoleLeasingStaff, usecase.RoleAdmin, usecase.RoleScrivenerStaff} {
+		want := role == usecase.RoleLeasingStaff || role == usecase.RoleAdmin
+		actor := usecase.Actor{UserID: activeID, Roles: []usecase.Role{role}}
+		if usecase.Allowed(actor, action) != want {
+			t.Errorf("matrix: %s allowed for %s, want %t", action, role, want)
+		}
+		_, rec := s.send(contractRequest{method: "GET", path: "/me", actor: activeID + ":" + string(role)})
+		var me apigen.Me
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &me) != nil || slices.Contains(me.AllowedActions, action) != want {
+			t.Errorf("/me as %s = %d %s, want %s present = %t", role, rec.Code, rec.Body, action, want)
+		}
+	}
 }
 
 func newContractServer(t *testing.T) *contractServer {
