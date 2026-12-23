@@ -269,6 +269,18 @@ func (sampleFacilities) CreateFacility(_ context.Context, category domain.Catego
 	return leasing.Facility{ID: activeID, Name: name, Category: category, Status: domain.Active}, nil
 }
 
+func (sampleFacilities) LockFacilityByID(_ context.Context, id string) (leasing.Facility, error) {
+	status := domain.Active
+	if id == inactiveID {
+		status = domain.Inactive
+	}
+	return leasing.Facility{ID: id, Name: "床組", Category: domain.Room, Status: status}, nil
+}
+
+func (sampleFacilities) UpdateFacility(context.Context, leasing.Facility) error {
+	return nil
+}
+
 func TestLEASE_001_CreatePermissionAndMe(t *testing.T) {
 	const action = "leasing.facility.create"
 	if usecase.Matrix()[action].Audit != usecase.Audited {

@@ -60,6 +60,29 @@ func (q *Queries) CreateFacility(ctx context.Context, arg CreateFacilityParams) 
 	return i, err
 }
 
+const facilityByID = `-- name: FacilityByID :one
+SELECT id, category, name, status FROM leasing_facility WHERE id = $1
+`
+
+type FacilityByIDRow struct {
+	ID       string
+	Category string
+	Name     string
+	Status   string
+}
+
+func (q *Queries) FacilityByID(ctx context.Context, id string) (FacilityByIDRow, error) {
+	row := q.db.QueryRow(ctx, facilityByID, id)
+	var i FacilityByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Category,
+		&i.Name,
+		&i.Status,
+	)
+	return i, err
+}
+
 const listFacilities = `-- name: ListFacilities :many
 SELECT id, category, name, status
 FROM leasing_facility
@@ -119,4 +142,32 @@ func (q *Queries) ListFacilities(ctx context.Context, arg ListFacilitiesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockFacility = `-- name: LockFacility :one
+SELECT id FROM leasing_facility WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockFacility(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockFacility, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const updateFacility = `-- name: UpdateFacility :exec
+UPDATE leasing_facility
+SET name = $1, status = $2
+WHERE id = $3
+`
+
+type UpdateFacilityParams struct {
+	Name   string
+	Status string
+	ID     string
+}
+
+func (q *Queries) UpdateFacility(ctx context.Context, arg UpdateFacilityParams) error {
+	_, err := q.db.Exec(ctx, updateFacility, arg.Name, arg.Status, arg.ID)
+	return err
 }

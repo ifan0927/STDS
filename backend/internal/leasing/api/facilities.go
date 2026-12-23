@@ -7,6 +7,7 @@ import (
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/api"
+	"stds/backend/internal/platform/application/usecase"
 )
 
 type LeasingHandlers struct {
@@ -63,6 +64,37 @@ func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFa
 	return apigen.CreateFacility201JSONResponse(item), nil
 }
 
+func (h LeasingHandlers) RenameFacility(ctx context.Context, req apigen.RenameFacilityRequestObject) (apigen.RenameFacilityResponseObject, error) {
+	in := application.FacilityChange{ID: req.Id.String(), Name: req.Body.Name}
+	item, err := changeFacility(ctx, h.App.RenameFacility, in)
+	return apigen.RenameFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
+}
+
+func (h LeasingHandlers) DeactivateFacility(ctx context.Context, req apigen.DeactivateFacilityRequestObject) (apigen.DeactivateFacilityResponseObject, error) {
+	in := application.FacilityChange{ID: req.Id.String()}
+	item, err := changeFacility(ctx, h.App.DeactivateFacility, in)
+	return apigen.DeactivateFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
+}
+
+func (h LeasingHandlers) RestoreFacility(ctx context.Context, req apigen.RestoreFacilityRequestObject) (apigen.RestoreFacilityResponseObject, error) {
+	in := application.FacilityChange{ID: req.Id.String()}
+	item, err := changeFacility(ctx, h.App.RestoreFacility, in)
+	return apigen.RestoreFacility200JSONResponse{ChangedFacilityJSONResponse: item}, err
+}
+
+func changeFacility(ctx context.Context, op usecase.UseCase[application.FacilityChange, application.Facility], in application.FacilityChange) (apigen.ChangedFacilityJSONResponse, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return apigen.ChangedFacilityJSONResponse{}, err
+	}
+	row, err := op.Execute(ctx, actor, in)
+	if err != nil {
+		return apigen.ChangedFacilityJSONResponse{}, err
+	}
+	item, err := toFacility(row)
+	return apigen.ChangedFacilityJSONResponse(item), err
+}
+
 func toFacility(row application.Facility) (apigen.Facility, error) {
 	var item apigen.Facility
 	if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
@@ -71,6 +103,6 @@ func toFacility(row application.Facility) (apigen.Facility, error) {
 	item.Name = row.Name
 	item.Category = apigen.FacilityCategory(row.Category)
 	item.Status = apigen.FacilityStatus(row.Status)
-	item.AllowedActions = []string{}
+	item.AllowedActions = row.AllowedActions
 	return item, nil
 }

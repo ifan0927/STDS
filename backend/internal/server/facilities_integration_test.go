@@ -53,9 +53,7 @@ func TestFacilityList(t *testing.T) {
 		}
 		var got []string
 		for i, item := range page.Items {
-			if item.AllowedActions == nil || len(item.AllowedActions) != 0 {
-				t.Errorf("unexpected actions: %s", rec.Body)
-			}
+			wantFacilityActions(t, item)
 			if query == "" && (item.Status != "active" || (item.Category == "room") != (len(got) < 7)) {
 				t.Errorf("unexpected initial category or status: %+v", item)
 			}
