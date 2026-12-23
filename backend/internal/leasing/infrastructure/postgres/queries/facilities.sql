@@ -16,3 +16,8 @@ FROM leasing_facility
 WHERE (@category::text = '' OR category = @category)
   AND (@status::text = '' OR status = @status)
   AND strpos(lower(name), lower(@query::text)) > 0;
+
+-- name: CreateFacility :one
+INSERT INTO leasing_facility (category, name)
+VALUES (@category, @name)
+RETURNING id, category, name, status;

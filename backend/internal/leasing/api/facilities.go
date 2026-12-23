@@ -39,14 +39,38 @@ func (h LeasingHandlers) ListFacilities(ctx context.Context, req apigen.ListFaci
 		Items: make([]apigen.Facility, len(page.Items)), Total: page.Total, Page: f.Page, PageSize: f.PageSize,
 	}
 	for i, row := range page.Items {
-		item := &out.Items[i]
-		if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
-			return nil, fmt.Errorf("api: invalid facility ID: %w", err)
+		if out.Items[i], err = toFacility(row); err != nil {
+			return nil, err
 		}
-		item.Name = row.Name
-		item.Category = apigen.FacilityCategory(row.Category)
-		item.Status = apigen.FacilityStatus(row.Status)
-		item.AllowedActions = []string{}
 	}
 	return out, nil
+}
+
+func (h LeasingHandlers) CreateFacility(ctx context.Context, req apigen.CreateFacilityRequestObject) (apigen.CreateFacilityResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.NewFacility{Category: string(req.Body.Category), Name: req.Body.Name}
+	row, err := h.App.CreateFacility.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := toFacility(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.CreateFacility201JSONResponse(item), nil
+}
+
+func toFacility(row application.Facility) (apigen.Facility, error) {
+	var item apigen.Facility
+	if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
+		return item, fmt.Errorf("api: invalid facility ID: %w", err)
+	}
+	item.Name = row.Name
+	item.Category = apigen.FacilityCategory(row.Category)
+	item.Status = apigen.FacilityStatus(row.Status)
+	item.AllowedActions = []string{}
+	return item, nil
 }

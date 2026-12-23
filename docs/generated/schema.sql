@@ -55,7 +55,7 @@ CREATE TABLE public.leasing_facility (
     source_system text,
     legacy_id text,
     CONSTRAINT leasing_facility_category_check CHECK ((category = ANY (ARRAY['room'::text, 'public'::text]))),
-    CONSTRAINT leasing_facility_name_check CHECK (((name = btrim(name)) AND ((char_length(name) >= 1) AND (char_length(name) <= 20)))),
+    CONSTRAINT leasing_facility_name_check CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 20)))),
     CONSTRAINT leasing_facility_status_check CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
 );
 
@@ -625,14 +625,6 @@ COMMENT ON COLUMN public.platform_user_role.granted_at IS '指派時間（UTC）
 
 
 --
--- Name: leasing_facility leasing_facility_category_name_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.leasing_facility
-    ADD CONSTRAINT leasing_facility_category_name_key UNIQUE (category, name);
-
-
---
 -- Name: leasing_facility leasing_facility_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -734,6 +726,13 @@ ALTER TABLE ONLY public.platform_user_role
 
 ALTER TABLE ONLY public.platform_user
     ADD CONSTRAINT platform_user_source_system_legacy_id_key UNIQUE (source_system, legacy_id);
+
+
+--
+-- Name: leasing_facility_category_lower_name_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_facility USING btree (category, lower(name));
 
 
 --

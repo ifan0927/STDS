@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/leasing/infrastructure/postgres/queries"
+	platform "stds/backend/internal/platform/domain"
 	"stds/backend/internal/platform/infrastructure/postgres"
 )
 
@@ -41,4 +43,19 @@ func (s FacilityStore) ListFacilities(ctx context.Context, f application.Facilit
 		page.Items[i] = application.Facility{ID: r.ID, Name: r.Name, Category: category, Status: status}
 	}
 	return page, nil
+}
+
+func (s FacilityStore) CreateFacility(ctx context.Context, category domain.Category, name string) (application.Facility, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	row, err := q.CreateFacility(ctx, queries.CreateFacilityParams{Category: string(category), Name: name})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_facility_category_lower_name_key" {
+			return application.Facility{}, platform.AtField(domain.ErrFacilityNameTaken, "name")
+		}
+		return application.Facility{}, fmt.Errorf("postgres: create facility: %w", err)
+	}
+	return application.Facility{
+		ID: row.ID, Name: row.Name, Category: domain.Category(row.Category), Status: domain.Status(row.Status),
+	}, nil
 }

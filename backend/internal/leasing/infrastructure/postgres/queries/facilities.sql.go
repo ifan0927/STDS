@@ -30,6 +30,36 @@ func (q *Queries) CountFacilities(ctx context.Context, arg CountFacilitiesParams
 	return count, err
 }
 
+const createFacility = `-- name: CreateFacility :one
+INSERT INTO leasing_facility (category, name)
+VALUES ($1, $2)
+RETURNING id, category, name, status
+`
+
+type CreateFacilityParams struct {
+	Category string
+	Name     string
+}
+
+type CreateFacilityRow struct {
+	ID       string
+	Category string
+	Name     string
+	Status   string
+}
+
+func (q *Queries) CreateFacility(ctx context.Context, arg CreateFacilityParams) (CreateFacilityRow, error) {
+	row := q.db.QueryRow(ctx, createFacility, arg.Category, arg.Name)
+	var i CreateFacilityRow
+	err := row.Scan(
+		&i.ID,
+		&i.Category,
+		&i.Name,
+		&i.Status,
+	)
+	return i, err
+}
+
 const listFacilities = `-- name: ListFacilities :many
 SELECT id, category, name, status
 FROM leasing_facility
