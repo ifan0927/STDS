@@ -5,7 +5,7 @@ import { Directive, inject, TemplateRef } from '@angular/core';
  *
  *   <app-panel title="基本資料">
  *     <ng-container *appPanelActions>
- *       <a nz-button nzType="link" nzSize="small" routerLink="edit">編輯</a>
+ *       <a nz-button nzType="link" nzSize="small" routerLink="edit">{{ common.edit }}</a>
  *     </ng-container>
  *     ...
  *   </app-panel>

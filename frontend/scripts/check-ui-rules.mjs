@@ -338,6 +338,9 @@ function visitTemplateText(path, source, firstLine, check) {
     ) {
       check(node.value, firstLine + node.loc.start.line - 1);
     }
+    if (node.type === 'TemplateLiteral' && node.expressions.length === 0) {
+      check(node.elements[0].text, firstLine + node.loc.start.line - 1);
+    }
     for (const key of visitorKeys[node.type] ?? []) {
       const child = node[key];
       if (Array.isArray(child)) child.forEach(visit);
@@ -368,6 +371,18 @@ function noDuplicateText() {
       visitTemplateText(path, read(path), 1, check);
     } else if (path.endsWith('.ts')) {
       visitStrings(path, read(path), (_, line, node, inline) => {
+        if (ts.isTemplateHead(node)) {
+          const property = node.parent.parent;
+          if (ts.isPropertyAssignment(property) && property.name.text === 'template') {
+            // Keep dynamic text attached to its neighbours and preserve line numbers.
+            let html = node.text;
+            for (const span of node.parent.templateSpans) {
+              const newlines = span.expression.getFullText().match(/\n/g)?.length ?? 0;
+              html += '__dynamic__' + '\n'.repeat(newlines) + span.literal.text;
+            }
+            visitTemplateText(path, html, line, check);
+          }
+        }
         // A fragment of an interpolated sentence is not a whole label.
         if (!ts.isStringLiteralLike(node)) return;
         if (inline) visitTemplateText(path, node.text, line, check);

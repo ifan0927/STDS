@@ -234,6 +234,10 @@ export class FacilityListPage {
     void this.router.navigate([], { queryParams: toUrlParams(query, defaults), replaceUrl });
   }
 
+  protected applySearch(search: HTMLInputElement): void {
+    this.show({ q: search.value.trim() });
+  }
+
   protected clear(search: HTMLInputElement): void {
     search.value = '';
     this.show(defaults);

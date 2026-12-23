@@ -75,7 +75,7 @@ for (const name of ['window.fetch', 'globalThis.fetch']) {
     `'${name}' is restricted from being used. ${backend}`,
   );
 }
-for (const file of [app, page]) {
+for (const file of [app, page, 'src/app/templates/sample.ts', 'src/app/core/sample.ts']) {
   sample(file, 'toLocaleString', 'new Date().toLocaleString()', syntax, format);
   sample(file, 'Intl', 'new Intl.NumberFormat()', syntax, format);
 }
@@ -138,6 +138,7 @@ sample(
 sample(pageSpec, 'feedback in specs', 'inject(NzModalService)', syntax, 'Use ConfirmDialog');
 
 for (const [filePath, name, source] of [
+  ['src/app/core/format.ts', 'formatting', 'new Date().toLocaleString();'],
   [page, 'constant', "export const label = '全部';"],
   [page, 'function', 'export function title(name: string) { return `指派角色：${name}`; }'],
   [page, 'comment', "export class Sample { /* '全部' */ label = ''; }"],

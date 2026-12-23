@@ -22,6 +22,14 @@ const ui = [
   ['page title', html, '<header title="測試頁"></header>', duplicate + '測試頁.'],
   ['binding', html, `<p [title]="ok ? '測試頁' : other"></p>`, duplicate + '測試頁.'],
   ['interpolation', html, "{{ '停用' }}", duplicate + '停用.'],
+  ['Angular template literal', html, '<p>{{ `停用` }}</p>', duplicate + '停用.'],
+  ['conditional template literal', html, '{{ a ? `停用` : "x" }}', duplicate + '停用.'],
+  [
+    'interpolated inline template',
+    sample,
+    '@Component({ template: `<p>${a}</p><b>停用</b>` }) class Sample {}',
+    duplicate + '停用.',
+  ],
   ['inline template', sample, "const c = {template: '<p>停用</p>'};", duplicate + '停用.'],
   ['literal', sample, "const verb = '停用';", duplicate + '停用.'],
   ['tab title', routes, 'const title = `測試頁 | STDS`;', duplicate + '測試頁.'],
@@ -162,7 +170,9 @@ check(
     [shared]:
       "export const pageNames = { test: '測試頁' }; export const common = { deactivate: '停用' };",
     [html]: '<!-- <p>停用</p> --><p title="測試頁說明">確定要停用某人嗎？</p>',
+    'src/app/dynamic.html': '<p>{{ `停用${name}` }}</p>',
     [sample]: [
+      'const c = { template: `<p>停用${name}</p><b>${name}停用</b>` };',
       "// '停用'",
       "/* '測試頁' */",
       "const question = '確定要停用某人嗎？';",
