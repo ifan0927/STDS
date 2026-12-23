@@ -92,6 +92,8 @@ function messageFor(
  * control.getError('contract') in nzErrorTip and call save(() => ...)
  * around the normal FormSubmission.send path. Keep the button bound to
  * submission.saving(). Values are in request format (e.g. ISO dates).
+ * When switching records on the same page, call checks.reset() first, then
+ * form.reset(value) because checks.reset() does not clear touched state.
  */
 export function contractChecks<Shape extends Record<string, z.ZodType>>(
   schema: z.ZodObject<Shape>,
@@ -139,6 +141,18 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
   }
 
   return {
+    // Clear the previous record's hints before form.reset runs validators.
+    reset(): void {
+      saveBlocked = false;
+      for (const name of names) {
+        const control = controls[name];
+        if (control.hasError('contract')) {
+          const errors = { ...control.errors };
+          delete errors['contract'];
+          control.setErrors(Object.keys(errors).length ? errors : null);
+        }
+      }
+    },
     blur(name: keyof Shape): void {
       show(name, false);
     },

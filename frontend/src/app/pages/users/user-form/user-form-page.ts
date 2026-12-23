@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -10,9 +10,11 @@ import { PlatformService } from '../../../api/generated/client';
 import type { UserDetails } from '../../../api/generated/client/model';
 import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
 import {
+  UserDetails as userDetailsSchema,
   userDetailsDisplayNameMax,
   userDetailsEmailMax,
 } from '../../../api/generated/zod/stdsApi.schemas.zod';
+import { contractChecks } from '../../../core/contract-checks';
 import { CurrentUser } from '../../../core/current-user';
 import { fillOncePerRecord } from '../../../core/fill-once-per-record';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
@@ -49,9 +51,11 @@ const personNotFound = { title: '找不到此人員', description: '網址中的
 const creationRecoveryDescription =
   '伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。';
 
+const fieldLabels = { email: 'Email', displayName: '顯示名稱' };
+
 /**
  * 新增人員 (/users/new) and 編輯人員 (/users/:id/edit). The backend checks
- * every value; this page only sends them and shows the backend's messages.
+ * every value; contract hints can prevent an invalid submission.
  */
 @Component({
   selector: 'app-user-form-page',
@@ -117,6 +121,13 @@ export class UserFormPage {
     email: new FormControl('', { nonNullable: true }),
     displayName: new FormControl('', { nonNullable: true }),
   });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly checks = contractChecks(
+    userDetailsSchema,
+    this.form.controls,
+    fieldLabels,
+    (name) => this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus(),
+  );
   protected readonly serverErrors = serverErrors;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
@@ -151,12 +162,17 @@ export class UserFormPage {
   constructor() {
     // Fill the form once the person has loaded; not again when they reload,
     // which would overwrite what the person typed and the backend's errors.
-    fillOncePerRecord(this.id, this.person, ({ email, displayName }) =>
-      this.form.setValue({ email, displayName }),
-    );
+    fillOncePerRecord(this.id, this.person, ({ email, displayName }) => {
+      this.checks.reset();
+      this.form.reset({ email, displayName });
+    });
   }
 
   protected save(): void {
+    this.checks.save(() => this.send());
+  }
+
+  private send(): void {
     // getRawValue includes a locked email: the contract wants both fields.
     const details = this.form.getRawValue();
     if (this.isNew()) {

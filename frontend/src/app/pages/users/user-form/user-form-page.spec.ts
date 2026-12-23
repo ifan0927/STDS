@@ -124,6 +124,56 @@ describe('UserFormPage', () => {
     return http.expectOne(url);
   }
 
+  it('shows required hints only on save and focuses the first missing field', async () => {
+    await harness.navigateByUrl('/users/new');
+    field('Email').focus();
+    field('Email').blur();
+    await harness.fixture.whenStable();
+    expect(formItem('Email').textContent).not.toContain('請填寫');
+    saveButton()!.click();
+    await harness.fixture.whenStable();
+    http.expectNone('/api/v1/users');
+    expect(saveButton()!.disabled).toBe(false);
+    expect(document.activeElement).toBe(field('Email'));
+    expect(formItem('Email').textContent).toContain('請填寫Email');
+    expect(formItem('顯示名稱').textContent).toContain('請填寫顯示名稱');
+    type('Email', 'cat@example.com');
+    await harness.fixture.whenStable();
+    expect(formItem('Email').textContent).not.toContain('請填寫');
+    saveButton()!.click();
+    expect(document.activeElement).toBe(field('顯示名稱'));
+  });
+
+  it('shows the email limit on blur and clears it on edit', async () => {
+    await harness.navigateByUrl('/users/new');
+    field('Email').focus();
+    type('Email', 'x'.repeat(255));
+    await harness.fixture.whenStable();
+    expect(formItem('Email').textContent).not.toContain('Email最多');
+    field('Email').blur();
+    await harness.fixture.whenStable();
+    expect(formItem('Email').textContent).toContain('Email最多 254 字');
+    type('Email', 'cat@example.com');
+    await harness.fixture.whenStable();
+    expect(formItem('Email').textContent).not.toContain('Email最多');
+  });
+
+  it('blocks an untouched long name but sends a locked overlong email', async () => {
+    const email = 'x'.repeat(255);
+    await edit({ ...amy, email, displayName: '名'.repeat(101) });
+    saveButton()!.click();
+    await harness.fixture.whenStable();
+    http.expectNone(`/api/v1/users/${amyId}`);
+    expect(document.activeElement).toBe(field('顯示名稱'));
+    expect(formItem('顯示名稱').textContent).toContain('顯示名稱最多 100 字');
+    type('顯示名稱', 'Amy');
+    const request = save(`/api/v1/users/${amyId}`);
+    await harness.fixture.whenStable();
+    expect(saveButton()!.disabled).toBe(true);
+    expect(request.request.body).toEqual({ email, displayName: 'Amy' });
+    request.flush(amy);
+  });
+
   describe('new person', () => {
     beforeEach(async () => {
       await harness.navigateByUrl('/users/new?page=2');
@@ -489,6 +539,28 @@ describe('UserFormPage', () => {
     const request = save(`/api/v1/users/${amyId}`);
     expect(request.request.method).toBe('PUT');
     request.flush(amy);
+  });
+
+  it('resets blocked saves and untouched hints when switching people', async () => {
+    await edit(amy);
+    type('顯示名稱', '');
+    saveButton()!.click();
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).toContain('請填寫顯示名稱');
+
+    await edit({ ...amy, id: bobId, displayName: '名'.repeat(101) });
+    expect(field('顯示名稱').classList.contains('ng-untouched')).toBe(true);
+    expect(formItem('顯示名稱').textContent).not.toContain('顯示名稱最多');
+    field('顯示名稱').focus();
+    type('顯示名稱', '名'.repeat(102));
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).not.toContain('顯示名稱最多');
+    field('顯示名稱').blur();
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).toContain('顯示名稱最多 100 字');
+    type('顯示名稱', '');
+    await harness.fixture.whenStable();
+    expect(formItem('顯示名稱').textContent).not.toContain('請填寫顯示名稱');
   });
 
   it('loads the next person when the address moves to them', async () => {
