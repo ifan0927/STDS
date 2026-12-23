@@ -6,6 +6,7 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 
+import { pageNames } from '../../../core/shared-text';
 import { PlatformService } from '../../../api/generated/client';
 import type { UserDetails } from '../../../api/generated/client/model';
 import { GetUserParams } from '../../../api/generated/zod/platform/platform.zod';
@@ -72,6 +73,8 @@ const fieldLabels = { email: 'Email', displayName: '顯示名稱' };
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UserFormPage {
+  protected readonly pageNames = pageNames;
+
   private readonly api = inject(PlatformService);
   private readonly router = inject(Router);
   private readonly message = inject(NzMessageService);

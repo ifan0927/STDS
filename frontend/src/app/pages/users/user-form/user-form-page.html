@@ -1,4 +1,4 @@
-<app-page-frame [title]="isNew() ? '新增人員' : '編輯人員'" [state]="state()">
+<app-page-frame [title]="isNew() ? pageNames.createUser : pageNames.editUser" [state]="state()">
   <ng-container *appPageBody>
     <app-form-page
       [form]="form"

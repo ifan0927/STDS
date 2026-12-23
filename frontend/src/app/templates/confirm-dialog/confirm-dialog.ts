@@ -4,6 +4,7 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalService } from 'ng-zorro-antd/modal';
 import { Observable } from 'rxjs';
 
+import { common } from '../../core/shared-text';
 import { escapeHtml } from '../../core/escape-html';
 import { readProblem } from '../../core/problem';
 import { nameDialog } from '../dialog-name/dialog-name';
@@ -47,7 +48,6 @@ export interface ConfirmDialogOptions<Verb extends string> {
  * imports NzModalModule (that is where NzModalService comes from):
  *
  *   const deactivateConsequence = '停用後此人會立即被登出。';
- *   const deactivateVerb = '停用';
  *
  *   function deactivateQuestion(name: string) {
  *     return `確定要停用 ${name} 嗎？` as const;
@@ -65,7 +65,7 @@ export interface ConfirmDialogOptions<Verb extends string> {
  *       this.confirmDialog.open({
  *         question: deactivateQuestion(thing.name),
  *         consequence: deactivateConsequence,
- *         verb: deactivateVerb,
+ *         verb: common.deactivate,
  *         destructive: true,
  *         request: () => this.api.deactivateThing(thing.id),
  *         success: deactivateSuccess(thing.name),
@@ -110,7 +110,7 @@ export class ConfirmDialog {
       nzContent: escapeHtml(options.consequence),
       nzOkText: options.verb,
       nzOkDanger: options.destructive,
-      nzCancelText: '取消',
+      nzCancelText: common.cancel,
       // Returns nothing, so the dialog closes at once (see the class).
       nzOnOk: () => this.run(options),
     });

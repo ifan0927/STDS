@@ -14,7 +14,24 @@ const developmentShots = 'src/app/shot-routes.development.ts';
 const hostImport = "import('../../e2e/ui-shots/panel-table-host')";
 const emptyRoutes = 'export const shotRoutes = [];';
 const staticImportError = 'Disallowed static import in shot routes.';
+const shared = 'src/app/core/shared-text.ts';
+const sample = 'src/app/sample.ts';
+const duplicate = 'Use core/shared-text.ts for ';
 const ui = [
+  ['button text', html, '<button> 停用 </button>', duplicate + '停用.'],
+  ['page title', html, '<header title="測試頁"></header>', duplicate + '測試頁.'],
+  ['binding', html, `<p [title]="ok ? '測試頁' : other"></p>`, duplicate + '測試頁.'],
+  ['interpolation', html, "{{ '停用' }}", duplicate + '停用.'],
+  ['inline template', sample, "const c = {template: '<p>停用</p>'};", duplicate + '停用.'],
+  ['literal', sample, "const verb = '停用';", duplicate + '停用.'],
+  ['tab title', routes, 'const title = `測試頁 | STDS`;', duplicate + '測試頁.'],
+  [
+    'duplicate definition',
+    shared,
+    "const words = { a: '停用', b: '停用' };",
+    'Duplicate shared text: 停用',
+  ],
+
   [
     'production static import',
     productionShots,
@@ -142,6 +159,18 @@ check(
   'check-ui-rules.mjs',
   {
     'src/styles.css': '',
+    [shared]:
+      "export const pageNames = { test: '測試頁' }; export const common = { deactivate: '停用' };",
+    [html]: '<!-- <p>停用</p> --><p title="測試頁說明">確定要停用某人嗎？</p>',
+    [sample]: [
+      "// '停用'",
+      "/* '測試頁' */",
+      "const question = '確定要停用某人嗎？';",
+      'const message = `停用${name}`;',
+      "const title = '測試頁 | STDS 其他';",
+    ].join('\n'),
+    'src/app/example.spec.ts': "const expected = '停用';",
+    'src/app/api/generated/example.ts': "const label = '測試頁';",
     [routes]: '',
     [productionShots]: emptyRoutes,
     [developmentShots]: hostImport,

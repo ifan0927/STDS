@@ -5,7 +5,7 @@
     <!-- A spinner on its own (nzSimple) does not show nzTip, so the text is ours. -->
     <div class="loading" role="status">
       <nz-spin nzSimple />
-      <span nz-typography nzType="secondary">載入中</span>
+      <span nz-typography nzType="secondary">{{ common.loading }}</span>
     </div>
   }
   @case ('notFound') {

@@ -95,6 +95,27 @@ for (const [name, source, message] of [
   sample(page, name, source, syntax, message);
 
 const screenText = 'Move screen text to a named constant or a named function';
+for (const filePath of [
+  'src/app/templates/sample.ts',
+  'src/app/core/sample.ts',
+  'src/app/core/format.ts',
+]) {
+  sample(filePath, 'class text', "export class Sample { label = '載入中'; }", syntax, screenText);
+  sample(
+    filePath,
+    'class template',
+    'export class Sample { label = `停用${name}`; }',
+    syntax,
+    screenText,
+  );
+  test(`${filePath} named text outside class`, async () => {
+    const [result] = await eslint.lintText(
+      "const question = '確定要停用某人嗎？'; export class Sample { label = question; }",
+      { filePath },
+    );
+    assert.deepEqual(result.messages, []);
+  });
+}
 const pageSpec = 'src/app/pages/sample.spec.ts';
 for (const [name, member] of [
   ['method', "save() { return '已儲存'; }"],

@@ -325,6 +325,11 @@ module.exports = defineConfig([
       'no-restricted-syntax': ['error', ...pageSyntax, screenTextSyntax, ...validationSyntax],
     },
   },
+  {
+    files: ['src/app/templates/**/*.ts', 'src/app/core/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...formatSyntax, screenTextSyntax] },
+  },
   // Tests drive HTTP through HttpClient and HttpTestingController, and may be long.
   {
     files: ['src/**/*.spec.ts'],
@@ -338,7 +343,7 @@ module.exports = defineConfig([
   // The one place that formats dates, times and amounts.
   {
     files: ['src/app/core/format.ts'],
-    rules: { 'no-restricted-syntax': 'off' },
+    rules: { 'no-restricted-syntax': ['error', screenTextSyntax] },
   },
   {
     files: ['**/*.html'],

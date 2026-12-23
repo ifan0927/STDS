@@ -1,4 +1,4 @@
-<app-page-frame title="人員管理">
+<app-page-frame [title]="pageNames.users">
   @if (currentUser.can('platform.user.create')) {
     <!-- The form returns to this list with the same query parameters. -->
     <a
@@ -9,7 +9,7 @@
       queryParamsHandling="preserve"
     >
       <nz-icon nzType="plus" />
-      新增人員
+      {{ pageNames.createUser }}
     </a>
   }
 
@@ -25,7 +25,11 @@
       (pageChange)="goToPage($event)"
     >
       <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
-        <nz-input-search appFilterWidth="lg" nzEnterButton="搜尋" (nzSearch)="search($event.value)">
+        <nz-input-search
+          appFilterWidth="lg"
+          [nzEnterButton]="common.search"
+          (nzSearch)="search($event.value)"
+        >
           <input
             nz-input
             type="search"
@@ -100,7 +104,7 @@
                       nzSize="small"
                       [routerLink]="['/users', user.id, 'edit']"
                       queryParamsHandling="preserve"
-                      >編輯</a
+                      >{{ common.edit }}</a
                     >
                   }
                   @if (allows(user, 'platform.user.assign_roles')) {
@@ -123,7 +127,7 @@
                       type="button"
                       (click)="confirmDeactivate(user)"
                     >
-                      停用
+                      {{ common.deactivate }}
                     </button>
                   }
                 </app-row-actions>

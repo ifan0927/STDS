@@ -15,13 +15,15 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/confirm-dialog/` | none: the `ConfirmDialog` service | the question before a row or record action, then its request and its message |
 | `templates/dialog-form/` | `app-dialog-form`, and the `DialogForm` service | a small form in a dialog: alert area, loading state, footer, closing |
 
+Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose them to HTML with `protected readonly pageNames = pageNames;` and `protected readonly common = common;`.
+
 ## Page frame
 
 ```html
-<app-page-frame title="房客管理" [subtitle]="countText()" [state]="state()">
-  <a pageActions nz-button nzType="primary" routerLink="/tenants/new">
+<app-page-frame [title]="pageNames.users" [subtitle]="countText()" [state]="state()">
+  <a pageActions nz-button nzType="primary" routerLink="/users/new">
     <nz-icon nzType="plus" />
-    新增房客
+    {{ pageNames.createUser }}
   </a>
   <ng-container *appPageBody>
     <!-- templates only: app-list, app-panel -->
@@ -54,7 +56,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 ```html
 <app-panel title="租約 A-1024">
   <ng-container *appPanelActions>
-    <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease().id, 'edit']">編輯</a>
+    <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease().id, 'edit']">{{ common.edit }}</a>
   </ng-container>
   <nz-descriptions [nzColumn]="2">…</nz-descriptions>
 </app-panel>
@@ -102,7 +104,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
   (pageChange)="goToPage($event)"
 >
   <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
-    <nz-input-search appFilterWidth="lg" nzEnterButton="搜尋" (nzSearch)="search($event.value)">
+    <nz-input-search appFilterWidth="lg" [nzEnterButton]="common.search" (nzSearch)="search($event.value)">
       <input nz-input type="search" aria-label="搜尋承租人或門牌" placeholder="承租人或門牌" [value]="query().q" />
     </nz-input-search>
     <nz-select
@@ -140,7 +142,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
           <td>
             <app-row-actions>
               @if (allows(lease, 'leasing.lease.update')) {
-                <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease.id, 'edit']">編輯</a>
+                <a nz-button nzType="link" nzSize="small" [routerLink]="['/leases', lease.id, 'edit']">{{ common.edit }}</a>
               }
               @if (allows(lease, 'leasing.lease.terminate')) {
                 <button nz-button nzType="link" nzSize="small" nzDanger type="button" (click)="confirmTerminate(lease)">
@@ -275,7 +277,6 @@ This edit form uses two columns.
 
 ```ts
 const deactivateConsequence = '停用後此人會立即被登出。';
-const deactivateVerb = '停用';
 
 function deactivateQuestion(displayName: string) {
   return `確定要停用 ${displayName} 嗎？` as const;
@@ -293,7 +294,7 @@ export class UserListPage {
     this.confirmDialog.open({
       question: deactivateQuestion(user.displayName),
       consequence: deactivateConsequence,
-      verb: deactivateVerb,
+      verb: common.deactivate,
       destructive: true,
       request: () => this.api.deactivateUser(user.id),
       success: deactivateSuccess(user.displayName),
