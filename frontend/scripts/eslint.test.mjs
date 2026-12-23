@@ -154,6 +154,9 @@ for (const [filePath, name, source] of [
 for (const [tag, attr] of [
   ['a', 'nzType="link"'],
   ['button', 'nzType="text"'],
+  ['button', 'nzType="primary"'],
+  ['button', `[nzType]="c ? 'link' : null"`],
+  ['button', '[nzType]="`link`"'],
   ['button', `[nzType]="'link'"`],
   ['a', `[nzType]="'text'"`],
 ]) {
@@ -165,6 +168,25 @@ for (const [tag, attr] of [
     'Use default buttons inside app-row-actions.',
   );
 }
+
+sample(
+  html,
+  'row action inside a wrapper',
+  '<app-row-actions><div><button nz-button nzType="link">Edit</button></div></app-row-actions>',
+  'stdsButtons/row-actions',
+  'Use default buttons inside app-row-actions.',
+);
+
+test('row action icons and elements without nz-button may use nzType', async () => {
+  const [result] = await eslint.lintText(
+    `<app-row-actions>
+      <button nz-button nzSize="small"><nz-icon nzType="link" /></button>
+      <button nzType="text">Edit</button>
+    </app-row-actions>`,
+    { filePath: html },
+  );
+  assert.deepEqual(result.messages, []);
+});
 
 test('default row buttons and unrelated link and text controls', async () => {
   const [result] = await eslint.lintText(

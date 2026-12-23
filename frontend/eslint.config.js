@@ -179,11 +179,13 @@ function selectors(node) {
 /** @type {import('eslint').Rule.RuleModule} */
 const rowActions = {
   create(context) {
-    const button = "Element[name='app-row-actions'] Element[name=/^(a|button)$/]";
-    const plain = "TextAttribute[name='nzType'][value=/^(link|text)$/]";
-    const bound = "BoundAttribute[name='nzType'][value.ast.value=/^(link|text)$/]";
+    const row = "Element[name='app-row-actions']";
+    const type = ":matches(TextAttribute, BoundAttribute)[name='nzType']";
     return {
-      [`${button} > ${plain}, ${button} > ${bound}`](node) {
+      [`${row} Element > ${type}`](node) {
+        const parent = context.sourceCode.getAncestors(node).at(-1);
+        const element = /** @type {TemplateElement} */ (/** @type {unknown} */ (parent));
+        if (!selectors(element).includes('nz-button')) return;
         context.report({
           node,
           message: 'Use default buttons inside app-row-actions. Omit nzType.',
