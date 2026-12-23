@@ -2,16 +2,25 @@ package catalog_test
 
 import (
 	"cmp"
+	"go/constant"
 	"go/types"
 	"slices"
 	"strings"
 	"testing"
+
+	"stds/backend/internal/leasing/domain"
 )
+
+var facilityStatusNames = map[domain.Status]string{
+	domain.Active:   "使用中",
+	domain.Inactive: "已停用",
+}
 
 // diagram is one transition table, ready to draw.
 type diagram struct {
 	pkg, table string
 	states     []string // in declaration order
+	labels     map[string]string
 	moves      map[string][]string
 }
 
@@ -30,7 +39,15 @@ func diagrams(p *checkedPackage) []diagram {
 			}
 		}
 		slices.SortFunc(states, func(a, b string) int { return cmp.Compare(scope.Lookup(a).Pos(), scope.Lookup(b).Pos()) })
-		out = append(out, diagram{strings.TrimPrefix(p.path, modulePath+"/"), name, states, moves})
+		d := diagram{pkg: strings.TrimPrefix(p.path, modulePath+"/"), table: name, states: states, moves: moves}
+		if d.pkg == "internal/leasing/domain" && name == "facilityTransitions" {
+			d.labels = make(map[string]string)
+			for _, s := range states {
+				value := scope.Lookup(s).(*types.Const).Val()
+				d.labels[s] = facilityStatusNames[domain.Status(constant.StringVal(value))]
+			}
+		}
+		out = append(out, d)
 	}
 	return out
 }
@@ -45,11 +62,11 @@ func drawDiagrams(all []diagram) string {
 		return cmp.Or(cmp.Compare(a.pkg, b.pkg), cmp.Compare(a.table, b.table))
 	})
 	var b strings.Builder
-	b.WriteString("節點是 Go 常數名稱。轉換表沒有宣告起始狀態，因此圖上不標起點；指向終點的狀態不能再轉換。\n")
+	b.WriteString("有中文對照表的轉換表顯示中文狀態名稱，其餘節點顯示 Go 常數名稱。轉換表沒有宣告起始狀態，因此圖上不標起點；指向終點的狀態不能再轉換。\n")
 	for _, d := range all {
 		b.WriteString("\n## " + d.pkg + "." + d.table + "\n\n```mermaid\nstateDiagram-v2\n")
 		for _, s := range d.states {
-			b.WriteString("    state \"" + s + "\" as s_" + s + "\n")
+			b.WriteString("    state \"" + cmp.Or(d.labels[s], s) + "\" as s_" + s + "\n")
 		}
 		for _, from := range d.states {
 			for _, to := range d.moves[from] {
