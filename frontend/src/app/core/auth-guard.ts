@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
 import { CurrentUser } from './current-user';
@@ -14,7 +14,12 @@ import { CurrentUser } from './current-user';
  * - Logged in but not allowed: home by default, or fall through to a
  *   forbidden screen when used with canMatch and tryNextRoute.
  */
-export function requireAction(action: string, denied: 'home' | 'tryNextRoute' = 'home') {
+export function requireAction(action: string, denied?: 'home'): CanActivateFn;
+export function requireAction(action: string, denied: 'tryNextRoute'): CanMatchFn;
+export function requireAction(
+  action: string,
+  denied: 'home' | 'tryNextRoute' = 'home',
+): CanActivateFn | CanMatchFn {
   return () => {
     const user = inject(CurrentUser);
     const router = inject(Router);
