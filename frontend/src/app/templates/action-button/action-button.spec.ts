@@ -11,6 +11,7 @@ const reason = '這位客戶是物業的房東或聯絡人，不能刪除';
 @Component({
   imports: [ActionButton, NzButtonModule, RowActions],
   template: `
+    <input aria-label="名稱" />
     <app-row-actions>
       <button nz-button type="button" nzSize="small" nzDanger>刪除</button>
       <app-action-button
@@ -177,6 +178,23 @@ describe('ActionButton', () => {
     expect(press(wrapper(), ' ').defaultPrevented).toBe(true);
     expect(row).not.toHaveBeenCalled();
     expect(host.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps focus on another input when a reason appears and disappears', async () => {
+    const { fixture, host, root, wrapper } = setup(null);
+    const input = root.querySelector('input')!;
+    input.focus();
+    expect(document.activeElement).toBe(input);
+
+    host.message.set(reason);
+    await fixture.whenStable();
+    expect(description(wrapper())).toBe(reason);
+    expect(document.activeElement).toBe(input);
+
+    host.message.set(null);
+    await fixture.whenStable();
+    expect(wrapper()).toBeNull();
+    expect(document.activeElement).toBe(input);
   });
 
   it('switches when a reason appears, changes or disappears while visible', async () => {
