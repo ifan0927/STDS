@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -46,10 +47,36 @@ func (s PropertyStore) ListProperties(ctx context.Context, f application.Propert
 	return page, nil
 }
 
-func (s PropertyStore) CreateProperty(ctx context.Context, name, address, landlordID string) (string, error) {
-	q := queries.New(postgres.Conn(ctx, s.Pool))
+func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewProperty) (string, error) {
+	// A pool connection would release the transaction-level lock before the check.
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: property insert outside a transaction")
+	}
+	q := queries.New(tx)
+	if err := q.LockPropertyNames(ctx); err != nil {
+		return "", fmt.Errorf("postgres: lock property names: %w", err)
+	}
+	conflicts, err := q.PropertyNameConflicts(ctx, queries.PropertyNameConflictsParams{
+		Name: in.Name, ShortName: in.ShortName,
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: check property names: %w", err)
+	}
+	var errs platform.Errors
+	if conflicts.NameTaken {
+		errs = append(errs, platform.AtField(domain.ErrPropertyNameTaken, "name"))
+	}
+	if conflicts.ShortNameTaken {
+		errs = append(errs, platform.AtField(domain.ErrPropertyNameTaken, "shortName"))
+	}
+	if len(errs) > 0 {
+		return "", errs
+	}
+
 	id, err := q.CreateProperty(ctx, queries.CreatePropertyParams{
-		Name: name, Address: address, LandlordID: landlordID,
+		Name: in.Name, ShortName: in.ShortName, Address: in.Address, LandlordID: in.LandlordID,
+		FacilityNote: in.FacilityNote, Note: in.Note,
 	})
 	if err == nil {
 		return id, nil
@@ -59,6 +86,8 @@ func (s PropertyStore) CreateProperty(ctx context.Context, name, address, landlo
 		switch {
 		case pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_property_lower_name_key":
 			return "", platform.AtField(domain.ErrPropertyNameTaken, "name")
+		case pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_property_lower_short_name_key":
+			return "", platform.AtField(domain.ErrPropertyNameTaken, "shortName")
 		case pgErr.Code == "23503" && pgErr.ConstraintName == "leasing_property_landlord_id_fkey":
 			return "", platform.AtField(domain.ErrPropertyPartyUnknown, "landlordId")
 		}

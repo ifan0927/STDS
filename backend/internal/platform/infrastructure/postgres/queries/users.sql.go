@@ -196,10 +196,11 @@ SELECT pg_advisory_xact_lock(1, 1)
 // key; see UserStore.LockAdmins. The application's advisory lock keys:
 //
 //	(1, 1)            the administrators lock (this query)
+//	(2, 1)            property names and short names (leasing properties.sql)
 //	one bigint hash   an idempotency key (idempotency.sql)
 //
 // Fixed locks use the two-integer form, the first integer naming the
-// module (1 = platform). PostgreSQL keeps two-integer and single-bigint
+// module (1 = platform, 2 = leasing). PostgreSQL keeps two-integer and single-bigint
 // keys apart, so no hash can ever take a fixed lock.
 func (q *Queries) LockAdmins(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockAdmins)

@@ -13,7 +13,22 @@ LIMIT @page_size::bigint OFFSET @row_offset::bigint;
 SELECT count(*) FROM leasing_property p
 WHERE (@status::text = '' OR p.status = @status);
 
+-- name: LockPropertyNames :exec
+-- See the advisory lock key list in platform's users.sql.
+SELECT pg_advisory_xact_lock(2, 1);
+
+-- name: PropertyNameConflicts :one
+-- Read in a separate statement after acquiring the lock for a fresh snapshot.
+SELECT EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE lower(name) = lower(@name::text) OR lower(short_name) = lower(@name)
+) AS name_taken, EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE lower(name) = lower(@short_name::text) OR lower(short_name) = lower(@short_name)
+) AS short_name_taken;
+
 -- name: CreateProperty :one
-INSERT INTO leasing_property (name, address, landlord_id)
-VALUES (@name, @address, @landlord_id)
+INSERT INTO leasing_property (name, short_name, address, landlord_id, facility_notes, notes)
+VALUES (@name, nullif(@short_name::text, ''), @address, @landlord_id,
+        nullif(@facility_note::text, ''), nullif(@note::text, ''))
 RETURNING id;
