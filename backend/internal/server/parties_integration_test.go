@@ -31,6 +31,8 @@ func TestPartyConstraints(t *testing.T) {
 		{"empty name", party, []any{"person", ""}, "23514"},
 		{"spaces", party, []any{"company", "   "}, "23514"},
 		{"mixed spaces", party, []any{"person", " 　 "}, "23514"},
+		{"leading ordinary space", party, []any{"person", " 王小明"}, "23514"},
+		{"trailing full-width space", party, []any{"person", "王小明　"}, "23514"},
 		{"long name", party, []any{"person", strings.Repeat("名", 51)}, "23514"},
 		{"no owner", phone, []any{nil, 1, "123"}, "23502"},
 		{"unknown owner", phone, []any{unknownID, 1, "123"}, "23503"},

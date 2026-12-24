@@ -5,7 +5,7 @@ CREATE TABLE leasing_party (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     category      text NOT NULL CHECK (category IN ('person', 'company')),
     name          text COLLATE leasing_party_stroke NOT NULL
-                  CHECK (btrim(name, ' 　') <> '' AND char_length(name) <= 50),
+                  CHECK (name = btrim(name, ' 　') AND char_length(name) BETWEEN 1 AND 50),
     source_system text,
     legacy_id     text
 );

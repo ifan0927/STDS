@@ -127,7 +127,7 @@ CREATE TABLE public.leasing_party (
     source_system text,
     legacy_id text,
     CONSTRAINT leasing_party_category_check CHECK ((category = ANY (ARRAY['person'::text, 'company'::text]))),
-    CONSTRAINT leasing_party_name_check CHECK (((btrim(name, ' 　'::text) <> ''::text) AND (char_length(name) <= 50)))
+    CONSTRAINT leasing_party_name_check CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50))))
 );
 
 
