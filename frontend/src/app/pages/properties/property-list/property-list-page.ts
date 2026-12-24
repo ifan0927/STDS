@@ -28,7 +28,40 @@ import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { ActionButton } from '../../../templates/action-button/action-button';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { Walkthrough, Row, Operation, end, resume, remove } from './walkthrough';
+
+const operations = {
+  [end]: { verb: '結束代管', consequence: '結束後不能再新增房間，之後可以恢復代管。' },
+  [resume]: { verb: '恢復代管', consequence: '恢復後可以再新增房間。' },
+  [remove]: { verb: '刪除', consequence: '刪除後無法復原。' },
+} as const;
+
+function confirmation(action: Operation, name: string) {
+  const { verb, consequence } = operations[action];
+  return {
+    verb,
+    consequence,
+    question: `確定要${verb} ${name} 嗎？`,
+    success: `已${verb} ${name}`,
+  } as const;
+}
+
+function rowActions(item: Row) {
+  const allowed = item.allowedActions;
+  const management: Operation | null = allowed.includes(end)
+    ? end
+    : allowed.includes(resume)
+      ? resume
+      : null;
+  const reason = item.blockedActions?.find((entry) => entry.action === remove)?.reason;
+  return { ...item, management, reason, deletable: allowed.includes(remove) };
+}
+
 interface PropertyQuery {
+  walkthrough: string | null;
   page: number;
   pageSize: number;
   status: PropertyStatus | null;
@@ -40,6 +73,7 @@ const statuses: Record<PropertyStatus, { label: string; color: string }> = {
   ended: { label: '已結束代管', color: 'default' },
 };
 const defaults: PropertyQuery = {
+  walkthrough: null,
   page: contract.listPropertiesQueryPageDefault,
   pageSize: contract.listPropertiesQueryPageSizeDefault,
   status: null,
@@ -48,7 +82,10 @@ const defaults: PropertyQuery = {
 
 @Component({
   selector: 'app-property-list-page',
+  providers: [ConfirmDialog],
   imports: [
+    ActionButton,
+    NzModalModule,
     FormsModule,
     NzIconModule,
     RowActions,
@@ -75,6 +112,11 @@ export class PropertyListPage {
   protected readonly currentUser = inject(CurrentUser);
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
 
+  private readonly dialog = inject(ConfirmDialog);
+  private readonly demo = inject(Walkthrough);
+  protected readonly operations = operations;
+  protected readonly remove = remove;
+  readonly walkthrough = input<UrlValue>();
   readonly page = input<UrlValue>();
   readonly status = input<UrlValue>();
   readonly sort = input<UrlValue>();
@@ -88,6 +130,7 @@ export class PropertyListPage {
 
   protected readonly query = computed<PropertyQuery>(() => {
     return {
+      walkthrough: this.walkthrough() === '1' ? '1' : null,
       page:
         wholeNumber(
           this.page(),
@@ -102,15 +145,21 @@ export class PropertyListPage {
 
   protected readonly result = rxResource({
     params: () => (this.forbidden ? undefined : this.query()),
-    stream: ({ params: { page, pageSize, status, sort } }) =>
-      this.api.listProperties({ page, pageSize, sort, ...(status ? { status } : {}) }),
+    stream: ({ params: { page, pageSize, status, sort, walkthrough } }) =>
+      walkthrough
+        ? this.demo.list(page, pageSize, status, sort, this.currentUser.can('leasing.party.delete'))
+        : this.api.listProperties({ page, pageSize, sort, ...(status ? { status } : {}) }),
   });
   protected readonly editAction = 'leasing.property.update';
-  protected readonly hasActions = computed(() =>
-    this.rows().some((item) => item.allowedActions.includes(this.editAction)),
+  protected readonly extended = computed(() =>
+    this.rows().some((item) => item.management || item.reason || item.deletable),
+  );
+  protected readonly hasActions = computed(
+    () =>
+      this.extended() || this.rows().some((item) => item.allowedActions.includes(this.editAction)),
   );
   protected readonly rows = computed(() =>
-    this.result.hasValue() ? this.result.value().items : [],
+    this.result.hasValue() ? this.result.value().items.map(rowActions) : [],
   );
   protected readonly total = computed(() =>
     this.result.hasValue() ? this.result.value().total : 0,
@@ -131,6 +180,15 @@ export class PropertyListPage {
     const sort = this.query().sort;
     return sort === 'name' ? 'ascend' : 'descend';
   });
+
+  protected confirm(item: Row, operation: Operation) {
+    this.dialog.open({
+      ...confirmation(operation, item.displayName),
+      destructive: operation === remove,
+      request: () => this.demo.run(item.id, operation),
+      done: () => this.result.reload(),
+    });
+  }
 
   protected open(...segments: string[]): void {
     void this.router.navigate(['/properties', ...segments], { queryParamsHandling: 'preserve' });

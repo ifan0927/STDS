@@ -2,7 +2,7 @@
   <ng-container *appPageBody>
     <app-form-page
       [form]="form"
-      [submission]="submission"
+      [submission]="formState"
       [canSave]="canSave()"
       listLink="/parties"
       [recovery]="isNew() ? recovery : null"
@@ -42,16 +42,14 @@
         </app-repeatable-rows>
       </ng-container>
       <ng-container formActions>
-        @if (canDelete()) {
-          <button
-            nz-button
-            nzDanger
-            type="button"
-            [disabled]="submission.saving()"
-            (click)="confirmDelete()"
-          >
-            刪除
-          </button>
+        @if (!submission.outcomeUnknown() && (canDelete() || reason())) {
+          <app-action-button
+            text="刪除"
+            [danger]="true"
+            [reason]="reason()"
+            [disabled]="busy()"
+            (activate)="confirmDelete()"
+          />
         }
       </ng-container>
     </app-form-page>

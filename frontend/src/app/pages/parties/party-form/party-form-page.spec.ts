@@ -191,6 +191,32 @@ describe('PartyFormPage', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('locks the form during deletion and restores unsaved values on refusal', async () => {
+    const { root, fill, name, button, click, phones, navigate } = await open(party);
+    fill(name, '未儲存名稱');
+    fill(phones()[0], '035221688');
+    await click('刪除');
+    const ok = document.querySelector<HTMLButtonElement>('[role=dialog] button.ant-btn-primary')!;
+    ok.click();
+    TestBed.tick();
+    const request = TestBed.inject(HttpTestingController).expectOne({
+      method: 'DELETE',
+      url: record,
+    });
+    function locked(expected: boolean) {
+      for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(expected);
+      for (const label of ['儲存', '刪除', '新增電話', '移除'])
+        expect(button(label)!.disabled).toBe(expected);
+    }
+    locked(true);
+    request.flush({ title: '無法刪除' }, invalid);
+    TestBed.tick();
+    locked(false);
+    expect(name.value).toBe('未儲存名稱');
+    expect(phones().map((field) => field.value)).toEqual(['035221688', party.phones[1]]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('locks all loaded rows during save', async () => {
     const { root, save, click, button } = await open(party);
     await click('儲存');

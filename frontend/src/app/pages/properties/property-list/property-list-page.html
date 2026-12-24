@@ -48,7 +48,15 @@
             >
               狀態
             </th>
-            @if (hasActions()) {
+            @if (extended()) {
+              <th
+                appColumn="threeActions"
+                [appColumnWidth]="200"
+                appColumnReason="結束代管與恢復代管為四字按鈕，預設寬度不足以並排三個操作"
+              >
+                操作
+              </th>
+            } @else if (hasActions()) {
               <th appColumn="oneAction">操作</th>
             }
           </tr>
@@ -76,6 +84,25 @@
                       >
                         {{ common.edit }}
                       </button>
+                    }
+                    @if (item.management; as action) {
+                      <button
+                        nz-button
+                        nzSize="small"
+                        type="button"
+                        (click)="confirm(item, action)"
+                      >
+                        {{ operations[action].verb }}
+                      </button>
+                    }
+                    @if (item.deletable || item.reason) {
+                      <app-action-button
+                        size="small"
+                        [danger]="true"
+                        [text]="operations[remove].verb"
+                        [reason]="item.reason"
+                        (activate)="confirm(item, remove)"
+                      />
                     }
                   </app-row-actions>
                 </td>

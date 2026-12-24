@@ -4,12 +4,14 @@ import {
   computed,
   ElementRef,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { NzButtonModule } from 'ng-zorro-antd/button';
+import { finalize } from 'rxjs';
+import { ActionButton } from '../../../templates/action-button/action-button';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -51,7 +53,7 @@ function deletion(name: string) {
   selector: 'app-party-form-page',
   imports: [
     ReactiveFormsModule,
-    NzButtonModule,
+    ActionButton,
     NzFormModule,
     NzInputModule,
     NzModalModule,
@@ -104,6 +106,15 @@ export class PartyFormPage {
       ? this.user.can('leasing.party.create')
       : this.actions().includes('leasing.party.update'),
   );
+  protected readonly deleting = signal(false);
+  protected readonly reason = computed(() => {
+    if (!this.party.hasValue()) return undefined;
+    const item: {
+      allowedActions: string[];
+      blockedActions?: { action: string; reason: string }[];
+    } = this.party.value();
+    return item.blockedActions?.find((entry) => entry.action === 'leasing.party.delete')?.reason;
+  });
   protected readonly canDelete = computed(
     () => this.actions().includes('leasing.party.delete') && !this.submission.outcomeUnknown(),
   );
@@ -131,10 +142,17 @@ export class PartyFormPage {
   protected readonly submission = new FormSubmission({
     record: this.id,
     form: this.form,
-    canSave: this.canSave,
+    canSave: computed(() => this.canSave() && !this.deleting()),
     idempotent: this.creation,
     applyEditable: (editable) => setEditable(this.form, editable),
   });
+  protected readonly busy = computed(() => this.deleting() || this.submission.saving());
+  protected readonly formState = {
+    saving: this.busy,
+    formErrors: this.submission.formErrors,
+    outcomeUnknown: this.submission.outcomeUnknown,
+    resend: this.submission.resend.bind(this.submission),
+  };
   protected readonly recovery = { description: recoveryText, saved: () => this.saved() };
 
   constructor() {
@@ -146,14 +164,12 @@ export class PartyFormPage {
         this.phones.push(new FormControl(number, { nonNullable: true }));
       }
       this.form.reset({ name, category, phones: this.phones.getRawValue() });
-      setEditable(
-        this.form,
-        this.canSave() && !this.submission.saving() && !this.submission.outcomeUnknown(),
-      );
+      setEditable(this.form, this.canSave() && !this.busy() && !this.submission.outcomeUnknown());
     });
   }
 
   protected save() {
+    if (this.deleting()) return;
     this.checks.save(() =>
       this.submission.send(
         () => {
@@ -169,12 +185,16 @@ export class PartyFormPage {
   }
 
   protected confirmDelete() {
-    if (!this.canDelete() || !this.party.hasValue() || this.submission.saving()) return;
+    if (!this.canDelete() || this.reason() || !this.party.hasValue() || this.busy()) return;
     const { name, id } = this.party.value();
     this.dialog.open({
       ...deletion(name),
       destructive: true,
-      request: () => this.api.deleteParty(id),
+      request: () => {
+        this.deleting.set(true);
+        setEditable(this.form, false);
+        return this.api.deleteParty(id).pipe(finalize(() => this.deleting.set(false)));
+      },
       done: () => this.back(),
     });
   }
