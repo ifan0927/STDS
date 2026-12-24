@@ -7,6 +7,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/shell/` | `app-shell` | sider, header, content padding |
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
+| `templates/record-select/` | `app-record-select` | search for and pick one record in a form |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |

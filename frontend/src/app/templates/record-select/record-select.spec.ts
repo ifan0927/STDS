@@ -159,6 +159,24 @@ describe('RecordSelect', () => {
     expect(field.label()).toBeUndefined();
   });
 
+  it('keeps a newly selected name over an older edit label when the next page omits it', () => {
+    const field = setup(true);
+    const renamed = { ...current, primary: '陳華' };
+    field.open();
+    field.key('Enter', 13);
+    expect(field.control.value).toBe(first.id);
+
+    field.search.mockReturnValueOnce(of(page(renamed)));
+    field.open();
+    field.key('Enter', 13);
+    expect(field.control.value).toBe(current.id);
+    expect(field.label()).toBe(renamed.primary);
+
+    field.open();
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual(['a', 'b']);
+    expect(field.label()).toBe(renamed.primary);
+  });
+
   it('only clears when allowed and the search input is empty', () => {
     const field = setup(true);
     field.key('Backspace', 8);
