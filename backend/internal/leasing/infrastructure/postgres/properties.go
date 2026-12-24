@@ -76,7 +76,7 @@ func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewPro
 
 	id, err := q.CreateProperty(ctx, queries.CreatePropertyParams{
 		Name: in.Name, ShortName: in.ShortName, Address: in.Address, LandlordID: in.LandlordID,
-		FacilityNote: in.FacilityNote, Note: in.Note,
+		ContactID: in.ContactID, FacilityNote: in.FacilityNote, Note: in.Note,
 	})
 	if err == nil {
 		return id, nil
@@ -90,6 +90,8 @@ func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewPro
 			return "", platform.AtField(domain.ErrPropertyNameTaken, "shortName")
 		case pgErr.Code == "23503" && pgErr.ConstraintName == "leasing_property_landlord_id_fkey":
 			return "", platform.AtField(domain.ErrPropertyPartyUnknown, "landlordId")
+		case pgErr.Code == "23503" && pgErr.ConstraintName == "leasing_property_contact_id_fkey":
+			return "", platform.AtField(domain.ErrPropertyPartyUnknown, "contactId")
 		}
 	}
 	return "", fmt.Errorf("postgres: create property: %w", err)

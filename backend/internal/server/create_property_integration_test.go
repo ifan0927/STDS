@@ -97,6 +97,7 @@ func wantPropertyNameTaken(t *testing.T, rec *httptest.ResponseRecorder) {
 
 func TestLEASE_008_PropertyNameUniqueness(t *testing.T) {
 	tx, s := propertyTestServer(t)
+	addPropertyPhone(t, tx, adminID, inactiveID)
 	if _, err := tx.Exec(t.Context(), `INSERT INTO leasing_property(name, address, landlord_id, status)
 		VALUES ('River', '一號', $1, 'managed'), ('Park', '二號', $1, 'ended')`, adminID); err != nil {
 		t.Fatal(err)
@@ -109,7 +110,7 @@ func TestLEASE_008_PropertyNameUniqueness(t *testing.T) {
 	}
 	_, rec := s.send(createProperty(asAdmin, "full-width", "Ｒｉｖｅｒ", "三號", inactiveID))
 	if rec.Code != 201 {
-		t.Fatalf("full-width name with a phoneless landlord = %d %s", rec.Code, rec.Body)
+		t.Fatalf("full-width name = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -134,6 +135,7 @@ func TestLEASE_008_ConcurrentPropertyCreation(t *testing.T) {
 			t.Fatal(err)
 		}
 		landlords = append(landlords, id)
+		addPropertyPhone(t, pool, id)
 	}
 	lock, err := pool.Begin(ctx)
 	if err != nil {

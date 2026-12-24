@@ -163,6 +163,46 @@ func (q *Queries) LockParty(ctx context.Context, id string) (string, error) {
 	return id_2, err
 }
 
+const lockPropertyParties = `-- name: LockPropertyParties :many
+SELECT id FROM leasing_party
+WHERE id = ANY($1::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockPropertyParties(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockPropertyParties, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const partyAssigned = `-- name: PartyAssigned :one
+SELECT EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE landlord_id = $1 OR contact_id = $1
+)
+`
+
+func (q *Queries) PartyAssigned(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, partyAssigned, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const partyByID = `-- name: PartyByID :one
 SELECT p.id, p.category, p.name,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph

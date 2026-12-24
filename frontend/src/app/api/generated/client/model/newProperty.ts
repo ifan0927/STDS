@@ -24,6 +24,11 @@ export interface NewProperty {
   address: string;
   /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ */
   landlordId: string;
+  /**
+   * 未指定或與房東相同時，由房東擔任聯絡人
+   * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+   */
+  contactId?: string;
   facilityNote?: PropertyNote;
   note?: PropertyNote;
 }

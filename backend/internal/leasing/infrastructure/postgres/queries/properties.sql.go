@@ -22,9 +22,9 @@ func (q *Queries) CountProperties(ctx context.Context, status string) (int64, er
 }
 
 const createProperty = `-- name: CreateProperty :one
-INSERT INTO leasing_property (name, short_name, address, landlord_id, facility_notes, notes)
-VALUES ($1, nullif($2::text, ''), $3, $4,
-        nullif($5::text, ''), nullif($6::text, ''))
+INSERT INTO leasing_property (name, short_name, address, landlord_id, contact_id, facility_notes, notes)
+VALUES ($1, nullif($2::text, ''), $3, $4, nullif($5::text, '')::uuid,
+        nullif($6::text, ''), nullif($7::text, ''))
 RETURNING id
 `
 
@@ -33,6 +33,7 @@ type CreatePropertyParams struct {
 	ShortName    string
 	Address      string
 	LandlordID   string
+	ContactID    string
 	FacilityNote string
 	Note         string
 }
@@ -43,6 +44,7 @@ func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) 
 		arg.ShortName,
 		arg.Address,
 		arg.LandlordID,
+		arg.ContactID,
 		arg.FacilityNote,
 		arg.Note,
 	)

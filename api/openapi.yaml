@@ -616,6 +616,11 @@ components:
           type: string
           format: uuid
           pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        contactId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          description: 未指定或與房東相同時，由房東擔任聯絡人
         facilityNote:
           $ref: "#/components/schemas/PropertyNote"
         note:
@@ -667,6 +672,8 @@ components:
           minLength: 1
           maxLength: 100
         landlord:
+          $ref: "#/components/schemas/PropertyParty"
+        contact:
           $ref: "#/components/schemas/PropertyParty"
         facilityNote:
           $ref: "#/components/schemas/PropertyNote"

@@ -31,6 +31,7 @@ func TestPropertyDetailsStorage(t *testing.T) {
 	} {
 		t.Run(tc.test, func(t *testing.T) {
 			tx, s := propertyTestServer(t)
+			addPropertyPhone(t, tx, adminID)
 			r := createProperty(asStaff, "storage", "河岸", "一號", adminID)
 			if tc.input != nil {
 				r = tc.input.withRequest(t, r)
@@ -60,6 +61,7 @@ func TestPropertyNameConflicts(t *testing.T) {
 	for _, status := range []string{"managed", "ended"} {
 		t.Run(status, func(t *testing.T) {
 			tx, s := propertyTestServer(t)
+			addPropertyPhone(t, tx, adminID, inactiveID)
 			_, err := tx.Exec(t.Context(), `INSERT INTO leasing_property(name, short_name, address, landlord_id, status)
 				VALUES ('River', 'Bank', '一號', $1, $2), ('Hill', 'Top', '二號', $1, $2)`, adminID, status)
 			if err != nil {
@@ -112,6 +114,7 @@ func TestLEASE_009_ConcurrentNameAndShortName(t *testing.T) {
 			t.Fatal(err)
 		}
 		landlords = append(landlords, id)
+		addPropertyPhone(t, pool, id)
 	}
 	shared := "河" + landlords[0][:8]
 	first := createProperty(asStaff, landlords[0], shared, "一號", landlords[0])
