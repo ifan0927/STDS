@@ -105,7 +105,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Missing | `—` (the format functions return it); for text, write `—` too, never an empty cell where a value is expected. An empty list of things (no roles) stays empty. |
 | Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone), `error` (failed, overdue), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
-| Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Only actions the backend allows for that row. |
+| Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Show only actions listed in the backend's `allowedActions` or `blockedActions` for that row. Use `app-action-button` with `size="small"` for actions that other records can block (ADR 0035). |
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
 | Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows. |
 
@@ -136,6 +136,16 @@ The selectable list on the left may be denser than a `small` table. Its template
 - Place one button row under the last field, left-aligned with the fields. In the left group (`nz-flex nzGap="small"`), place the primary button `儲存` first, followed by the default button `返回清單`. While saving, disable `儲存` and set `[nzLoading]`.
 - The same row uses `nzJustify="space-between"` to place optional `formActions` content such as `刪除` on the right. The page controls visibility and disabled state, including while saving, when read-only and when the outcome is unknown.
 - Read-only form (no permission to save): fields disabled, no primary button, the way back stays.
+
+### Action buttons
+
+Hide actions without permission and actions whose opposite applies in the current state.
+Keep an action blocked by other records in its usual position with the backend reason
+(see `feedback.md`). Use the default size in the right-hand `formActions` slot.
+The parent supplies the 8px gap between neighbouring buttons. Keep ng-zorro's
+disabled appearance. Reserve `disabled` for in-flight or read-only states controlled
+by the page. A backend `reason` takes precedence and keeps the tooltip available.
+An incomplete form still allows save.
 
 ### Record options
 
