@@ -14,7 +14,7 @@ import { shotRoutes } from './shot-routes';
 //   address           allowed with           logged out  not allowed
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
-//   /parties          leasing.party.list     /login      403
+//   /parties          leasing.facility.list  /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -22,7 +22,7 @@ import { shotRoutes } from './shot-routes';
 //   /users/:id/edit   platform.user.view     /login      /
 //   /                 picks the first screen: /users with platform.user.list,
 //                     then /facilities with leasing.facility.list,
-//                     then /parties with leasing.party.list,
+//                     then /parties with leasing.facility.list (facilities wins during walkthrough),
 //                     otherwise /pending; /login when logged out
 //
 // The edit page opens read-only when the person's row lacks the update
@@ -33,7 +33,8 @@ import { shotRoutes } from './shot-routes';
 const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
-const partyList = 'leasing.party.list';
+// Walkthrough: switch back to leasing.party.list when connecting to #156.
+const partyList = facilityList;
 
 const home = () => {
   const user = inject(CurrentUser);

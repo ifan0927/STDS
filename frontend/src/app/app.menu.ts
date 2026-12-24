@@ -26,7 +26,8 @@ export type MenuEntry = TopLevelLink | (MenuLink & { readonly group: GroupKey })
 /** The menu, in the order it shows. The shell shows the entries the backend allows. */
 export const menu: readonly MenuEntry[] = [
   { path: '/users', label: pageNames.users, icon: 'team', action: 'platform.user.list' },
-  { path: '/parties', label: pageNames.parties, icon: 'user', action: 'leasing.party.list' },
+  // Walkthrough: switch back to leasing.party.list when connecting to #156.
+  { path: '/parties', label: pageNames.parties, icon: 'user', action: 'leasing.facility.list' },
   {
     path: '/facilities',
     label: pageNames.facilities,

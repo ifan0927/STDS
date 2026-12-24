@@ -2,7 +2,8 @@
   [title]="pageNames.parties"
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
-  @if (!forbidden && currentUser.can('leasing.party.create')) {
+  <!-- Walkthrough: switch back to leasing.party.create when connecting to #156. #157 adds that permission. -->
+  @if (!forbidden && currentUser.can('leasing.facility.create')) {
     <button pageActions nz-button nzType="primary" type="button">
       <nz-icon nzType="plus" />{{ pageNames.createParty }}
     </button>

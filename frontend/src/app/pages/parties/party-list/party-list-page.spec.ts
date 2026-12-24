@@ -5,6 +5,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import {
+  HomeOutline,
   LogoutOutline,
   MenuFoldOutline,
   PlusOutline,
@@ -15,8 +16,8 @@ import { provideNzIcons } from 'ng-zorro-antd/icon';
 
 import { routes } from '../../../app.routes';
 
-const list = 'leasing.party.list';
-const create = 'leasing.party.create';
+const list = 'leasing.facility.list';
+const create = 'leasing.facility.create';
 
 describe('PartyListPage', () => {
   let harness: RouterTestingHarness;
@@ -29,7 +30,14 @@ describe('PartyListPage', () => {
         provideRouter(routes, withComponentInputBinding()),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideNzIcons([LogoutOutline, MenuFoldOutline, PlusOutline, TeamOutline, UserOutline]),
+        provideNzIcons([
+          HomeOutline,
+          LogoutOutline,
+          MenuFoldOutline,
+          PlusOutline,
+          TeamOutline,
+          UserOutline,
+        ]),
       ],
     });
     http = TestBed.inject(HttpTestingController);

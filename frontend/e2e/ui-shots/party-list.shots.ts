@@ -1,9 +1,9 @@
 import { adminMe, loggedIn } from './fixtures';
 import { expect, test } from './harness';
 
-const me = {
+const forbiddenMe = {
   ...adminMe,
-  allowedActions: [...adminMe.allowedActions, 'leasing.party.list', 'leasing.party.create'],
+  allowedActions: adminMe.allowedActions.filter((action) => action !== 'leasing.facility.list'),
 };
 
 const cases = [
@@ -17,7 +17,9 @@ const cases = [
 
 for (const [state, path, waitFor] of cases) {
   test(`party list ${state}`, async ({ page, api, shot }) => {
-    api(state === 'forbidden' ? loggedIn : { ...loggedIn, 'GET /api/v1/me': { json: me } });
+    api(
+      state === 'forbidden' ? { ...loggedIn, 'GET /api/v1/me': { json: forbiddenMe } } : loggedIn,
+    );
     await page.goto(path);
     if (state === 'no-match') {
       await page.getByRole('searchbox').fill('遠山');
