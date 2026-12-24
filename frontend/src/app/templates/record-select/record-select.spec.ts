@@ -1,0 +1,231 @@
+import { Component, signal, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { NzSelectComponent } from 'ng-zorro-antd/select';
+import { of, Subject } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { RecordOption, RecordResults, RecordSearch, RecordSelect } from './record-select';
+
+const first = { id: 'a', primary: '王小明', secondary: '個人・0912-345-678' };
+const second = { id: 'b', primary: '王小明', secondary: '個人・02-2345-6789' };
+const current = { id: 'c', primary: '陳小華', secondary: '個人・03-123-4567' };
+const page = (...items: RecordOption[]): RecordResults => ({ items, hasMore: false });
+
+@Component({
+  imports: [ReactiveFormsModule, RecordSelect],
+  template: `
+    <app-record-select
+      fieldId="landlord"
+      [formControl]="control"
+      [current]="existing()"
+      [allowClear]="clearable()"
+      [search]="search"
+    />
+  `,
+})
+class Host {
+  readonly control = new FormControl<string | null>(null);
+  readonly existing = signal<RecordOption | null>(null);
+  readonly clearable = signal(false);
+  readonly search = vi.fn<RecordSearch>(() => of(page(first, second)));
+  readonly field = viewChild.required(RecordSelect);
+}
+
+function setup(edit = false) {
+  vi.useFakeTimers();
+  const fixture = TestBed.createComponent(Host);
+  const host = fixture.componentInstance;
+  if (edit) {
+    host.control.setValue(current.id);
+    host.existing.set(current);
+  }
+  fixture.detectChanges();
+  const select: NzSelectComponent = fixture.debugElement.query(
+    By.directive(NzSelectComponent),
+  ).componentInstance;
+  const root: HTMLElement = fixture.nativeElement;
+  const input = root.querySelector<HTMLInputElement>('#landlord')!;
+  const render = () => fixture.detectChanges();
+  function key(key: string, keyCode: number) {
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
+    );
+    render();
+  }
+  return {
+    ...host,
+    select,
+    input,
+    render,
+    key,
+    open: () => key('ArrowDown', 40),
+    label: () => root.querySelector('.ant-select-selection-item')?.textContent?.trim(),
+    dropdown: () => document.querySelector('.ant-select-dropdown')?.textContent,
+    type(value: string) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      render();
+    },
+    tick(ms = 300) {
+      vi.advanceTimersByTime(ms);
+      render();
+    },
+  };
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe('RecordSelect', () => {
+  it('requests the first 20 immediately and caps oversized results with a hint', () => {
+    const field = setup();
+    const items = Array.from({ length: 21 }, (_, i) => ({ ...first, id: String(i) }));
+    field.search.mockReturnValue(of(page(...items)));
+    expect(field.search).not.toHaveBeenCalled();
+    field.open();
+    expect(field.search).toHaveBeenCalledExactlyOnceWith('', 20);
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual(
+      items.slice(0, 20).map((item) => item.id),
+    );
+    expect(field.dropdown()).toContain('只列出前 20 筆，請輸入更多字');
+  });
+
+  it('shows the hint for a server page with more matches', () => {
+    const field = setup();
+    field.search.mockReturnValue(of({ items: [first], hasMore: true }));
+    field.open();
+    expect(field.dropdown()).toContain('只列出前 20 筆，請輸入更多字');
+  });
+
+  it('waits for a pause and ignores older responses during and after the delay', () => {
+    const field = setup();
+    const initial = new Subject<RecordResults>();
+    const slow = new Subject<RecordResults>();
+    field.search
+      .mockReturnValueOnce(initial)
+      .mockReturnValueOnce(slow)
+      .mockReturnValueOnce(of(page(second)));
+    field.open();
+    expect(field.dropdown()).toContain('搜尋中');
+    field.type('王');
+    field.tick(200);
+    field.type('王小');
+    initial.next(page(current));
+    field.tick(299);
+    expect(field.search).toHaveBeenCalledOnce();
+    expect(field.select.listOfContainerItem).toHaveLength(0);
+    field.tick(1);
+    expect(field.search).toHaveBeenLastCalledWith('王小', 20);
+    field.type('王小明');
+    field.tick();
+    expect(field.search).toHaveBeenLastCalledWith('王小明', 20);
+    slow.next(page(first));
+    field.render();
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual([second.id]);
+  });
+
+  it('focuses, searches and selects by keyboard, keeping only the primary label', async () => {
+    const field = setup();
+    field.field().focus();
+    expect(document.activeElement).toBe(field.input);
+    field.open();
+    field.type('王');
+    field.tick();
+    await vi.advanceTimersByTimeAsync(50);
+    field.render();
+    expect(field.dropdown()).not.toContain('只列出前 20 筆');
+    expect(field.dropdown()).toContain(first.primary);
+    expect(field.dropdown()).toContain(first.secondary);
+    expect(field.dropdown()).toContain(second.secondary);
+    field.key('ArrowDown', 40);
+    field.key('Enter', 13);
+    expect(field.control.value).toBe(second.id);
+    expect(field.label()).toBe(second.primary);
+    field.search.mockReturnValue(of(page()));
+    field.open();
+    expect(field.label()).toBe(second.primary);
+    expect(field.dropdown()).toContain('沒有符合的資料');
+  });
+
+  it('keeps the edit label outside the results and resets it with the form', () => {
+    const field = setup(true);
+    expect(field.label()).toBe(current.primary);
+    field.open();
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual(['a', 'b']);
+    expect(field.label()).toBe(current.primary);
+    field.control.reset();
+    field.render();
+    expect(field.label()).toBeUndefined();
+  });
+
+  it('keeps a newly selected name over an older edit label when the next page omits it', () => {
+    const field = setup(true);
+    const renamed = { ...current, primary: '陳華' };
+    field.open();
+    field.key('Enter', 13);
+    expect(field.control.value).toBe(first.id);
+
+    field.search.mockReturnValueOnce(of(page(renamed)));
+    field.open();
+    field.key('Enter', 13);
+    expect(field.control.value).toBe(current.id);
+    expect(field.label()).toBe(renamed.primary);
+
+    field.open();
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual(['a', 'b']);
+    expect(field.label()).toBe(renamed.primary);
+  });
+
+  it('only clears when allowed and the search input is empty', () => {
+    const field = setup(true);
+    field.key('Backspace', 8);
+    expect(field.control.value).toBe(current.id);
+    field.clearable.set(true);
+    field.render();
+    field.type('王');
+    field.key('Backspace', 8);
+    expect(field.control.value).toBe(current.id);
+    field.type('');
+    field.key('Backspace', 8);
+    expect(field.control.value).toBeNull();
+    expect(field.control.dirty).toBe(true);
+    expect(field.label()).toBeUndefined();
+  });
+
+  it('retains the selection after failure and retries on input', () => {
+    const field = setup(true);
+    const request = new Subject<RecordResults>();
+    field.search.mockReturnValueOnce(request);
+    field.open();
+    request.error(new Error());
+    field.render();
+    expect(field.dropdown()).toContain('搜尋失敗，請重新輸入');
+    expect(field.control.value).toBe(current.id);
+    expect(field.label()).toBe(current.primary);
+    field.type('王');
+    field.tick();
+    expect(field.search).toHaveBeenLastCalledWith('王', 20);
+    expect(field.select.listOfContainerItem).toHaveLength(2);
+    expect(field.dropdown()).not.toContain('搜尋失敗');
+  });
+
+  it('locks the field without losing its label and allows reopening after unlock', async () => {
+    const field = setup(true);
+    field.clearable.set(true);
+    field.control.disable({ emitEvent: false });
+    field.render();
+    await vi.advanceTimersByTimeAsync(50);
+    field.render();
+    expect(field.input.disabled).toBe(true);
+    field.open();
+    field.key('Delete', 46);
+    expect(field.search).not.toHaveBeenCalled();
+    expect(field.control.value).toBe(current.id);
+    expect(field.label()).toBe(current.primary);
+    field.control.enable({ emitEvent: false });
+    field.render();
+    field.open();
+    expect(field.search).toHaveBeenCalledOnce();
+  });
+});

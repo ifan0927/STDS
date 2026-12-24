@@ -7,6 +7,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/shell/` | `app-shell` | sider, header, content padding |
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
+| `templates/record-select/` | `app-record-select` | search for and pick one record in a form |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
@@ -276,6 +277,44 @@ This edit form uses two columns.
 - The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and left-hand group of buttons. Read-only forms hide save and keep the link back with the list query parameters.
 - For an optional action on the right of the button row, put `<ng-container formActions>` after `*appFormFields` as a sibling. Inside it, use `@if (canDelete())` to show `<button nz-button nzDanger type="button">刪除</button>`. The template projects it even when read-only, saving or the outcome is unknown. The page decides when to hide or disable it.
 - `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
+
+### Search for one record
+
+Import `RecordSelect` and `ReactiveFormsModule`. Bind a `FormControl<string | null>` to
+`app-record-select`. The control holds the ID alone. For edits, pass the matching
+`RecordOption` as `current` so the label is available before the first search.
+Use the same `fieldId` as the label's `nzFor`.
+
+```ts
+readonly landlord = new FormControl<string | null>(null);
+readonly picker = viewChild.required(RecordSelect);
+readonly existing = signal<RecordOption | null>(null);
+readonly search: RecordSearch = (query, limit) => {
+  const matches = this.records.filter(item => item.primary.includes(query));
+  return of({ items: matches.slice(0, limit), hasMore: matches.length > limit });
+};
+```
+
+```html
+<nz-form-item (focusout)="checks.blur('landlord')">
+  <nz-form-label nzFor="landlord" nzRequired>房東</nz-form-label>
+  <nz-form-control [nzErrorTip]="errors">
+    <app-record-select fieldId="landlord" [formControl]="landlord"
+      [current]="existing()" [search]="search" />
+  </nz-form-control>
+</nz-form-item>
+```
+
+For a walkthrough, supply fixed `records` with `id`, `primary` and `secondary` strings.
+For live data, return the generated client's observable mapped to the same
+`{ items, hasMore }` shape. Include category and phone in the secondary line
+to distinguish customers with identical names. Opening requests 20 records with an empty query.
+Typing cancels the previous request and waits 300 ms before searching again.
+
+Call `this.picker().focus()` from the contract check's focus callback. Disable the
+control through `FormSubmission` for read-only, saving and unknown outcomes.
+For optional fields set `[allowClear]="true"`. With an empty search box, Backspace
+or Delete clears the ID to `null`. Use arrow keys and Enter to select.
 
 ### Repeatable rows
 
