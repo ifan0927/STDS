@@ -137,7 +137,12 @@ describe('RepeatableRows', () => {
 
   it('uses native buttons with tabIndex zero and focuses the successor or add, down to zero', () => {
     const page = setup(['1', '2']);
-    for (const button of page.buttons()) {
+    const actions = page.root.querySelectorAll<HTMLElement>('.actions > *');
+    const add = Array.from(actions).filter((element) => element.textContent.trim() === '新增電話');
+    const remove = page.root.querySelectorAll<HTMLElement>('[aria-label^="移除第"]');
+    expect(add).toHaveLength(1);
+    expect(remove).toHaveLength(2);
+    for (const button of [...add, ...remove]) {
       expect(button).toBeInstanceOf(HTMLButtonElement);
       expect(button.tabIndex).toBe(0);
     }

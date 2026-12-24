@@ -304,7 +304,11 @@ readonly checks = contractChecks(
 
 For an edit form, rebuild the controls to match the incoming record before
 resetting values. `FormArray.reset` alone never adds or removes controls.
-Reapply the current lock to the new controls before the user can edit them.
+Keep the page's locking rules in one method, including any field-specific
+locks. Pass `applyEditable: (editable) => this.applyEditable(editable)` to
+`FormSubmission`. After rebuilding the rows, call the same page method with
+the current permission and submission state so the new controls inherit
+those locks.
 
 ```ts
 this.checks.reset();
@@ -312,13 +316,15 @@ const phones = record.phones ?? [];
 this.phones.clear();
 this.phones.push(phones.map(() => this.phones.createRow()));
 this.form.reset({ phones });
-setEditable(this.form, editable);
+this.applyEditable(
+  this.canSave() && !this.submission.saving() && !this.submission.outcomeUnknown(),
+);
 ```
 
 Use the generated request schema. In a mixed form, route focus by field name
 and pass the visible index to the matching list. Supply one focusable field
 per row. The template owns error tips, the visible row limit and focus after edits.
-Use `setEditable(this.form, editable)` in `FormSubmission.applyEditable`.
+Use `setEditable(this.phones, editable)` inside the page method for the list.
 Inside `checks.save`, build the body with `phones: this.phones.requestValues()`
 in the request callback. This records which controls were sent so indexed
 server errors reach the right rows. Keep the same body for a resend.
