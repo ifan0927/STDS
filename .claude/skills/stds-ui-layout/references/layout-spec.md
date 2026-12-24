@@ -153,6 +153,9 @@ An incomplete form still allows save.
 the field is empty and keep the search icon on the right. Place optional page
 content on a separate line below `沒有符合的資料` only for a completed search
 with no matches. Hide it during loading, on failure and when results exist.
+When the tab becomes visible again, immediately repeat the search only if the
+dropdown is open. Keep it open and preserve the input and selection. An empty
+query requests the first 20 records.
 
 Stack the primary and secondary text on two
 left-aligned lines in each option (54px virtual scroll item). Truncate each line

@@ -290,7 +290,8 @@ content inside the component. It appears below `沒有符合的資料` only afte
 successful search with no matches. The component keeps the selected ID when
 a user clicks the link. Open the link in a new tab with `target="_blank"` as
 shown below because navigating away in the same tab leaves the form and
-discards unsaved input.
+discards unsaved input. When the user returns, the open dropdown immediately
+repeats the current search so a new matching record appears.
 
 ```ts
 readonly landlord = new FormControl<string | null>(null);

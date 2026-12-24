@@ -72,6 +72,15 @@ function setup(edit = false) {
     link: () => document.querySelector<HTMLAnchorElement>('.ant-select-dropdown a'),
     label: () => root.querySelector('.ant-select-selection-item')?.textContent?.trim(),
     dropdown: () => document.querySelector('.ant-select-dropdown')?.textContent,
+    visibility(state: DocumentVisibilityState) {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        render();
+      } finally {
+        visibility.mockRestore();
+      }
+    },
     type(value: string) {
       input.value = value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -171,6 +180,74 @@ describe('RecordSelect', () => {
     field.search.mockReturnValue(of({ items: [first], hasMore: true }));
     field.open();
     expect(field.dropdown()).toContain('只列出前 20 筆，請輸入更多字');
+  });
+
+  it('refreshes the open search immediately on return without changing the input or ID', async () => {
+    const field = setup(true);
+    field.search.mockReturnValue(of(page()));
+    field.open();
+    // jsdom lacks the scrollTo method used by the empty virtual viewport on open.
+    document.querySelector<HTMLElement>('cdk-virtual-scroll-viewport')!.scrollTo = vi.fn();
+    await vi.advanceTimersByTimeAsync(50);
+    field.render();
+    field.type('王');
+    field.tick();
+    expect(field.dropdown()).toContain('沒有符合的資料');
+    expect(field.input.value).toBe('王');
+    field.search.mockClear();
+    field.search.mockReturnValue(of(page(first)));
+
+    field.visibility('hidden');
+    expect(field.search).not.toHaveBeenCalled();
+    field.visibility('visible');
+    expect(field.search).toHaveBeenCalledExactlyOnceWith('王', 20);
+    await vi.advanceTimersByTimeAsync(300);
+    field.render();
+    expect(field.search).toHaveBeenCalledOnce();
+    expect(field.select.nzOpen).toBe(true);
+    expect(field.input.value).toBe('王');
+    expect(field.control.value).toBe(current.id);
+    expect(field.dropdown()).toContain(first.secondary);
+  });
+
+  it('refreshes an empty query on return only while open', () => {
+    const field = setup();
+    field.open();
+    field.search.mockClear();
+    field.visibility('hidden');
+    field.visibility('visible');
+    expect(field.search).toHaveBeenCalledExactlyOnceWith('', 20);
+
+    field.key('Escape', 27);
+    field.search.mockClear();
+    field.visibility('hidden');
+    field.visibility('visible');
+    expect(field.search).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the latest result across typing and tab returns', () => {
+    const field = setup();
+    const initial = new Subject<RecordResults>();
+    const refresh = new Subject<RecordResults>();
+    field.search.mockReturnValueOnce(initial).mockReturnValueOnce(of(page(first)));
+    field.open();
+    field.type('王');
+    field.visibility('hidden');
+    field.visibility('visible');
+    expect(field.search).toHaveBeenLastCalledWith('王', 20);
+    initial.next(page(current));
+    field.tick();
+    expect(field.search).toHaveBeenCalledTimes(2);
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual([first.id]);
+
+    field.search.mockReturnValueOnce(refresh).mockReturnValueOnce(of(page(second)));
+    field.visibility('hidden');
+    field.visibility('visible');
+    field.type('王小');
+    field.tick();
+    refresh.next(page(first));
+    field.render();
+    expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual([second.id]);
   });
 
   it('waits for a pause and ignores older responses during and after the delay', () => {
