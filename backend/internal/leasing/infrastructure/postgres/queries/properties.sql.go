@@ -113,6 +113,17 @@ func (q *Queries) ListProperties(ctx context.Context, arg ListPropertiesParams) 
 	return items, nil
 }
 
+const lockProperty = `-- name: LockProperty :one
+SELECT id FROM leasing_property WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockProperty(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockProperty, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockPropertyNames = `-- name: LockPropertyNames :exec
 SELECT pg_advisory_xact_lock(2, 1)
 `
@@ -183,14 +194,17 @@ func (q *Queries) PropertyByID(ctx context.Context, id string) (PropertyByIDRow,
 const propertyNameConflicts = `-- name: PropertyNameConflicts :one
 SELECT EXISTS (
     SELECT 1 FROM leasing_property
-    WHERE lower(name) = lower($1::text) OR lower(short_name) = lower($1)
+    WHERE id IS DISTINCT FROM nullif($1::text, '')::uuid
+      AND (lower(name) = lower($2::text) OR lower(short_name) = lower($2))
 ) AS name_taken, EXISTS (
     SELECT 1 FROM leasing_property
-    WHERE lower(name) = lower($2::text) OR lower(short_name) = lower($2)
+    WHERE id IS DISTINCT FROM nullif($1::text, '')::uuid
+      AND (lower(name) = lower($3::text) OR lower(short_name) = lower($3))
 ) AS short_name_taken
 `
 
 type PropertyNameConflictsParams struct {
+	ExcludeID string
 	Name      string
 	ShortName string
 }
@@ -202,8 +216,41 @@ type PropertyNameConflictsRow struct {
 
 // Read in a separate statement after acquiring the lock for a fresh snapshot.
 func (q *Queries) PropertyNameConflicts(ctx context.Context, arg PropertyNameConflictsParams) (PropertyNameConflictsRow, error) {
-	row := q.db.QueryRow(ctx, propertyNameConflicts, arg.Name, arg.ShortName)
+	row := q.db.QueryRow(ctx, propertyNameConflicts, arg.ExcludeID, arg.Name, arg.ShortName)
 	var i PropertyNameConflictsRow
 	err := row.Scan(&i.NameTaken, &i.ShortNameTaken)
 	return i, err
+}
+
+const updateProperty = `-- name: UpdateProperty :exec
+UPDATE leasing_property
+SET name = $1, short_name = nullif($2::text, ''), address = $3,
+    landlord_id = $4, contact_id = nullif($5::text, '')::uuid,
+    facility_notes = nullif($6::text, ''), notes = nullif($7::text, '')
+WHERE id = $8
+`
+
+type UpdatePropertyParams struct {
+	Name         string
+	ShortName    string
+	Address      string
+	LandlordID   string
+	ContactID    string
+	FacilityNote string
+	Note         string
+	ID           string
+}
+
+func (q *Queries) UpdateProperty(ctx context.Context, arg UpdatePropertyParams) error {
+	_, err := q.db.Exec(ctx, updateProperty,
+		arg.Name,
+		arg.ShortName,
+		arg.Address,
+		arg.LandlordID,
+		arg.ContactID,
+		arg.FacilityNote,
+		arg.Note,
+		arg.ID,
+	)
+	return err
 }

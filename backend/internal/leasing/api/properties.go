@@ -48,13 +48,7 @@ func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePr
 	if err != nil {
 		return nil, err
 	}
-	in := application.NewProperty{
-		Name: req.Body.Name, Address: req.Body.Address, LandlordID: req.Body.LandlordId.String(),
-		ShortName: valueOr(req.Body.ShortName, ""), FacilityNote: valueOr(req.Body.FacilityNote, ""), Note: valueOr(req.Body.Note, ""),
-	}
-	if req.Body.ContactId != nil {
-		in.ContactID = req.Body.ContactId.String()
-	}
+	in := propertyInput(*req.Body)
 	row, err := h.App.CreateProperty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
@@ -80,6 +74,34 @@ func (h LeasingHandlers) GetProperty(ctx context.Context, req apigen.GetProperty
 		return nil, err
 	}
 	return apigen.GetProperty200JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) UpdateProperty(ctx context.Context, req apigen.UpdatePropertyRequestObject) (apigen.UpdatePropertyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.PropertyUpdate{ID: req.Id.String(), NewProperty: propertyInput(*req.Body)}
+	row, err := h.App.UpdateProperty.Execute(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := toProperty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.UpdateProperty200JSONResponse(item), nil
+}
+
+func propertyInput(body apigen.NewProperty) application.NewProperty {
+	in := application.NewProperty{
+		Name: body.Name, Address: body.Address, LandlordID: body.LandlordId.String(),
+		ShortName: valueOr(body.ShortName, ""), FacilityNote: valueOr(body.FacilityNote, ""), Note: valueOr(body.Note, ""),
+	}
+	if body.ContactId != nil {
+		in.ContactID = body.ContactId.String()
+	}
+	return in
 }
 
 func toProperty(row application.Property) (apigen.Property, error) {

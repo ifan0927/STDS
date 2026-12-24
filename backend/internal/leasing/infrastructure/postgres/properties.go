@@ -79,21 +79,60 @@ func (s PropertyStore) PropertyByID(ctx context.Context, id string) (application
 	return item, nil
 }
 
+func (s PropertyStore) LockPropertyByID(ctx context.Context, id string) (application.Property, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	if _, err := q.LockProperty(ctx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return application.Property{}, platform.New(domain.ErrPropertyNotFound)
+		}
+		return application.Property{}, fmt.Errorf("postgres: lock property: %w", err)
+	}
+	return s.PropertyByID(ctx, id)
+}
+
 func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewProperty) (string, error) {
+	q, err := s.lockAndCheckNames(ctx, "", in.Name, in.ShortName)
+	if err != nil {
+		return "", err
+	}
+	id, err := q.CreateProperty(ctx, queries.CreatePropertyParams{
+		Name: in.Name, ShortName: in.ShortName, Address: in.Address, LandlordID: in.LandlordID,
+		ContactID: in.ContactID, FacilityNote: in.FacilityNote, Note: in.Note,
+	})
+	return id, propertyWriteError(err)
+}
+
+func (s PropertyStore) UpdateProperty(ctx context.Context, item application.Property) error {
+	q, err := s.lockAndCheckNames(ctx, item.ID, item.Name, item.ShortName)
+	if err != nil {
+		return err
+	}
+	var contactID string
+	if item.Contact != nil {
+		contactID = item.Contact.ID
+	}
+	err = q.UpdateProperty(ctx, queries.UpdatePropertyParams{
+		ID: item.ID, Name: item.Name, ShortName: item.ShortName, Address: item.Address,
+		LandlordID: item.Landlord.ID, ContactID: contactID, FacilityNote: item.FacilityNote, Note: item.Note,
+	})
+	return propertyWriteError(err)
+}
+
+func (s PropertyStore) lockAndCheckNames(ctx context.Context, excludeID, name, shortName string) (*queries.Queries, error) {
 	// A pool connection would release the transaction-level lock before the check.
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
 	if !ok {
-		return "", errors.New("postgres: property insert outside a transaction")
+		return nil, errors.New("postgres: property write outside a transaction")
 	}
 	q := queries.New(tx)
 	if err := q.LockPropertyNames(ctx); err != nil {
-		return "", fmt.Errorf("postgres: lock property names: %w", err)
+		return nil, fmt.Errorf("postgres: lock property names: %w", err)
 	}
 	conflicts, err := q.PropertyNameConflicts(ctx, queries.PropertyNameConflictsParams{
-		Name: in.Name, ShortName: in.ShortName,
+		ExcludeID: excludeID, Name: name, ShortName: shortName,
 	})
 	if err != nil {
-		return "", fmt.Errorf("postgres: check property names: %w", err)
+		return nil, fmt.Errorf("postgres: check property names: %w", err)
 	}
 	var errs platform.Errors
 	if conflicts.NameTaken {
@@ -103,28 +142,27 @@ func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewPro
 		errs = append(errs, platform.AtField(domain.ErrPropertyNameTaken, "shortName"))
 	}
 	if len(errs) > 0 {
-		return "", errs
+		return nil, errs
 	}
+	return q, nil
+}
 
-	id, err := q.CreateProperty(ctx, queries.CreatePropertyParams{
-		Name: in.Name, ShortName: in.ShortName, Address: in.Address, LandlordID: in.LandlordID,
-		ContactID: in.ContactID, FacilityNote: in.FacilityNote, Note: in.Note,
-	})
+func propertyWriteError(err error) error {
 	if err == nil {
-		return id, nil
+		return nil
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch {
 		case pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_property_lower_name_key":
-			return "", platform.AtField(domain.ErrPropertyNameTaken, "name")
+			return platform.AtField(domain.ErrPropertyNameTaken, "name")
 		case pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_property_lower_short_name_key":
-			return "", platform.AtField(domain.ErrPropertyNameTaken, "shortName")
+			return platform.AtField(domain.ErrPropertyNameTaken, "shortName")
 		case pgErr.Code == "23503" && pgErr.ConstraintName == "leasing_property_landlord_id_fkey":
-			return "", platform.AtField(domain.ErrPropertyPartyUnknown, "landlordId")
+			return platform.AtField(domain.ErrPropertyPartyUnknown, "landlordId")
 		case pgErr.Code == "23503" && pgErr.ConstraintName == "leasing_property_contact_id_fkey":
-			return "", platform.AtField(domain.ErrPropertyPartyUnknown, "contactId")
+			return platform.AtField(domain.ErrPropertyPartyUnknown, "contactId")
 		}
 	}
-	return "", fmt.Errorf("postgres: create property: %w", err)
+	return fmt.Errorf("postgres: write property: %w", err)
 }

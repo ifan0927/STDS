@@ -89,6 +89,18 @@ export const GetPropertyParams = zod.object({
 export const GetPropertyResponse = Property;
 
 /**
+ * 省略的選填欄位會清空。已結束代管的物業也能修改，代管狀態不變。
+ * @summary 整筆取代租賃物業可編輯的欄位
+ */
+export const UpdatePropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const UpdatePropertyBody = NewProperty;
+
+export const UpdatePropertyResponse = Property;
+
+/**
  * @summary 租賃客戶清單
  */
 export const listPartiesQueryPageDefault = 1;
