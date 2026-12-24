@@ -346,6 +346,8 @@ for (const source of [
   sample(page, source, source, syntax, 'Use contractChecks');
 }
 for (const attribute of [
+  'max="5"',
+  '[max]="limit"',
   'required',
   '[pattern]="rule"',
   'maxlength="100"',
@@ -353,6 +355,16 @@ for (const attribute of [
   '[maxLength]="100"',
 ]) {
   sample(html, attribute, `<input ${attribute} />`, layout, 'Use contractChecks');
+}
+
+for (const attribute of ['required', '[min]="1"', 'maxlength="5"', '[attr.max]="limit"']) {
+  sample(
+    html,
+    `repeatable rows with ${attribute}`,
+    `<app-repeatable-rows [max]="5" ${attribute} />`,
+    layout,
+    'Use contractChecks',
+  );
 }
 
 for (const source of [
@@ -391,6 +403,8 @@ for (const [filePath, source] of [
   [page, 'export const result = !this.result.value().items.length;'],
   [page, 'new FormControl([], { nonNullable: true });'],
   [page, 'fb.group({ email: [""] }, { updateOn: "blur" });'],
+  [html, '<app-repeatable-rows [max]="5" />'],
+  [html, '<app-repeatable-rows max="5" />'],
   [html, '<input [attr.maxLength]="emailMax" />'],
   [html, '<input [attr.maxlength]="emailMax" />'],
   [spec, "import { generatedSchemas } from './core/contract-checks'; inject(generatedSchemas);"],

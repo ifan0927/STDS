@@ -12,12 +12,15 @@ import type { Observable } from 'rxjs';
 import type {
   ChangedFacilityResponse,
   CreateFacilityHeaders,
+  CreatePartyHeaders,
   Facility,
   FacilityList,
   FacilityRename,
   ListFacilitiesParams,
   ListPartiesParams,
   NewFacility,
+  NewParty,
+  Party,
   PartyList,
 } from '../model';
 
@@ -189,6 +192,239 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
       params: filteredParams,
+    });
+  }
+  /**
+   * @summary 新增租賃客戶
+   */
+  createParty<TData = Party>(
+    newParty: NewParty,
+    headers: CreatePartyHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  createParty<TData = Party>(
+    newParty: NewParty,
+    headers: CreatePartyHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  createParty<TData = Party>(
+    newParty: NewParty,
+    headers: CreatePartyHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  createParty<TData = Party>(
+    newParty: NewParty,
+    headers: CreatePartyHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/parties`, newParty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/parties`, newParty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/parties`, newParty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      headers:
+        options?.headers instanceof HttpHeaders
+          ? Object.entries(
+              Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+            ).reduce(
+              (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+              options.headers,
+            )
+          : {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+              ...options?.headers,
+            },
+    });
+  }
+  /**
+   * @summary 查看單筆租賃客戶
+   */
+  getParty<TData = Party>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  getParty<TData = Party>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getParty<TData = Party>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getParty<TData = Party>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/parties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 整筆取代租賃客戶的類別、名稱與電話清單
+   */
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.put<TData>(`/api/v1/parties/${id}`, newParty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.put<TData>(`/api/v1/parties/${id}`, newParty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.put<TData>(`/api/v1/parties/${id}`, newParty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+   * @summary 刪除租賃客戶與全部電話
+   */
+  deleteParty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  deleteParty<TData = void>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deleteParty<TData = void>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deleteParty<TData = void>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.delete<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.delete<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.delete<TData>(`/api/v1/parties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
     });
   }
   /**
@@ -478,6 +714,10 @@ export class LeasingService {
 }
 
 export type ListPartiesClientResult = NonNullable<PartyList>;
+export type CreatePartyClientResult = NonNullable<Party>;
+export type GetPartyClientResult = NonNullable<Party>;
+export type UpdatePartyClientResult = NonNullable<Party>;
+export type DeletePartyClientResult = NonNullable<void>;
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
 export type RenameFacilityClientResult = NonNullable<ChangedFacilityResponse>;

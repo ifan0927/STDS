@@ -199,6 +199,72 @@ paths:
                 $ref: "#/components/schemas/PartyList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createParty
+      tags: [leasing]
+      summary: 新增租賃客戶
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewParty"
+      responses:
+        "201":
+          description: 新增的租賃客戶，以相同冪等鍵重送時回傳同一筆
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Party"
+        default:
+          $ref: "#/components/responses/Problem"
+  /parties/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PartyId"
+    get:
+      operationId: getParty
+      tags: [leasing]
+      summary: 查看單筆租賃客戶
+      responses:
+        "200":
+          description: 租賃客戶與依輸入順序排列的全部電話
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Party"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateParty
+      tags: [leasing]
+      summary: 整筆取代租賃客戶的類別、名稱與電話清單
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewParty"
+      responses:
+        "200":
+          description: 修改後的租賃客戶
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Party"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteParty
+      tags: [leasing]
+      summary: 刪除租賃客戶與全部電話
+      description: 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+      responses:
+        "204":
+          description: 客戶與電話已刪除
+        default:
+          $ref: "#/components/responses/Problem"
   /facilities:
     get:
       operationId: listFacilities
@@ -345,6 +411,14 @@ components:
       schema:
         type: string
         format: uuid
+    PartyId:
+      name: id
+      in: path
+      required: true
+      description: 租賃客戶識別碼
+      schema:
+        type: string
+        format: uuid
     FacilityId:
       name: id
       in: path
@@ -463,6 +537,31 @@ components:
       type: string
       enum: [person, company]
       description: 個人、公司
+    NewParty:
+      type: object
+      additionalProperties: false
+      required: [category, name, phones]
+      properties:
+        category:
+          $ref: "#/components/schemas/PartyCategory"
+        name:
+          type: string
+          minLength: 1
+          # As for FacilityName, allow padding around the normalized limit.
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,49}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 50 字，允許同名
+        phones:
+          type: array
+          description: 依輸入順序儲存，允許重複，沒有電話時送空陣列
+          maxItems: 5
+          items:
+            type: string
+            description: 去掉首尾的一般空格與全形空格後最多 20 字，只能用數字、連字號與井字號，至少要有一個數字
+            allOf:
+              - type: string
+                pattern: '^[ \u3000]*[0-9#-]{1,20}[ \u3000]*$'
+              - type: string
+                pattern: '[0-9]'
     Party:
       type: object
       additionalProperties: false
@@ -483,6 +582,7 @@ components:
           maxItems: 5
           items:
             type: string
+            maxLength: 20
             pattern: '^[0-9#-]{1,20}$'
         allowedActions:
           type: array

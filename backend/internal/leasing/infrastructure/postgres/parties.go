@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/leasing/infrastructure/postgres/queries"
+	platform "stds/backend/internal/platform/domain"
 	"stds/backend/internal/platform/infrastructure/postgres"
 )
 
@@ -39,4 +41,82 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 		page.Items[i] = application.Party{ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones}
 	}
 	return page, nil
+}
+
+func (s PartyStore) CreateParty(ctx context.Context, category domain.PartyCategory, name string, phones []string) (string, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	id, err := q.CreateParty(ctx, queries.CreatePartyParams{Category: string(category), Name: name})
+	if err != nil {
+		return "", fmt.Errorf("postgres: create party: %w", err)
+	}
+	if err := insertPartyPhones(ctx, q, id, phones); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func insertPartyPhones(ctx context.Context, q *queries.Queries, id string, phones []string) error {
+	for i, number := range phones {
+		err := q.CreatePartyPhone(ctx, queries.CreatePartyPhoneParams{
+			PartyID: id, Position: int16(i + 1), Number: number,
+		})
+		if err != nil {
+			return fmt.Errorf("postgres: create party phone: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	row, err := q.PartyByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return application.Party{}, platform.New(domain.ErrPartyNotFound)
+	}
+	if err != nil {
+		return application.Party{}, fmt.Errorf("postgres: read party: %w", err)
+	}
+	category := domain.PartyCategory(row.Category)
+	if !category.Known() {
+		return application.Party{}, errors.New("postgres: unknown party category")
+	}
+	return application.Party{ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones}, nil
+}
+
+func (s PartyStore) LockPartyByID(ctx context.Context, id string) (application.Party, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	if _, err := q.LockParty(ctx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return application.Party{}, platform.New(domain.ErrPartyNotFound)
+		}
+		return application.Party{}, fmt.Errorf("postgres: lock party: %w", err)
+	}
+	// Read the phones in a fresh snapshot after any preceding writer commits.
+	return s.PartyByID(ctx, id)
+}
+
+func (s PartyStore) UpdateParty(ctx context.Context, item application.Party) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	err := q.UpdateParty(ctx, queries.UpdatePartyParams{
+		ID: item.ID, Category: string(item.Category), Name: item.Name,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: update party: %w", err)
+	}
+	if err := q.DeletePartyPhones(ctx, item.ID); err != nil {
+		return fmt.Errorf("postgres: delete party phones: %w", err)
+	}
+	return insertPartyPhones(ctx, q, item.ID, item.Phones)
+}
+
+func (s PartyStore) DeleteParty(ctx context.Context, id string) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	n, err := q.DeleteParty(ctx, id)
+	if err != nil {
+		return fmt.Errorf("postgres: delete party: %w", err)
+	}
+	if n == 0 {
+		return platform.New(domain.ErrPartyNotFound)
+	}
+	return nil
 }

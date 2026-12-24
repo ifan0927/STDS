@@ -132,6 +132,38 @@ func contractCases() []contractCase {
 		{name: "parties long query", req: contractRequest{method: "GET", path: "/parties?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "parties NUL", req: contractRequest{method: "GET", path: "/parties?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
+		// createParty
+		{name: "LEASE-004 create party leasing", req: createParty(asStaff, "k", partyBody), status: 201, sendTwice: true},
+		{name: "LEASE-005 create party admin", req: createParty(asAdmin, "k", `{"category":"company","name":"三和","phones":["02-123#4"]}`), status: 201},
+		{name: "LEASE-004 create party scrivener", req: createParty(activeID+":scrivener_staff", "k", partyBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 create party no role", req: createParty(pendingID+":", "k", partyBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 party missing key", req: createParty(asStaff, "", partyBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-004 party invalid key", req: createParty(asStaff, "a b", partyBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-004 party missing category", req: createParty(asStaff, "k", `{"name":"王明","phones":[]}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-004 party invalid category", req: createParty(asStaff, "k", `{"category":"other","name":"王明","phones":[]}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-004 party missing name", req: createParty(asStaff, "k", `{"category":"person","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-004 party blank name", req: createParty(asStaff, "k", `{"category":"person","name":" 　 ","phones":[]}`), status: 422, code: "leasing.party_name_required", field: "name"},
+		{name: "LEASE-004 party long name", req: createParty(asStaff, "k", `{"category":"person","name":"`+strings.Repeat("名", 51)+`","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
+
+		// getParty and updateParty
+		{name: "LEASE-004 view party leasing", req: viewParty(asStaff, activeID), status: 200, check: wantPartyActions(asStaff)},
+		{name: "LEASE-004 view party admin", req: viewParty(asAdmin, activeID), status: 200, check: wantPartyActions(asAdmin)},
+		{name: "LEASE-004 view party scrivener", req: viewParty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 view party no role", req: viewParty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 view party malformed ID", req: viewParty(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
+		{name: "LEASE-004 update party leasing", req: updateParty(asStaff, activeID, partyBody), status: 200, check: wantPartyActions(asStaff)},
+		{name: "LEASE-004 update party admin", req: updateParty(asAdmin, activeID, partyBody), status: 200, check: wantPartyActions(asAdmin)},
+		{name: "LEASE-004 update party scrivener", req: updateParty(activeID+":scrivener_staff", activeID, partyBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 update party no role", req: updateParty(pendingID+":", activeID, partyBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 update party malformed ID", req: updateParty(asStaff, "bad", partyBody), status: 422, code: "platform.invalid_request", field: "id"},
+
+		// deleteParty
+		{name: "LEASE-007 delete party admin", req: deleteParty(asAdmin, activeID), status: 204, check: wantEmptyDelete},
+		{name: "LEASE-007 delete party leasing", req: deleteParty(asStaff, activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-007 delete party scrivener", req: deleteParty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-007 delete party no role", req: deleteParty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-007 delete party malformed ID", req: deleteParty(asAdmin, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
+
 		// listFacilities
 		{name: "facilities admin", req: contractRequest{method: "GET", path: "/facilities", actor: asAdmin}, status: 200},
 		{name: "facilities leasing", req: contractRequest{method: "GET", path: "/facilities", actor: asStaff}, status: 200},

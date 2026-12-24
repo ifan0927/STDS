@@ -15,6 +15,7 @@ export interface Party {
   /**
    * 依輸入順序排列的全部電話
    * @maxItems 5
+   * @items.maxLength 20
    * @items.pattern ^[0-9#-]{1,20}$
    */
   phones: string[];

@@ -11,6 +11,8 @@ import {
   FacilityRename,
   FacilityStatus,
   NewFacility,
+  NewParty,
+  Party,
   PartyCategory,
   PartyList,
 } from '../stdsApi.schemas.zod';
@@ -57,6 +59,59 @@ export const ListPartiesQueryParams = zod.object({
 });
 
 export const ListPartiesResponse = PartyList;
+
+/**
+ * @summary 新增租賃客戶
+ */
+export const createPartyHeaderIdempotencyKeyMin = 1;
+export const createPartyHeaderIdempotencyKeyMax = 200;
+
+export const createPartyHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreatePartyHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createPartyHeaderIdempotencyKeyMin)
+    .max(createPartyHeaderIdempotencyKeyMax)
+    .regex(createPartyHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const CreatePartyBody = NewParty;
+
+export const CreatePartyResponse = Party;
+
+/**
+ * @summary 查看單筆租賃客戶
+ */
+export const GetPartyParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const GetPartyResponse = Party;
+
+/**
+ * @summary 整筆取代租賃客戶的類別、名稱與電話清單
+ */
+export const UpdatePartyParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const UpdatePartyBody = NewParty;
+
+export const UpdatePartyResponse = Party;
+
+/**
+ * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+ * @summary 刪除租賃客戶與全部電話
+ */
+export const DeletePartyParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const DeletePartyResponse = zod.void();
 
 /**
  * @summary 設施清單

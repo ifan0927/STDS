@@ -28,14 +28,86 @@ func (h LeasingHandlers) ListParties(ctx context.Context, req apigen.ListParties
 		Items: make([]apigen.Party, len(page.Items)), Total: page.Total, Page: f.Page, PageSize: f.PageSize,
 	}
 	for i, row := range page.Items {
-		item := &out.Items[i]
-		if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
-			return nil, fmt.Errorf("api: invalid party ID: %w", err)
+		if out.Items[i], err = toParty(row); err != nil {
+			return nil, err
 		}
-		item.Name = row.Name
-		item.Category = apigen.PartyCategory(row.Category)
-		item.Phones = row.Phones
-		item.AllowedActions = row.AllowedActions
 	}
 	return out, nil
+}
+
+func (h LeasingHandlers) CreateParty(ctx context.Context, req apigen.CreatePartyRequestObject) (apigen.CreatePartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := partyInput(*req.Body)
+	row, err := h.App.CreateParty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := toParty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.CreateParty201JSONResponse(item), nil
+}
+
+func partyInput(body apigen.NewParty) application.NewParty {
+	return application.NewParty{Category: string(body.Category), Name: body.Name, Phones: body.Phones}
+}
+
+func (h LeasingHandlers) GetParty(ctx context.Context, req apigen.GetPartyRequestObject) (apigen.GetPartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := h.App.ViewParty.Execute(ctx, actor, req.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	item, err := toParty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetParty200JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) UpdateParty(ctx context.Context, req apigen.UpdatePartyRequestObject) (apigen.UpdatePartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.PartyUpdate{ID: req.Id.String(), NewParty: partyInput(*req.Body)}
+	row, err := h.App.UpdateParty.Execute(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := toParty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.UpdateParty200JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) DeleteParty(ctx context.Context, req apigen.DeletePartyRequestObject) (apigen.DeletePartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := h.App.DeleteParty.Execute(ctx, actor, req.Id.String()); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteParty204Response{}, nil
+}
+
+func toParty(row application.Party) (apigen.Party, error) {
+	var item apigen.Party
+	if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
+		return item, fmt.Errorf("api: invalid party ID: %w", err)
+	}
+	item.Name = row.Name
+	item.Category = apigen.PartyCategory(row.Category)
+	item.Phones = row.Phones
+	item.AllowedActions = row.AllowedActions
+	return item, nil
 }
