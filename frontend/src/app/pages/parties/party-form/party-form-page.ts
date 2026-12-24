@@ -6,7 +6,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
-import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -15,11 +15,10 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
-import {
-  Party,
-  partyPhonesMax,
-  partyNameMax,
-} from '../../../api/generated/zod/stdsApi.schemas.zod';
+import { LeasingService } from '../../../api/generated/client';
+import { GetPartyParams } from '../../../api/generated/zod/leasing/leasing.zod';
+import { checkedPathParam } from '../../../core/path-param';
+import { NewParty, newPartyPhonesMax } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import { CurrentUser } from '../../../core/current-user';
 import { fillOncePerRecord } from '../../../core/fill-once-per-record';
@@ -35,7 +34,17 @@ import { FormFields, FormPage } from '../../../templates/form-page/form-page-fra
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { RepeatableRows } from '../../../templates/repeatable-rows/repeatable-rows';
-import { Details, PartyWalkthrough } from '../party-walkthrough';
+
+const invalidAddress = { title: '找不到此客戶', description: '網址中的客戶識別碼不正確。' };
+// Only domain.ValidateNewParty refusals establish that a retry did not create a party.
+const refusals = [
+  'leasing.party_name_required',
+  'leasing.party_name_invalid',
+  'leasing.party_name_too_long',
+  'leasing.party_phones_too_many',
+  'leasing.party_phone_invalid',
+  'leasing.party_phone_too_long',
+];
 
 const labels = { category: '類別', name: '名稱', phones: '電話' };
 const recoveryText = '客戶可能已新增。請以相同內容重新送出，或回到清單確認。';
@@ -70,31 +79,39 @@ function deletion(name: string) {
 export class PartyFormPage {
   protected readonly pageNames = pageNames;
   protected readonly labels = labels;
-  protected readonly max = partyPhonesMax;
-  protected readonly nameMax = partyNameMax;
+  protected readonly max = newPartyPhonesMax;
   protected readonly serverErrors = serverErrors;
-  private readonly api = inject(PartyWalkthrough);
+  private readonly api = inject(LeasingService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly message = inject(NzMessageService);
   private readonly user = inject(CurrentUser);
   private readonly dialog = inject(ConfirmDialog);
-  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly param = checkedPathParam('id', GetPartyParams.shape.id);
+  protected readonly isNew = computed(() => this.param().status === 'absent');
   private readonly forbidden = this.route.snapshot.data['forbidden'] === true;
-  protected readonly id = computed(() => this.params().get('id') ?? undefined);
+  private readonly id = computed(() => {
+    const param = this.param();
+    return param.status === 'valid' ? param.value : undefined;
+  });
   private readonly party = rxResource({
     params: () => (this.forbidden ? undefined : this.id()),
-    stream: ({ params }) => this.api.get(params),
+    stream: ({ params }) => this.api.getParty(params),
   });
   protected readonly state = computed<ViewState>(() =>
-    this.forbidden ? { kind: 'forbidden' } : viewStateFor({ resources: [this.party] }),
+    this.forbidden
+      ? { kind: 'forbidden' }
+      : viewStateFor({
+          invalidAddress: this.param().status === 'invalid' ? invalidAddress : undefined,
+          resources: [this.party],
+        }),
   );
   private readonly actions = computed(() =>
     this.party.hasValue() ? this.party.value().allowedActions : [],
   );
   protected readonly canSave = computed(() =>
-    this.id() === undefined
-      ? this.user.can('leasing.party.list')
+    this.isNew()
+      ? this.user.can('leasing.party.create')
       : this.actions().includes('leasing.party.update'),
   );
   protected readonly canDelete = computed(
@@ -103,14 +120,14 @@ export class PartyFormPage {
 
   protected readonly phones = new RowList(() => new FormControl('', { nonNullable: true }), true);
   protected readonly form = new FormGroup({
-    category: new FormControl<Details['category']>('person', { nonNullable: true }),
+    category: new FormControl<NewParty['category']>('person', { nonNullable: true }),
     name: new FormControl('', { nonNullable: true }),
     phones: this.phones,
   });
   private readonly rows = viewChild(RepeatableRows);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly checks = contractChecks<Pick<typeof Party.shape, keyof Details>>(
-    Party,
+  protected readonly checks = contractChecks(
+    NewParty,
     this.form.controls,
     labels,
     (name, index) => {
@@ -119,8 +136,8 @@ export class PartyFormPage {
     },
   );
   private readonly creation = new IdempotentSubmission(
-    (details: Details, key: string) => this.api.save(details, key, key),
-    { refusals: [] },
+    (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
+    { refusals },
   );
   protected readonly submission = new FormSubmission({
     record: this.id,
@@ -153,7 +170,9 @@ export class PartyFormPage {
         () => {
           const details = { ...this.form.getRawValue(), phones: this.phones.requestValues() };
           const id = this.id();
-          return id === undefined ? this.creation.submit(details) : this.api.save(details, id);
+          return id === undefined
+            ? this.creation.submit(details)
+            : this.api.updateParty(id, details);
         },
         () => this.saved(),
       ),
@@ -166,7 +185,7 @@ export class PartyFormPage {
     this.dialog.open({
       ...deletion(name),
       destructive: true,
-      request: () => this.api.delete(id),
+      request: () => this.api.deleteParty(id),
       done: () => this.back(),
     });
   }

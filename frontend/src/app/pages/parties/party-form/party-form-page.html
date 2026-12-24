@@ -1,14 +1,11 @@
-<app-page-frame
-  [title]="id() === undefined ? pageNames.createParty : pageNames.editParty"
-  [state]="state()"
->
+<app-page-frame [title]="isNew() ? pageNames.createParty : pageNames.editParty" [state]="state()">
   <ng-container *appPageBody>
     <app-form-page
       [form]="form"
       [submission]="submission"
       [canSave]="canSave()"
       listLink="/parties"
-      [recovery]="id() === undefined ? recovery : null"
+      [recovery]="isNew() ? recovery : null"
       (save)="save()"
     >
       <ng-container *appFormFields>
@@ -24,10 +21,9 @@
         <nz-form-item (focusout)="checks.blur('name')">
           <nz-form-label nzRequired nzFor="name">{{ labels.name }}</nz-form-label>
           <nz-form-control [nzErrorTip]="tip">
-            <input nz-input id="name" formControlName="name" [attr.maxlength]="nameMax" />
+            <input nz-input id="name" formControlName="name" />
           </nz-form-control>
         </nz-form-item>
-        <!-- eslint-disable-next-line stds/page-layout -- max is the row limit of RepeatableRows, not a field validator. -->
         <app-repeatable-rows
           [rows]="phones"
           [label]="labels.phones"
