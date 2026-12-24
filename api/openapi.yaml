@@ -193,6 +193,27 @@ paths:
                 $ref: "#/components/schemas/PropertyList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createProperty
+      tags: [leasing]
+      summary: 新增租賃物業
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProperty"
+      responses:
+        "201":
+          description: 新增的租賃物業，以相同冪等鍵重送時回傳同一筆
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -565,6 +586,76 @@ components:
       type: string
       enum: [managed, ended]
       description: 代管中、已結束代管
+    NewProperty:
+      type: object
+      additionalProperties: false
+      required: [name, address, landlordId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          # As for NewParty, allow padding outside the character limit.
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,49}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 50 字
+        address:
+          type: string
+          minLength: 1
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,99}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 100 字
+        landlordId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    PropertyParty:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, phones]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        category:
+          $ref: "#/components/schemas/PartyCategory"
+        phones:
+          type: array
+          description: 依輸入順序排列的全部電話
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 20
+            pattern: '^[0-9#-]{1,20}$'
+    Property:
+      type: object
+      additionalProperties: false
+      required: [id, name, displayName, address, landlord, status, allowedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        address:
+          type: string
+          minLength: 1
+          maxLength: 100
+        landlord:
+          $ref: "#/components/schemas/PropertyParty"
+        status:
+          $ref: "#/components/schemas/PropertyStatus"
+        allowedActions:
+          type: array
+          items:
+            type: string
     PropertyListItem:
       type: object
       additionalProperties: false

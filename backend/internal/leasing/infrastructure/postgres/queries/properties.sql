@@ -12,3 +12,8 @@ LIMIT @page_size::bigint OFFSET @row_offset::bigint;
 -- name: CountProperties :one
 SELECT count(*) FROM leasing_property p
 WHERE (@status::text = '' OR p.status = @status);
+
+-- name: CreateProperty :one
+INSERT INTO leasing_property (name, address, landlord_id)
+VALUES (@name, @address, @landlord_id)
+RETURNING id;

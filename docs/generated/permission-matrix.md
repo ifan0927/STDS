@@ -16,6 +16,7 @@
 | `leasing.party.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.view` | `admin`、`leasing_staff` | 否 |
+| `leasing.property.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.list` | `admin`、`leasing_staff` | 否 |
 | `platform.profile.view` | 所有登入者 | 否 |
 | `platform.role.list` | `admin` | 否 |

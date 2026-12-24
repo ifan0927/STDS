@@ -21,6 +21,25 @@ func (q *Queries) CountProperties(ctx context.Context, status string) (int64, er
 	return count, err
 }
 
+const createProperty = `-- name: CreateProperty :one
+INSERT INTO leasing_property (name, address, landlord_id)
+VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type CreatePropertyParams struct {
+	Name       string
+	Address    string
+	LandlordID string
+}
+
+func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) (string, error) {
+	row := q.db.QueryRow(ctx, createProperty, arg.Name, arg.Address, arg.LandlordID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listProperties = `-- name: ListProperties :many
 SELECT p.id, coalesce(p.short_name, p.name)::text AS display_name, p.address,
        p.landlord_id, landlord.name AS landlord_name, p.status
