@@ -13,9 +13,9 @@ For agents working in this repository. Only what cannot be read from the code or
 - Write the pull request description with the sections of `.github/pull_request_template.md`; `gh pr create --body` does not fill them in. CI checks the rule IDs.
 - If the same problem is still unsolved after three attempts, stop and explain.
 - The de-identified sample in the private repository `stds_old` may be read. If you come across personal data left in it, do not copy it into an issue, pull request or commit; tell the reviewer.
-- Build new features the way people management is built: backend in `backend/internal/platform/`, frontend in `frontend/src/app/pages/users/`.
+- Build new business features the way parties are built: backend in `backend/internal/leasing/` (one method per use case, as in `application/parties.go`), frontend forms in `frontend/src/app/pages/users/`.
 - Before changing a screen, read `.claude/skills/stds-ui-layout/SKILL.md`.
-- Architecture decisions are in `docs/adr/`. To change one, add a new ADR; do not rewrite an old one.
+- Architecture decisions are in `docs/adr/`. To change one, add a new ADR; do not rewrite an old one. Read an ADR from the top through 「決定」; read the rest only when you need the reason or the checks.
 
 ## Tests first for hard backend issues
 
