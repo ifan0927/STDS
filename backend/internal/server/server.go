@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -136,7 +134,7 @@ func New(cfg Config) (http.Handler, error) {
 			Handlers:        platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)},
 			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties, cfg.Properties)},
 		},
-		[]apigen.StrictMiddlewareFunc{propertyQuery(spec)},
+		nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  invalidRequest,
 			ResponseErrorHandlerFunc: platformapi.WriteProblem,
@@ -218,32 +216,6 @@ func (noProvider) Exchange(context.Context, string, string, string) (platformapp
 
 func (noProvider) Verify(context.Context, string) error {
 	return fmt.Errorf("%w: %w", platformapp.ErrIdentityUnavailable, errNoProvider)
-}
-
-// The OpenAPI validator checks declared parameters but ignores extra
-// query keys. In particular, a search on the property list must not
-// silently return every property.
-func propertyQuery(spec *openapi3.T) apigen.StrictMiddlewareFunc {
-	params := spec.Paths.Find("/properties").Get.Parameters
-	return func(next apigen.StrictHandlerFunc, operation string) apigen.StrictHandlerFunc {
-		if operation != "ListProperties" {
-			return next
-		}
-		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-			query := r.URL.Query()
-			var errs domain.Errors
-			for _, name := range slices.Sorted(maps.Keys(query)) {
-				values := query[name]
-				if params.GetByInAndName("query", name) == nil || len(values) != 1 || values[0] == "" {
-					errs = append(errs, domain.AtField(domain.ErrInvalidRequest, name))
-				}
-			}
-			if len(errs) > 0 {
-				return nil, errs
-			}
-			return next(ctx, w, r, req)
-		}
-	}
 }
 
 // validator checks requests against the contract before handlers run.

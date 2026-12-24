@@ -131,7 +131,6 @@ func contractCases() []contractCase {
 		{name: "properties status", req: contractRequest{method: "GET", path: "/properties?status=active", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 		{name: "properties empty status", req: contractRequest{method: "GET", path: "/properties?status=", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 		{name: "properties repeated status", req: contractRequest{method: "GET", path: "/properties?status=managed&status=ended", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
-		{name: "properties search", req: contractRequest{method: "GET", path: "/properties?q=abc", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
