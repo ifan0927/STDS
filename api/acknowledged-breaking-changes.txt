@@ -1,4 +1,2 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-POST /properties added the required property `facilityNote` to the response with the `201` status
-POST /properties added the required property `note` to the response with the `201` status
-POST /properties added the required property `shortName` to the response with the `201` status
+POST /properties added the optional property `contact` to the response with the `201` status

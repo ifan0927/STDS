@@ -30,12 +30,14 @@ type NewProperty struct {
 	Name, Address, LandlordID string
 	// Preserve the idempotency hash of requests made before these fields existed.
 	ShortName, FacilityNote, Note string `json:",omitempty"`
+	ContactID                     string `json:",omitempty"`
 }
 
 type Property struct {
 	ID, Name, DisplayName, Address string
 	ShortName, FacilityNote, Note  string
 	Landlord                       Party
+	Contact                        *Party
 	Status                         domain.PropertyStatus
 	AllowedActions                 []string
 }
@@ -77,18 +79,37 @@ func (p propertyCases) createProperty(ctx context.Context, _ usecase.Call, in Ne
 	if len(errs) > 0 {
 		return Property{}, errs
 	}
-	id, err := p.store.InsertProperty(ctx, in)
+	in.ContactID = domain.SeparateContactID(in.LandlordID, in.ContactID)
+	ids := []string{in.LandlordID}
+	if in.ContactID != "" {
+		ids = append(ids, in.ContactID)
+	}
+	parties, err := p.parties.LockPropertyParties(ctx, ids)
 	if err != nil {
 		return Property{}, err
 	}
-	// The insert's foreign key keeps the landlord from being deleted until commit.
-	landlord, err := p.parties.PartyByID(ctx, in.LandlordID)
+	landlord, found := parties[in.LandlordID]
+	if e := domain.ValidatePropertyParty("landlordId", found, landlord.Phones); e != nil {
+		errs = append(errs, e)
+	}
+	var contact *Party
+	if in.ContactID != "" {
+		party, found := parties[in.ContactID]
+		if e := domain.ValidatePropertyParty("contactId", found, party.Phones); e != nil {
+			errs = append(errs, e)
+		}
+		contact = &party
+	}
+	if len(errs) > 0 {
+		return Property{}, errs
+	}
+	id, err := p.store.InsertProperty(ctx, in)
 	if err != nil {
 		return Property{}, err
 	}
 	return Property{
 		ID: id, Name: in.Name, DisplayName: cmp.Or(in.ShortName, in.Name), Address: in.Address,
 		ShortName: in.ShortName, FacilityNote: in.FacilityNote, Note: in.Note,
-		Landlord: landlord, Status: domain.Managed, AllowedActions: []string{},
+		Landlord: landlord, Contact: contact, Status: domain.Managed, AllowedActions: []string{},
 	}, nil
 }

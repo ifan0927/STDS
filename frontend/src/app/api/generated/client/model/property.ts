@@ -29,6 +29,7 @@ export interface Property {
    */
   address: string;
   landlord: PropertyParty;
+  contact?: PropertyParty;
   facilityNote: PropertyNote;
   note: PropertyNote;
   status: PropertyStatus;

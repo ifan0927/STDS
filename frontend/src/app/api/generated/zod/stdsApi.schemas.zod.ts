@@ -99,6 +99,9 @@ export const newPropertyAddressRegExp = new RegExp(
 export const newPropertyLandlordIdRegExp = new RegExp(
   '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
+export const newPropertyContactIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
 
 export const NewProperty = zod.object({
   name: zod
@@ -117,6 +120,11 @@ export const NewProperty = zod.object({
     .regex(newPropertyAddressRegExp)
     .describe('去掉首尾的一般空格與全形空格後必填且最多 100 字'),
   landlordId: zod.uuid().regex(newPropertyLandlordIdRegExp),
+  contactId: zod
+    .uuid()
+    .regex(newPropertyContactIdRegExp)
+    .optional()
+    .describe('未指定或與房東相同時，由房東擔任聯絡人'),
   facilityNote: PropertyNote.optional(),
   note: PropertyNote.optional(),
 });
@@ -172,6 +180,7 @@ export const Property = zod.object({
   displayName: zod.string().min(propertyDisplayNameMin).max(propertyDisplayNameMax),
   address: zod.string().min(propertyAddressMin).max(propertyAddressMax),
   landlord: PropertyParty,
+  contact: PropertyParty.optional(),
   facilityNote: PropertyNote,
   note: PropertyNote,
   status: PropertyStatus,

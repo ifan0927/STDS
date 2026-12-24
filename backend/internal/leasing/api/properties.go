@@ -52,6 +52,9 @@ func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePr
 		Name: req.Body.Name, Address: req.Body.Address, LandlordID: req.Body.LandlordId.String(),
 		ShortName: valueOr(req.Body.ShortName, ""), FacilityNote: valueOr(req.Body.FacilityNote, ""), Note: valueOr(req.Body.Note, ""),
 	}
+	if req.Body.ContactId != nil {
+		in.ContactID = req.Body.ContactId.String()
+	}
 	row, err := h.App.CreateProperty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
@@ -60,15 +63,29 @@ func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePr
 		Name: row.Name, DisplayName: row.DisplayName, Address: row.Address,
 		ShortName: row.ShortName, FacilityNote: row.FacilityNote, Note: row.Note,
 		Status: apigen.PropertyStatus(row.Status), AllowedActions: row.AllowedActions,
-		Landlord: apigen.PropertyParty{
-			Name: row.Landlord.Name, Category: apigen.PartyCategory(row.Landlord.Category), Phones: row.Landlord.Phones,
-		},
 	}
 	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
 		return nil, fmt.Errorf("api: invalid property ID: %w", err)
 	}
-	if err := out.Landlord.Id.UnmarshalText([]byte(row.Landlord.ID)); err != nil {
-		return nil, fmt.Errorf("api: invalid landlord ID: %w", err)
+	if out.Landlord, err = toPropertyParty(row.Landlord); err != nil {
+		return nil, err
+	}
+	if row.Contact != nil {
+		contact, err := toPropertyParty(*row.Contact)
+		if err != nil {
+			return nil, err
+		}
+		out.Contact = &contact
 	}
 	return out, nil
+}
+
+func toPropertyParty(row application.Party) (apigen.PropertyParty, error) {
+	item := apigen.PropertyParty{
+		Name: row.Name, Category: apigen.PartyCategory(row.Category), Phones: row.Phones,
+	}
+	if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
+		return item, fmt.Errorf("api: invalid property party ID: %w", err)
+	}
+	return item, nil
 }

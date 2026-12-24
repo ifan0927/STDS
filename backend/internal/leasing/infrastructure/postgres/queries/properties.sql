@@ -28,7 +28,7 @@ SELECT EXISTS (
 ) AS short_name_taken;
 
 -- name: CreateProperty :one
-INSERT INTO leasing_property (name, short_name, address, landlord_id, facility_notes, notes)
-VALUES (@name, nullif(@short_name::text, ''), @address, @landlord_id,
+INSERT INTO leasing_property (name, short_name, address, landlord_id, contact_id, facility_notes, notes)
+VALUES (@name, nullif(@short_name::text, ''), @address, @landlord_id, nullif(@contact_id::text, '')::uuid,
         nullif(@facility_note::text, ''), nullif(@note::text, ''))
 RETURNING id;

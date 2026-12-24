@@ -15,6 +15,7 @@
 | `leasing.party_name_too_long` | 輸入不符規則 | 客戶名稱最多 50 個字 |
 | `leasing.party_not_found` | 找不到 | 找不到此客戶 |
 | `leasing.party_phone_invalid` | 輸入不符規則 | 電話只能使用數字、- 與 #，並且至少要有一個數字 |
+| `leasing.party_phone_required` | 輸入不符規則 | 這位客戶是物業的房東或聯絡人，至少要留一筆電話 |
 | `leasing.party_phone_too_long` | 輸入不符規則 | 電話最多 20 個字 |
 | `leasing.party_phones_too_many` | 輸入不符規則 | 電話最多 5 筆 |
 | `leasing.property_address_invalid` | 輸入不符規則 | 物業地址含有無法使用的字元 |
@@ -26,6 +27,7 @@
 | `leasing.property_name_too_long` | 輸入不符規則 | 物業名稱最多 50 個字 |
 | `leasing.property_note_invalid` | 輸入不符規則 | 備註含有無法使用的字元 |
 | `leasing.property_note_too_long` | 輸入不符規則 | 備註最多 2,000 個字 |
+| `leasing.property_party_phone_required` | 輸入不符規則 | 房東與聯絡人至少要有一筆電話 |
 | `leasing.property_party_unknown` | 輸入不符規則 | 找不到這位客戶，請重新選擇 |
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
