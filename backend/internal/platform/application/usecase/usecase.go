@@ -265,6 +265,9 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 		}
 		result, err := u.run(ctx, call, in)
 		if err != nil {
+			if once != nil && isBusinessRefusal(err) {
+				return operationRefusal{err}
+			}
 			return err
 		}
 		if err := u.audit.write(ctx, u.deps.audit, call, u.action, in, result); err != nil {

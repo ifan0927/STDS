@@ -83,13 +83,10 @@ describe('FormSubmission', () => {
   // An IdempotentSubmission whose attempts are recorded.
   function creation() {
     const sent: { body: { name: string }; key: string }[] = [];
-    const submission = new IdempotentSubmission(
-      (body: { name: string }, key: string) => {
-        sent.push({ body, key });
-        return request();
-      },
-      { refusals: ['test.name_taken'] },
-    );
+    const submission = new IdempotentSubmission((body: { name: string }, key: string) => {
+      sent.push({ body, key });
+      return request();
+    });
     return { submission, sent };
   }
 

@@ -218,9 +218,20 @@ describe('PartyFormPage', () => {
     const first = save();
     first.error(new ProgressEvent('error'));
     await vi.waitFor(() => expect(root.textContent).toContain('重新送出'));
+    expect(name.disabled).toBe(true);
+    const key = first.request.headers.get('Idempotency-Key');
+    expect(key).toBeTruthy();
     await click('重新送出');
-    save().flush(
-      { type: 'about:blank', status: 422, code: 'leasing.party_name_invalid', title: '名稱有誤' },
+    const retry = save();
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    retry.flush(
+      {
+        type: 'about:blank',
+        status: 422,
+        code: 'leasing.party_name_invalid',
+        title: '名稱有誤',
+        operationRefused: true,
+      },
       invalid,
     );
     await vi.waitFor(() => expect(root.textContent).toContain('名稱有誤'));
@@ -228,6 +239,8 @@ describe('PartyFormPage', () => {
     fill(name, '王明');
     await click('儲存');
     const next = save();
+    expect(next.request.body.name).toBe('王明');
+    expect(next.request.headers.get('Idempotency-Key')).toBeTruthy();
     expect(next.request.headers.get('Idempotency-Key')).not.toBe(
       first.request.headers.get('Idempotency-Key'),
     );
