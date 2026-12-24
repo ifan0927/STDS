@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DOCUMENT,
+  inject,
   input,
   signal,
   viewChild,
@@ -14,7 +16,7 @@ import {
   ReactiveFormsModule,
 } from '@angular/forms';
 import { NzSelectComponent, NzSelectModule } from 'ng-zorro-antd/select';
-import { catchError, EMPTY, Observable, of, Subject, switchMap, timer } from 'rxjs';
+import { catchError, EMPTY, fromEvent, Observable, of, Subject, switchMap, timer } from 'rxjs';
 
 export interface RecordOption {
   id: string;
@@ -43,6 +45,7 @@ const empty: RecordResults = { items: [], hasMore: false };
 })
 export class RecordSelect implements ControlValueAccessor {
   readonly fieldId = input.required<string>();
+  readonly placeholder = input.required<string>();
   readonly search = input.required<RecordSearch>();
   readonly current = input<RecordOption | null>(null);
   readonly allowClear = input(false);
@@ -69,6 +72,15 @@ export class RecordSelect implements ControlValueAccessor {
       this.selected.set(this.results().items.find((item) => item.id === id));
       this.change(id);
     });
+
+    const doc = inject(DOCUMENT);
+    fromEvent(doc, 'visibilitychange')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (doc.visibilityState === 'visible' && this.query !== null) {
+          this.requests.next({ query: this.query, delay: false });
+        }
+      });
 
     this.requests
       .pipe(
