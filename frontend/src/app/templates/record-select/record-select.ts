@@ -43,6 +43,7 @@ const empty: RecordResults = { items: [], hasMore: false };
 })
 export class RecordSelect implements ControlValueAccessor {
   readonly fieldId = input.required<string>();
+  readonly placeholder = input.required<string>();
   readonly search = input.required<RecordSearch>();
   readonly current = input<RecordOption | null>(null);
   readonly allowClear = input(false);

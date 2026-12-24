@@ -149,7 +149,12 @@ An incomplete form still allows save.
 
 ### Record options
 
-`app-record-select` fills its field. Stack the primary and secondary text on two
+`app-record-select` fills its field. Show the page's required placeholder when
+the field is empty and keep the search icon on the right. Place optional page
+content on a separate line below `沒有符合的資料` only for a completed search
+with no matches. Hide it during loading, on failure and when results exist.
+
+Stack the primary and secondary text on two
 left-aligned lines in each option (54px virtual scroll item). Truncate each line
 with an ellipsis and expose its full text on hover. Show only the primary text
 after selection. When more matches exist, put `只列出前 20 筆，請輸入更多字`

@@ -284,7 +284,10 @@ This edit form uses two columns.
 Import `RecordSelect` and `ReactiveFormsModule`. Bind a `FormControl<string | null>` to
 `app-record-select`. The control holds the ID alone. For edits, pass the matching
 `RecordOption` as `current` so the label is available before the first search.
-Use the same `fieldId` as the label's `nzFor`.
+Use the same `fieldId` as the label's `nzFor`. Set the required `placeholder`
+to tell users which fields they can search. Optionally place a link or other
+content inside the component. It appears below `沒有符合的資料` only after a
+successful search with no matches. Following a link keeps the selected ID.
 
 ```ts
 readonly landlord = new FormControl<string | null>(null);
@@ -301,7 +304,9 @@ readonly search: RecordSearch = (query, limit) => {
   <nz-form-label nzFor="landlord" nzRequired>房東</nz-form-label>
   <nz-form-control [nzErrorTip]="errors">
     <app-record-select fieldId="landlord" [formControl]="landlord"
-      [current]="existing()" [search]="search" />
+      placeholder="輸入名稱搜尋" [current]="existing()" [search]="search">
+      <a href="/parties/new" target="_blank" rel="noopener">新增客戶</a>
+    </app-record-select>
   </nz-form-control>
 </nz-form-item>
 ```

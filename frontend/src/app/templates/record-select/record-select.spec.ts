@@ -18,16 +18,23 @@ const page = (...items: RecordOption[]): RecordResults => ({ items, hasMore: fal
   template: `
     <app-record-select
       fieldId="landlord"
+      placeholder="輸入名稱或電話搜尋"
       [formControl]="control"
       [current]="existing()"
       [allowClear]="clearable()"
       [search]="search"
-    />
+    >
+      @if (showLink()) {
+        <a href="#create" (click)="follow($event)">新增客戶</a>
+      }
+    </app-record-select>
   `,
 })
 class Host {
   readonly control = new FormControl<string | null>(null);
   readonly existing = signal<RecordOption | null>(null);
+  readonly showLink = signal(false);
+  readonly follow = vi.fn((event: MouseEvent) => event.preventDefault());
   readonly clearable = signal(false);
   readonly search = vi.fn<RecordSearch>(() => of(page(first, second)));
   readonly field = viewChild.required(RecordSelect);
@@ -61,6 +68,8 @@ function setup(edit = false) {
     render,
     key,
     open: () => key('ArrowDown', 40),
+    placeholder: () => root.querySelector('.ant-select-selection-placeholder')?.textContent?.trim(),
+    link: () => document.querySelector<HTMLAnchorElement>('.ant-select-dropdown a'),
     label: () => root.querySelector('.ant-select-selection-item')?.textContent?.trim(),
     dropdown: () => document.querySelector('.ant-select-dropdown')?.textContent,
     type(value: string) {
@@ -78,6 +87,62 @@ function setup(edit = false) {
 afterEach(() => vi.useRealTimers());
 
 describe('RecordSelect', () => {
+  it('replaces the placeholder with the selected label and keeps the search icon', () => {
+    const field = setup();
+    const arrow = field.input.closest('nz-select')!.querySelector('.ant-select-arrow')!;
+    expect(arrow.querySelector('.anticon-search')).toBeTruthy();
+    expect(field.placeholder()).toBe('輸入名稱或電話搜尋');
+    field.open();
+    field.key('Enter', 13);
+    expect(field.placeholder()).toBeUndefined();
+    expect(field.label()).toBe(first.primary);
+    expect(arrow.querySelector('.anticon-search')).toBeTruthy();
+  });
+
+  it('shows projected content only after a successful search with no matches', () => {
+    const field = setup();
+    field.showLink.set(true);
+    const request = new Subject<RecordResults>();
+    field.search.mockReturnValueOnce(request).mockReturnValueOnce(of(page()));
+    field.open();
+    expect(field.dropdown()).toContain('搜尋中');
+    expect(field.link()).toBeNull();
+    request.error(new Error());
+    field.render();
+    expect(field.dropdown()).toContain('搜尋失敗');
+    expect(field.link()).toBeNull();
+
+    field.type('林');
+    field.tick();
+    expect(field.dropdown()).toMatch(/沒有符合的資料\s*新增客戶/);
+    field.type('王');
+    expect(field.link()).toBeNull();
+    field.tick();
+    expect(field.select.listOfContainerItem).toHaveLength(2);
+    expect(field.link()).toBeNull();
+  });
+
+  it('allows a mouse click on the empty result link without clearing the selection', () => {
+    const field = setup(true);
+    field.showLink.set(true);
+    field.clearable.set(true);
+    field.search.mockReturnValue(of(page()));
+    field.field().focus();
+    field.open();
+    field.type('林');
+    field.tick();
+    const link = field.link()!;
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      link.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      field.render();
+    }
+    expect(field.follow).toHaveBeenCalledOnce();
+    expect(field.control.value).toBe(current.id);
+    field.key('Escape', 27);
+    expect(field.control.value).toBe(current.id);
+    expect(field.label()).toBe(current.primary);
+  });
+
   it('requests the first 20 immediately and caps oversized results with a hint', () => {
     const field = setup();
     const items = Array.from({ length: 21 }, (_, i) => ({ ...first, id: String(i) }));
