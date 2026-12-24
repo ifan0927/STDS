@@ -24,6 +24,34 @@ type LeasingFacility struct {
 	LegacyID *string
 }
 
+// 租賃客戶，允許同名
+type LeasingParty struct {
+	// 客戶識別碼
+	ID string
+	// 客戶類別，person 為個人，company 為公司
+	Category string
+	// 客戶名稱，依繁體中文筆畫排序
+	Name string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 客戶在舊系統的編號
+	LegacyID *string
+}
+
+// 租賃客戶的電話
+type LeasingPartyPhone struct {
+	// 所屬客戶識別碼
+	PartyID string
+	// 電話順序，從 1 到 5
+	Position int16
+	// 電話號碼，保留連字號與分機符號
+	Number string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 電話在舊系統的編號
+	LegacyID *string
+}
+
 // 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除
 type PlatformAdminBootstrap struct {
 	// 固定為 true，讓這張表最多只有一列

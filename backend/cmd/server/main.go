@@ -100,6 +100,7 @@ func run(logger *slog.Logger) error {
 		Deps:           deps,
 		AllowedDomains: allowed,
 		Facilities:     leasingpg.FacilityStore{Pool: pool},
+		Parties:        leasingpg.PartyStore{Pool: pool},
 		Users:          postgres.UserStore{Pool: pool},
 		Ready:          pool.Ping,
 		Login: &server.LoginConfig{

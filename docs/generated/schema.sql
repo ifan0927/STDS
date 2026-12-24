@@ -20,6 +20,13 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 --
+-- Name: leasing_party_stroke; Type: COLLATION; Schema: public; Owner: -
+--
+
+CREATE COLLATION public.leasing_party_stroke (provider = icu, locale = 'zh-Hant-u-co-stroke');
+
+
+--
 -- Name: platform_reject_modification(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -107,6 +114,120 @@ COMMENT ON COLUMN public.leasing_facility.source_system IS '搬遷資料的來�
 --
 
 COMMENT ON COLUMN public.leasing_facility.legacy_id IS '項目在舊系統的編號';
+
+
+--
+-- Name: leasing_party; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_party (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    category text NOT NULL,
+    name text NOT NULL COLLATE public.leasing_party_stroke,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_party_category_check CHECK ((category = ANY (ARRAY['person'::text, 'company'::text]))),
+    CONSTRAINT leasing_party_name_check CHECK (((btrim(name, ' 　'::text) <> ''::text) AND (char_length(name) <= 50)))
+);
+
+
+--
+-- Name: TABLE leasing_party; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_party IS '租賃客戶，允許同名';
+
+
+--
+-- Name: COLUMN leasing_party.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.id IS '客戶識別碼';
+
+
+--
+-- Name: COLUMN leasing_party.category; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.category IS '客戶類別，person 為個人，company 為公司';
+
+
+--
+-- Name: COLUMN leasing_party.name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.name IS '客戶名稱，依繁體中文筆畫排序';
+
+
+--
+-- Name: COLUMN leasing_party.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_party.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.legacy_id IS '客戶在舊系統的編號';
+
+
+--
+-- Name: leasing_party_phone; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_party_phone (
+    party_id uuid NOT NULL,
+    "position" smallint NOT NULL,
+    number text NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_party_phone_number_check CHECK ((number ~ '^[0123456789#-]{1,20}$'::text)),
+    CONSTRAINT leasing_party_phone_position_check CHECK ((("position" >= 1) AND ("position" <= 5)))
+);
+
+
+--
+-- Name: TABLE leasing_party_phone; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_party_phone IS '租賃客戶的電話';
+
+
+--
+-- Name: COLUMN leasing_party_phone.party_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party_phone.party_id IS '所屬客戶識別碼';
+
+
+--
+-- Name: COLUMN leasing_party_phone."position"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party_phone."position" IS '電話順序，從 1 到 5';
+
+
+--
+-- Name: COLUMN leasing_party_phone.number; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party_phone.number IS '電話號碼，保留連字號與分機符號';
+
+
+--
+-- Name: COLUMN leasing_party_phone.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party_phone.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_party_phone.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party_phone.legacy_id IS '電話在舊系統的編號';
 
 
 --
@@ -633,6 +754,22 @@ ALTER TABLE ONLY public.leasing_facility
 
 
 --
+-- Name: leasing_party_phone leasing_party_phone_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_party_phone
+    ADD CONSTRAINT leasing_party_phone_pkey PRIMARY KEY (party_id, "position");
+
+
+--
+-- Name: leasing_party leasing_party_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_party
+    ADD CONSTRAINT leasing_party_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: platform_admin_bootstrap platform_admin_bootstrap_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -768,6 +905,14 @@ CREATE TRIGGER platform_audit_log_no_truncate BEFORE TRUNCATE ON public.platform
 --
 
 CREATE TRIGGER platform_audit_log_no_update_delete BEFORE DELETE OR UPDATE ON public.platform_audit_log FOR EACH ROW EXECUTE FUNCTION public.platform_reject_modification();
+
+
+--
+-- Name: leasing_party_phone leasing_party_phone_party_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_party_phone
+    ADD CONSTRAINT leasing_party_phone_party_id_fkey FOREIGN KEY (party_id) REFERENCES public.leasing_party(id) ON DELETE CASCADE;
 
 
 --

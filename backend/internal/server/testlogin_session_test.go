@@ -49,6 +49,7 @@ type googleStub struct{ platformapp.IdentityProvider }
 func authConfig(store platformapp.AuthStore, appEnv string, testLogin bool) server.Config {
 	return server.Config{
 		Facilities: sampleFacilities{},
+		Parties:    sampleParties{},
 
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),

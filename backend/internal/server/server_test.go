@@ -64,6 +64,7 @@ func newHarness(t *testing.T) *harness {
 			platformapp.UserRecord{ID: "u2", Email: "u2@estate.tw", DisplayName: "U2", Active: true, LoggedIn: true},
 		),
 		Facilities:   sampleFacilities{},
+		Parties:      sampleParties{},
 		Ready:        func(context.Context) error { return h.ready },
 		Authenticate: authenticateFromHeader,
 	})

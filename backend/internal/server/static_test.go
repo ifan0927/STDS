@@ -48,6 +48,7 @@ func staticDir(t *testing.T) string {
 func staticConfig(dir string) server.Config {
 	return server.Config{
 		Facilities: sampleFacilities{},
+		Parties:    sampleParties{},
 
 		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:      usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),

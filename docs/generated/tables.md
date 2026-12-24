@@ -28,6 +28,43 @@
 
 - `CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_facility USING btree (category, lower(name))`
 
+## leasing_party
+
+租賃客戶，允許同名
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 客戶識別碼 |
+| `category` | `text` | 否 |  | 客戶類別，person 為個人，company 為公司 |
+| `name` | `text` | 否 |  | 客戶名稱，依繁體中文筆畫排序 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 客戶在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_party_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_party_category_check` | CHECK | `CHECK ((category = ANY (ARRAY['person'::text, 'company'::text])))` |
+| `leasing_party_name_check` | CHECK | `CHECK (((btrim(name, ' 　'::text) <> ''::text) AND (char_length(name) <= 50)))` |
+
+## leasing_party_phone
+
+租賃客戶的電話
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `party_id` | `uuid` | 否 |  | 所屬客戶識別碼 |
+| `position` | `smallint` | 否 |  | 電話順序，從 1 到 5 |
+| `number` | `text` | 否 |  | 電話號碼，保留連字號與分機符號 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 電話在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_party_phone_pkey` | 主鍵 | `PRIMARY KEY (party_id, "position")` |
+| `leasing_party_phone_party_id_fkey` | 外鍵 | `FOREIGN KEY (party_id) REFERENCES leasing_party(id) ON DELETE CASCADE` |
+| `leasing_party_phone_number_check` | CHECK | `CHECK ((number ~ '^[0123456789#-]{1,20}$'::text))` |
+| `leasing_party_phone_position_check` | CHECK | `CHECK ((("position" >= 1) AND ("position" <= 5)))` |
+
 ## platform_admin_bootstrap
 
 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除

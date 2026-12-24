@@ -11,7 +11,52 @@ import {
   FacilityRename,
   FacilityStatus,
   NewFacility,
+  PartyCategory,
+  PartyList,
 } from '../stdsApi.schemas.zod';
+
+/**
+ * @summary 租賃客戶清單
+ */
+export const listPartiesQueryPageDefault = 1;
+export const listPartiesQueryPageMin = 1;
+export const listPartiesQueryPageMax = 100000;
+
+export const listPartiesQueryPageSizeDefault = 20;
+export const listPartiesQueryPageSizeMin = 1;
+export const listPartiesQueryPageSizeMax = 100;
+
+export const listPartiesQuerySortDefault = `name`;
+export const listPartiesQueryQMax = 100;
+
+export const ListPartiesQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listPartiesQueryPageMin)
+    .max(listPartiesQueryPageMax)
+    .default(listPartiesQueryPageDefault)
+    .describe('頁碼，從 1 開始'),
+  pageSize: zod
+    .int()
+    .min(listPartiesQueryPageSizeMin)
+    .max(listPartiesQueryPageSizeMax)
+    .default(listPartiesQueryPageSizeDefault)
+    .describe('每頁筆數'),
+  sort: zod
+    .enum(['name', '-name'])
+    .default(listPartiesQuerySortDefault)
+    .describe('依名稱的繁體中文筆畫升冪或降冪排列，同名依識別碼升冪排列'),
+  q: zod
+    .string()
+    .max(listPartiesQueryQMax)
+    .optional()
+    .describe(
+      '不分大小寫比對名稱的任一部分，或比對任一電話的一部分。比對電話時雙方都去掉連字號，搜尋文字去掉連字號後為空就只比對名稱',
+    ),
+  category: PartyCategory.optional(),
+});
+
+export const ListPartiesResponse = PartyList;
 
 /**
  * @summary 設施清單
