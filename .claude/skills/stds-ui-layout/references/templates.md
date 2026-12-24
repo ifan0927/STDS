@@ -287,7 +287,10 @@ Import `RecordSelect` and `ReactiveFormsModule`. Bind a `FormControl<string | nu
 Use the same `fieldId` as the label's `nzFor`. Set the required `placeholder`
 to tell users which fields they can search. Optionally place a link or other
 content inside the component. It appears below `沒有符合的資料` only after a
-successful search with no matches. Following a link keeps the selected ID.
+successful search with no matches. The component keeps the selected ID when
+a user clicks the link. Open the link in a new tab with `target="_blank"` as
+shown below because navigating away in the same tab leaves the form and
+discards unsaved input.
 
 ```ts
 readonly landlord = new FormControl<string | null>(null);

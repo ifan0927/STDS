@@ -103,7 +103,10 @@ describe('RecordSelect', () => {
     const field = setup();
     field.showLink.set(true);
     const request = new Subject<RecordResults>();
-    field.search.mockReturnValueOnce(request).mockReturnValueOnce(of(page()));
+    field.search
+      .mockReturnValueOnce(request)
+      .mockReturnValueOnce(of(page()))
+      .mockReturnValueOnce(of(page()));
     field.open();
     expect(field.dropdown()).toContain('搜尋中');
     expect(field.link()).toBeNull();
@@ -115,6 +118,13 @@ describe('RecordSelect', () => {
     field.type('林');
     field.tick();
     expect(field.dropdown()).toMatch(/沒有符合的資料\s*新增客戶/);
+    expect(field.link()).not.toBeNull();
+    field.type('林文');
+    expect(field.dropdown()).toContain('搜尋中');
+    expect(field.link()).toBeNull();
+    field.tick();
+    expect(field.dropdown()).toContain('沒有符合的資料');
+    expect(field.link()).not.toBeNull();
     field.type('王');
     expect(field.link()).toBeNull();
     field.tick();
@@ -256,6 +266,7 @@ describe('RecordSelect', () => {
     expect(field.control.value).toBeNull();
     expect(field.control.dirty).toBe(true);
     expect(field.label()).toBeUndefined();
+    expect(field.placeholder()).toBe('輸入名稱或電話搜尋');
   });
 
   it('retains the selection after failure and retries on input', () => {
