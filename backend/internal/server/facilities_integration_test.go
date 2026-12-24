@@ -36,6 +36,7 @@ func TestFacilityList(t *testing.T) {
 		Logger: slog.New(slog.DiscardHandler), Authenticate: authenticateFromHeader,
 		Deps:  usecase.NewDeps(postgres.TxRunner{Pool: tx}, nopAudit{}, nil, time.Now),
 		Users: newMemUsers(), Facilities: leasing.FacilityStore{Pool: pool},
+		Parties: leasing.PartyStore{Pool: pool},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +125,7 @@ func facilityServer(t *testing.T, pool *pgxpool.Pool, db postgres.Beginner) cont
 		Logger: slog.New(slog.DiscardHandler), Authenticate: authenticateFromHeader,
 		Deps:  usecase.NewDeps(postgres.TxRunner{Pool: db}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
 		Users: newMemUsers(), Facilities: leasing.FacilityStore{Pool: pool},
+		Parties: leasing.PartyStore{Pool: pool},
 	})
 	if err != nil {
 		t.Fatal(err)

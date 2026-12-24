@@ -21,7 +21,7 @@ func ErrorCodes() []domain.Code {
 // the tests in this package fail when an operation is built anywhere
 // without showing up in the result.
 func Operations(deps *usecase.Deps) usecase.Registry {
-	leasingapp.NewService(deps, nil)
+	leasingapp.NewService(deps, nil, nil)
 	platformapp.NewService(deps, nil, nil)
 	platformapp.NewAuth(deps, platformapp.AuthConfig{}, nil, nil)
 	platformapp.NewJobs(deps, nil)

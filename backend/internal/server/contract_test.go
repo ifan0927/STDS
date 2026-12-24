@@ -117,6 +117,21 @@ func contractCases() []contractCase {
 		{name: "getMe", req: contractRequest{method: "GET", path: "/me", actor: asStaff}, status: 200},
 		{name: "getMe not logged in", req: contractRequest{method: "GET", path: "/me", actor: asNone}, status: 401, code: "platform.unauthenticated"},
 
+		// listParties
+		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
+		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},
+		{name: "parties scrivener", req: contractRequest{method: "GET", path: "/parties", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
+		{name: "parties no role", req: contractRequest{method: "GET", path: "/parties", actor: pendingID + ":"}, status: 403, code: "platform.forbidden"},
+		{name: "parties page", req: contractRequest{method: "GET", path: "/parties?page=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "parties large page", req: contractRequest{method: "GET", path: "/parties?page=100001", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "parties malformed page", req: contractRequest{method: "GET", path: "/parties?page=abc", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "parties page size", req: contractRequest{method: "GET", path: "/parties?pageSize=101", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "parties zero page size", req: contractRequest{method: "GET", path: "/parties?pageSize=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "parties sort", req: contractRequest{method: "GET", path: "/parties?sort=category", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "sort"},
+		{name: "parties category", req: contractRequest{method: "GET", path: "/parties?category=other", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "parties long query", req: contractRequest{method: "GET", path: "/parties?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+		{name: "parties NUL", req: contractRequest{method: "GET", path: "/parties?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+
 		// listFacilities
 		{name: "facilities admin", req: contractRequest{method: "GET", path: "/facilities", actor: asAdmin}, status: 200},
 		{name: "facilities leasing", req: contractRequest{method: "GET", path: "/facilities", actor: asStaff}, status: 200},
@@ -310,6 +325,7 @@ func newContractServer(t *testing.T) *contractServer {
 		AllowedDomains: []string{"estate.tw"},
 		Users:          users,
 		Facilities:     sampleFacilities{},
+		Parties:        sampleParties{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 	})
