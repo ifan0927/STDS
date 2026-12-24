@@ -231,6 +231,116 @@ COMMENT ON COLUMN public.leasing_party_phone.legacy_id IS '電話在舊系統的
 
 
 --
+-- Name: leasing_property; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_property (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    short_name text,
+    address text NOT NULL,
+    landlord_id uuid NOT NULL,
+    contact_id uuid,
+    facility_notes text,
+    notes text,
+    status text DEFAULT 'managed'::text NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_property_address_check CHECK (((address = btrim(address, ' 　'::text)) AND ((char_length(address) >= 1) AND (char_length(address) <= 100)))),
+    CONSTRAINT leasing_property_check CHECK ((contact_id <> landlord_id)),
+    CONSTRAINT leasing_property_facility_notes_check CHECK (((char_length(facility_notes) >= 1) AND (char_length(facility_notes) <= 2000))),
+    CONSTRAINT leasing_property_name_check CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50)))),
+    CONSTRAINT leasing_property_notes_check CHECK (((char_length(notes) >= 1) AND (char_length(notes) <= 2000))),
+    CONSTRAINT leasing_property_short_name_check CHECK (((short_name = btrim(short_name, ' 　'::text)) AND ((char_length(short_name) >= 1) AND (char_length(short_name) <= 10)))),
+    CONSTRAINT leasing_property_status_check CHECK ((status = ANY (ARRAY['managed'::text, 'ended'::text])))
+);
+
+
+--
+-- Name: TABLE leasing_property; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_property IS '租賃物業';
+
+
+--
+-- Name: COLUMN leasing_property.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.id IS '物業識別碼';
+
+
+--
+-- Name: COLUMN leasing_property.name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.name IS '物業名稱';
+
+
+--
+-- Name: COLUMN leasing_property.short_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.short_name IS '物業簡稱，未填時以名稱顯示';
+
+
+--
+-- Name: COLUMN leasing_property.address; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.address IS '物業地址';
+
+
+--
+-- Name: COLUMN leasing_property.landlord_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.landlord_id IS '房東的客戶識別碼';
+
+
+--
+-- Name: COLUMN leasing_property.contact_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.contact_id IS '聯絡人的客戶識別碼，未填時由房東擔任';
+
+
+--
+-- Name: COLUMN leasing_property.facility_notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.facility_notes IS '設施備註';
+
+
+--
+-- Name: COLUMN leasing_property.notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.notes IS '物業備註';
+
+
+--
+-- Name: COLUMN leasing_property.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.status IS '代管狀態，managed 為代管中，ended 為已結束代管';
+
+
+--
+-- Name: COLUMN leasing_property.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_property.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property.legacy_id IS '物業在舊系統的編號';
+
+
+--
 -- Name: platform_admin_bootstrap; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -770,6 +880,14 @@ ALTER TABLE ONLY public.leasing_party
 
 
 --
+-- Name: leasing_property leasing_property_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_property
+    ADD CONSTRAINT leasing_property_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: platform_admin_bootstrap platform_admin_bootstrap_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -873,6 +991,34 @@ CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_f
 
 
 --
+-- Name: leasing_property_contact_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_property_contact_id_idx ON public.leasing_property USING btree (contact_id);
+
+
+--
+-- Name: leasing_property_landlord_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_property_landlord_id_idx ON public.leasing_property USING btree (landlord_id);
+
+
+--
+-- Name: leasing_property_lower_name_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX leasing_property_lower_name_key ON public.leasing_property USING btree (lower(name));
+
+
+--
+-- Name: leasing_property_lower_short_name_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX leasing_property_lower_short_name_key ON public.leasing_property USING btree (lower(short_name));
+
+
+--
 -- Name: platform_audit_log_target_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -913,6 +1059,22 @@ CREATE TRIGGER platform_audit_log_no_update_delete BEFORE DELETE OR UPDATE ON pu
 
 ALTER TABLE ONLY public.leasing_party_phone
     ADD CONSTRAINT leasing_party_phone_party_id_fkey FOREIGN KEY (party_id) REFERENCES public.leasing_party(id) ON DELETE CASCADE;
+
+
+--
+-- Name: leasing_property leasing_property_contact_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_property
+    ADD CONSTRAINT leasing_property_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES public.leasing_party(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: leasing_property leasing_property_landlord_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_property
+    ADD CONSTRAINT leasing_property_landlord_id_fkey FOREIGN KEY (landlord_id) REFERENCES public.leasing_party(id) ON DELETE RESTRICT;
 
 
 --

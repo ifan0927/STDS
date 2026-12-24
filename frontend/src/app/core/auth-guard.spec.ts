@@ -107,6 +107,22 @@ describe('the route guards', () => {
     });
   });
 
+  describe('property list access', () => {
+    const guard = requireAction('leasing.property.list');
+
+    it('allows access when /me includes the list action', async () => {
+      const decision = await runGuard(guard, (me) =>
+        me.flush({ ...person, allowedActions: ['leasing.property.list'] }),
+      );
+      expect(decision).toBe(true);
+    });
+
+    it('denies access when /me omits the action even for an admin', async () => {
+      const decision = await runGuard(guard, (me) => me.flush(person));
+      expect(String(decision)).toBe('/');
+    });
+  });
+
   describe('requireLogin', () => {
     it('sends a person who is not logged in to /login', async () => {
       const decision = await runGuard(requireLogin, notLoggedIn);

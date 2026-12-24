@@ -165,6 +165,34 @@ paths:
                 $ref: "#/components/schemas/RoleList"
         default:
           $ref: "#/components/responses/Problem"
+  /properties:
+    get:
+      operationId: listProperties
+      tags: [leasing]
+      summary: 租賃物業清單
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sort
+          in: query
+          description: 依顯示名稱的繁體中文筆畫升冪或降冪排列，同名依識別碼升冪排列
+          schema:
+            type: string
+            enum: [name, -name]
+            default: name
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PropertyStatus"
+      responses:
+        "200":
+          description: 一頁租賃物業
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertyList"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -533,6 +561,55 @@ components:
         total:
           type: integer
           description: 符合條件的總筆數
+    PropertyStatus:
+      type: string
+      enum: [managed, ended]
+      description: 代管中、已結束代管
+    PropertyListItem:
+      type: object
+      additionalProperties: false
+      required: [id, displayName, address, landlordId, landlordName, status, allowedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          description: 有簡稱時顯示簡稱，否則顯示名稱
+          minLength: 1
+          maxLength: 50
+        address:
+          type: string
+          minLength: 1
+          maxLength: 100
+        landlordId:
+          type: string
+          format: uuid
+        landlordName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        status:
+          $ref: "#/components/schemas/PropertyStatus"
+        allowedActions:
+          type: array
+          items:
+            type: string
+    PropertyList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PropertyListItem"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
     PartyCategory:
       type: string
       enum: [person, company]

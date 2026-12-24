@@ -15,7 +15,44 @@ import {
   Party,
   PartyCategory,
   PartyList,
+  PropertyList,
+  PropertyStatus,
 } from '../stdsApi.schemas.zod';
+
+/**
+ * @summary 租賃物業清單
+ */
+export const listPropertiesQueryPageDefault = 1;
+export const listPropertiesQueryPageMin = 1;
+export const listPropertiesQueryPageMax = 100000;
+
+export const listPropertiesQueryPageSizeDefault = 20;
+export const listPropertiesQueryPageSizeMin = 1;
+export const listPropertiesQueryPageSizeMax = 100;
+
+export const listPropertiesQuerySortDefault = `name`;
+
+export const ListPropertiesQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listPropertiesQueryPageMin)
+    .max(listPropertiesQueryPageMax)
+    .default(listPropertiesQueryPageDefault)
+    .describe('頁碼，從 1 開始'),
+  pageSize: zod
+    .int()
+    .min(listPropertiesQueryPageSizeMin)
+    .max(listPropertiesQueryPageSizeMax)
+    .default(listPropertiesQueryPageSizeDefault)
+    .describe('每頁筆數'),
+  sort: zod
+    .enum(['name', '-name'])
+    .default(listPropertiesQuerySortDefault)
+    .describe('依顯示名稱的繁體中文筆畫升冪或降冪排列，同名依識別碼升冪排列'),
+  status: PropertyStatus.optional(),
+});
+
+export const ListPropertiesResponse = PropertyList;
 
 /**
  * @summary 租賃客戶清單

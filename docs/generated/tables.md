@@ -65,6 +65,44 @@
 | `leasing_party_phone_number_check` | CHECK | `CHECK ((number ~ '^[0123456789#-]{1,20}$'::text))` |
 | `leasing_party_phone_position_check` | CHECK | `CHECK ((("position" >= 1) AND ("position" <= 5)))` |
 
+## leasing_property
+
+租賃物業
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 物業識別碼 |
+| `name` | `text` | 否 |  | 物業名稱 |
+| `short_name` | `text` | 是 |  | 物業簡稱，未填時以名稱顯示 |
+| `address` | `text` | 否 |  | 物業地址 |
+| `landlord_id` | `uuid` | 否 |  | 房東的客戶識別碼 |
+| `contact_id` | `uuid` | 是 |  | 聯絡人的客戶識別碼，未填時由房東擔任 |
+| `facility_notes` | `text` | 是 |  | 設施備註 |
+| `notes` | `text` | 是 |  | 物業備註 |
+| `status` | `text` | 否 | `'managed'::text` | 代管狀態，managed 為代管中，ended 為已結束代管 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 物業在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_property_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_property_contact_id_fkey` | 外鍵 | `FOREIGN KEY (contact_id) REFERENCES leasing_party(id) ON DELETE RESTRICT` |
+| `leasing_property_landlord_id_fkey` | 外鍵 | `FOREIGN KEY (landlord_id) REFERENCES leasing_party(id) ON DELETE RESTRICT` |
+| `leasing_property_address_check` | CHECK | `CHECK (((address = btrim(address, ' 　'::text)) AND ((char_length(address) >= 1) AND (char_length(address) <= 100))))` |
+| `leasing_property_check` | CHECK | `CHECK ((contact_id <> landlord_id))` |
+| `leasing_property_facility_notes_check` | CHECK | `CHECK (((char_length(facility_notes) >= 1) AND (char_length(facility_notes) <= 2000)))` |
+| `leasing_property_name_check` | CHECK | `CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50))))` |
+| `leasing_property_notes_check` | CHECK | `CHECK (((char_length(notes) >= 1) AND (char_length(notes) <= 2000)))` |
+| `leasing_property_short_name_check` | CHECK | `CHECK (((short_name = btrim(short_name, ' 　'::text)) AND ((char_length(short_name) >= 1) AND (char_length(short_name) <= 10))))` |
+| `leasing_property_status_check` | CHECK | `CHECK ((status = ANY (ARRAY['managed'::text, 'ended'::text])))` |
+
+索引：
+
+- `CREATE INDEX leasing_property_contact_id_idx ON public.leasing_property USING btree (contact_id)`
+- `CREATE INDEX leasing_property_landlord_id_idx ON public.leasing_property USING btree (landlord_id)`
+- `CREATE UNIQUE INDEX leasing_property_lower_name_key ON public.leasing_property USING btree (lower(name))`
+- `CREATE UNIQUE INDEX leasing_property_lower_short_name_key ON public.leasing_property USING btree (lower(short_name))`
+
 ## platform_admin_bootstrap
 
 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除
