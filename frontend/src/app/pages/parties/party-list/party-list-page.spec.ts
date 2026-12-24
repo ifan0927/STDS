@@ -93,6 +93,14 @@ describe('PartyListPage', () => {
     );
   });
 
+  it('keeps the full 50-character name in the cell title', async () => {
+    await open();
+    const cells = Array.from(root.querySelectorAll<HTMLTableCellElement>('tbody td:first-child'));
+    const cell = cells.find((item) => item.textContent.trim().length === 50);
+    expect(cell).toBeDefined();
+    expect(cell!.title).toBe(cell!.textContent.trim());
+  });
+
   it('shows the first phone, count, missing value and only row-granted edits', async () => {
     await open();
     expect(rows()).toContainEqual(['李小華', '個人', '—', '編輯']);

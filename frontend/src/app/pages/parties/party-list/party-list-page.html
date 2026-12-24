@@ -43,6 +43,7 @@
         <thead>
           <tr>
             <th
+              nzEllipsis
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder()"
@@ -60,7 +61,7 @@
         <tbody>
           @for (item of rows(); track item.id) {
             <tr>
-              <td>{{ item.name }}</td>
+              <td nzEllipsis [title]="item.name">{{ item.name }}</td>
               <td>{{ categories[item.category] }}</td>
               <td>
                 {{ item.phones[0] ?? '—' }}
