@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { AbstractControl, FormGroup } from '@angular/forms';
 
+import { RowList } from './row-list';
 import { Problem } from '../api/generated/zod/stdsApi.schemas.zod';
 
 /**
@@ -53,7 +54,12 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
   // second failed save replaces the first one's messages instead of adding.
   const messagesByControl = new Map<AbstractControl, string[]>();
   for (const { field, message } of problem.fieldErrors) {
-    const control = form.get(toControlPath(field));
+    const item = /^([^.[\]]+)\[(\d+)\]$/.exec(field);
+    const list = item && form.get(item[1]);
+    const control =
+      item && list instanceof RowList
+        ? list.submittedRow(Number(item[2]))
+        : form.get(toControlPath(field));
     if (control?.enabled) {
       messagesByControl.set(control, [...(messagesByControl.get(control) ?? []), message]);
     } else {
