@@ -168,7 +168,12 @@ test('open from a filtered list, clear a contact, correct the name and return', 
   await expect(page.locator('app-record-select').last()).not.toContainText('許文清');
   const save = page.getByText('儲存', { exact: true });
   await save.click();
-  await expect(page.getByText('物業名稱重複，請改用其他名稱。')).toBeVisible();
+  await expect(
+    page
+      .locator('nz-form-item')
+      .filter({ has: page.locator('#name') })
+      .getByText('物業名稱重複，請改用其他名稱。'),
+  ).toBeVisible();
   const created: Property = {
     id: properties[0].id,
     name: '和平公寓',
