@@ -40,6 +40,7 @@ type PartyStore interface {
 	PartyByID(context.Context, string) (Party, error)
 	LockPartyByID(context.Context, string) (Party, error)
 	UpdateParty(context.Context, Party) error
+	DeleteParty(context.Context, string) error
 	CreateParty(context.Context, domain.PartyCategory, string, []string) (string, error)
 	ListParties(context.Context, PartyFilter) (PartyPage, error)
 }
@@ -52,6 +53,9 @@ func describeParty(actor usecase.Actor, item Party) Party {
 	item.AllowedActions = []string{}
 	if usecase.Allowed(actor, usecase.ActionPartyUpdate) {
 		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionPartyUpdate))
+	}
+	if usecase.Allowed(actor, usecase.ActionPartyDelete) {
+		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionPartyDelete))
 	}
 	return item
 }
@@ -105,4 +109,8 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 		return Party{}, err
 	}
 	return describeParty(c.Actor, item), nil
+}
+
+func (p partyCases) deleteParty(ctx context.Context, _ usecase.Call, id string) (struct{}, error) {
+	return struct{}{}, p.store.DeleteParty(ctx, id)
 }

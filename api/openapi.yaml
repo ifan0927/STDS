@@ -255,6 +255,16 @@ paths:
                 $ref: "#/components/schemas/Party"
         default:
           $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteParty
+      tags: [leasing]
+      summary: 刪除租賃客戶與全部電話
+      description: 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+      responses:
+        "204":
+          description: 客戶與電話已刪除
+        default:
+          $ref: "#/components/responses/Problem"
   /facilities:
     get:
       operationId: listFacilities

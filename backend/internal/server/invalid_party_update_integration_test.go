@@ -34,7 +34,7 @@ func TestLEASE_005_InvalidUpdateKeepsParty(t *testing.T) {
 				t.Errorf("got %s, want an error on %s", rec.Body, tc.field)
 			}
 			_, rec = s.send(viewParty(asStaff, id))
-			checkParty(t, rec, id, "company", "三和", "9", "02-123#4", "1")
+			checkParty(t, rec, asStaff, id, "company", "三和", "9", "02-123#4", "1")
 
 			var total, creates int
 			err := tx.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE action = 'leasing.party.create')

@@ -108,3 +108,15 @@ func (s PartyStore) UpdateParty(ctx context.Context, item application.Party) err
 	}
 	return insertPartyPhones(ctx, q, item.ID, item.Phones)
 }
+
+func (s PartyStore) DeleteParty(ctx context.Context, id string) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	n, err := q.DeleteParty(ctx, id)
+	if err != nil {
+		return fmt.Errorf("postgres: delete party: %w", err)
+	}
+	if n == 0 {
+		return platform.New(domain.ErrPartyNotFound)
+	}
+	return nil
+}

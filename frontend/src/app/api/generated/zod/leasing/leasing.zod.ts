@@ -104,6 +104,16 @@ export const UpdatePartyBody = NewParty;
 export const UpdatePartyResponse = Party;
 
 /**
+ * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+ * @summary 刪除租賃客戶與全部電話
+ */
+export const DeletePartyParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const DeletePartyResponse = zod.void();
+
+/**
  * @summary 設施清單
  */
 export const listFacilitiesQueryPageDefault = 1;

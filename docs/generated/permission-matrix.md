@@ -12,6 +12,7 @@
 | `leasing.facility.rename` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.create` | `admin`、`leasing_staff` | 是 |
+| `leasing.party.delete` | `admin` | 是 |
 | `leasing.party.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.view` | `admin`、`leasing_staff` | 否 |

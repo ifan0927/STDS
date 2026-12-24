@@ -52,3 +52,6 @@ WHERE id = @id;
 
 -- name: DeletePartyPhones :exec
 DELETE FROM leasing_party_phone WHERE party_id = @party_id;
+
+-- name: DeleteParty :execrows
+DELETE FROM leasing_party WHERE id = @id;

@@ -89,6 +89,17 @@ func (h LeasingHandlers) UpdateParty(ctx context.Context, req apigen.UpdateParty
 	return apigen.UpdateParty200JSONResponse(item), nil
 }
 
+func (h LeasingHandlers) DeleteParty(ctx context.Context, req apigen.DeletePartyRequestObject) (apigen.DeletePartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := h.App.DeleteParty.Execute(ctx, actor, req.Id.String()); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteParty204Response{}, nil
+}
+
 func toParty(row application.Party) (apigen.Party, error) {
 	var item apigen.Party
 	if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
