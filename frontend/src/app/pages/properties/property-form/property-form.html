@@ -1,0 +1,94 @@
+<app-form-page
+  [form]="form"
+  [submission]="submission"
+  [canSave]="canSave()"
+  [listLink]="listLink()"
+  [recovery]="recovery"
+  (save)="save()"
+>
+  <ng-container *appFormFields>
+    <app-form-section>基本資料</app-form-section>
+    <nz-form-item (focusout)="checks.blur('name')">
+      <nz-form-label nzRequired nzFor="name">{{ labels.name }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip">
+        <input nz-input id="name" formControlName="name" />
+      </nz-form-control>
+    </nz-form-item>
+    <nz-form-item (focusout)="checks.blur('shortName')">
+      <nz-form-label nzFor="shortName">{{ labels.shortName }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip" nzExtra="沒填時用名稱顯示">
+        <input nz-input id="shortName" formControlName="shortName" />
+      </nz-form-control>
+    </nz-form-item>
+    <nz-form-item (focusout)="checks.blur('address')">
+      <nz-form-label nzRequired nzFor="address">{{ labels.address }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip">
+        <input nz-input id="address" formControlName="address" />
+      </nz-form-control>
+    </nz-form-item>
+    <app-form-section>房東與聯絡人</app-form-section>
+    <nz-form-item (focusout)="checks.blur('landlordId')">
+      <nz-form-label nzRequired nzFor="landlordId">{{ labels.landlordId }}</nz-form-label>
+      <nz-form-control
+        [nzErrorTip]="tip"
+        [nzExtra]="user.can('leasing.party.create') ? addParty : undefined"
+      >
+        <app-record-select
+          #landlord
+          fieldId="landlordId"
+          formControlName="landlordId"
+          placeholder="輸入名稱或電話搜尋"
+          [search]="search"
+        >
+          @if (user.can('leasing.party.create')) {
+            <ng-container [ngTemplateOutlet]="addParty" />
+          }
+        </app-record-select>
+      </nz-form-control>
+    </nz-form-item>
+    <ng-template #addParty
+      >找不到人？<a routerLink="/parties/new" target="_blank" rel="noopener"
+        >{{ pageNames.createParty }}（開新分頁）</a
+      ></ng-template
+    >
+    <nz-form-item (focusout)="checks.blur('contactId')">
+      <nz-form-label nzFor="contactId">{{ labels.contactId }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip" nzExtra="沒有另外指定時，聯絡人就是房東">
+        <app-record-select
+          fieldId="contactId"
+          formControlName="contactId"
+          [allowClear]="true"
+          placeholder="輸入名稱或電話搜尋"
+          [search]="search"
+        >
+          @if (user.can('leasing.party.create')) {
+            <ng-container [ngTemplateOutlet]="addParty" />
+          }
+        </app-record-select>
+      </nz-form-control>
+    </nz-form-item>
+    <app-form-section>備註</app-form-section>
+    @for (field of notes; track field) {
+      <nz-form-item (focusout)="checks.blur(field)">
+        <nz-form-label [nzFor]="field">{{ labels[field] }}</nz-form-label>
+        <nz-form-control [nzErrorTip]="tip">
+          <textarea
+            nz-input
+            [id]="field"
+            [formControlName]="field"
+            rows="3"
+            [attr.maxlength]="noteMax"
+          ></textarea>
+        </nz-form-control>
+      </nz-form-item>
+    }
+  </ng-container>
+</app-form-page>
+<ng-template #tip let-control>
+  @if (control.getError('contract'); as hint) {
+    <div>{{ hint }}</div>
+  }
+  @for (message of serverErrors(control); track $index) {
+    <div>{{ message }}</div>
+  }
+</ng-template>
