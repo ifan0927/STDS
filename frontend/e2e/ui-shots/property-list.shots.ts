@@ -1,22 +1,44 @@
-import { adminMe, loggedIn } from './fixtures';
-import { expect, test } from './harness';
+import type { PropertyList } from '../../src/app/api/generated/client/model';
+import { adminMe, loggedIn, problem } from './fixtures';
+import { expect, test, type ApiReply } from './harness';
+import { properties } from './property-list-data';
 
-const me = { ...adminMe, allowedActions: [...adminMe.allowedActions, 'leasing.party.list'] };
-const cases = [
-  ['ready', '/properties', 'td:has-text("大安花園")'],
-  ['empty', '/ui-shots/properties/empty', 'text=尚無物業'],
-  ['no-match', '/ui-shots/properties/empty', 'text=沒有符合條件的物業'],
-  ['loading', '/ui-shots/properties/loading', '.ant-spin-spinning'],
-  ['error', '/ui-shots/properties/error', '.ant-alert-error'],
-  ['forbidden', '/properties', '.ant-result-403'],
-] as const;
+const me = { ...adminMe, allowedActions: [...adminMe.allowedActions, 'leasing.property.list'] };
+const editable: PropertyList = {
+  items: properties.slice(0, 20),
+  page: 1,
+  pageSize: 20,
+  total: properties.length,
+};
+const ready: PropertyList = {
+  ...editable,
+  items: editable.items.map((item) => ({ ...item, allowedActions: [] })),
+};
+const empty: PropertyList = { ...ready, items: [], total: 0 };
+const cases: readonly [string, ApiReply, string][] = [
+  ['ready', { json: ready }, 'td:has-text("大安花園")'],
+  ['actions', { json: editable }, 'td:has-text("大安花園")'],
+  ['empty', { json: empty }, 'text=尚無物業'],
+  ['no-match', { json: empty }, 'text=沒有符合條件的物業'],
+  ['loading', 'pending', '.ant-spin-spinning'],
+  ['error', problem(500, '無法載入物業清單，請稍後再試。', 'internal'), '.ant-alert-error'],
+  ['forbidden', { json: empty }, '.ant-result-403'],
+];
 
 for (const width of [1280, 1440]) {
-  for (const [state, path, waitFor] of cases) {
+  for (const [state, reply, waitFor] of cases) {
     test(`property list ${state} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
-      api(state === 'forbidden' ? loggedIn : { ...loggedIn, 'GET /api/v1/me': { json: me } });
-      await page.goto(path);
+      const user =
+        state === 'actions'
+          ? { ...me, allowedActions: [...me.allowedActions, 'leasing.property.create'] }
+          : me;
+      api(
+        state === 'forbidden'
+          ? loggedIn
+          : { ...loggedIn, 'GET /api/v1/me': { json: user }, 'GET /api/v1/properties': reply },
+      );
+      await page.goto('/properties');
       if (state === 'no-match') {
         await page.getByText('已結束代管', { exact: true }).click();
       }
@@ -25,6 +47,11 @@ for (const width of [1280, 1440]) {
         await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
       }
       if (state === 'ready') {
+        await expect(page.locator('[pageActions], tbody button')).toHaveCount(0);
+        await expect(page.locator('th')).toHaveCount(4);
+      }
+      if (state === 'actions') {
+        await expect(page.getByRole('button', { name: '新增物業' })).toBeVisible();
         const dimensions = await page.evaluate(() => {
           const box = (selector: string) =>
             document.querySelector(selector)!.getBoundingClientRect();

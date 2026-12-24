@@ -17,7 +17,7 @@ import { shotRoutes } from './shot-routes';
 //   /parties          leasing.party.list     /login      403
 //   /parties/new      leasing.party.create   /login      403
 //   /parties/:id/edit leasing.party.view     /login      403
-//   /properties       leasing.party.list     /login      403 (walkthrough)
+//   /properties       leasing.property.list  /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -26,6 +26,7 @@ import { shotRoutes } from './shot-routes';
 //   /                 picks the first screen: /users with platform.user.list,
 //                     then /facilities with leasing.facility.list,
 //                     then /parties with leasing.party.list,
+//                     then /properties with leasing.property.list,
 //                     otherwise /pending; /login when logged out
 //
 // The edit page opens read-only when the person's row lacks the update
@@ -36,6 +37,7 @@ import { shotRoutes } from './shot-routes';
 const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
+const propertyList = 'leasing.property.list';
 const partyList = 'leasing.party.list';
 function partyForm(path: string, name: string, action: string): Routes {
   const route = {
@@ -57,6 +59,7 @@ const home = () => {
       if (user.can(peopleList)) return '/users';
       if (user.can(facilityList)) return '/facilities';
       if (user.can(partyList)) return '/parties';
+      if (user.can(propertyList)) return '/properties';
       return '/pending';
     }),
     catchError(() => of('/login')),
@@ -107,7 +110,7 @@ export const routes: Routes = [
       {
         path: 'properties',
         title: `${pageNames.properties} | STDS`,
-        canMatch: [requireAction(partyList, 'tryNextRoute')],
+        canMatch: [requireAction(propertyList, 'tryNextRoute')],
         loadComponent: () =>
           import('./pages/properties/property-list/property-list-page').then(
             (m) => m.PropertyListPage,

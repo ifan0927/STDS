@@ -9,6 +9,9 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 
+import { LeasingService } from '../../../api/generated/client';
+import { ListPropertiesSort, PropertyStatus } from '../../../api/generated/client/model';
+import * as contract from '../../../api/generated/zod/leasing/leasing.zod';
 import { pageNames, common } from '../../../core/shared-text';
 import {
   lastPageIfPastEnd,
@@ -24,13 +27,24 @@ import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { PropertyStatus, PropertyQuery, PropertyWalkthrough } from './property-list.walkthrough';
+
+interface PropertyQuery {
+  page: number;
+  pageSize: number;
+  status: PropertyStatus | null;
+  sort: ListPropertiesSort;
+}
 
 const statuses: Record<PropertyStatus, { label: string; color: string }> = {
-  active: { label: '代管中', color: 'success' },
+  managed: { label: '代管中', color: 'success' },
   ended: { label: '已結束代管', color: 'default' },
 };
-const defaults: PropertyQuery = { page: 1, pageSize: 20, status: null, sort: 'name' };
+const defaults: PropertyQuery = {
+  page: contract.listPropertiesQueryPageDefault,
+  pageSize: contract.listPropertiesQueryPageSizeDefault,
+  status: null,
+  sort: contract.listPropertiesQuerySortDefault,
+};
 
 @Component({
   selector: 'app-property-list-page',
@@ -56,7 +70,7 @@ const defaults: PropertyQuery = { page: 1, pageSize: 20, status: null, sort: 'na
 export class PropertyListPage {
   protected readonly pageNames = pageNames;
   protected readonly common = common;
-  private readonly api = inject(PropertyWalkthrough);
+  private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
   protected readonly currentUser = inject(CurrentUser);
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
@@ -74,16 +88,22 @@ export class PropertyListPage {
 
   protected readonly query = computed<PropertyQuery>(() => {
     return {
-      page: wholeNumber(this.page(), 1, Number.MAX_SAFE_INTEGER) ?? defaults.page,
+      page:
+        wholeNumber(
+          this.page(),
+          contract.listPropertiesQueryPageMin,
+          contract.listPropertiesQueryPageMax,
+        ) ?? defaults.page,
       pageSize: defaults.pageSize,
-      status: oneOf(this.status(), ['active', 'ended'] as const),
-      sort: this.sort() === '-name' ? '-name' : 'name',
+      status: oneOf(this.status(), Object.values(PropertyStatus)),
+      sort: oneOf(this.sort(), Object.values(ListPropertiesSort)) ?? defaults.sort,
     };
   });
 
   protected readonly result = rxResource({
     params: () => (this.forbidden ? undefined : this.query()),
-    stream: ({ params }) => this.api.listProperties(params),
+    stream: ({ params: { page, pageSize, status, sort } }) =>
+      this.api.listProperties({ page, pageSize, sort, ...(status ? { status } : {}) }),
   });
   protected readonly editAction = 'leasing.property.update';
   protected readonly hasActions = computed(() =>
@@ -111,6 +131,10 @@ export class PropertyListPage {
     const sort = this.query().sort;
     return sort === 'name' ? 'ascend' : 'descend';
   });
+
+  protected open(...segments: string[]): void {
+    void this.router.navigate(['/properties', ...segments], { queryParamsHandling: 'preserve' });
+  }
 
   protected sortByName(order: string | null): void {
     if (order !== null) {
