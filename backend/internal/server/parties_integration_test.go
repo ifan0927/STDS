@@ -109,8 +109,8 @@ func partyList(t *testing.T, s contractServer, query string, total int, names ..
 		t.Fatalf("%s: got %s, want total %d and names %v", query, rec.Body, total, names)
 	}
 	for i, item := range page.Items {
-		if item.Name != names[i] || item.Phones == nil || item.AllowedActions == nil || len(item.AllowedActions) != 0 {
-			t.Fatalf("%s: item %d = %s, want %s with phones array and empty actions", query, i, rec.Body, names[i])
+		if item.Name != names[i] || item.Phones == nil || item.AllowedActions == nil || !slices.Equal(item.AllowedActions, []string{"leasing.party.update"}) {
+			t.Fatalf("%s: item %d = %s, want %s with phones array and only leasing.party.update", query, i, rec.Body, names[i])
 		}
 	}
 	return page
