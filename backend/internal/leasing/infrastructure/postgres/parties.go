@@ -40,3 +40,20 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 	}
 	return page, nil
 }
+
+func (s PartyStore) CreateParty(ctx context.Context, category domain.PartyCategory, name string, phones []string) (string, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	id, err := q.CreateParty(ctx, queries.CreatePartyParams{Category: string(category), Name: name})
+	if err != nil {
+		return "", fmt.Errorf("postgres: create party: %w", err)
+	}
+	for i, number := range phones {
+		err := q.CreatePartyPhone(ctx, queries.CreatePartyPhoneParams{
+			PartyID: id, Position: int16(i + 1), Number: number,
+		})
+		if err != nil {
+			return "", fmt.Errorf("postgres: create party phone: %w", err)
+		}
+	}
+	return id, nil
+}

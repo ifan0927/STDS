@@ -33,6 +33,40 @@ func (q *Queries) CountParties(ctx context.Context, arg CountPartiesParams) (int
 	return count, err
 }
 
+const createParty = `-- name: CreateParty :one
+INSERT INTO leasing_party (category, name)
+VALUES ($1, $2)
+RETURNING id
+`
+
+type CreatePartyParams struct {
+	Category string
+	Name     string
+}
+
+func (q *Queries) CreateParty(ctx context.Context, arg CreatePartyParams) (string, error) {
+	row := q.db.QueryRow(ctx, createParty, arg.Category, arg.Name)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createPartyPhone = `-- name: CreatePartyPhone :exec
+INSERT INTO leasing_party_phone (party_id, position, number)
+VALUES ($1, $2, $3)
+`
+
+type CreatePartyPhoneParams struct {
+	PartyID  string
+	Position int16
+	Number   string
+}
+
+func (q *Queries) CreatePartyPhone(ctx context.Context, arg CreatePartyPhoneParams) error {
+	_, err := q.db.Exec(ctx, createPartyPhone, arg.PartyID, arg.Position, arg.Number)
+	return err
+}
+
 const listParties = `-- name: ListParties :many
 SELECT p.id, p.category, p.name,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph

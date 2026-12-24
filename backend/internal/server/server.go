@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -219,6 +220,7 @@ func validator(spec *openapi3.T) apigen.MiddlewareFunc {
 		SilenceServersWarning: true,
 		Options: openapi3filter.Options{
 			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+			MultiError:         true,
 		},
 		ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, r *http.Request, _ nethttpmw.ErrorHandlerOpts) {
 			invalidRequest(w, r, err)
@@ -226,27 +228,55 @@ func validator(spec *openapi3.T) apigen.MiddlewareFunc {
 	})
 }
 
-// invalidRequest reports a request that does not match the contract,
-// pointing at the offending field when the validator names one: a field of
-// the body, or else the parameter (query, path, or header) by its name.
+// kin-openapi groups request errors by parameter and body. The body
+// can itself contain multiple schema errors, including several per field.
 func invalidRequest(w http.ResponseWriter, r *http.Request, err error) {
-	field := ""
-	var schemaErr *openapi3.SchemaError
-	if errors.As(err, &schemaErr) {
-		field = strings.Join(schemaErr.JSONPointer(), ".")
+	var errs domain.Errors
+	seen := make(map[string]bool)
+	var collect func(error)
+	collect = func(err error) {
+		var field string
+		switch e := err.(type) {
+		case openapi3.MultiError:
+			for _, failure := range e {
+				collect(failure)
+			}
+			return
+		case *openapi3filter.RequestError:
+			if e.Parameter == nil {
+				collect(e.Err)
+				return
+			}
+			field = e.Parameter.Name
+		case *openapi3.SchemaError:
+			field = requestFieldPath(e.JSONPointer())
+		default:
+			field = generatedParamName(err)
+		}
+		if !seen[field] {
+			seen[field] = true
+			errs = append(errs, domain.AtField(domain.ErrInvalidRequest, field))
+		}
 	}
-	var reqErr *openapi3filter.RequestError
-	if field == "" && errors.As(err, &reqErr) && reqErr.Parameter != nil {
-		field = reqErr.Parameter.Name
+	collect(err)
+	platformapi.WriteProblem(w, r, errs)
+}
+
+// An empty pointer denotes a request-level error. Array indices use the
+// same notation as domain errors, e.g. items[0].amount.
+func requestFieldPath(path []string) string {
+	var field strings.Builder
+	for _, part := range path {
+		if _, err := strconv.ParseUint(part, 10, 64); err == nil {
+			field.WriteString("[" + part + "]")
+			continue
+		}
+		if field.Len() > 0 {
+			field.WriteByte('.')
+		}
+		field.WriteString(part)
 	}
-	if field == "" {
-		field = generatedParamName(err)
-	}
-	if field != "" {
-		platformapi.WriteProblem(w, r, domain.AtField(domain.ErrInvalidRequest, field))
-		return
-	}
-	platformapi.WriteProblem(w, r, domain.New(domain.ErrInvalidRequest))
+	return field.String()
 }
 
 // generatedParamName returns the parameter named by an error of the

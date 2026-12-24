@@ -26,7 +26,13 @@ type PartyPage struct {
 	Total int
 }
 
+type NewParty struct {
+	Category, Name string
+	Phones         []string
+}
+
 type PartyStore interface {
+	CreateParty(context.Context, domain.PartyCategory, string, []string) (string, error)
 	ListParties(context.Context, PartyFilter) (PartyPage, error)
 }
 
@@ -46,4 +52,17 @@ func (p partyCases) listParties(ctx context.Context, _ usecase.Call, f PartyFilt
 		page.Items[i].AllowedActions = []string{}
 	}
 	return page, nil
+}
+
+func (p partyCases) createParty(ctx context.Context, _ usecase.Call, in NewParty) (Party, error) {
+	category := domain.PartyCategory(in.Category)
+	name, phones, err := domain.ValidateNewParty(category, in.Name, in.Phones)
+	if err != nil {
+		return Party{}, err
+	}
+	id, err := p.store.CreateParty(ctx, category, name, phones)
+	if err != nil {
+		return Party{}, err
+	}
+	return Party{ID: id, Name: name, Category: category, Phones: phones, AllowedActions: []string{}}, nil
 }

@@ -5,6 +5,7 @@
 
 export * from './changedFacilityResponse';
 export * from './createFacilityHeaders';
+export * from './createPartyHeaders';
 export * from './createUserHeaders';
 export * from './facility';
 export * from './facilityCategory';
@@ -22,6 +23,7 @@ export * from './listUsersParams';
 export * from './listUsersSort';
 export * from './me';
 export * from './newFacility';
+export * from './newParty';
 export * from './pageParameter';
 export * from './pageSizeParameter';
 export * from './party';

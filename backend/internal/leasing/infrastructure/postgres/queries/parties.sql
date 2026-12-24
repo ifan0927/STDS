@@ -25,3 +25,12 @@ WHERE (@category::text = '' OR p.category = @category)
            WHERE ph.party_id = p.id
              AND strpos(replace(ph.number, '-', ''), nullif(replace(@query, '-', ''), '')) > 0
        ));
+
+-- name: CreateParty :one
+INSERT INTO leasing_party (category, name)
+VALUES (@category, @name)
+RETURNING id;
+
+-- name: CreatePartyPhone :exec
+INSERT INTO leasing_party_phone (party_id, position, number)
+VALUES (@party_id, @position, @number);
