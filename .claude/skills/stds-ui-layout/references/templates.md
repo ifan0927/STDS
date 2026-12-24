@@ -7,6 +7,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/shell/` | `app-shell` | sider, header, content padding |
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
+| `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
@@ -273,6 +274,60 @@ This edit form uses two columns.
 
 - The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and buttons. On a read-only form only the link back remains. It preserves the list query parameters.
 - `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
+
+### Repeatable rows
+
+Import `RepeatableRows`, `ReactiveFormsModule` and the field's widget module.
+Put a `RowList` from `core/row-list` in the page's form. Its factory creates one
+control per add. The second argument opts into omitting null, empty and
+whitespace-only values from both contract checks and the request.
+The list starts empty. For an initial blank row, call `this.phones.push(this.phones.createRow())`.
+
+```ts
+readonly phones = new RowList(() => new FormControl('', { nonNullable: true }), true);
+readonly form = new FormGroup({ phones: this.phones });
+readonly phoneRows = viewChild.required(RepeatableRows);
+readonly checks = contractChecks(
+  requestSchema, this.form.controls, { phones: '電話' },
+  (_, index) => this.phoneRows().focus(index!),
+);
+```
+
+```html
+<app-repeatable-rows [rows]="phones" label="電話" addText="新增電話" [max]="5"
+  (rowBlur)="checks.blur('phones', $event)">
+  <ng-template let-row let-i="index">
+    <input nz-input [formControl]="row" [attr.aria-label]="'電話 ' + (i + 1)" />
+  </ng-template>
+</app-repeatable-rows>
+```
+
+For an edit form, rebuild the controls to match the incoming record before
+resetting values. `FormArray.reset` alone never adds or removes controls.
+Keep the page's locking rules in one method, including any field-specific
+locks. Pass `applyEditable: (editable) => this.applyEditable(editable)` to
+`FormSubmission`. After rebuilding the rows, call the same page method with
+the current permission and submission state so the new controls inherit
+those locks.
+
+```ts
+this.checks.reset();
+const phones = record.phones ?? [];
+this.phones.clear();
+this.phones.push(phones.map(() => this.phones.createRow()));
+this.form.reset({ phones });
+this.applyEditable(
+  this.canSave() && !this.submission.saving() && !this.submission.outcomeUnknown(),
+);
+```
+
+Use the generated request schema. In a mixed form, route focus by field name
+and pass the visible index to the matching list. Supply one focusable field
+per row. The template owns error tips, the visible row limit and focus after edits.
+Use `setEditable(this.phones, editable)` inside the page method for the list.
+Inside `checks.save`, build the body with `phones: this.phones.requestValues()`
+in the request callback. This records which controls were sent so indexed
+server errors reach the right rows. Keep the same body for a resend.
 
 ## Confirm
 

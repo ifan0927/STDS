@@ -17,6 +17,7 @@ export const common = {
   search: '搜尋',
   clear: '清除',
   edit: '編輯',
+  remove: '移除',
   deactivate: '停用',
   restore: '恢復',
   all: '全部',

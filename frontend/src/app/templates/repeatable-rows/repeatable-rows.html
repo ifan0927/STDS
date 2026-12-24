@@ -1,0 +1,50 @@
+<nz-form-item role="group" [attr.aria-label]="label()">
+  <nz-form-label>{{ label() }}</nz-form-label>
+  <div class="rows">
+    @for (row of rows().controls; track row; let i = $index) {
+      <nz-form-item class="row">
+        <nz-form-control
+          #fieldHost
+          [nzValidateStatus]="row"
+          [nzErrorTip]="errors"
+          (focusout)="rowBlur.emit(i)"
+        >
+          <ng-container *ngTemplateOutlet="field(); context: { $implicit: row, index: i }" />
+          <ng-template #errors>
+            @if (row.getError('contract'); as hint) {
+              <div>{{ hint }}</div>
+            }
+            @for (message of serverErrors(row); track $index) {
+              <div>{{ message }}</div>
+            }
+          </ng-template>
+        </nz-form-control>
+        <button
+          nz-button
+          nzSize="small"
+          type="button"
+          [disabled]="rows().disabled"
+          [attr.aria-label]="common.remove + '第 ' + (i + 1) + ' 筆'"
+          (click)="remove(i)"
+        >
+          {{ common.remove }}
+        </button>
+      </nz-form-item>
+    }
+    @for (message of serverErrors(rows()); track $index) {
+      <span nz-typography nzType="danger" role="alert">{{ message }}</span>
+    }
+    <div class="actions">
+      <button
+        #addButton
+        nz-button
+        type="button"
+        [disabled]="rows().disabled || rows().length >= max()"
+        (click)="add()"
+      >
+        {{ addText() }}
+      </button>
+      <span>最多 {{ max() }} 筆</span>
+    </div>
+  </div>
+</nz-form-item>
