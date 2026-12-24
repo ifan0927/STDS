@@ -34,19 +34,20 @@ for (const width of [1280, 1440]) {
               document.querySelectorAll('th'),
               (th) => th.getBoundingClientRect().width,
             ),
-            heights: [
-              ...new Set(
-                Array.from(
-                  document.querySelectorAll('tbody tr'),
-                  (row) => row.getBoundingClientRect().height,
-                ),
-              ),
-            ],
+            rows: Array.from(document.querySelectorAll('tbody tr'), (row) => ({
+              height: row.getBoundingClientRect().height,
+              editable: !!row.querySelector('button'),
+            })),
           };
         });
         expect(dimensions.gap).toBe(16);
         expect(dimensions.widths).toEqual([320, width - 978, 176, 112, 72]);
-        expect(dimensions.heights).toEqual([49]);
+        expect(dimensions.rows).toHaveLength(20);
+        for (const [index, row] of dimensions.rows.entries()) {
+          // A small button is one pixel taller than a single status tag.
+          const editable = index !== 1 && index !== 3;
+          expect(row).toEqual({ editable, height: editable ? 49 : 48 });
+        }
       }
       await shot(`property-list-${state}-${width}`);
     });
