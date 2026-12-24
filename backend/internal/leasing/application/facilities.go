@@ -45,6 +45,7 @@ type FacilityStore interface {
 
 type Service struct {
 	ListProperties usecase.UseCase[PropertyFilter, PropertyPage]
+	ViewProperty   usecase.UseCase[string, Property]
 	CreateProperty usecase.UseCase[NewProperty, Property]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
@@ -165,6 +166,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	})
 	return &Service{
 		ListProperties: usecase.New(deps, usecase.ActionPropertyList, usecase.NoAudit[PropertyFilter, PropertyPage](), property.listProperties),
+		ViewProperty:   usecase.New(deps, usecase.ActionPropertyView, usecase.NoAudit[string, Property](), property.viewProperty),
 		CreateProperty: usecase.New(deps, usecase.ActionPropertyCreate, auditProperty, property.createProperty),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),

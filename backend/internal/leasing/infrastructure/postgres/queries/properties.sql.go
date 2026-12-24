@@ -123,6 +123,63 @@ func (q *Queries) LockPropertyNames(ctx context.Context) error {
 	return err
 }
 
+const propertyByID = `-- name: PropertyByID :one
+SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
+       coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
+       landlord.id AS landlord_id, landlord.name AS landlord_name, landlord.category AS landlord_category,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = landlord.id ORDER BY ph.position)::text[] AS landlord_phones,
+       coalesce(contact.id::text, '')::text AS contact_id,
+       coalesce(contact.name, '')::text AS contact_name, coalesce(contact.category, '')::text AS contact_category,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = contact.id ORDER BY ph.position)::text[] AS contact_phones
+FROM leasing_property p
+JOIN leasing_party landlord ON landlord.id = p.landlord_id
+LEFT JOIN leasing_party contact ON contact.id = p.contact_id
+WHERE p.id = $1
+`
+
+type PropertyByIDRow struct {
+	ID               string
+	Name             string
+	ShortName        string
+	Address          string
+	Status           string
+	FacilityNote     string
+	Note             string
+	LandlordID       string
+	LandlordName     string
+	LandlordCategory string
+	LandlordPhones   []string
+	ContactID        string
+	ContactName      string
+	ContactCategory  string
+	ContactPhones    []string
+}
+
+func (q *Queries) PropertyByID(ctx context.Context, id string) (PropertyByIDRow, error) {
+	row := q.db.QueryRow(ctx, propertyByID, id)
+	var i PropertyByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ShortName,
+		&i.Address,
+		&i.Status,
+		&i.FacilityNote,
+		&i.Note,
+		&i.LandlordID,
+		&i.LandlordName,
+		&i.LandlordCategory,
+		&i.LandlordPhones,
+		&i.ContactID,
+		&i.ContactName,
+		&i.ContactCategory,
+		&i.ContactPhones,
+	)
+	return i, err
+}
+
 const propertyNameConflicts = `-- name: PropertyNameConflicts :one
 SELECT EXISTS (
     SELECT 1 FROM leasing_property

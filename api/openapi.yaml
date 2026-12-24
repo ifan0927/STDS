@@ -214,6 +214,22 @@ paths:
                 $ref: "#/components/schemas/Property"
         default:
           $ref: "#/components/responses/Problem"
+  /properties/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PropertyId"
+    get:
+      operationId: getProperty
+      tags: [leasing]
+      summary: 查看單筆租賃物業
+      responses:
+        "200":
+          description: 租賃物業（含已結束代管），附房東與另指定聯絡人依輸入順序排列的全部電話
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -457,6 +473,14 @@ components:
       in: path
       required: true
       description: 人員識別碼
+      schema:
+        type: string
+        format: uuid
+    PropertyId:
+      name: id
+      in: path
+      required: true
+      description: 租賃物業識別碼
       schema:
         type: string
         format: uuid

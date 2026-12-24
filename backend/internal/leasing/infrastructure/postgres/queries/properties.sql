@@ -13,6 +13,21 @@ LIMIT @page_size::bigint OFFSET @row_offset::bigint;
 SELECT count(*) FROM leasing_property p
 WHERE (@status::text = '' OR p.status = @status);
 
+-- name: PropertyByID :one
+SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
+       coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
+       landlord.id AS landlord_id, landlord.name AS landlord_name, landlord.category AS landlord_category,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = landlord.id ORDER BY ph.position)::text[] AS landlord_phones,
+       coalesce(contact.id::text, '')::text AS contact_id,
+       coalesce(contact.name, '')::text AS contact_name, coalesce(contact.category, '')::text AS contact_category,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = contact.id ORDER BY ph.position)::text[] AS contact_phones
+FROM leasing_property p
+JOIN leasing_party landlord ON landlord.id = p.landlord_id
+LEFT JOIN leasing_party contact ON contact.id = p.contact_id
+WHERE p.id = @id;
+
 -- name: LockPropertyNames :exec
 -- See the advisory lock key list in platform's users.sql.
 SELECT pg_advisory_xact_lock(2, 1);

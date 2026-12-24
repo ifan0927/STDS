@@ -25,6 +25,7 @@
 | `leasing.property_name_required` | 輸入不符規則 | 請輸入物業名稱 |
 | `leasing.property_name_taken` | 目前狀態不允許 | 已有其他物業使用這個名稱或簡稱 |
 | `leasing.property_name_too_long` | 輸入不符規則 | 物業名稱最多 50 個字 |
+| `leasing.property_not_found` | 找不到 | 找不到此物業 |
 | `leasing.property_note_invalid` | 輸入不符規則 | 備註含有無法使用的字元 |
 | `leasing.property_note_too_long` | 輸入不符規則 | 備註最多 2,000 個字 |
 | `leasing.property_party_phone_required` | 輸入不符規則 | 房東與聯絡人至少要有一筆電話 |

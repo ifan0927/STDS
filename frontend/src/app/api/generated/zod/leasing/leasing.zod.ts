@@ -80,6 +80,15 @@ export const CreatePropertyBody = NewProperty;
 export const CreatePropertyResponse = Property;
 
 /**
+ * @summary 查看單筆租賃物業
+ */
+export const GetPropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const GetPropertyResponse = Property;
+
+/**
  * @summary 租賃客戶清單
  */
 export const listPartiesQueryPageDefault = 1;

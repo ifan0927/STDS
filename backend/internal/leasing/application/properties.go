@@ -43,6 +43,7 @@ type Property struct {
 }
 
 type PropertyStore interface {
+	PropertyByID(context.Context, string) (Property, error)
 	InsertProperty(context.Context, NewProperty) (string, error)
 	ListProperties(context.Context, PropertyFilter) (PropertyPage, error)
 }
@@ -61,6 +62,16 @@ func (p propertyCases) listProperties(ctx context.Context, _ usecase.Call, f Pro
 		page.Items[i].AllowedActions = []string{}
 	}
 	return page, nil
+}
+
+func (p propertyCases) viewProperty(ctx context.Context, _ usecase.Call, id string) (Property, error) {
+	item, err := p.store.PropertyByID(ctx, id)
+	if err != nil {
+		return Property{}, err
+	}
+	item.DisplayName = cmp.Or(item.ShortName, item.Name)
+	item.AllowedActions = []string{}
+	return item, nil
 }
 
 func (p propertyCases) createProperty(ctx context.Context, _ usecase.Call, in NewProperty) (Property, error) {

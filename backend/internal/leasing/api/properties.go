@@ -59,21 +59,47 @@ func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePr
 	if err != nil {
 		return nil, err
 	}
-	out := apigen.CreateProperty201JSONResponse{
+	item, err := toProperty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.CreateProperty201JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) GetProperty(ctx context.Context, req apigen.GetPropertyRequestObject) (apigen.GetPropertyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := h.App.ViewProperty.Execute(ctx, actor, req.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	item, err := toProperty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetProperty200JSONResponse(item), nil
+}
+
+func toProperty(row application.Property) (apigen.Property, error) {
+	out := apigen.Property{
 		Name: row.Name, DisplayName: row.DisplayName, Address: row.Address,
 		ShortName: row.ShortName, FacilityNote: row.FacilityNote, Note: row.Note,
 		Status: apigen.PropertyStatus(row.Status), AllowedActions: row.AllowedActions,
 	}
 	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
-		return nil, fmt.Errorf("api: invalid property ID: %w", err)
+		return out, fmt.Errorf("api: invalid property ID: %w", err)
 	}
-	if out.Landlord, err = toPropertyParty(row.Landlord); err != nil {
-		return nil, err
+	landlord, err := toPropertyParty(row.Landlord)
+	if err != nil {
+		return out, err
 	}
+	out.Landlord = landlord
 	if row.Contact != nil {
 		contact, err := toPropertyParty(*row.Contact)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		out.Contact = &contact
 	}

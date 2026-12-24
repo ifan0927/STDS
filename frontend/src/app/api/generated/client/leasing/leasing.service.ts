@@ -320,6 +320,41 @@ export class LeasingService {
     });
   }
   /**
+   * @summary 查看單筆租賃物業
+   */
+  getProperty<TData = Property>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  getProperty<TData = Property>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getProperty<TData = Property>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getProperty<TData = Property>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/properties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 租賃客戶清單
    */
   listParties<TData = PartyList>(
@@ -886,6 +921,7 @@ export class LeasingService {
 
 export type ListPropertiesClientResult = NonNullable<PropertyList>;
 export type CreatePropertyClientResult = NonNullable<Property>;
+export type GetPropertyClientResult = NonNullable<Property>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;
