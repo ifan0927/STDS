@@ -45,18 +45,32 @@ func TestPropertyListPermissionAndMe(t *testing.T) {
 }
 
 func TestPropertyQueryReportsAllUnknownFieldsInOrder(t *testing.T) {
+	for _, query := range []string{"?e=1&d=1&c=1&b=1&a=1", "?b=1&d=1&a=1&e=1&c=1"} {
+		wantPropertyQueryErrors(t, query, "a", "b", "c", "d", "e")
+	}
+}
+
+func TestPropertyQueryInvalidStatusWithUnknownField(t *testing.T) {
+	wantPropertyQueryErrors(t, "?status=&x=1", "status")
+}
+
+func wantPropertyQueryErrors(t *testing.T, query string, want ...string) {
+	t.Helper()
 	s := newContractServer(t)
-	c := loadContract(t)
-	for _, query := range []string{"?x=b&q=a", "?q=a&x=b"} {
-		req, rec := s.send(contractRequest{method: "GET", path: "/properties" + query, actor: asStaff})
-		c.validate(t, req, rec)
-		if rec.Code != 422 {
-			t.Fatalf("%s: got %d %s, want 422", query, rec.Code, rec.Body)
-		}
-		p := decodeProblem(t, rec)
-		if p.Code != "platform.invalid_request" || p.Errors == nil || len(*p.Errors) != 2 ||
-			(*p.Errors)[0].Field != "q" || (*p.Errors)[1].Field != "x" {
-			t.Errorf("%s: got %s, want invalid request with fields q, x in order", query, rec.Body)
-		}
+	req, rec := s.send(contractRequest{method: "GET", path: "/properties" + query, actor: asStaff})
+	loadContract(t).validate(t, req, rec)
+	if rec.Code != 422 {
+		t.Fatalf("%s: got %d %s, want 422", query, rec.Code, rec.Body)
+	}
+	p := decodeProblem(t, rec)
+	if p.Code != "platform.invalid_request" || p.Errors == nil {
+		t.Fatalf("%s: got %s, want platform.invalid_request with field errors", query, rec.Body)
+	}
+	var fields []string
+	for _, e := range *p.Errors {
+		fields = append(fields, e.Field)
+	}
+	if !slices.Equal(fields, want) {
+		t.Errorf("%s: got fields %v, want %v in order", query, fields, want)
 	}
 }
