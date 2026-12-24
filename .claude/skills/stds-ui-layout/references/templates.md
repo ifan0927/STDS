@@ -162,7 +162,8 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 
 - `app-list` brings its own panel: do not wrap it in `app-panel`.
 - The filters element keeps the `listFilters` attribute and the four `nz-flex` settings shown. `appFilterWidth` goes on the control itself.
-- Import `ListColumns` and `ListColumn` from `templates/list/list-columns.ts`. Use data types on headers. Free text takes spare width, otherwise the last visible column does. Give the `name` type an ellipsis and the full value in `title`.
+- Import `ListColumns` and `ListColumn` from `templates/list/list-columns.ts`. Choose a data type first so the template supplies the width. Free text takes spare width, otherwise the last visible column does. Give the `name` type an ellipsis and the full value in `title`.
+- Override only when no default fits. Give a specific reason as static text on the same header, for example `<th appColumn="code" [appColumnWidth]="200" appColumnReason="Includes a site prefix">`. If no type describes the data, use `<th appColumn [appColumnWidth]="200" appColumnReason="Two references per cell">`. The spare width rule still applies. When a third page needs the same override, add a shared type instead.
 - The page imports `FilterWidth`, `RowActions`, `List`, `ListTable` and the ng-zorro modules it uses (`NzTagModule`, `NzSelectModule`…).
 - Format functions are exposed as fields: `protected readonly formatMoney = formatMoney;`.
 - Status colours sit next to the labels, typed by the status:

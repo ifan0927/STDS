@@ -49,7 +49,42 @@ class Host {
 })
 class PanelTableHost {}
 
+@Component({
+  imports: [ListColumn, ListColumns],
+  template: `
+    <table>
+      <thead>
+        <tr appListColumns>
+          <th appColumn="code" [appColumnWidth]="200" appColumnReason="Includes site prefix">
+            Code
+          </th>
+          <th appColumn [appColumnWidth]="240" appColumnReason="Two references per cell">
+            References
+          </th>
+          @if (actions()) {
+            <th appColumn="oneAction">Actions</th>
+          }
+        </tr>
+      </thead>
+    </table>
+  `,
+})
+class OverrideHost {
+  readonly actions = signal(true);
+}
+
 describe('ListColumns', () => {
+  it('overrides typed and untyped widths until the last column needs the spare space', async () => {
+    const fixture = TestBed.createComponent(OverrideHost);
+    const root = fixture.nativeElement as HTMLElement;
+    const widths = () => Array.from(root.querySelectorAll('th'), (th) => th.style.width);
+    await fixture.whenStable();
+    expect(widths()).toEqual(['200px', '240px', '']);
+    fixture.componentInstance.actions.set(false);
+    await fixture.whenStable();
+    expect(widths()).toEqual(['200px', '']);
+  });
+
   it('applies widths through app-panel-table and leaves the last projected column flexible', async () => {
     const fixture = TestBed.createComponent(PanelTableHost);
     await fixture.whenStable();
@@ -83,13 +118,15 @@ describe('ListColumns', () => {
     ['category', '96px'],
     ['date', '120px'],
     ['dateTime', '160px'],
+    ['dateRange', '224px'],
+    ['number', '96px'],
     ['amount', '120px'],
     ['code', '120px'],
     ['oneAction', '72px'],
     ['twoActions', '120px'],
     ['threeActions', '176px'],
-    ['roles', '176px'],
-    ['facilityList', '160px'],
+    ['multipleTags', '176px'],
+    ['shortText', '160px'],
   ] as const)('gives %s a width of %s', async (type, width) => {
     const { host, widths } = render();
     host.type.set(type);

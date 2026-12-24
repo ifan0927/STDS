@@ -44,7 +44,9 @@ Check Tailwind and unlisted dependencies manually, along with what `src/theme.le
 8. `frontend/package.json` is protected: ask the reviewer before adding any dependency.
 9. If a requirement seems to need a new colour, a theme variable beyond colour, or a component override, stop and ask the reviewer; say exactly which property and why.
 
-For table columns in pages, ESLint requires replacing `nzWidth` with `appColumn`. Other ng-zorro inputs such as `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn`, `nzSpan` are properties, not CSS.
+Choose an `appColumn` data type first. The template supplies the width. Only override it for a specific reason when none of the defaults fits. Write the reason on the header. When a third page needs the same override, add a shared type instead.
+
+In pages, ESLint bans `nzWidth` and `width` on table columns. An empty `appColumn` requires `[appColumnWidth]`. Every override requires a non-blank static `appColumnReason`. Other ng-zorro inputs such as `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn` and `nzSpan` remain available.
 
 ## Workflow
 

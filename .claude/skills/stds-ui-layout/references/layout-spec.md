@@ -96,8 +96,9 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Aspect | Rule |
 |---|---|
 | Density | `nzSize="middle"` (set by the template): cell padding 12px 8px, single-line row 49px, at least 8 rows visible at 720px height. `small` only for ledgers the reviewer asks to be dense. |
-| Layout | Both tables set `nzTableLayout="fixed"`. Use `appListColumns` on the header row and `appColumn` on each `th`. Pages never set `nzWidth` on columns. |
-| Widths | Choose a data type from `templates/list/list-columns.ts`. Use `freeText` for addresses, notes and email. Without free text, the last visible column takes the remaining space, even when permissions hide actions. Keep actions left-aligned. |
+| Layout | Both tables set `nzTableLayout="fixed"`. Use `appListColumns` on the header row and `appColumn` on each `th`. Pages never set `nzWidth` or `width` on columns. |
+| Widths | First choose a data type from `templates/list/list-columns.ts` to get its default width. Use `freeText` for addresses, notes and email. Without free text, the last visible column takes the remaining space, even when permissions hide actions. Keep actions left-aligned. |
+| Overrides | Only when no default fits, use `[appColumnWidth]` and document the specific reason in a non-blank static `appColumnReason`. If no type describes the data, leave `appColumn` empty and provide both attributes. The remaining space rule still applies. When a third page needs the same override, add a shared type instead. |
 | Long text | Use `nzEllipsis` and bind the full value to `[title]` on the cell, including the `name` type. Keep the existing wrapping for `person` on the users list. |
 | Numbers | amounts, counts, areas: `nzAlign="right"` on both `th` and `td`. Tabular figures are already on (ng-zorro sets `font-variant: tabular-nums` on `body`). |
 | Dates | `formatDate`/`formatDateTime`; never wrap: use the matching date type. |

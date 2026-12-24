@@ -195,6 +195,27 @@ const rowActions = {
   },
 };
 
+const columnAdvice = 'Pick a column type first. Override only when no type fits.';
+
+/** @param {TemplateElement} element */
+function columnError(element) {
+  const attrs = [...element.attributes, ...element.inputs];
+  const width = attrs.find((a) => a.name === 'appColumnWidth');
+  const column = attrs.find((a) => a.name === 'appColumn');
+  if (width) {
+    const reason = element.attributes.find((a) => a.name === 'appColumnReason');
+    if (!reason?.value.trim()) {
+      return 'appColumnWidth requires a non-blank static appColumnReason.';
+    }
+  } else if (column) {
+    const value = typeof column.value === 'string' ? column.value : column.valueSpan?.toString();
+    if (!value?.trim() || /^(['"`])\s*\1$/.test(value.trim())) {
+      return 'An empty appColumn requires appColumnWidth.';
+    }
+  }
+  return null;
+}
+
 /** @type {import('eslint').Rule.RuleModule} */
 const pageLayout = {
   create(context) {
@@ -210,6 +231,10 @@ const pageLayout = {
         );
         const inForm = ancestors.some((a) => a.name === 'form' || a.name === 'app-form-page');
         if (context.filename.includes('/pages/')) {
+          const error = columnError(element);
+          if (error) {
+            context.report({ node, message: `${error} ${columnAdvice}` });
+          }
           for (const attr of [...element.attributes, ...element.inputs]) {
             // Angular normalizes [attr.width] and [style.width.px] to width.
             // The inline style rule already covers style bindings.
@@ -218,7 +243,10 @@ const pageLayout = {
               /^(nzWidth|width)$/i.test(attr.name) &&
               !attr.keySpan?.toString().startsWith('style.')
             ) {
-              context.report({ node, message: `Use appColumn on th instead of ${attr.name}.` });
+              context.report({
+                node,
+                message: `Use appColumn on th instead of ${attr.name}. ${columnAdvice}`,
+              });
             }
             // Allow a native cap bound to a named limit, not Angular's validator.
             if (

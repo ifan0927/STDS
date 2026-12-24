@@ -423,3 +423,40 @@ test('page headers accept column types and dialogs keep nzWidth', async () => {
   );
   assert.deepEqual(result.messages, []);
 });
+
+const advice = 'Pick a column type first. Override only when no type fits.';
+for (const reason of [
+  '',
+  'appColumnReason=""',
+  'appColumnReason="   "',
+  '[appColumnReason]="reason"',
+  'appColumnReason="{{ reason }}"',
+]) {
+  sample(
+    html,
+    `invalid override reason: ${reason}`,
+    `<th appColumn="code" [appColumnWidth]="200" ${reason}>Code</th>`,
+    layout,
+    `appColumnWidth requires a non-blank static appColumnReason. ${advice}`,
+  );
+}
+
+for (const column of ['appColumn', 'appColumn=""', 'appColumn="   "', `[appColumn]="''"`]) {
+  sample(
+    html,
+    `missing width: ${column}`,
+    `<th ${column}>Code</th>`,
+    layout,
+    `An empty appColumn requires appColumnWidth. ${advice}`,
+  );
+}
+
+for (const column of ['appColumn="code"', 'appColumn']) {
+  test(`allows a documented width override with ${column}`, async () => {
+    const [result] = await eslint.lintText(
+      `<th ${column} [appColumnWidth]="200" appColumnReason="Includes site prefix">Code</th>`,
+      { filePath: html },
+    );
+    assert.deepEqual(result.messages, []);
+  });
+}

@@ -8,13 +8,15 @@ const widths = {
   category: 96,
   date: 120,
   dateTime: 160,
+  dateRange: 224,
   amount: 120,
+  number: 96,
   code: 120,
   oneAction: 72,
   twoActions: 120,
   threeActions: 176,
-  roles: 176,
-  facilityList: 160,
+  multipleTags: 176,
+  shortText: 160,
   freeText: null,
 };
 
@@ -23,11 +25,16 @@ const widths = {
   host: { '[style.width.px]': 'width()' },
 })
 export class ListColumn {
-  readonly type = input.required<keyof typeof widths>({ alias: 'appColumn' });
+  readonly type = input.required<keyof typeof widths | ''>({ alias: 'appColumn' });
+  readonly appColumnWidth = input<number>();
   private readonly row = inject(ListColumns);
 
   protected width(): number | null {
-    return this.row.lastFlexible() === this ? null : widths[this.type()];
+    const type = this.type();
+    if (type === 'freeText' || this.row.lastFlexible() === this) {
+      return null;
+    }
+    return this.appColumnWidth() ?? (type ? widths[type] : null);
   }
 }
 
