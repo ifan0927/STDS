@@ -1,0 +1,44 @@
+<nz-select
+  [nzId]="fieldId()"
+  [formControl]="control"
+  nzShowSearch
+  nzServerSearch
+  [nzAllowClear]="allowClear()"
+  [nzOptionHeightPx]="54"
+  [nzNotFoundContent]="status"
+  [nzDropdownRender]="footer"
+  (nzOpenChange)="open($event)"
+  (nzOnSearch)="type($event)"
+  (nzBlur)="touched()"
+  (keydown)="clear($event)"
+>
+  @if (hidden(); as item) {
+    <nz-option nzHide [nzValue]="item.id" [nzLabel]="item.primary" />
+  }
+  @for (item of results().items; track item.id) {
+    <nz-option nzCustomContent [nzValue]="item.id" [nzLabel]="item.primary">
+      <div [title]="item.primary">{{ item.primary }}</div>
+      <div [title]="item.secondary">{{ item.secondary }}</div>
+    </nz-option>
+  }
+</nz-select>
+<ng-template #status>
+  <span role="status">
+    @switch (state()) {
+      @case ('loading') {
+        搜尋中
+      }
+      @case ('failed') {
+        搜尋失敗，請重新輸入
+      }
+      @case ('done') {
+        沒有符合的資料
+      }
+    }
+  </span>
+</ng-template>
+<ng-template #footer>
+  @if (results().hasMore) {
+    <div>只列出前 20 筆，請輸入更多字</div>
+  }
+</ng-template>

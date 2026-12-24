@@ -30,7 +30,7 @@ function minimumLength(label: string, minimum: number | bigint): string {
   return `${label}至少 ${minimum} 字`;
 }
 
-function missing(schema: z.ZodType, label: string): string | undefined {
+function missing(schema: z.ZodType, label: string, value: unknown): string | undefined {
   // A cleared widget can represent the same absence in different ways.
   if (['', null, undefined].some((empty) => schema.safeParse(empty).success)) {
     return undefined;
@@ -40,6 +40,10 @@ function missing(schema: z.ZodType, label: string): string | undefined {
     schema.format !== 'date' &&
     schema.format !== 'datetime'
   ) {
+    // ID selectors clear to null. Text inputs still follow minLength.
+    if (schema.format === 'uuid' && value === null) {
+      return `請選擇${label}`;
+    }
     const minimum = schema.minLength ?? 0;
     if (minimum < 1) {
       return undefined;
@@ -65,7 +69,7 @@ function messageFor(
   checkMissing: boolean,
 ): string | undefined {
   if (isEmpty(value)) {
-    return checkMissing ? missing(schema, label) : undefined;
+    return checkMissing ? missing(schema, label, value) : undefined;
   }
 
   const result = schema.safeParse(value);

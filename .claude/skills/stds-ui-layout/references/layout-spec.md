@@ -137,6 +137,14 @@ The selectable list on the left may be denser than a `small` table. Its template
 - The same row uses `nzJustify="space-between"` to place optional `formActions` content such as `刪除` on the right. The page controls visibility and disabled state, including while saving, when read-only and when the outcome is unknown.
 - Read-only form (no permission to save): fields disabled, no primary button, the way back stays.
 
+### Record options
+
+`app-record-select` fills its field. Stack the primary and secondary text on two
+left-aligned lines in each option (54px virtual scroll item). Truncate each line
+with an ellipsis and expose its full text on hover. Show only the primary text
+after selection. When more matches exist, put `只列出前 20 筆，請輸入更多字`
+below the list, outside the selectable options.
+
 ### Repeatable rows
 
 `stds/page-layout` allows `max` only on `app-repeatable-rows` to set the row limit. All other validation restrictions still apply.

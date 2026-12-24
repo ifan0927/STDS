@@ -1,0 +1,13 @@
+:host {
+  display: block;
+}
+
+nz-select {
+  width: 100%;
+}
+
+div[title] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
