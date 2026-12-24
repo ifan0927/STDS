@@ -392,6 +392,42 @@ export class LeasingService {
     });
   }
   /**
+   * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+   * @summary 刪除租賃客戶與全部電話
+   */
+  deleteParty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  deleteParty<TData = void>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deleteParty<TData = void>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deleteParty<TData = void>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.delete<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.delete<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.delete<TData>(`/api/v1/parties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 設施清單
    */
   listFacilities<TData = FacilityList>(
@@ -681,6 +717,7 @@ export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;
 export type UpdatePartyClientResult = NonNullable<Party>;
+export type DeletePartyClientResult = NonNullable<void>;
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
 export type RenameFacilityClientResult = NonNullable<ChangedFacilityResponse>;

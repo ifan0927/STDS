@@ -67,6 +67,18 @@ func (q *Queries) CreatePartyPhone(ctx context.Context, arg CreatePartyPhonePara
 	return err
 }
 
+const deleteParty = `-- name: DeleteParty :execrows
+DELETE FROM leasing_party WHERE id = $1
+`
+
+func (q *Queries) DeleteParty(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteParty, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deletePartyPhones = `-- name: DeletePartyPhones :exec
 DELETE FROM leasing_party_phone WHERE party_id = $1
 `
