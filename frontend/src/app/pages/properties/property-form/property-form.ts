@@ -73,14 +73,12 @@ export class PropertyForm {
   private readonly api = inject(LeasingService);
   protected readonly user = inject(CurrentUser);
   protected readonly search: RecordSearch = (q, pageSize) =>
-    this.api
-      .listParties({ page: 1, pageSize, ...(q ? { q } : {}) })
-      .pipe(
-        map(({ items, total }) => ({
-          items: items.map(partyOption),
-          hasMore: total > items.length,
-        })),
-      );
+    this.api.listParties({ page: 1, pageSize, ...(q ? { q } : {}) }).pipe(
+      map(({ items, total }) => ({
+        items: items.map(partyOption),
+        hasMore: total > items.length,
+      })),
+    );
 
   protected readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true }),
