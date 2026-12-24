@@ -11,6 +11,21 @@ export const generatedSchemas = new InjectionToken<ReadonlySet<unknown>>('genera
   factory: () => new Set([...Object.values(models), ...Object.values(operations)]),
 });
 
+function rowSchema(field: z.ZodType): z.ZodType {
+  while (
+    field instanceof z.ZodOptional ||
+    field instanceof z.ZodNullable ||
+    field instanceof z.ZodDefault
+  ) {
+    const inner = field.unwrap();
+    if (!(inner instanceof z.ZodType)) {
+      break;
+    }
+    field = inner;
+  }
+  return field instanceof z.ZodArray && field.element instanceof z.ZodType ? field.element : field;
+}
+
 function minimumLength(label: string, minimum: number | bigint): string {
   return `${label}至少 ${minimum} 字`;
 }
@@ -118,10 +133,7 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
     const parent = controls[name];
     const field = schema.shape[name];
     const list = parent instanceof FormArray;
-    const item =
-      list && field instanceof z.ZodArray && field.element instanceof z.ZodType
-        ? field.element
-        : field;
+    const item = list ? rowSchema(field) : field;
     const rows: AbstractControl[] = list ? parent.controls : [parent];
     return rows.map((control, i) => {
       const index = list ? i : undefined;

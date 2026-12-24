@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFormModule } from 'ng-zorro-antd/form';
+import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { serverErrors } from '../../core/problem';
 import { RowList } from '../../core/row-list';
@@ -25,7 +26,7 @@ import { common } from '../../core/shared-text';
 /** Supply an ng-template with let-row and bind the field to [formControl]="row". */
 @Component({
   selector: 'app-repeatable-rows',
-  imports: [NgTemplateOutlet, NzButtonModule, NzFormModule],
+  imports: [NgTemplateOutlet, NzButtonModule, NzFormModule, NzTypographyModule],
   templateUrl: './repeatable-rows.html',
   styleUrl: './repeatable-rows.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

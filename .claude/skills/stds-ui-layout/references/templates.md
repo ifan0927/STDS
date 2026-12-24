@@ -302,6 +302,19 @@ readonly checks = contractChecks(
 </app-repeatable-rows>
 ```
 
+For an edit form, rebuild the controls to match the incoming record before
+resetting values. `FormArray.reset` alone never adds or removes controls.
+Reapply the current lock to the new controls before the user can edit them.
+
+```ts
+this.checks.reset();
+const phones = record.phones ?? [];
+this.phones.clear();
+this.phones.push(phones.map(() => this.phones.createRow()));
+this.form.reset({ phones });
+setEditable(this.form, editable);
+```
+
 Use the generated request schema. In a mixed form, route focus by field name
 and pass the visible index to the matching list. Supply one focusable field
 per row. The template owns error tips, the visible row limit and focus after edits.

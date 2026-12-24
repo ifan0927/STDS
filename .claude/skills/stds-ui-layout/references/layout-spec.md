@@ -139,8 +139,9 @@ The selectable list on the left may be denser than a `small` table. Its template
 ### Repeatable rows
 
 - Keep the group label above the list. Leave 8px between rows and 8px between the field and its top-aligned, small bordered `移除` button on the right.
-- Show each error directly below its own field in `nzErrorTip`. The next row follows the error.
-- Left-align the default add button 8px below the last row. Place the limit 8px to its right. Keep both visible at zero rows and at the limit.
+- Show each error directly below its own field in `nzErrorTip`. Each row has its own `nz-form-item` with zero bottom margin. The grid keeps the 8px gap after an error and the outer item keeps its 24px bottom margin.
+- Place list-level server errors below all rows and above the actions, with the same 8px gap.
+- Left-align the default add button 8px below the last row or list error. Place the limit 8px to its right. Keep both visible at zero rows and at the limit.
 
 ## Dialogs and messages
 

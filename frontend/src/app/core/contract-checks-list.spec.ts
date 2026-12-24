@@ -39,6 +39,33 @@ function setup() {
 }
 
 describe('contractChecks list fields', () => {
+  const list = z.array(z.string().max(2));
+  it.each([
+    ['optional', list.optional()],
+    ['nullable', list.nullable()],
+    ['combined', list.nullable().optional().default([])],
+  ] as const)('validates individual rows of a %s list', (_, field) => {
+    const request = z.object({ codes: field });
+    TestBed.configureTestingModule({
+      providers: [{ provide: generatedSchemas, useValue: new Set([request]) }],
+    });
+    const codes = new RowList(() => new FormControl('AB', { nonNullable: true }));
+    codes.push([codes.createRow(), codes.createRow()]);
+    const checks = TestBed.runInInjectionContext(() =>
+      contractChecks(request, { codes }, { codes: '代碼' }, vi.fn()),
+    );
+    const send = vi.fn();
+    codes.at(1).setValue('ABC');
+    checks.blur('codes', 1);
+    expect(codes.at(1).getError('contract')).toBe('代碼最多 2 字');
+    checks.save(send);
+    expect(codes.at(0).errors).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    codes.at(1).setValue('A');
+    checks.save(send);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it('keeps blanks by default and waits for save to require them', () => {
     const { codes, checks, send, focus } = setup();
     checks.blur('codes', 0);

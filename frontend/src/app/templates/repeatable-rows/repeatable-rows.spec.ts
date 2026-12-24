@@ -59,7 +59,7 @@ class Host {
     );
   }
 
-  reject(index: number): void {
+  reject(field: string, message: string): void {
     this.response.error(
       new HttpErrorResponse({
         status: 422,
@@ -69,7 +69,7 @@ class Host {
           status: 422,
           title: '資料有誤',
           code: 'test.invalid_input',
-          errors: [{ field: `phones[${index}]`, message: '電話格式不正確', code: 'test.field' }],
+          errors: [{ field, message, code: 'test.field' }],
         },
       }),
     );
@@ -135,9 +135,10 @@ describe('RepeatableRows', () => {
     expect(page.host.request).not.toHaveBeenCalled();
   });
 
-  it('uses keyboard-focusable native buttons and focuses the successor or add, down to zero', () => {
+  it('uses native buttons with tabIndex zero and focuses the successor or add, down to zero', () => {
     const page = setup(['1', '2']);
     for (const button of page.buttons()) {
+      expect(button).toBeInstanceOf(HTMLButtonElement);
       expect(button.tabIndex).toBe(0);
     }
     page.click(page.add());
@@ -157,6 +158,20 @@ describe('RepeatableRows', () => {
     expect(page.host.request).toHaveBeenCalledWith([]);
   });
 
+  it('shows the backend list error after the rows and before the actions', () => {
+    const page = setup(['1', '1']);
+    page.save();
+    page.host.reject('phones', '電話不可重複');
+    page.render();
+    const error = page.root.querySelector('[role="alert"]')!;
+    expect(error.textContent).toContain('電話不可重複');
+    expect(error.previousElementSibling).toBe(page.row(1).closest('nz-form-item'));
+    expect(error.nextElementSibling?.contains(page.add())).toBe(true);
+    expect(page.host.submission.formErrors()).toEqual(['資料有誤']);
+    page.fill(1, '2');
+    expect(page.root.textContent).not.toContain('電話不可重複');
+  });
+
   it('omits all blanks without required errors', () => {
     const page = setup(['', '   ', '\t']);
     page.save();
@@ -172,7 +187,7 @@ describe('RepeatableRows', () => {
     const last = values.length - 1;
     page.save();
     expect(page.host.request).toHaveBeenCalledWith(['1', '2']);
-    page.host.reject(1);
+    page.host.reject('phones[1]', '電話格式不正確');
     page.render();
     expect(page.host.submission.formErrors()).toEqual(['資料有誤']);
     expect(page.inputs().map((input) => input.value)).toEqual(values);
@@ -199,30 +214,42 @@ describe('RepeatableRows', () => {
     expect(page.row(0).textContent).not.toContain('電話最多 6 字');
     expect(page.row(1).textContent).toContain('電話最多 6 字');
     expect(document.activeElement).toBe(page.inputs()[1]);
+    const first = page.row(1).closest('nz-form-item');
+    const second = page.row(2).closest('nz-form-item');
+    expect(first).not.toBe(second);
+    expect(first?.classList).toContain('ant-form-item-with-help');
     page.fill(1, '  ');
+    expect(first?.classList).not.toContain('ant-form-item-with-help');
+    expect(second?.classList).toContain('ant-form-item-with-help');
     expect(page.host.phones.at(1).errors).toBeNull();
     page.save();
     expect(document.activeElement).toBe(page.inputs()[2]);
   });
 
-  it.each(['read-only', 'saving', 'unknown'])('locks every field and action while %s', (state) => {
-    const page = setup(['1', '2']);
-    if (state === 'read-only') {
-      page.host.editable.set(false);
-    } else {
-      page.save();
-      if (state === 'unknown') {
-        page.host.unknown.set(true);
-        page.host.response.error(new HttpErrorResponse({ status: 0 }));
-        expect(page.host.submission.saving()).toBe(false);
-        expect(page.host.submission.outcomeUnknown()).toBe(true);
-      }
-    }
-    page.render();
-    for (const control of [...page.inputs(), ...page.buttons()]) {
-      expect(control.disabled).toBe(true);
-      control.click();
-    }
-    expect(page.host.phones.getRawValue()).toEqual(['1', '2']);
+  describe.each([{ values: [] }, { values: ['1', '2'] }])('with rows $values', ({ values }) => {
+    it.each(['read-only', 'saving', 'unknown'])(
+      'locks every field and action while %s',
+      (state) => {
+        const page = setup(values);
+        if (state === 'read-only') {
+          page.host.editable.set(false);
+        } else {
+          page.save();
+          if (state === 'unknown') {
+            page.host.unknown.set(true);
+            page.host.response.error(new HttpErrorResponse({ status: 0 }));
+            expect(page.host.submission.saving()).toBe(false);
+            expect(page.host.submission.outcomeUnknown()).toBe(true);
+          }
+        }
+        page.render();
+        expect(page.add().disabled).toBe(true);
+        for (const control of [...page.inputs(), ...page.buttons()]) {
+          expect(control.disabled).toBe(true);
+          control.click();
+        }
+        expect(page.host.phones.getRawValue()).toEqual(values);
+      },
+    );
   });
 });
