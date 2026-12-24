@@ -34,9 +34,13 @@ test('five telephone numbers', async ({ page, api, shot }) => {
   api(session);
   await page.goto('/parties/sample/edit');
   const add = page.getByRole('button', { name: '新增電話' });
-  for (const phone of ['02-2345-6790', '0922-417-528', '03-522-1688']) {
+  const extra = ['02-2345-6790', '0922-417-528', '03-522-1688'];
+  for (const [index, phone] of extra.entries()) {
     await add.click();
-    await page.locator('input[type=tel]').last().fill(phone);
+    const row = page.getByLabel(`第 ${index + 3} 筆電話`);
+    await expect(row).toBeFocused();
+    await row.fill(phone);
+    await expect(row).toHaveValue(phone);
   }
   await expect(add).toBeDisabled();
   await shot('party-form-five');
