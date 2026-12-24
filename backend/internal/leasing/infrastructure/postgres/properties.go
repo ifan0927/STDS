@@ -47,6 +47,38 @@ func (s PropertyStore) ListProperties(ctx context.Context, f application.Propert
 	return page, nil
 }
 
+func (s PropertyStore) PropertyByID(ctx context.Context, id string) (application.Property, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	row, err := q.PropertyByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return application.Property{}, platform.New(domain.ErrPropertyNotFound)
+	}
+	if err != nil {
+		return application.Property{}, fmt.Errorf("postgres: read property: %w", err)
+	}
+	item := application.Property{
+		ID: row.ID, Name: row.Name, ShortName: row.ShortName, Address: row.Address,
+		FacilityNote: row.FacilityNote, Note: row.Note, Status: domain.PropertyStatus(row.Status),
+		Landlord: application.Party{
+			ID: row.LandlordID, Name: row.LandlordName,
+			Category: domain.PartyCategory(row.LandlordCategory), Phones: row.LandlordPhones,
+		},
+	}
+	if !item.Status.Known() {
+		return application.Property{}, errors.New("postgres: unknown property status")
+	}
+	if row.ContactID != "" {
+		item.Contact = &application.Party{
+			ID: row.ContactID, Name: row.ContactName,
+			Category: domain.PartyCategory(row.ContactCategory), Phones: row.ContactPhones,
+		}
+	}
+	if !item.Landlord.Category.Known() || (item.Contact != nil && !item.Contact.Category.Known()) {
+		return application.Property{}, errors.New("postgres: unknown party category")
+	}
+	return item, nil
+}
+
 func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewProperty) (string, error) {
 	// A pool connection would release the transaction-level lock before the check.
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)

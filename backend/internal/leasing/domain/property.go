@@ -15,6 +15,7 @@ const (
 )
 
 var (
+	ErrPropertyNotFound         = platform.Define("leasing.property_not_found", platform.KindNotFound, "找不到此物業")
 	ErrPropertyNameRequired     = platform.Define("leasing.property_name_required", platform.KindInvalid, "請輸入物業名稱")
 	ErrPropertyNameInvalid      = platform.Define("leasing.property_name_invalid", platform.KindInvalid, "物業名稱含有無法使用的字元")
 	ErrPropertyNameTooLong      = platform.Define("leasing.property_name_too_long", platform.KindInvalid, "物業名稱最多 50 個字")
