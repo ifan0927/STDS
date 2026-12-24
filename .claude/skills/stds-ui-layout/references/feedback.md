@@ -39,7 +39,7 @@ For in-panel forms and drawers (ADR 0033):
 
 - Once the user has entered anything in a drawer form, clicking the mask must leave it open. Require the close button to dismiss it.
 - Match the form page for saving, field errors and form errors.
-- While the outcome is unknown (ADR 0018), lock the fields. Allow only a resend with the same content and idempotency key or a check of the result. Block closing the form or drawer, even with the close button, and switching records until the outcome is clear.
+- While the outcome is unknown (ADR 0018), lock the fields. Allow only a resend with the same content and idempotency key or a check of the result. To check the result, reload the records on the same screen while the form stays locked and keeps its key. Until that reload succeeds or a resend gives a definite outcome, block closing the form or drawer, even with the close button, and switching records, including with Back. Leaving the whole page is allowed after a warning that the outcome is unknown.
 
 For dialogs:
 
