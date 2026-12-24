@@ -189,6 +189,18 @@ describe('PropertyListPage', () => {
     );
   });
 
+  it('shows the empty list message without a filter', async () => {
+    await open([list], '/properties', [], {}, 0);
+    expect(root.textContent).toContain('尚無物業');
+    expect(root.textContent).not.toContain('沒有符合條件的物業');
+  });
+
+  it('shows only the no-match message for an empty ended filter', async () => {
+    await open([list], '/properties?status=ended', [], { status: 'ended' }, 0);
+    expect(root.textContent).toContain('沒有符合條件的物業');
+    expect(root.textContent).not.toContain('尚無物業');
+  });
+
   it('pages through stroke order and reverses display names', async () => {
     await open();
     const first = rows();
