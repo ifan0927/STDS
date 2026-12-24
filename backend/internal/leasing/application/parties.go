@@ -39,6 +39,8 @@ type PartyUpdate struct {
 type PartyStore interface {
 	PartyByID(context.Context, string) (Party, error)
 	LockPartyByID(context.Context, string) (Party, error)
+	LockPropertyParties(context.Context, []string) (map[string]Party, error)
+	PartyAssigned(context.Context, string) (bool, error)
 	UpdateParty(context.Context, Party) error
 	DeleteParty(context.Context, string) error
 	CreateParty(context.Context, domain.PartyCategory, string, []string) (string, error)
@@ -104,6 +106,15 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 	item.Name, item.Phones, err = domain.ValidateNewParty(item.Category, in.Name, in.Phones)
 	if err != nil {
 		return Party{}, err
+	}
+	if len(item.Phones) == 0 {
+		assigned, err := p.store.PartyAssigned(ctx, item.ID)
+		if err != nil {
+			return Party{}, err
+		}
+		if assigned {
+			return Party{}, platform.AtField(domain.ErrPartyPhoneRequired, "phones")
+		}
 	}
 	if err := p.store.UpdateParty(ctx, item); err != nil {
 		return Party{}, err

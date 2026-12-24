@@ -13,6 +13,7 @@ import type {
   ChangedFacilityResponse,
   CreateFacilityHeaders,
   CreatePartyHeaders,
+  CreatePropertyHeaders,
   Facility,
   FacilityList,
   FacilityRename,
@@ -21,8 +22,10 @@ import type {
   ListPropertiesParams,
   NewFacility,
   NewParty,
+  NewProperty,
   Party,
   PartyList,
+  Property,
   PropertyList,
 } from '../model';
 
@@ -194,6 +197,126 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
       params: filteredParams,
+    });
+  }
+  /**
+   * @summary 新增租賃物業
+   */
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/properties`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/properties`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/properties`, newProperty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      headers:
+        options?.headers instanceof HttpHeaders
+          ? Object.entries(
+              Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+            ).reduce(
+              (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+              options.headers,
+            )
+          : {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+              ...options?.headers,
+            },
     });
   }
   /**
@@ -762,6 +885,7 @@ export class LeasingService {
 }
 
 export type ListPropertiesClientResult = NonNullable<PropertyList>;
+export type CreatePropertyClientResult = NonNullable<Property>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

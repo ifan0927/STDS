@@ -21,6 +21,38 @@ func (q *Queries) CountProperties(ctx context.Context, status string) (int64, er
 	return count, err
 }
 
+const createProperty = `-- name: CreateProperty :one
+INSERT INTO leasing_property (name, short_name, address, landlord_id, contact_id, facility_notes, notes)
+VALUES ($1, nullif($2::text, ''), $3, $4, nullif($5::text, '')::uuid,
+        nullif($6::text, ''), nullif($7::text, ''))
+RETURNING id
+`
+
+type CreatePropertyParams struct {
+	Name         string
+	ShortName    string
+	Address      string
+	LandlordID   string
+	ContactID    string
+	FacilityNote string
+	Note         string
+}
+
+func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) (string, error) {
+	row := q.db.QueryRow(ctx, createProperty,
+		arg.Name,
+		arg.ShortName,
+		arg.Address,
+		arg.LandlordID,
+		arg.ContactID,
+		arg.FacilityNote,
+		arg.Note,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listProperties = `-- name: ListProperties :many
 SELECT p.id, coalesce(p.short_name, p.name)::text AS display_name, p.address,
        p.landlord_id, landlord.name AS landlord_name, p.status
@@ -79,4 +111,42 @@ func (q *Queries) ListProperties(ctx context.Context, arg ListPropertiesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockPropertyNames = `-- name: LockPropertyNames :exec
+SELECT pg_advisory_xact_lock(2, 1)
+`
+
+// See the advisory lock key list in platform's users.sql.
+func (q *Queries) LockPropertyNames(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockPropertyNames)
+	return err
+}
+
+const propertyNameConflicts = `-- name: PropertyNameConflicts :one
+SELECT EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE lower(name) = lower($1::text) OR lower(short_name) = lower($1)
+) AS name_taken, EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE lower(name) = lower($2::text) OR lower(short_name) = lower($2)
+) AS short_name_taken
+`
+
+type PropertyNameConflictsParams struct {
+	Name      string
+	ShortName string
+}
+
+type PropertyNameConflictsRow struct {
+	NameTaken      bool
+	ShortNameTaken bool
+}
+
+// Read in a separate statement after acquiring the lock for a fresh snapshot.
+func (q *Queries) PropertyNameConflicts(ctx context.Context, arg PropertyNameConflictsParams) (PropertyNameConflictsRow, error) {
+	row := q.db.QueryRow(ctx, propertyNameConflicts, arg.Name, arg.ShortName)
+	var i PropertyNameConflictsRow
+	err := row.Scan(&i.NameTaken, &i.ShortNameTaken)
+	return i, err
 }

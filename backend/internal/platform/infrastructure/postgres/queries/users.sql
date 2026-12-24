@@ -80,9 +80,10 @@ ON CONFLICT (user_id, role) DO NOTHING;
 -- The administrators lock: a transaction-level advisory lock on a fixed
 -- key; see UserStore.LockAdmins. The application's advisory lock keys:
 --   (1, 1)            the administrators lock (this query)
+--   (2, 1)            property names and short names (leasing properties.sql)
 --   one bigint hash   an idempotency key (idempotency.sql)
 -- Fixed locks use the two-integer form, the first integer naming the
--- module (1 = platform). PostgreSQL keeps two-integer and single-bigint
+-- module (1 = platform, 2 = leasing). PostgreSQL keeps two-integer and single-bigint
 -- keys apart, so no hash can ever take a fixed lock.
 SELECT pg_advisory_xact_lock(1, 1);
 

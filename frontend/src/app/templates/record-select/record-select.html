@@ -1,6 +1,8 @@
 <nz-select
   [nzId]="fieldId()"
   [formControl]="control"
+  [nzPlaceHolder]="placeholder()"
+  nzSuffixIcon="search"
   nzShowSearch
   nzServerSearch
   [nzAllowClear]="allowClear()"
@@ -36,6 +38,9 @@
       }
     }
   </span>
+  @if (state() === 'done') {
+    <div><ng-content /></div>
+  }
 </ng-template>
 <ng-template #footer>
   @if (results().hasMore) {

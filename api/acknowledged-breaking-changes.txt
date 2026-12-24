@@ -1,5 +1,2 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-POST /users the `displayName` request property's minLength was set to `1`
-POST /users the `email` request property's minLength was set to `1`
-PUT /users/{id} the `displayName` request property's minLength was set to `1`
-PUT /users/{id} the `email` request property's minLength was set to `1`
+POST /properties added the optional property `contact` to the response with the `201` status
