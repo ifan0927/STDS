@@ -152,11 +152,18 @@ func TestLEASE_008_ConcurrentPropertyCreation(t *testing.T) {
 			results <- rec
 		})
 	}
-	// Both transactions must reach INSERT before either can commit.
+	// Wait until both requests are blocked by our table lock, either directly
+	// or because one is waiting for the other before it reaches INSERT.
 	for {
 		var waiting int
-		err := lock.QueryRow(ctx, `SELECT count(DISTINCT pid) FROM pg_locks WHERE relation = 'leasing_property'::regclass
-			AND mode = 'RowExclusiveLock' AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`).Scan(&waiting)
+		err := lock.QueryRow(ctx, `WITH RECURSIVE blocked(pid) AS (
+			SELECT pg_backend_pid()
+			UNION
+			SELECT l.pid FROM pg_locks l
+			JOIN blocked b ON b.pid = ANY(pg_blocking_pids(l.pid))
+			WHERE NOT l.granted
+		)
+		SELECT count(*) FROM blocked WHERE pid <> pg_backend_pid()`).Scan(&waiting)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,7 +172,7 @@ func TestLEASE_008_ConcurrentPropertyCreation(t *testing.T) {
 		}
 		select {
 		case rec := <-results:
-			t.Fatalf("request ended before both inserts: %d %s", rec.Code, rec.Body)
+			t.Fatalf("request ended before both requests were blocked: %d %s", rec.Code, rec.Body)
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
