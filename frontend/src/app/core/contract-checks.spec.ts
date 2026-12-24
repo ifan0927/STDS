@@ -327,6 +327,34 @@ describe('record selection', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  function patternedField(field: z.ZodString | z.ZodUUID) {
+    const fields = z.object({ value: field });
+    TestBed.configureTestingModule({
+      providers: [{ provide: generatedSchemas, useValue: new Set([fields]) }],
+    });
+    const value = new FormControl<string | null>(null);
+    const checks = TestBed.runInInjectionContext(() =>
+      contractChecks(fields, { value }, { value: '房東' }, vi.fn()),
+    );
+    const send = vi.fn();
+    checks.save(send);
+    return { value, send };
+  }
+
+  it('requires a cleared UUID even when the pattern reports regex format', () => {
+    const uuid = z.uuid().regex(/^[0-9a-f-]+$/);
+    expect(uuid.format).toBe('regex');
+    const { value, send } = patternedField(uuid);
+    expect(value.getError('contract')).toBe('請選擇房東');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not treat plain regex text without a minimum length as a selection', () => {
+    const { value, send } = patternedField(z.string().regex(/^[0-9a-f-]+$/));
+    expect(value.errors).toBeNull();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it('accepts cleared nullable and optional UUIDs', () => {
     const fields = z.object({ landlord: z.uuid().nullable(), contact: z.uuid().optional() });
     TestBed.configureTestingModule({

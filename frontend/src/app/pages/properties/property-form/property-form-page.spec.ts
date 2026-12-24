@@ -225,6 +225,26 @@ describe('PropertyFormPage', () => {
     },
   );
 
+  it.each(['landlordId', 'contactId'])(
+    'hides party creation in the empty %s dropdown without its grant',
+    async (id) => {
+      const { harness, http, root } = await open(['leasing.property.create', 'leasing.party.list']);
+      const input = root.querySelector<HTMLInputElement>('#' + id)!;
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true }),
+      );
+      harness.detectChanges();
+      const request = http.expectOne(
+        (req) => req.method === 'GET' && req.url === '/api/v1/parties',
+      );
+      request.flush({ items: [], total: 0, page: 1, pageSize: 20 });
+      harness.detectChanges();
+      const dropdown = document.querySelector('.ant-select-dropdown')!;
+      expect(dropdown.textContent).toContain('沒有符合的資料');
+      expect(dropdown.querySelector('a[href="/parties/new"]')).toBeNull();
+    },
+  );
+
   it('cannot save with only the party list grant', async () => {
     const { root, form, http } = await open(['leasing.party.list']);
     expect(form.disabled).toBe(true);
