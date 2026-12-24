@@ -32,14 +32,16 @@ func partyRequestErrors(r *http.Request, err error) platform.Errors {
 	}
 
 	var errs platform.Errors
+	hasBodyError := false
 	seen := make(map[string]bool)
 	for _, failure := range failures {
 		var e *openapi3.SchemaError
-		if !errors.As(failure, &e) {
-			continue
+		var path []string
+		if errors.As(failure, &e) {
+			path = e.JSONPointer()
 		}
-		path := e.JSONPointer()
 		if len(path) == 0 {
+			hasBodyError = true
 			continue
 		}
 		field := path[0]
@@ -57,6 +59,11 @@ func partyRequestErrors(r *http.Request, err error) platform.Errors {
 		if _, nameErr := domain.ValidatePartyName(name); nameErr != nil {
 			errs = append(errs, nameErr)
 		}
+	}
+	// Put the single body error first so ProblemFrom uses it as the
+	// top-level code while keeping named errors in the field list.
+	if hasBodyError {
+		return append(platform.Errors{platform.New(platform.ErrInvalidRequest)}, errs...)
 	}
 	return errs
 }
