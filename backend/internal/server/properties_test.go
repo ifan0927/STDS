@@ -43,3 +43,20 @@ func TestPropertyListPermissionAndMe(t *testing.T) {
 		}
 	}
 }
+
+func TestPropertyQueryReportsAllUnknownFieldsInOrder(t *testing.T) {
+	s := newContractServer(t)
+	c := loadContract(t)
+	for _, query := range []string{"?x=b&q=a", "?q=a&x=b"} {
+		req, rec := s.send(contractRequest{method: "GET", path: "/properties" + query, actor: asStaff})
+		c.validate(t, req, rec)
+		if rec.Code != 422 {
+			t.Fatalf("%s: got %d %s, want 422", query, rec.Code, rec.Body)
+		}
+		p := decodeProblem(t, rec)
+		if p.Code != "platform.invalid_request" || p.Errors == nil || len(*p.Errors) != 2 ||
+			(*p.Errors)[0].Field != "q" || (*p.Errors)[1].Field != "x" {
+			t.Errorf("%s: got %s, want invalid request with fields q, x in order", query, rec.Body)
+		}
+	}
+}

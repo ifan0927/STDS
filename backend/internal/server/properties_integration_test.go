@@ -174,3 +174,18 @@ func TestUnknownPropertyStatus(t *testing.T) {
 		t.Errorf("unknown status = %d %s, want 500 platform.internal", rec.Code, rec.Body)
 	}
 }
+
+func TestPropertyPreservesTabsAndZeroWidthSpaces(t *testing.T) {
+	tx, _ := propertyTestServer(t)
+	for _, value := range []string{"\t河岸\u200b", "\u200b公園\t"} {
+		var name, shortName, address string
+		err := tx.QueryRow(t.Context(), `INSERT INTO leasing_property(name, short_name, address, landlord_id)
+			VALUES ($1, $1, $1, $2) RETURNING name, short_name, address`, value, adminID).Scan(&name, &shortName, &address)
+		if err != nil {
+			t.Fatalf("insert %q: %v", value, err)
+		}
+		if name != value || shortName != value || address != value {
+			t.Errorf("name = %q, short name = %q, address = %q, want %q for each", name, shortName, address, value)
+		}
+	}
+}

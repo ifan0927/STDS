@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -228,10 +230,16 @@ func propertyQuery(spec *openapi3.T) apigen.StrictMiddlewareFunc {
 			return next
 		}
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-			for name, values := range r.URL.Query() {
+			query := r.URL.Query()
+			var errs domain.Errors
+			for _, name := range slices.Sorted(maps.Keys(query)) {
+				values := query[name]
 				if params.GetByInAndName("query", name) == nil || len(values) != 1 || values[0] == "" {
-					return nil, domain.AtField(domain.ErrInvalidRequest, name)
+					errs = append(errs, domain.AtField(domain.ErrInvalidRequest, name))
 				}
+			}
+			if len(errs) > 0 {
+				return nil, errs
 			}
 			return next(ctx, w, r, req)
 		}
