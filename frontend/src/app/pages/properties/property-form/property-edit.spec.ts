@@ -24,6 +24,7 @@ const property: Property = {
   ...details,
   id,
   displayName: details.shortName,
+  facilities: [],
   landlord: { id: landlordId, name: '春和置業', category: 'company', phones: ['02-22223333'] },
   contact: { id: contactId, name: '林怡君', category: 'person', phones: ['0912-345678'] },
   status: 'managed',
@@ -75,9 +76,30 @@ describe('editing a property', () => {
     const { field, save, form } = await open();
     expect(field('landlordId').textContent).toContain('春和置業');
     expect(field('contactId').textContent).toContain('林怡君');
-    const body = { ...details, landlordId, contactId };
+    const body = { ...details, landlordId, contactId, facilityIds: [] };
     expect(form.getRawValue()).toStrictEqual(body);
     expect(save().request.body).toStrictEqual(body);
+  });
+
+  it('LEASE-003 keeps active and inactive facilities when only the name changes', async () => {
+    const facilities = [
+      { id: '0193f0a0-0000-7000-8000-000000000004', name: '大廳', status: 'active' as const },
+      { id: '0193f0a0-0000-7000-8000-000000000003', name: '泳池', status: 'inactive' as const },
+    ];
+    const { root, form, save } = await open({ ...property, facilities });
+    const facilityIds = facilities.map(({ id }) => id);
+    expect(form.controls.facilityIds.value).toStrictEqual(facilityIds);
+    expect(root.querySelector('#facilityIds, [formControlName="facilityIds"]')).toBeNull();
+    expect(root.textContent).not.toContain('大廳');
+    expect(root.textContent).not.toContain('泳池');
+    form.controls.name.setValue('晴天大廈');
+    expect(save().request.body).toStrictEqual({
+      ...details,
+      name: '晴天大廈',
+      landlordId,
+      contactId,
+      facilityIds,
+    });
   });
 
   it('updates an ended property without sending a status change', async () => {
@@ -91,6 +113,7 @@ describe('editing a property', () => {
       name: '晴天大廈',
       landlordId,
       contactId,
+      facilityIds: [],
     });
   });
 
@@ -99,7 +122,7 @@ describe('editing a property', () => {
     expect(form.controls.contactId.value).toBeNull();
     expect(field('contactId').textContent).toContain('沒有另外指定時，聯絡人就是房東');
     expect(field('contactId').textContent).not.toContain('春和置業');
-    expect(save().request.body).toStrictEqual({ ...details, landlordId });
+    expect(save().request.body).toStrictEqual({ ...details, landlordId, facilityIds: [] });
   });
 
   it('hides the add party hint on read-only properties even with party creation permission', async () => {

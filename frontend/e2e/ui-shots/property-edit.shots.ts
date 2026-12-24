@@ -25,6 +25,7 @@ const property: Property = {
     phones: ['0912-345678'],
   },
   facilityNote: '電梯每月第二週保養。',
+  facilities: [],
   note: '平日上午聯絡。\n週末請先預約。',
 };
 const session = {

@@ -183,6 +183,7 @@ test('open from a filtered list, clear a contact, correct the name and return', 
     landlord: parties[1],
     note: '',
     facilityNote: '',
+    facilities: [],
     allowedActions: [],
     status: 'managed',
   };
