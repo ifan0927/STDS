@@ -28,6 +28,12 @@ export const menu: readonly MenuEntry[] = [
   { path: '/users', label: pageNames.users, icon: 'team', action: 'platform.user.list' },
   { path: '/parties', label: pageNames.parties, icon: 'user', action: 'leasing.party.list' },
   {
+    path: '/properties',
+    label: pageNames.properties,
+    group: 'leasing',
+    action: 'leasing.property.list',
+  },
+  {
     path: '/facilities',
     label: pageNames.facilities,
     group: 'leasing',
