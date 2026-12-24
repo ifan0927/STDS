@@ -13,6 +13,7 @@
 | `leasing.party_name_invalid` | 輸入不符規則 | 客戶名稱含有無法使用的字元 |
 | `leasing.party_name_required` | 輸入不符規則 | 請輸入客戶名稱 |
 | `leasing.party_name_too_long` | 輸入不符規則 | 客戶名稱最多 50 個字 |
+| `leasing.party_not_found` | 找不到 | 找不到客戶 |
 | `leasing.party_phone_invalid` | 輸入不符規則 | 電話只能使用數字、- 與 #，並且至少要有一個數字 |
 | `leasing.party_phone_too_long` | 輸入不符規則 | 電話最多 20 個字 |
 | `leasing.party_phones_too_many` | 輸入不符規則 | 電話最多 5 筆 |

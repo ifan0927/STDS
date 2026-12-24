@@ -16,6 +16,7 @@ const (
 )
 
 var (
+	ErrPartyNotFound      = platform.Define("leasing.party_not_found", platform.KindNotFound, "找不到客戶")
 	ErrPartyNameRequired  = platform.Define("leasing.party_name_required", platform.KindInvalid, "請輸入客戶名稱")
 	ErrPartyNameInvalid   = platform.Define("leasing.party_name_invalid", platform.KindInvalid, "客戶名稱含有無法使用的字元")
 	ErrPartyNameTooLong   = platform.Define("leasing.party_name_too_long", platform.KindInvalid, "客戶名稱最多 50 個字")
@@ -50,8 +51,8 @@ func ValidatePartyName(name string) (string, *platform.Error) {
 	return name, nil
 }
 
-// ValidateNewParty preserves phone positions, including duplicates, without
-// changing the input used for idempotency.
+// ValidateNewParty validates both creation and full replacement. It preserves
+// phone positions and duplicates without changing the input used for idempotency.
 func ValidateNewParty(category PartyCategory, name string, phones []string) (string, []string, error) {
 	var errs platform.Errors
 	if !category.Known() {

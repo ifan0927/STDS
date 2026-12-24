@@ -315,6 +315,83 @@ export class LeasingService {
     });
   }
   /**
+   * @summary 查看單筆租賃客戶
+   */
+  getParty<TData = Party>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  getParty<TData = Party>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getParty<TData = Party>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getParty<TData = Party>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/parties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/parties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 整筆取代租賃客戶的類別、名稱與電話清單
+   */
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  updateParty<TData = Party>(
+    id: string,
+    newParty: NewParty,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.put<TData>(`/api/v1/parties/${id}`, newParty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.put<TData>(`/api/v1/parties/${id}`, newParty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.put<TData>(`/api/v1/parties/${id}`, newParty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 設施清單
    */
   listFacilities<TData = FacilityList>(
@@ -602,6 +679,8 @@ export class LeasingService {
 
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
+export type GetPartyClientResult = NonNullable<Party>;
+export type UpdatePartyClientResult = NonNullable<Party>;
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
 export type RenameFacilityClientResult = NonNullable<ChangedFacilityResponse>;

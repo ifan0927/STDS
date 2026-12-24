@@ -40,7 +40,7 @@ func (h LeasingHandlers) CreateParty(ctx context.Context, req apigen.CreateParty
 	if err != nil {
 		return nil, err
 	}
-	in := application.NewParty{Category: string(req.Body.Category), Name: req.Body.Name, Phones: req.Body.Phones}
+	in := partyInput(*req.Body)
 	row, err := h.App.CreateParty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
@@ -50,6 +50,43 @@ func (h LeasingHandlers) CreateParty(ctx context.Context, req apigen.CreateParty
 		return nil, err
 	}
 	return apigen.CreateParty201JSONResponse(item), nil
+}
+
+func partyInput(body apigen.NewParty) application.NewParty {
+	return application.NewParty{Category: string(body.Category), Name: body.Name, Phones: body.Phones}
+}
+
+func (h LeasingHandlers) GetParty(ctx context.Context, req apigen.GetPartyRequestObject) (apigen.GetPartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := h.App.ViewParty.Execute(ctx, actor, req.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	item, err := toParty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetParty200JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) UpdateParty(ctx context.Context, req apigen.UpdatePartyRequestObject) (apigen.UpdatePartyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.PartyUpdate{ID: req.Id.String(), NewParty: partyInput(*req.Body)}
+	row, err := h.App.UpdateParty.Execute(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := toParty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.UpdateParty200JSONResponse(item), nil
 }
 
 func toParty(row application.Party) (apigen.Party, error) {
