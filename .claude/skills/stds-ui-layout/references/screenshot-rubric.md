@@ -6,10 +6,10 @@ Score each picture. 2 = meets the standard, 1 = minor miss, 0 = wrong. Any 0 blo
 |---|---|---|
 | 1 | Alignment | Title text and header actions share a centre line. Panel left edge, title left edge and system-name baseline area line up as designed: title and panels at the content's left edge; inside a panel, filters, table and form fields share one left edge. Header's right content ends where the panels end. |
 | 2 | Spacing | Only 24, 16 and 8 between laid-out things; no two blocks touching; no gap larger than 24 between blocks; in a grid, the gaps across and down are both 24 and the items of a row are equally tall and end on the same right edge as the blocks above and below. |
-| 3 | Hierarchy | In two seconds you can name: what page this is, the main action, where the data starts. One primary button. Nothing louder than the title except the primary button. |
+| 3 | Hierarchy | Within two seconds you can identify the page, where data starts and the main action in each working area. When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen. Only primary buttons may stand out more than the title. |
 | 4 | Container | All content on panels; every region (sider, top bar, each panel) has its one hairline edge and no shadow; nothing straight on the page background; no panel inside a panel; panels end at the same right edge. |
 | 5 | Width | No input or text line wider than 640px in a form (960 for two columns), and a form's panel no wider than the form; filter controls at their fixed widths; table exactly as wide as its panel's inside; no grid item so narrow that its values wrap or overflow. |
-| 6 | Density | A list shows at least 8 rows at 720px; rows with ordinary data are one line high; no column wraps short values (dates, statuses, amounts). |
+| 6 | Density | A standard list shows at least 8 rows at 720px; rows with ordinary data are one line high; no column wraps short values (dates, statuses, amounts). The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough. |
 | 7 | Numbers | Amounts, counts right-aligned with their header; digits line up in columns; dates `YYYY-MM-DD`, amounts `$12,000`; missing shown as `—`. |
 | 8 | Readability | Nothing clipped without an ellipsis; no text one character per line; no overlapping text; Chinese glyphs are Traditional forms. |
 | 9 | States | Every state of the screen has a picture, and each looks deliberate: centred spinner, empty text that names what was searched, error with a cause. Loading does not claim "nothing found". Each message uses the mechanism `feedback.md` gives it: field errors under their fields, one alert above the form, no error in a disappearing message when the person must act. |
@@ -28,7 +28,7 @@ Each is yes or no; one "yes" on 1–8 or one "no" on 9–15 makes item 10 score 
 5. A small label above a heading, an all-caps English label, a `→` in a button, or facts strung together with `·`?
 6. A centred block in the content other than a result, an empty state or a spinner?
 7. An icon that is neither on a control nor showing a status?
-8. A second primary button, a coloured button that is not the main action, or the accent colour on anything that is not an action, a link, the current menu entry or focus?
+8. Does the number of primary buttons exceed the limit in item 3? Does a secondary button use a fill, or does the accent appear outside primary buttons, links, the selected menu entry or focus?
 9. Does every tag show a status value, with at most two in a row?
 10. Is every subtitle, hint and description a fact (a number, a date, a condition, a consequence)?
 11. Are there at least two different gap sizes between blocks, with the larger between less related things?

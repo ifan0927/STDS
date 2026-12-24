@@ -48,7 +48,7 @@ The surface is a soft white, not `#ffffff`, on purpose: people look at these scr
 
 ## Proportion
 
-Roughly 60% page background and surface, 30% text and lines, 10% or less accent. In practice: on any screen the accent appears on the one primary button, links, the selected menu entry, and whatever has focus. If a screenshot shows the accent anywhere else (a coloured panel, a tinted heading, a second filled button, coloured icons), that is a finding.
+Roughly 60% page background and surface, 30% text and lines, 10% or less accent. Use the accent only for primary buttons, links, the selected menu entry and focus. When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen. Flag other uses such as coloured panels, tinted headings or decorative coloured icons.
 
 Row actions use neutral default buttons. Use `nzDanger` for the red border and text of destructive actions.
 
