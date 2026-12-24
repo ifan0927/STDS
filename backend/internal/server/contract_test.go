@@ -151,6 +151,15 @@ func contractCases() []contractCase {
 		{name: "view property no role", req: viewProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view property malformed ID", req: viewProperty(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// updateProperty
+		{name: "update property leasing", req: updateProperty(asStaff, activeID, "河岸", "一號", adminID), status: 200},
+		{name: "update property admin", req: updateProperty(asAdmin, activeID, "河岸", "一號", adminID), status: 200},
+		{name: "update property scrivener", req: updateProperty(activeID+":scrivener_staff", activeID, "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "update property no role", req: updateProperty(pendingID+":", activeID, "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "update property malformed ID", req: updateProperty(asStaff, "bad", "河岸", "一號", adminID), status: 422, code: "platform.invalid_request", field: "id"},
+		{name: "update property rejects status", req: contractRequest{method: "PUT", path: "/properties/" + activeID, actor: asStaff,
+			body: `{"name":"河岸","address":"一號","landlordId":"` + adminID + `","status":"ended"}`}, status: 422, code: "platform.invalid_request"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},
