@@ -1,0 +1,238 @@
+import type { Party } from '../../src/app/api/generated/client/model';
+import { adminMe, loggedIn, problem } from './fixtures';
+import { expect, test, type ApiReply } from './harness';
+
+const party: Party = {
+  id: '0193f0a0-0000-7000-8000-000000000003',
+  name: '王小明',
+  category: 'person',
+  phones: ['0912-345-678', '02-2345-6789'],
+  allowedActions: ['leasing.party.update', 'leasing.party.delete'],
+};
+const path = '/api/v1/parties/' + party.id;
+const editPath = '/parties/' + party.id + '/edit';
+const session = {
+  ...loggedIn,
+  'GET /api/v1/me': {
+    json: {
+      ...adminMe,
+      allowedActions: [
+        ...adminMe.allowedActions,
+        'leasing.party.create',
+        'leasing.party.view',
+        'leasing.party.list',
+      ],
+    },
+  },
+};
+const loaded = { ...session, ['GET ' + path]: { json: party } };
+const cases: readonly { state: string; selector: string; reply?: ApiReply }[] = [
+  { state: 'new', selector: '#name' },
+  { state: 'edit', selector: 'button[nzDanger]', reply: { json: party } },
+  {
+    state: 'readonly',
+    selector: '#name:disabled',
+    reply: { json: { ...party, allowedActions: [] } },
+  },
+  { state: 'loading', selector: '.ant-spin-spinning', reply: 'pending' },
+  {
+    state: 'error',
+    selector: '.ant-alert-error',
+    reply: problem(500, '無法載入客戶，請稍後再試。', 'internal'),
+  },
+  {
+    state: 'not-found',
+    selector: '.ant-result-404',
+    reply: problem(404, '找不到此客戶', 'leasing.party_not_found'),
+  },
+  { state: 'forbidden', selector: '.ant-result-403' },
+  { state: 'edit-forbidden', selector: '.ant-result-403' },
+];
+
+for (const { state, selector, reply } of cases) {
+  test('party form ' + state, async ({ page, api, shot }) => {
+    const url = reply || state === 'edit-forbidden' ? editPath : '/parties/new';
+    const denied = state.endsWith('forbidden');
+    const required = url === editPath ? 'leasing.party.view' : 'leasing.party.create';
+    const actions = session['GET /api/v1/me'].json.allowedActions;
+    api({
+      ...session,
+      'GET /api/v1/me': {
+        json: {
+          ...adminMe,
+          allowedActions: denied ? actions.filter((action) => action !== required) : [required],
+        },
+      },
+      ...(reply ? { ['GET ' + path]: reply } : {}),
+    });
+    await page.goto(url);
+    await expect(page.locator(selector).first()).toBeVisible();
+    await expect(page).toHaveURL(url);
+    await expect(page.locator('h1')).toHaveText(url === editPath ? '編輯客戶' : '新增客戶');
+    if (state === 'new') await expect(page.getByText('儲存', { exact: true })).toBeVisible();
+    if (state !== 'loading')
+      await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
+    await shot('party-form-' + state);
+  });
+}
+
+test('rejects an invalid party address without a request', async ({ page, api }) => {
+  api(session);
+  await page.goto('/parties/a%2F..%2Fb/edit');
+  await expect(page.locator('.ant-result-404')).toBeVisible();
+});
+
+test('five telephone numbers', async ({ page, api, shot }) => {
+  api(loaded);
+  await page.goto(editPath);
+  const add = page.getByRole('button', { name: '新增電話' });
+  const extra = ['02-2345-6790', '0922-417-528', '03-522-1688'];
+  for (const [index, phone] of extra.entries()) {
+    await add.click();
+    const row = page.getByLabel(`第 ${index + 3} 筆電話`);
+    await expect(row).toBeFocused();
+    await row.fill(phone);
+    await expect(row).toHaveValue(phone);
+  }
+  await expect(add).toBeDisabled();
+  await shot('party-form-five');
+});
+
+const phoneError = {
+  field: 'phones[1]',
+  code: 'leasing.party_phone_invalid',
+  message: '請確認電話號碼。',
+};
+const saves: readonly { state: string; reply: ApiReply; wait: string }[] = [
+  {
+    state: 'fields',
+    reply: problem(422, '請修正以下欄位。', 'leasing.party_name_invalid', [
+      { field: 'name', code: 'leasing.party_name_invalid', message: '請確認客戶名稱。' },
+      phoneError,
+    ]),
+    wait: phoneError.message,
+  },
+  {
+    state: 'form-error',
+    reply: problem(403, '您沒有新增客戶的權限。', 'platform.forbidden'),
+    wait: '您沒有新增客戶的權限。',
+  },
+  {
+    state: 'unknown',
+    reply: problem(503, '伺服器暫時無法回應。', 'internal'),
+    wait: '無法確認是否已新增',
+  },
+];
+
+for (const { state, reply, wait } of saves) {
+  test('party save ' + state, async ({ page, api, shot }) => {
+    api({ ...session, 'POST /api/v1/parties': reply });
+    await page.goto('/parties/new');
+    await page.locator('#name').fill('林小華');
+    await page.getByLabel('第 1 筆電話').fill('04-2233-4567');
+    await page.getByText('新增電話').click();
+    await page.getByLabel('第 2 筆電話').fill(state === 'fields' ? '000' : '0912-345-678');
+    await page.getByText('儲存', { exact: true }).click();
+    await expect(page.getByText(wait, { exact: true })).toBeVisible();
+    await shot('party-form-' + state);
+  });
+}
+
+test('party deletion confirmation and failure', async ({ page, api, shot }) => {
+  api({ ...loaded, ['DELETE ' + path]: problem(409, '無法刪除此客戶，請稍後再試。', 'conflict') });
+  await page.goto(editPath);
+  await page.locator('#name').fill('王小明公司');
+  await page.getByText('刪除', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await shot('party-form-confirm');
+  await dialog.getByText('刪除', { exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('無法刪除此客戶，請稍後再試。')).toBeVisible();
+  await expect(page.locator('#name')).toHaveValue('王小明公司');
+  await expect(page.getByLabel('第 2 筆電話')).toHaveValue(party.phones[1]);
+  await shot('party-form-delete-error');
+});
+
+test('keyboard phone list walkthrough', async ({ page, api }) => {
+  api(session);
+  await page.goto('/parties/new');
+  const add = page.getByRole('button', { name: '新增電話' });
+  await expect(add).toBeVisible();
+  const press = (key: string) => page.keyboard.press(key);
+  for (let i = 0; i < 20 && !(await add.evaluate((el) => el === document.activeElement)); i++)
+    await press('Tab');
+  await expect(add).toBeFocused();
+  await press('Enter');
+  await expect(page.getByLabel('第 2 筆電話')).toBeFocused();
+  await press('Tab');
+  await press('Tab');
+  await expect(add).toBeFocused();
+  await press('Space');
+  await expect(page.getByLabel('第 3 筆電話')).toBeFocused();
+  await page.keyboard.type('035221688');
+  await press('Shift+Tab');
+  await expect(page.getByLabel('移除第 2 筆')).toBeFocused();
+  await press('Enter');
+  const next = page.getByLabel('第 2 筆電話');
+  await expect(next).toBeFocused();
+  await expect(next).toHaveValue('035221688');
+  await press('Tab');
+  await press('Space');
+  await expect(add).toBeFocused();
+});
+
+test('create, find, edit and delete a company', async ({ page, api }) => {
+  const company: Party = {
+    ...party,
+    name: '大明有限公司',
+    category: 'company',
+    phones: ['04-2233-4567', '0912-345-678'],
+  };
+  const updated = { ...company, phones: company.phones.slice(1) };
+  function responses(item: Party) {
+    return {
+      ...session,
+      ['GET ' + path]: { json: item },
+      'GET /api/v1/parties': { json: { items: [item], total: 21, page: 2, pageSize: 20 } },
+    };
+  }
+  api({
+    ...session,
+    'POST /api/v1/parties': problem(422, '請修正以下欄位。', phoneError.code, [phoneError]),
+  });
+  const query = '?q=大明&category=company&page=2';
+  await page.goto('/parties/new' + query);
+  await page.getByText('公司', { exact: true }).click();
+  await page.locator('#name').fill('大明有限公司');
+  await page.getByLabel('第 1 筆電話').fill('04-2233-4567');
+  await page.getByText('新增電話').click();
+  await page.getByLabel('第 2 筆電話').fill('000');
+  const save = page.getByText('儲存', { exact: true });
+  await save.click();
+  await expect(page.getByText('請確認電話號碼。')).toBeVisible();
+  api({ ...responses(company), 'POST /api/v1/parties': { status: 201, json: company } });
+  await page.getByLabel('第 2 筆電話').fill('0912-345-678');
+  await save.click();
+  await expect(page).toHaveURL('/parties' + query);
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await expect(page.getByText('等 2 筆', { exact: false })).toBeVisible();
+  const edit = page.getByText('編輯', { exact: true });
+  await edit.click();
+  await page.getByLabel('移除第 1 筆').click();
+  api({ ...responses(updated), ['PUT ' + path]: { json: updated } });
+  await save.click();
+  await expect(page.getByText('0912-345-678', { exact: true })).toBeVisible();
+  await edit.click();
+  await page.getByText('返回清單').click();
+  await expect(page).toHaveURL('/parties' + query);
+  await edit.click();
+  await page.getByText('刪除', { exact: true }).click();
+  api({
+    ...session,
+    ['DELETE ' + path]: { status: 204, json: undefined },
+    'GET /api/v1/parties': { json: { items: [], total: 0, page: 1, pageSize: 20 } },
+  });
+  await page.getByRole('dialog').getByText('刪除', { exact: true }).click();
+  await expect(page.getByText('沒有符合條件的客戶')).toBeVisible();
+});

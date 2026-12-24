@@ -15,6 +15,8 @@ import { shotRoutes } from './shot-routes';
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
 //   /parties          leasing.party.list     /login      403
+//   /parties/new      leasing.party.create   /login      403
+//   /parties/:id/edit leasing.party.view     /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -34,6 +36,18 @@ const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
 const partyList = 'leasing.party.list';
+function partyForm(path: string, name: string, action: string): Routes {
+  const route = {
+    path,
+    title: `${name} | STDS`,
+    loadComponent: () =>
+      import('./pages/parties/party-form/party-form-page').then((m) => m.PartyFormPage),
+  };
+  return [
+    { ...route, canMatch: [requireAction(action, 'tryNextRoute')] },
+    { ...route, data: { forbidden: true } },
+  ];
+}
 
 const home = () => {
   const user = inject(CurrentUser);
@@ -73,6 +87,8 @@ export const routes: Routes = [
     component: Shell,
     children: [
       ...shotRoutes,
+      ...partyForm('parties/new', pageNames.createParty, 'leasing.party.create'),
+      ...partyForm('parties/:id/edit', pageNames.editParty, 'leasing.party.view'),
       {
         path: 'parties',
         title: `${pageNames.parties} | STDS`,

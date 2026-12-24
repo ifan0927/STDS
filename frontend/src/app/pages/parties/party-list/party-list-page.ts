@@ -141,6 +141,10 @@ export class PartyListPage {
     return sort === 'name' ? 'ascend' : 'descend';
   });
 
+  protected open(...segments: string[]): void {
+    void this.router.navigate(['/parties', ...segments], { queryParamsHandling: 'preserve' });
+  }
+
   protected sortByName(order: string | null): void {
     if (order !== null) {
       this.show({ sort: order === 'descend' ? '-name' : 'name' });

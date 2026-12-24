@@ -3,7 +3,7 @@
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
   @if (!forbidden && currentUser.can('leasing.party.create')) {
-    <button pageActions nz-button nzType="primary" type="button">
+    <button (click)="open('new')" pageActions nz-button nzType="primary" type="button">
       <nz-icon nzType="plus" />{{ pageNames.createParty }}
     </button>
   }
@@ -74,7 +74,14 @@
                 <td>
                   <app-row-actions>
                     @if (item.allowedActions.includes(editAction)) {
-                      <button nz-button nzSize="small" type="button">{{ common.edit }}</button>
+                      <button
+                        (click)="open(item.id, 'edit')"
+                        nz-button
+                        nzSize="small"
+                        type="button"
+                      >
+                        {{ common.edit }}
+                      </button>
                     }
                   </app-row-actions>
                 </td>

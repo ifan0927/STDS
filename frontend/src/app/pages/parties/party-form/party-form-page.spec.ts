@@ -1,0 +1,258 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import type { Party } from '../../../api/generated/client/model';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { CurrentUser } from '../../../core/current-user';
+import { PartyFormPage } from './party-form-page';
+
+const party: Party = {
+  id: '0193f0a0-0000-7000-8000-000000000003',
+  name: '王小明',
+  category: 'person',
+  phones: ['0912-345-678', '02-2345-6789'],
+  allowedActions: ['leasing.party.update', 'leasing.party.delete'],
+};
+const collection = '/api/v1/parties';
+const record = collection + '/' + party.id;
+const invalid = {
+  status: 422,
+  statusText: 'Invalid',
+  headers: { 'Content-Type': 'application/problem+json' },
+};
+
+describe('PartyFormPage', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  async function open(data?: Party) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: 'parties/new', component: PartyFormPage },
+          { path: 'parties/:id/edit', component: PartyFormPage },
+        ]),
+        {
+          provide: CurrentUser,
+          useValue: { can: (action: string) => action === 'leasing.party.create' },
+        },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create(
+      data ? '/parties/' + data.id + '/edit' : '/parties/new',
+    );
+    if (data) {
+      (await vi.waitFor(() => http.expectOne({ method: 'GET', url: record }))).flush(data);
+    }
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement!;
+    const save = () =>
+      http.expectOne(data ? { method: 'PUT', url: record } : { method: 'POST', url: collection });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const phones = () => Array.from(root.querySelectorAll<HTMLInputElement>('input[type=tel]'));
+    const button = (text: string) =>
+      Array.from(root.querySelectorAll('button')).find((b) => b.textContent.trim() === text);
+    async function click(text: string) {
+      button(text)!.click();
+      await harness.fixture.whenStable();
+    }
+    function fill(field: HTMLInputElement, value: string) {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    }
+    return {
+      root,
+      page: harness.routeDebugElement!.componentInstance as PartyFormPage,
+      save,
+      navigate,
+      phones,
+      button,
+      click,
+      fill,
+      name: root.querySelector<HTMLInputElement>('#name')!,
+    };
+  }
+
+  it.each(['', '   '])('creates a person with no phones for %j', async (blank) => {
+    const { phones, fill, name, save, click, navigate } = await open();
+    expect(phones().map((p) => p.value)).toEqual(['']);
+    fill(name, '林小華');
+    fill(phones()[0], blank);
+    await click('儲存');
+    const post = save();
+    expect(post.request.body).toEqual({ category: 'person', name: '林小華', phones: [] });
+    expect(post.request.headers.get('Idempotency-Key')).toBeTruthy();
+    post.flush({ ...party, ...post.request.body }, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith(['/parties'], { queryParamsHandling: 'preserve' });
+  });
+
+  it.each([
+    { operation: 'create', data: undefined },
+    { operation: 'change a person to a company', data: party },
+  ])('submits the selected company category on $operation', async ({ data }) => {
+    const { root, fill, name, click, save } = await open(data);
+    const company = Array.from(root.querySelectorAll<HTMLElement>('[nz-radio]')).find(
+      (option) => option.textContent.trim() === '公司',
+    );
+    company!.click();
+    fill(name, '大明有限公司');
+    await click('儲存');
+    const request = save();
+    expect(request.request.body).toEqual({
+      category: 'company',
+      name: '大明有限公司',
+      phones: data?.phones ?? [],
+    });
+    request.flush({ ...party, ...request.request.body });
+  });
+
+  it('starts with one blank row for an existing party without phones', async () => {
+    const { phones } = await open({ ...party, phones: [] });
+    expect(phones().map((p) => p.value)).toEqual(['']);
+  });
+
+  it('loads in order and removes a cleared number on update', async () => {
+    const { phones, fill, click, save } = await open(party);
+    expect(phones().map((p) => p.value)).toEqual(['0912-345-678', '02-2345-6789']);
+    fill(phones()[0], ' ');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toEqual({
+      name: party.name,
+      category: 'person',
+      phones: ['02-2345-6789'],
+    });
+    put.flush({ ...party, ...put.request.body });
+  });
+
+  it('maps phones[1] past a blank middle row, then saves the correction', async () => {
+    const { phones, fill, click, save, navigate } = await open(party);
+    await click('新增電話');
+    fill(phones()[1], '  ');
+    fill(phones()[2], '000');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body.phones).toEqual(['0912-345-678', '000']);
+    const code = 'leasing.party_phone_invalid';
+    put.flush(
+      {
+        type: 'about:blank',
+        status: 422,
+        code,
+        title: '資料有誤',
+        errors: [{ code, field: 'phones[1]', message: '請確認電話號碼。' }],
+      },
+      invalid,
+    );
+    await vi.waitFor(() =>
+      expect(phones()[2].closest('nz-form-control')?.textContent).toContain('請確認電話號碼。'),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    expect(
+      phones().map((p) => p.closest('nz-form-control')?.textContent.includes('請確認電話號碼。')),
+    ).toEqual([false, false, true]);
+    fill(phones()[2], '0933-222-111');
+    await click('儲存');
+    const corrected = save();
+    expect(corrected.request.body.phones).toEqual(['0912-345-678', '0933-222-111']);
+    corrected.flush({ ...party, ...corrected.request.body });
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  function expectLocked(root: HTMLElement) {
+    const controls = root.querySelectorAll('app-repeatable-rows input, app-repeatable-rows button');
+    expect(controls).toHaveLength(5);
+    for (const control of controls) expect(control.matches(':disabled')).toBe(true);
+  }
+
+  it('locks all loaded rows without update and hides unauthorized actions', async () => {
+    const { root, button } = await open({ ...party, allowedActions: [] });
+    expectLocked(root);
+    expect(button('儲存')).toBeUndefined();
+    expect(button('刪除')).toBeUndefined();
+  });
+
+  it.each(['update', 'delete'])('uses only the granted %s action', async (action) => {
+    const { button, name } = await open({ ...party, allowedActions: ['leasing.party.' + action] });
+    expect(!!button('儲存')).toBe(action === 'update');
+    expect(!!button('刪除')).toBe(action === 'delete');
+    expect(name.disabled).toBe(action !== 'update');
+  });
+
+  it('blocks a number without digits using the generated request contract', async () => {
+    const { phones, fill, click, root, navigate } = await open(party);
+    fill(phones()[1], '#-');
+    await click('儲存');
+    expect(root.textContent).toContain('電話格式不正確');
+    expect(document.activeElement).toBe(phones()[1]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('locks all loaded rows during save', async () => {
+    const { root, save, click, button } = await open(party);
+    await click('儲存');
+    const put = save();
+    expectLocked(root);
+    expect(button('刪除')?.disabled).toBe(true);
+    put.flush(party);
+  });
+
+  it('locks previously loaded rows if the submission reports an unknown outcome', async () => {
+    const { root, page, save, click, navigate } = await open(party);
+    // Only creates normally report this state. Exercise the lock on preloaded controls too.
+    vi.spyOn(page['creation'], 'outcomeUnknown').mockReturnValue(true);
+    await click('儲存');
+    save().error(new ProgressEvent('error'));
+    expect(page['submission'].outcomeUnknown()).toBe(true);
+    expectLocked(root);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('unlocks after a definitive party refusal on retry and uses a fresh key', async () => {
+    const { save, click, name, fill, root } = await open();
+    fill(name, party.name);
+    await click('儲存');
+    const first = save();
+    first.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(root.textContent).toContain('重新送出'));
+    await click('重新送出');
+    save().flush(
+      { type: 'about:blank', status: 422, code: 'leasing.party_name_invalid', title: '名稱有誤' },
+      invalid,
+    );
+    await vi.waitFor(() => expect(root.textContent).toContain('名稱有誤'));
+    await vi.waitFor(() => expect(name.disabled).toBe(false));
+    fill(name, '王明');
+    await click('儲存');
+    const next = save();
+    expect(next.request.headers.get('Idempotency-Key')).not.toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    next.flush({ ...party, name: '王明' }, { status: 201, statusText: 'Created' });
+  });
+
+  it('keeps every submitted row locked until retry with the same key and body', async () => {
+    const { root, save, click, name, fill, phones, navigate } = await open();
+    fill(name, '王小明');
+    await click('新增電話');
+    fill(phones()[0], '0912-345-678');
+    fill(phones()[1], '02-2345-6789');
+    await click('儲存');
+    const post = save();
+    const key = post.request.headers.get('Idempotency-Key');
+    expect(key).toBeTruthy();
+    post.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(root.textContent).toContain('重新送出'));
+    expectLocked(root);
+    expect(navigate).not.toHaveBeenCalled();
+    await click('重新送出');
+    const retry = save();
+    expect(retry.request.body).toEqual(post.request.body);
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    retry.flush(party, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+});
