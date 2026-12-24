@@ -14,6 +14,7 @@ import { shotRoutes } from './shot-routes';
 //   address           allowed with           logged out  not allowed
 //   /login            anyone (calls no API)  -           -
 //   /pending          a session              /login      -
+//   /parties          leasing.party.list     /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -21,6 +22,7 @@ import { shotRoutes } from './shot-routes';
 //   /users/:id/edit   platform.user.view     /login      /
 //   /                 picks the first screen: /users with platform.user.list,
 //                     then /facilities with leasing.facility.list,
+//                     then /parties with leasing.party.list,
 //                     otherwise /pending; /login when logged out
 //
 // The edit page opens read-only when the person's row lacks the update
@@ -31,12 +33,15 @@ import { shotRoutes } from './shot-routes';
 const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
+const partyList = 'leasing.party.list';
+
 const home = () => {
   const user = inject(CurrentUser);
   return user.load().pipe(
     map(() => {
       if (user.can(peopleList)) return '/users';
       if (user.can(facilityList)) return '/facilities';
+      if (user.can(partyList)) return '/parties';
       return '/pending';
     }),
     catchError(() => of('/login')),
@@ -68,6 +73,20 @@ export const routes: Routes = [
     component: Shell,
     children: [
       ...shotRoutes,
+      {
+        path: 'parties',
+        title: `${pageNames.parties} | STDS`,
+        canMatch: [requireAction(partyList, 'tryNextRoute')],
+        loadComponent: () =>
+          import('./pages/parties/party-list/party-list-page').then((m) => m.PartyListPage),
+      },
+      {
+        path: 'parties',
+        title: `${pageNames.parties} | STDS`,
+        loadComponent: () =>
+          import('./pages/parties/party-list/party-list-page').then((m) => m.PartyListPage),
+        data: { forbidden: true },
+      },
       {
         path: 'facilities/new',
         title: `${pageNames.createFacility} | STDS`,

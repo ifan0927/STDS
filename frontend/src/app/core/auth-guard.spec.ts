@@ -79,6 +79,34 @@ describe('the route guards', () => {
     });
   });
 
+  describe('requireAction with tryNextRoute', () => {
+    const match = requireAction('leasing.party.list', 'tryNextRoute');
+
+    async function runMatch(answer: (request: TestRequest) => void) {
+      const result = TestBed.runInInjectionContext(() =>
+        match({ path: 'parties' }, [], {} as ActivatedRouteSnapshot),
+      );
+      const decision = firstValueFrom(asObservable(result));
+      answer(http.expectOne('/api/v1/me'));
+      return decision;
+    }
+
+    it('returns false to try the next route when the action is missing', async () => {
+      expect(await runMatch((me) => me.flush(person))).toBe(false);
+    });
+
+    it('returns true when the action is allowed', async () => {
+      const decision = await runMatch((me) =>
+        me.flush({ ...person, allowedActions: ['leasing.party.list'] }),
+      );
+      expect(decision).toBe(true);
+    });
+
+    it('redirects to /login instead of trying the next route without a session', async () => {
+      expect(String(await runMatch(notLoggedIn))).toBe('/login');
+    });
+  });
+
   describe('requireLogin', () => {
     it('sends a person who is not logged in to /login', async () => {
       const decision = await runGuard(requireLogin, notLoggedIn);

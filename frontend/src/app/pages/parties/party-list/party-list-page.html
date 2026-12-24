@@ -1,0 +1,88 @@
+<app-page-frame
+  [title]="pageNames.parties"
+  [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
+>
+  @if (!forbidden && currentUser.can('leasing.party.create')) {
+    <button pageActions nz-button nzType="primary" type="button">
+      <nz-icon nzType="plus" />{{ pageNames.createParty }}
+    </button>
+  }
+  <ng-container *appPageBody>
+    <app-list
+      [rows]="rows()"
+      [total]="total()"
+      [page]="query().page"
+      [pageSize]="query().pageSize"
+      [loading]="result.isLoading()"
+      [error]="result.error()"
+      [emptyText]="query().q || query().category ? '沒有符合條件的客戶' : '尚無客戶'"
+      (pageChange)="show({ page: $event })"
+    >
+      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
+        <input
+          #search
+          nz-input
+          appFilterWidth="md"
+          type="search"
+          aria-label="搜尋名稱或電話"
+          placeholder="名稱或電話"
+          [value]="query().q"
+          [attr.maxlength]="searchMaxLength"
+          (keyup.enter)="show({ q: search.value.trim() })"
+        />
+        <nz-segmented
+          aria-label="類別"
+          [nzOptions]="categoryOptions"
+          [ngModel]="query().category ?? ''"
+          (ngModelChange)="show({ category: $event || null })"
+        />
+        <button nz-button type="button" (click)="applySearch(search)">{{ common.search }}</button>
+        <button nz-button type="button" (click)="clear(search)">{{ common.clear }}</button>
+      </div>
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th
+              appColumn="name"
+              nzEllipsis
+              [nzSortFn]="true"
+              [nzSortDirections]="sortDirections"
+              [nzSortOrder]="sortOrder()"
+              (nzSortOrderChange)="sortByName($event)"
+            >
+              名稱
+            </th>
+            <th appColumn="category">類別</th>
+            <th appColumn="phone">電話</th>
+            @if (hasActions()) {
+              <th appColumn="oneAction">操作</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of rows(); track item.id) {
+            <tr>
+              <td nzEllipsis [title]="item.name">{{ item.name }}</td>
+              <td>{{ categories[item.category] }}</td>
+              <td>
+                {{ item.phones[0] ?? '—' }}
+                @if (item.phones.length > 1) {
+                  等 {{ item.phones.length }} 筆
+                }
+              </td>
+              @if (hasActions()) {
+                <td>
+                  <app-row-actions>
+                    @if (item.allowedActions.includes(editAction)) {
+                      <button nz-button nzSize="small" type="button">{{ common.edit }}</button>
+                    }
+                  </app-row-actions>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </ng-container>
+    </app-list>
+  </ng-container>
+</app-page-frame>

@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 
 import { CurrentUser } from './current-user';
@@ -11,14 +11,23 @@ import { CurrentUser } from './current-user';
  *
  * - /me fails (not logged in, session ended, backend unreachable): /login,
  *   the one screen that works without a session.
- * - Logged in but not allowed: /, which sends them to their first screen.
+ * - Logged in but not allowed: home by default, or fall through to a
+ *   forbidden screen when used with canMatch and tryNextRoute.
  */
-export function requireAction(action: string): CanActivateFn {
+export function requireAction(action: string, denied?: 'home'): CanActivateFn;
+export function requireAction(action: string, denied: 'tryNextRoute'): CanMatchFn;
+export function requireAction(
+  action: string,
+  denied: 'home' | 'tryNextRoute' = 'home',
+): CanActivateFn | CanMatchFn {
   return () => {
     const user = inject(CurrentUser);
     const router = inject(Router);
     return user.load().pipe(
-      map(() => (user.can(action) ? true : router.parseUrl('/'))),
+      map(() => {
+        if (user.can(action)) return true;
+        return denied === 'tryNextRoute' ? false : router.parseUrl('/');
+      }),
       catchError(() => of(router.parseUrl('/login'))),
     );
   };
