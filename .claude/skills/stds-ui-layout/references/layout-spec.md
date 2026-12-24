@@ -31,9 +31,9 @@ The frame is light: sider and top bar in the surface colour, content on the page
 | `<h1>` | 20px, weight 600, line-height 32px, margin 0 (template). The line-height equals a default button's height, so title and actions share a centre line. |
 | Subtitle | `subtitle` input: 14px secondary text beside the title. A fact only: `共 44 筆`, `42/44`. |
 | Scope | `pageScope` slot left of the title, for the property select (`appFilterWidth="md"` or an `nz-select` 200px wide) |
-| Actions | `pageActions` slot, right. Use default buttons when primary actions belong to right-hand panels. Otherwise at most one action may use `nzType="primary"`. Use an icon, a verb and a noun. |
+| Actions | `pageActions` slot, right. Use an icon, a verb and a noun. |
 
-When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen. Count all primary actions, including form saves.
+When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen.
 
 ng-zorro's stylesheet gives a bare `h1` no size, only `margin-bottom: .5em`; the browser's 28px applies and the margin pushes centred actions 7px low. That is why the template sets both.
 
@@ -56,7 +56,7 @@ If two neighbouring gaps differ, the bigger one separates less related things. E
 - The surface: `nz-card` with `[nzBordered]="false"`, 24px padding, inside a 1px outline in `--stds-line`, rounded with `--stds-radius`, that the panel draws itself.
 - Separation between regions is always that one hairline: sider | content, top bar | content, panel | page. Do not add shadows, a second line beside an existing one, or thicker or coloured borders. Inside a panel, ng-zorro's own lighter lines (table rows, `nz-divider`) do the dividing.
 - One panel per block of a page. Several panels on a page each get a `title` (16px/500, ng-zorro card head). A page with one panel gives it no title: the page header already says what it is.
-- A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two. On screens with left-hand selection and right-hand actions, keep primary actions in their respective right-hand panels.
+- A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two.
 - Never a panel in a panel. Group inside a panel with a `nz-divider` or a `nz-descriptions` title instead.
 - `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding), at the left edge. The space to its right stays empty; do not fill it and do not centre the panel. Inside a grid item, leave `width` at `full`: the item sets the width.
 - Panels do not space themselves. What holds them does: the page frame's body stacks blocks 24px apart, and `app-grid` keeps 24px between its items.

@@ -32,19 +32,11 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 |---|---|
 | A page (the default) | Required for creation above the four-field limit below and for edits of more than four fields. Use a page for a task that needs its own link or history entry. |
 | An in-panel form | Create a record without leaving the workbench when the user must fill in at most four fields. Exclude prefilled and optional fields from this count. |
-| A dialog with a form | Edit at most four fields of an existing record and return to the same place. Exclude forms that can end in an unknown outcome. |
-| A drawer | Show secondary information read-only or offer one form for a secondary action within the same four-field limit as an in-panel form. |
-
-For in-panel forms and drawers (ADR 0033):
-
-- Once the user has entered anything in a drawer form, clicking the mask must leave it open. Require the close button to dismiss it.
-- Match the form page for saving, field errors and form errors.
-- While the outcome is unknown (ADR 0018), lock the fields. Allow only a resend with the same content and idempotency key or a check of the result. Block closing the form or drawer, even with the close button, and switching records until the outcome is clear.
-
-For dialogs:
+| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: 指派角色, 改備註, 指派負責人 |
+| A drawer | Show secondary information read-only or offer one form for a secondary action within the same four-field limit as an in-panel form. Once the user enters data, clicking the mask must leave the drawer open. Require the close button to dismiss it. While the outcome is unknown, block closing even with that button (ADR 0033). |
 
 - Never open a dialog from a dialog, or a drawer from a dialog.
-- A dialog's title names the action and the object. In the footer, put Cancel before the primary verb and keep ng-zorro alignment.
+- A dialog's title names the action and the object: `指派角色：王小明`. Footer: `取消`, then the primary verb (`儲存`), ng-zorro's order and alignment.
 - Errors inside a dialog follow the same rules as on a page: under the field, or an alert at the top of the dialog's body. The dialog stays open until the save succeeds.
 - Width: ng-zorro's defaults (416 for a confirm, 520 for a form). Corner radius and the dimming behind come from the theme; do not set either.
 - Always `DialogForm` (`templates/dialog-form/`; usage in `templates.md`), never `NzModalService.create` in a page. It owns the width, alert area, footer and saving state.
@@ -52,7 +44,7 @@ For dialogs:
 
 ## Errors on forms
 
-For standalone forms, the page passes its `FormSubmission` to `app-form-page`. The page shows field errors. The template shows form errors or the warning when the outcome is unknown. For a create, the page supplies `recovery.description` and `recovery.saved`, and the template calls `submission.resend(recovery.saved)`. An edit-only page passes `[recovery]="null"`.
+The page passes its `FormSubmission` to `app-form-page`. The page shows field errors. The template shows form errors or the warning when the outcome is unknown. For a create, the page supplies `recovery.description` and `recovery.saved`, and the template calls `submission.resend(recovery.saved)`. An edit-only page passes `[recovery]="null"`.
 
 Who decides what is wrong: the backend, always. The frontend shows the backend's messages where they belong, and may catch a short, fixed list of mistakes earlier.
 
@@ -66,7 +58,7 @@ Who decides what is wrong: the backend, always. The frontend shows the backend's
 | 4 | Contract check for length or range | `名稱至少 2 字`, `名稱最多 100 字`, `數量不可小於 0`, `數量不可大於 5` | under the field | on blur with a value | as soon as corrected |
 | 5 | Backend, about a field | the backend (`Problem.errors`) | under the field (`showProblemOnForm`, `serverErrors`) | after a save | when the person edits that field |
 | 6 | Backend, about the request | the backend (`Problem.title`) | alert above the form | after a save | on the next save |
-| 7 | Outcome unknown | fixed text on the page | warning alert, form locked | after a save with no clear answer | when a resend or a check confirms the outcome |
+| 7 | Outcome unknown | fixed text on the page | warning alert, form locked | after a save with no clear answer | when a resend gets a clear answer |
 
 Rules that hold for all of them:
 
