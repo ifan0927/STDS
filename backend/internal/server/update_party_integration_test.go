@@ -18,14 +18,14 @@ import (
 	"stds/backend/internal/apigen"
 )
 
-func checkParty(t *testing.T, rec *httptest.ResponseRecorder, id, category, name string, phones ...string) {
+func checkParty(t *testing.T, rec *httptest.ResponseRecorder, actor, id, category, name string, phones ...string) {
 	t.Helper()
 	var item apigen.Party
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &item) != nil || item.Id.String() != id ||
 		string(item.Category) != category || item.Name != name || item.Phones == nil || !slices.Equal(item.Phones, phones) {
 		t.Fatalf("got %d %s, want %s %s %q with phones %q", rec.Code, rec.Body, id, category, name, phones)
 	}
-	wantPartyActions(t, rec.Body.Bytes())
+	wantPartyActions(actor)(t, rec.Body.Bytes())
 }
 
 func TestLEASE_005_ViewPartyPhoneOrder(t *testing.T) {
@@ -40,7 +40,7 @@ func TestLEASE_005_ViewPartyPhoneOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, rec := s.send(viewParty(asStaff, activeID))
-	checkParty(t, rec, activeID, "person", "王明", "9", "02-123#4", "9", "0", "3")
+	checkParty(t, rec, asStaff, activeID, "person", "王明", "9", "02-123#4", "9", "0", "3")
 	var n int
 	if err := tx.QueryRow(ctx, "SELECT count(*) FROM platform_audit_log WHERE action = 'leasing.party.view'").Scan(&n); err != nil || n != 0 {
 		t.Errorf("view audits = %d, %v, want none", n, err)
@@ -60,15 +60,15 @@ func TestLEASE_004_ReplacePartyAndChangeCategory(t *testing.T) {
 	}
 	body := `{"category":"company","name":" 　三和　 ","phones":[" 　02-123#4 ","02-123#4"]}`
 	_, rec := s.send(updateParty(asStaff, activeID, body))
-	checkParty(t, rec, activeID, "company", "三和", "02-123#4", "02-123#4")
+	checkParty(t, rec, asStaff, activeID, "company", "三和", "02-123#4", "02-123#4")
 	_, rec = s.send(viewParty(asAdmin, activeID))
-	checkParty(t, rec, activeID, "company", "三和", "02-123#4", "02-123#4")
+	checkParty(t, rec, asAdmin, activeID, "company", "三和", "02-123#4", "02-123#4")
 	_, rec = s.send(updateParty(asAdmin, activeID, partyBody))
-	checkParty(t, rec, activeID, "person", "王明")
+	checkParty(t, rec, asAdmin, activeID, "person", "王明")
 	_, rec = s.send(viewParty(asStaff, activeID))
-	checkParty(t, rec, activeID, "person", "王明")
+	checkParty(t, rec, asStaff, activeID, "person", "王明")
 	_, rec = s.send(viewParty(asAdmin, pendingID))
-	checkParty(t, rec, pendingID, "company", "三和", "5")
+	checkParty(t, rec, asAdmin, pendingID, "company", "三和", "5")
 
 	var actors []string
 	err := tx.QueryRow(ctx, `SELECT array_agg(actor_id ORDER BY actor_id) FROM platform_audit_log
@@ -147,9 +147,9 @@ func TestLEASE_005_ConcurrentPartyUpdatesLockThenRead(t *testing.T) {
 	name, number := strings.Repeat("名", 50), strings.Repeat("1", 20)
 	body := `{"category":"company","name":" 　` + name + `　 ","phones":["　` + number + ` ","2","3","4","5"]}`
 	_, rec := first.send(updateParty(asStaff, id, body))
-	checkParty(t, rec, id, "company", name, number, "2", "3", "4", "5")
+	checkParty(t, rec, asStaff, id, "company", name, number, "2", "3", "4", "5")
 	_, rec = first.send(viewParty(asStaff, id))
-	checkParty(t, rec, id, "company", name, number, "2", "3", "4", "5")
+	checkParty(t, rec, asStaff, id, "company", name, number, "2", "3", "4", "5")
 
 	req := updateParty(asAdmin, id, `{"category":"person","name":"李華","phones":["9","8","9"]}`)
 	result := make(chan *httptest.ResponseRecorder, 1)
@@ -176,7 +176,7 @@ func TestLEASE_005_ConcurrentPartyUpdatesLockThenRead(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	checkParty(t, <-result, id, "person", "李華", "9", "8", "9")
+	checkParty(t, <-result, asAdmin, id, "person", "李華", "9", "8", "9")
 	lock := regexp.MustCompile(`(?s)\bselect\s+(?:\w+\.)?id\s+from\s+leasing_party\b.*\bfor\s+update\b`)
 	read := regexp.MustCompile(`(?s)\bselect\b.*\bfrom\s+leasing_party\b`)
 	if q := trace.statements; len(q) < 2 || !lock.MatchString(q[0]) || !read.MatchString(q[1]) ||
@@ -185,5 +185,5 @@ func TestLEASE_005_ConcurrentPartyUpdatesLockThenRead(t *testing.T) {
 	}
 	s := facilityServer(t, pool, pool)
 	_, rec = s.send(viewParty(asStaff, id))
-	checkParty(t, rec, id, "person", "李華", "9", "8", "9")
+	checkParty(t, rec, asStaff, id, "person", "李華", "9", "8", "9")
 }

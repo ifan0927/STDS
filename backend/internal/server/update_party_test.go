@@ -46,11 +46,21 @@ func TestLEASE_004_PartyViewAndUpdatePermissions(t *testing.T) {
 	}
 }
 
-func wantPartyActions(t *testing.T, body []byte) {
-	t.Helper()
-	var item apigen.Party
-	if json.Unmarshal(body, &item) != nil || !slices.Equal(item.AllowedActions, []string{"leasing.party.update"}) {
-		t.Errorf("want only leasing.party.update, got %s", body)
+func partyActionsFor(actor string) []string {
+	if actor == asAdmin {
+		return []string{"leasing.party.update", "leasing.party.delete"}
+	}
+	return []string{"leasing.party.update"}
+}
+
+func wantPartyActions(actor string) func(*testing.T, []byte) {
+	return func(t *testing.T, body []byte) {
+		t.Helper()
+		var item apigen.Party
+		want := partyActionsFor(actor)
+		if json.Unmarshal(body, &item) != nil || !slices.Equal(item.AllowedActions, want) {
+			t.Errorf("want allowedActions %v, got %s", want, body)
+		}
 	}
 }
 
@@ -62,12 +72,12 @@ func TestLEASE_004_PartyListAndCreateActions(t *testing.T) {
 			if rec.Code != 201 {
 				t.Fatalf("create = %d %s", rec.Code, rec.Body)
 			}
-			wantPartyActions(t, rec.Body.Bytes())
+			wantPartyActions(actor)(t, rec.Body.Bytes())
 			_, rec = s.send(contractRequest{method: "GET", path: "/parties", actor: actor})
 			var page apigen.PartyList
 			if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &page) != nil || len(page.Items) != 1 ||
-				!slices.Equal(page.Items[0].AllowedActions, []string{"leasing.party.update"}) {
-				t.Errorf("list = %d %s, want one party with only leasing.party.update", rec.Code, rec.Body)
+				!slices.Equal(page.Items[0].AllowedActions, partyActionsFor(actor)) {
+				t.Errorf("list = %d %s, want one party with actions %v", rec.Code, rec.Body, partyActionsFor(actor))
 			}
 		})
 	}
