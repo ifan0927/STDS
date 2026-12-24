@@ -81,7 +81,10 @@ describe('editing a property', () => {
   });
 
   it('updates an ended property without sending a status change', async () => {
-    const { form, save } = await open({ ...property, status: 'ended' });
+    const { form, root, save } = await open({ ...property, status: 'ended' });
+    expect(form.enabled).toBe(true);
+    expect(form.controls.name.enabled).toBe(true);
+    expect(root.querySelector('button[type=submit]')?.textContent).toContain('儲存');
     form.controls.name.setValue('晴天大廈');
     expect(save().request.body).toStrictEqual({
       ...details,
@@ -91,16 +94,22 @@ describe('editing a property', () => {
     });
   });
 
-  it.each([undefined, property.landlord])(
-    'leaves an implicit contact blank (%j)',
-    async (contact) => {
-      const { field, form, save } = await open({ ...property, contact });
-      expect(form.controls.contactId.value).toBeNull();
-      expect(field('contactId').textContent).toContain('沒有另外指定時，聯絡人就是房東');
-      expect(field('contactId').textContent).not.toContain('春和置業');
-      expect(save().request.body).toStrictEqual({ ...details, landlordId });
-    },
-  );
+  it('leaves an implicit contact blank', async () => {
+    const { field, form, save } = await open({ ...property, contact: undefined });
+    expect(form.controls.contactId.value).toBeNull();
+    expect(field('contactId').textContent).toContain('沒有另外指定時，聯絡人就是房東');
+    expect(field('contactId').textContent).not.toContain('春和置業');
+    expect(save().request.body).toStrictEqual({ ...details, landlordId });
+  });
+
+  it('hides the add party hint on read-only properties even with party creation permission', async () => {
+    vi.spyOn(TestBed.inject(CurrentUser), 'can').mockImplementation(
+      (action) => action === 'leasing.party.create',
+    );
+    const { root } = await open({ ...property, allowedActions: [] });
+    expect(root.textContent).not.toContain('找不到人？');
+    expect(root.querySelector('a[href="/parties/new"]')).toBeNull();
+  });
 
   it('keeps both names visible without the record update action', async () => {
     const { form, root, field } = await open({ ...property, allowedActions: [] });

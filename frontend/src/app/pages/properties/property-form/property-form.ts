@@ -69,10 +69,8 @@ export class PropertyForm implements OnInit {
     return landlord ? partyOption(landlord) : null;
   });
   protected readonly currentContact = computed(() => {
-    const property = this.property();
-    return property?.contact && property.contact.id !== property.landlord.id
-      ? partyOption(property.contact)
-      : null;
+    const contact = this.property()?.contact;
+    return contact ? partyOption(contact) : null;
   });
   readonly listLink = input.required<string>();
   readonly canSave = input.required<boolean>();
@@ -84,7 +82,10 @@ export class PropertyForm implements OnInit {
   protected readonly noteMax = 2000;
   protected readonly serverErrors = serverErrors;
   private readonly api = inject(LeasingService);
-  protected readonly user = inject(CurrentUser);
+  private readonly user = inject(CurrentUser);
+  protected readonly canAddParty = computed(
+    () => this.canSave() && this.user.can('leasing.party.create'),
+  );
   protected readonly search: RecordSearch = (q, pageSize) =>
     this.api.listParties({ page: 1, pageSize, ...(q ? { q } : {}) }).pipe(
       map(({ items, total }) => ({
