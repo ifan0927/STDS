@@ -49,9 +49,9 @@
 
       <ng-container *appListTable>
         <thead>
-          <tr>
+          <tr appListColumns>
             <th
-              nzWidth="176px"
+              appColumn="person"
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder('displayName')"
@@ -60,6 +60,7 @@
               名稱
             </th>
             <th
+              appColumn="freeText"
               nzEllipsis
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
@@ -68,10 +69,10 @@
             >
               Email
             </th>
-            <th nzWidth="96px">狀態</th>
-            <th nzWidth="176px">角色</th>
+            <th appColumn="status">狀態</th>
+            <th appColumn="multipleTags">角色</th>
             <th
-              nzWidth="160px"
+              appColumn="dateTime"
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
               [nzSortOrder]="sortOrder('createdAt')"
@@ -79,7 +80,7 @@
             >
               建立時間
             </th>
-            <th nzWidth="176px">操作</th>
+            <th appColumn="threeActions">操作</th>
           </tr>
         </thead>
         <tbody>

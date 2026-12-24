@@ -37,6 +37,7 @@ import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog'
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
 import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
+import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
@@ -99,6 +100,8 @@ const colors: Record<FacilityStatus, string> = { active: 'success', inactive: 'd
     NzTagModule,
     FilterWidth,
     List,
+    ListColumn,
+    ListColumns,
     ListTable,
     PageBody,
     PageFrame,

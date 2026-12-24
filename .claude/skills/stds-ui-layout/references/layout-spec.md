@@ -1,6 +1,6 @@
 # Layout spec
 
-Values marked (ng-zorro) come from ng-zorro-antd 22.2.1 and are there without any CSS (sizes are its defaults; colours are set by `src/theme.less`, see `color.md`); do not restate them in CSS. Values marked (template) are set in the named template's CSS. Everything is in CSS pixels at a 1280x720 window, the size the screenshots use; the content area is then 1032px wide and a full-width panel's inside is 984px.
+Values marked (ng-zorro) come from ng-zorro-antd 22.2.1 and are there without any CSS (sizes are its defaults; colours are set by `src/theme.less`, see `color.md`); do not restate them in CSS. Values marked (template) are set in the named template's CSS. Everything is in CSS pixels at a 1280x720 window, the size the screenshots use; the content area is then 1032px wide and a full-width panel's inside is 982px after padding and borders.
 
 ## Contents
 
@@ -96,11 +96,12 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Aspect | Rule |
 |---|---|
 | Density | `nzSize="middle"` (set by the template): cell padding 12px 8px, single-line row 49px, at least 8 rows visible at 720px height. `small` only for ledgers the reviewer asks to be dense. |
-| Layout | `nzTableLayout="fixed"` (set by the template). Give `nzWidth` to every column whose content has a known length; leave one or two free-text columns without a width so they take the rest. |
-| Typical widths | status 96 · date 120 · date-time 160 · amount 120 · short code 120 · person name 176 · three actions 176, two 120, one 72 (two-character labels) |
-| Long text | `nzEllipsis` on `th` and `td`, plus `[title]` with the full value. Names may wrap to two lines instead. |
+| Layout | Both tables set `nzTableLayout="fixed"`. Use `appListColumns` on the header row and `appColumn` on each `th`. Pages never set `nzWidth` or `width` on columns. |
+| Widths | First choose a data type from `templates/list/list-columns.ts` to get its default width. Use `freeText` for addresses, notes and email. Without free text, the last visible column takes the remaining space, even when permissions hide actions. Keep actions left-aligned. |
+| Overrides | Only when no default fits, use `[appColumnWidth]` and document the specific reason in a non-blank static `appColumnReason`. If no type describes the data, leave `appColumn` empty and provide both attributes. The remaining space rule still applies. When a third page needs the same override, add a shared type instead. |
+| Long text | Use `nzEllipsis` and bind the full value to `[title]` on the cell, including the `name` type. Keep the existing wrapping for `person` on the users list. |
 | Numbers | amounts, counts, areas: `nzAlign="right"` on both `th` and `td`. Tabular figures are already on (ng-zorro sets `font-variant: tabular-nums` on `body`). |
-| Dates | `formatDate`/`formatDateTime`; never wrap: give the column its width. |
+| Dates | `formatDate`/`formatDateTime`; never wrap: use the matching date type. |
 | Missing | `—` (the format functions return it); for text, write `—` too, never an empty cell where a value is expected. An empty list of things (no roles) stays empty. |
 | Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone), `error` (failed, overdue), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
@@ -108,7 +109,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
 | Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows. |
 
-A column squeezed until Chinese text stands one character per line means a missing `nzWidth` somewhere.
+A column squeezed until Chinese text stands one character per line means the column types and available space need checking.
 
 The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
 

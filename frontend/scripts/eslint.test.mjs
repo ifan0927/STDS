@@ -401,3 +401,62 @@ for (const [filePath, source] of [
     assert.deepEqual(result.messages, []);
   });
 }
+
+for (const attr of ['nzWidth="120px"', '[nzWidth]="width"']) {
+  sample(html, attr, `<th ${attr}>Code</th>`, layout, 'Use appColumn on th instead of nzWidth.');
+}
+
+for (const tag of ['th', 'col', 'td']) {
+  const cell = (attr) => (tag === 'col' ? `<col ${attr}>` : `<${tag} ${attr}>Code</${tag}>`);
+  for (const attr of ['width="400"', '[width]="size"', '[attr.width]="size"']) {
+    sample(html, `${tag} ${attr}`, cell(attr), layout, 'Use appColumn on th instead of width.');
+  }
+  for (const attr of ['[style.width]="size"', '[style.width.px]="size"', 'style="width: 400px"']) {
+    sample(html, `${tag} ${attr}`, cell(attr), syntax, 'No inline styles in pages or layout.');
+  }
+}
+
+test('page headers accept column types and dialogs keep nzWidth', async () => {
+  const [result] = await eslint.lintText(
+    '<tr appListColumns><th appColumn="code">Code</th></tr><nz-modal nzWidth="520px" />',
+    { filePath: html },
+  );
+  assert.deepEqual(result.messages, []);
+});
+
+const advice = 'Pick a column type first. Override only when no type fits.';
+for (const reason of [
+  '',
+  'appColumnReason=""',
+  'appColumnReason="   "',
+  '[appColumnReason]="reason"',
+  'appColumnReason="{{ reason }}"',
+]) {
+  sample(
+    html,
+    `invalid override reason: ${reason}`,
+    `<th appColumn="code" [appColumnWidth]="200" ${reason}>Code</th>`,
+    layout,
+    `appColumnWidth requires a non-blank static appColumnReason. ${advice}`,
+  );
+}
+
+for (const column of ['appColumn', 'appColumn=""', 'appColumn="   "', `[appColumn]="''"`]) {
+  sample(
+    html,
+    `missing width: ${column}`,
+    `<th ${column}>Code</th>`,
+    layout,
+    `An empty appColumn requires appColumnWidth. ${advice}`,
+  );
+}
+
+for (const column of ['appColumn="code"', 'appColumn']) {
+  test(`allows a documented width override with ${column}`, async () => {
+    const [result] = await eslint.lintText(
+      `<th ${column} [appColumnWidth]="200" appColumnReason="Includes site prefix">Code</th>`,
+      { filePath: html },
+    );
+    assert.deepEqual(result.messages, []);
+  });
+}

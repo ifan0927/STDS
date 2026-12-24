@@ -44,7 +44,9 @@ Check Tailwind and unlisted dependencies manually, along with what `src/theme.le
 8. `frontend/package.json` is protected: ask the reviewer before adding any dependency.
 9. If a requirement seems to need a new colour, a theme variable beyond colour, or a component override, stop and ask the reviewer; say exactly which property and why.
 
-Things ng-zorro inputs do are fine in pages: `nzWidth`, `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn`, `nzSpan` are properties, not CSS.
+Choose an `appColumn` data type first. The template supplies the width. Only override it for a specific reason when none of the defaults fits. Write the reason on the header. When a third page needs the same override, add a shared type instead.
+
+In pages, ESLint bans `nzWidth` and `width` on table columns. An empty `appColumn` requires `[appColumnWidth]`. Every override requires a non-blank static `appColumnReason`. Other ng-zorro inputs such as `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn` and `nzSpan` remain available.
 
 ## Workflow
 
@@ -114,7 +116,7 @@ find frontend/src/app -name '*.ts' -not -path '*/generated/*' -not -name '*.spec
 - Spacing has three steps only: **24** (content padding, panel padding, between panels), **16** (page header to body, filters to table, between blocks in a panel), **8** (between controls in one group).
 - Page header: `<h1>` 20px/600, line-height 32px, margin 0; actions vertically centred on it.
 - When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen.
-- List tables: `nz-table` size `middle`, fixed layout; short columns get `nzWidth`, one or two columns flex; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
+- List tables: `nz-table` size `middle`, fixed layout; use `appListColumns` and `appColumn` so free text or the last visible column takes the remaining width; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
 - The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
 - Filters: one row that wraps; fixed widths (160/240/320); never a full-width search box.
 - Standalone form pages: labels above fields; the panel is only as wide as the form (640px of fields in one column, 960px in two) and sits at the left; buttons left, primary first. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.
