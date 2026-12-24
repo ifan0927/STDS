@@ -1,6 +1,6 @@
 # Layout spec
 
-Values marked (ng-zorro) come from ng-zorro-antd 22.2.1 and are there without any CSS (sizes are its defaults; colours are set by `src/theme.less`, see `color.md`); do not restate them in CSS. Values marked (template) are set in the named template's CSS. Everything is in CSS pixels at a 1280x720 window, the size the screenshots use; the content area is then 1032px wide and a full-width panel's inside is 984px.
+Values marked (ng-zorro) come from ng-zorro-antd 22.2.1 and are there without any CSS (sizes are its defaults; colours are set by `src/theme.less`, see `color.md`); do not restate them in CSS. Values marked (template) are set in the named template's CSS. Everything is in CSS pixels at a 1280x720 window, the size the screenshots use; the content area is then 1032px wide and a full-width panel's inside is 982px after padding and borders.
 
 ## Contents
 
@@ -19,7 +19,7 @@ The frame is light: sider and top bar in the surface colour, content on the page
 | Content | padding 24px (template), page background (theme) |
 
 - The top bar is the one place a template sets a background, and it takes it from the theme's custom properties. Do not add others, and do not restyle the bar: no accent colour, no shadow, no gradient.
-- Nothing in the top bar is a filled or outlined box: name as text, logout as a text button. The only filled button on a screen is the page's primary action.
+- Nothing in the top bar is a filled or outlined box: name as text, logout as a text button. Reserve filled buttons for primary actions.
 - Do not set `nzTheme="dark"` on the sider or the menu, and do not use `nz-header`.
 - Icons in the menu come from `app.config.ts`; register an icon there before using it.
 
@@ -31,7 +31,9 @@ The frame is light: sider and top bar in the surface colour, content on the page
 | `<h1>` | 20px, weight 600, line-height 32px, margin 0 (template). The line-height equals a default button's height, so title and actions share a centre line. |
 | Subtitle | `subtitle` input: 14px secondary text beside the title. A fact only: `共 44 筆`, `42/44`. |
 | Scope | `pageScope` slot left of the title, for the property select (`appFilterWidth="md"` or an `nz-select` 200px wide) |
-| Actions | `pageActions` slot, right. One `nzType="primary"`; others default. Icon + verb + noun: `新增人員`. |
+| Actions | `pageActions` slot, right. Use an icon, a verb and a noun. |
+
+When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen.
 
 ng-zorro's stylesheet gives a bare `h1` no size, only `margin-bottom: .5em`; the browser's 28px applies and the margin pushes centred actions 7px low. That is why the template sets both.
 
@@ -54,7 +56,7 @@ If two neighbouring gaps differ, the bigger one separates less related things. E
 - The surface: `nz-card` with `[nzBordered]="false"`, 24px padding, inside a 1px outline in `--stds-line`, rounded with `--stds-radius`, that the panel draws itself.
 - Separation between regions is always that one hairline: sider | content, top bar | content, panel | page. Do not add shadows, a second line beside an existing one, or thicker or coloured borders. Inside a panel, ng-zorro's own lighter lines (table rows, `nz-divider`) do the dividing.
 - One panel per block of a page. Several panels on a page each get a `title` (16px/500, ng-zorro card head). A page with one panel gives it no title: the page header already says what it is.
-- A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two, such as `編輯`. The page's main action stays in the page header.
+- A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two.
 - Never a panel in a panel. Group inside a panel with a `nz-divider` or a `nz-descriptions` title instead.
 - `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding), at the left edge. The space to its right stays empty; do not fill it and do not centre the panel. Inside a grid item, leave `width` at `full`: the item sets the width.
 - Panels do not space themselves. What holds them does: the page frame's body stacks blocks 24px apart, and `app-grid` keeps 24px between its items.
@@ -94,11 +96,12 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Aspect | Rule |
 |---|---|
 | Density | `nzSize="middle"` (set by the template): cell padding 12px 8px, single-line row 49px, at least 8 rows visible at 720px height. `small` only for ledgers the reviewer asks to be dense. |
-| Layout | `nzTableLayout="fixed"` (set by the template). Give `nzWidth` to every column whose content has a known length; leave one or two free-text columns without a width so they take the rest. |
-| Typical widths | status 96 · date 120 · date-time 160 · amount 120 · short code 120 · person name 176 · three actions 176, two 120, one 72 (two-character labels) |
-| Long text | `nzEllipsis` on `th` and `td`, plus `[title]` with the full value. Names may wrap to two lines instead. |
+| Layout | Both tables set `nzTableLayout="fixed"`. Use `appListColumns` on the header row and `appColumn` on each `th`. Pages never set `nzWidth` or `width` on columns. |
+| Widths | First choose a data type from `templates/list/list-columns.ts` to get its default width. Use `freeText` for addresses, notes and email. Without free text, the last visible column takes the remaining space, even when permissions hide actions. Keep actions left-aligned. |
+| Overrides | Only when no default fits, use `[appColumnWidth]` and document the specific reason in a non-blank static `appColumnReason`. If no type describes the data, leave `appColumn` empty and provide both attributes. The remaining space rule still applies. When a third page needs the same override, add a shared type instead. |
+| Long text | Use `nzEllipsis` and bind the full value to `[title]` on the cell, including the `name` type. Keep the existing wrapping for `person` on the users list. |
 | Numbers | amounts, counts, areas: `nzAlign="right"` on both `th` and `td`. Tabular figures are already on (ng-zorro sets `font-variant: tabular-nums` on `body`). |
-| Dates | `formatDate`/`formatDateTime`; never wrap: give the column its width. |
+| Dates | `formatDate`/`formatDateTime`; never wrap: use the matching date type. |
 | Missing | `—` (the format functions return it); for text, write `—` too, never an empty cell where a value is expected. An empty list of things (no roles) stays empty. |
 | Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone), `error` (failed, overdue), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
@@ -106,7 +109,9 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
 | Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows. |
 
-A column squeezed until Chinese text stands one character per line means a missing `nzWidth` somewhere.
+A column squeezed until Chinese text stands one character per line means the column types and available space need checking.
+
+The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
 
 ## Descriptions (detail screens)
 
@@ -120,7 +125,7 @@ A column squeezed until Chinese text stands one character per line means a missi
 
 ## Forms (`templates/form-page/`)
 
-- The owner decided on 2026-12-21 that each page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
+- The owner decided on 2026-12-21 that each standalone form page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
 - Put fields in `*appFormFields`. The template uses `nz-form` with `nzLayout="vertical"` for labels above fields. Chinese labels vary from two to eight characters, so side labels can misalign or waste width.
 - The default width is 640px of fields for up to about eight fields in one column. For longer forms, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
 - Order in a two-column form: read row by row, related fields side by side (起日/迄日, 縣市/區).
@@ -133,7 +138,7 @@ A column squeezed until Chinese text stands one character per line means a missi
 
 ## Dialogs and messages
 
-Which mechanism to use, the confirm wording, page versus dialog, and every rule about errors on forms: `feedback.md`. Sizes: a confirm is 416px wide and a form dialog 520px (ng-zorro); corners 8px and the dimming behind come from the theme.
+See `feedback.md` for confirmation wording, form errors and how to choose a page, in-panel form, dialog or drawer. Sizes: a confirm is 416px wide and a form dialog 520px (ng-zorro); corners 8px and the dimming behind come from the theme.
 
 ## States
 
@@ -153,7 +158,7 @@ Every screen is shot in each state it can be in. A state that looks broken (text
 
 Special layouts are built from the grid, panels and ng-zorro parts inside panels; ask before inventing a new template for a one-off.
 
-- List on the left, record on the right: `app-grid` with spans 8 and 16, one panel in each.
+- List on the left, record on the right: `app-grid` with spans 8 and 16, one panel in each. Store the selected property, room and tab in the URL so reload and Back restore the corresponding selection.
 - Sections of one read-only record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
 - Totals of a ledger: a summary row at the end of the table, right-aligned like the column, not statistic cards above it.
 - For the detail rows of one record, put `app-panel-table` inside a titled `app-panel`. Use the column rules above and supply `emptyText`. The panel may have one small link button in `*appPanelActions`. The table has no pagination or URL state.
@@ -164,5 +169,5 @@ Special layouts are built from the grid, panels and ng-zorro parts inside panels
 These cannot be done inside the rules; raise them instead of approximating:
 
 - A dark or coloured frame, a different or second accent, a dark mode, another font or font size scale.
-- Tighter or looser table rows than `middle`/`small`.
+- Tighter or looser table rows than `middle`/`small`, except for the selectable list on the left described above.
 - Anything that needs `::ng-deep` or a selector on `.ant-*`.

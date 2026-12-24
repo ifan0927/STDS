@@ -7,6 +7,8 @@
 ```mermaid
 erDiagram
     leasing_facility
+    leasing_party
+    leasing_party_phone
     platform_admin_bootstrap
     platform_audit_log
     platform_email_outbox
@@ -15,6 +17,7 @@ erDiagram
     platform_session
     platform_user
     platform_user_role
+    leasing_party ||--o{ leasing_party_phone : "party_id"
     platform_user ||--o{ platform_admin_bootstrap : "user_id"
     platform_user ||--o{ platform_email_outbox : "user_id"
     platform_user ||--o| platform_google_token : "user_id"

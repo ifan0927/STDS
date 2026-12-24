@@ -44,7 +44,9 @@ Check Tailwind and unlisted dependencies manually, along with what `src/theme.le
 8. `frontend/package.json` is protected: ask the reviewer before adding any dependency.
 9. If a requirement seems to need a new colour, a theme variable beyond colour, or a component override, stop and ask the reviewer; say exactly which property and why.
 
-Things ng-zorro inputs do are fine in pages: `nzWidth`, `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn`, `nzSpan` are properties, not CSS.
+Choose an `appColumn` data type first. The template supplies the width. Only override it for a specific reason when none of the defaults fits. Write the reason on the header. When a third page needs the same override, add a shared type instead.
+
+In pages, ESLint bans `nzWidth` and `width` on table columns. An empty `appColumn` requires `[appColumnWidth]`. Every override requires a non-blank static `appColumnReason`. Other ng-zorro inputs such as `nzAlign`, `nzEllipsis`, `nzSize`, `nzGap`, `nzColumn` and `nzSpan` remain available.
 
 ## Workflow
 
@@ -112,13 +114,16 @@ find frontend/src/app -name '*.ts' -not -path '*/generated/*' -not -name '*.spec
 ## The short version of the spec
 
 - Spacing has three steps only: **24** (content padding, panel padding, between panels), **16** (page header to body, filters to table, between blocks in a panel), **8** (between controls in one group).
-- Page header: `<h1>` 20px/600, line-height 32px, margin 0; actions vertically centred on it; one primary button per screen.
-- Lists: `nz-table` size `middle`, fixed layout; short columns get `nzWidth`, one or two columns flex; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
+- Page header: `<h1>` 20px/600, line-height 32px, margin 0; actions vertically centred on it.
+- When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen.
+- List tables: `nz-table` size `middle`, fixed layout; use `appListColumns` and `appColumn` so free text or the last visible column takes the remaining width; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
+- The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
 - Filters: one row that wraps; fixed widths (160/240/320); never a full-width search box.
-- Forms: labels above fields; the panel is only as wide as the form (640px of fields in one column, 960px in two) and sits at the left; buttons left, primary first. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.
-- One accent (indigo `#3461c9`) for the primary button, links, the selected menu entry and focus; everything else neutral. Surfaces are a soft white on a slightly darker page, each outlined by one hairline; no shadows.
+- Standalone form pages: labels above fields; the panel is only as wide as the form (640px of fields in one column, 960px in two) and sits at the left; buttons left, primary first. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.
+- One accent (indigo `#3461c9`) for primary buttons, links, the selected menu entry and focus; everything else neutral. Surfaces are a soft white on a slightly darker page, each outlined by one hairline; no shadows.
 - The frame is light: sider and top bar in the surface colour; no dark surfaces.
-- One mechanism per message: success as a short message, field errors under the field, request errors in an alert above the form, confirmation in a dialog. Create and edit on pages; a dialog only for a small edit of up to four fields.
+- One mechanism per message: success as a short message, field errors under the field, request errors in an alert above the form, confirmation in a dialog.
+- Creation may use an in-panel form or a drawer for up to four fields the user must fill in, excluding prefilled and optional fields. Use a standalone page above that limit. Form dialogs are only for edits of up to four fields. See `references/feedback.md` (ADR 0033).
 - Corners: 6px on controls and panels, 8px on dialogs, from the theme.
 - Blocks stack 24px apart. Side by side only through `app-grid`, in halves, thirds or quarters; narrow windows fall back to one column by themselves.
 - Left-align everything except `nz-result`, `nz-empty` and spinners.

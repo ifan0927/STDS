@@ -165,6 +165,40 @@ paths:
                 $ref: "#/components/schemas/RoleList"
         default:
           $ref: "#/components/responses/Problem"
+  /parties:
+    get:
+      operationId: listParties
+      tags: [leasing]
+      summary: 租賃客戶清單
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sort
+          in: query
+          description: 依名稱的繁體中文筆畫升冪或降冪排列，同名依識別碼升冪排列
+          schema:
+            type: string
+            enum: [name, -name]
+            default: name
+        - name: q
+          in: query
+          description: 不分大小寫比對名稱的任一部分，或比對任一電話的一部分。比對電話時雙方都去掉連字號，搜尋文字去掉連字號後為空就只比對名稱
+          schema:
+            type: string
+            maxLength: 100
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/PartyCategory"
+      responses:
+        "200":
+          description: 一頁租賃客戶
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartyList"
+        default:
+          $ref: "#/components/responses/Problem"
   /facilities:
     get:
       operationId: listFacilities
@@ -425,6 +459,50 @@ components:
         total:
           type: integer
           description: 符合條件的總筆數
+    PartyCategory:
+      type: string
+      enum: [person, company]
+      description: 個人、公司
+    Party:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, phones, allowedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        category:
+          $ref: "#/components/schemas/PartyCategory"
+        phones:
+          type: array
+          description: 依輸入順序排列的全部電話
+          maxItems: 5
+          items:
+            type: string
+            pattern: '^[0-9#-]{1,20}$'
+        allowedActions:
+          type: array
+          items:
+            type: string
+    PartyList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Party"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
     FacilityCategory:
       type: string
       enum: [room, public]

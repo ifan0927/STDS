@@ -44,6 +44,8 @@ type FacilityStore interface {
 }
 
 type Service struct {
+	ListParties usecase.UseCase[PartyFilter, PartyPage]
+
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
 	CreateFacility usecase.UseCase[NewFacility, Facility]
 
@@ -72,7 +74,8 @@ func describeFacility(actor usecase.Actor, item Facility) Facility {
 	return item
 }
 
-func NewService(deps *usecase.Deps, store FacilityStore) *Service {
+func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore) *Service {
+	p := partyCases{store: parties}
 	list := func(ctx context.Context, c usecase.Call, f FacilityFilter) (FacilityPage, error) {
 		if platform.HasControlCharacter(f.Query) {
 			return FacilityPage{}, platform.AtField(platform.ErrInvalidRequest, "q")
@@ -141,6 +144,8 @@ func NewService(deps *usecase.Deps, store FacilityStore) *Service {
 		return "facility", out.ID
 	})
 	return &Service{
+		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
+
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
 		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),
 

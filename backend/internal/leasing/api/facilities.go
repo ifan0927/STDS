@@ -29,7 +29,7 @@ func (h LeasingHandlers) ListFacilities(ctx context.Context, req apigen.ListFaci
 	p := req.Params
 	f := application.FacilityFilter{
 		Page: valueOr(p.Page, 1), PageSize: valueOr(p.PageSize, 20),
-		Sort: string(valueOr(p.Sort, apigen.Default)), Query: valueOr(p.Q, ""),
+		Sort: string(valueOr(p.Sort, apigen.ListFacilitiesParamsSortDefault)), Query: valueOr(p.Q, ""),
 		Category: string(valueOr(p.Category, "")), Status: string(valueOr(p.Status, "")),
 	}
 	page, err := h.App.ListFacilities.Execute(ctx, actor, f)

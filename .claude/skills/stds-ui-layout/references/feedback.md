@@ -30,9 +30,18 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 
 | Use | When |
 |---|---|
-| A page (the default) | creating anything; editing more than four fields; any form that can end in "outcome unknown"; anything worth a link or the back button |
+| A page (the default) | Required for creation above the four-field limit below and for edits of more than four fields. Use a page for a task that needs its own link or history entry. |
+| An in-panel form | Create a record without leaving the workbench when the user must fill in at most four fields. Exclude prefilled and optional fields from this count. |
 | A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: 指派角色, 改備註, 指派負責人 |
-| A drawer (`nz-drawer`) | looking at a record's details without leaving a list; read-only or one small action |
+| A drawer | Show secondary information read-only or offer one form for a secondary action within the same four-field limit as an in-panel form. |
+
+For in-panel forms and drawers (ADR 0033):
+
+- Once the user has entered anything in a drawer form, clicking the mask must leave it open. Require the close button to dismiss it.
+- Match the form page for saving, field errors and form errors.
+- While the outcome is unknown (ADR 0018), lock the fields. Allow only a resend with the same content and idempotency key or a check of the result. To check the result, reload the records on the same screen while the form stays locked and keeps its key. Until that reload succeeds or a resend gives a definite outcome, block closing the form or drawer, even with the close button, and switching records, including with Back. Leaving the whole page is allowed after a warning that the outcome is unknown.
+
+For dialogs:
 
 - Never open a dialog from a dialog, or a drawer from a dialog.
 - A dialog's title names the action and the object: `指派角色：王小明`. Footer: `取消`, then the primary verb (`儲存`), ng-zorro's order and alignment.

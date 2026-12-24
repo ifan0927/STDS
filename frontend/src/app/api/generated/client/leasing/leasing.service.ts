@@ -16,7 +16,9 @@ import type {
   FacilityList,
   FacilityRename,
   ListFacilitiesParams,
+  ListPartiesParams,
   NewFacility,
+  PartyList,
 } from '../model';
 
 import { HttpHeaders } from '@angular/common/http';
@@ -143,6 +145,52 @@ function paramsToObject(params: object | undefined): object {
 @Injectable({ providedIn: 'root' })
 export class LeasingService {
   private readonly http = inject(HttpClient);
+  /**
+   * @summary 租賃客戶清單
+   */
+  listParties<TData = PartyList>(
+    params?: ListPartiesParams,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  listParties<TData = PartyList>(
+    params?: ListPartiesParams,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  listParties<TData = PartyList>(
+    params?: ListPartiesParams,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  listParties<TData = PartyList>(
+    params?: ListPartiesParams,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    const filteredParams = filterParams(
+      { ...params, ...paramsToObject(options?.params) },
+      new Set<string>([]),
+    );
+
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/parties`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        params: filteredParams,
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/parties`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        params: filteredParams,
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/parties`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      params: filteredParams,
+    });
+  }
   /**
    * @summary 設施清單
    */
@@ -429,6 +477,7 @@ export class LeasingService {
   }
 }
 
+export type ListPartiesClientResult = NonNullable<PartyList>;
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
 export type RenameFacilityClientResult = NonNullable<ChangedFacilityResponse>;

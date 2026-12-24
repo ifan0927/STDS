@@ -66,6 +66,41 @@ export const UserList = zod.object({
 export type UserList = zod.input<typeof UserList>;
 export type UserListOutput = zod.output<typeof UserList>;
 
+export const PartyCategory = zod.enum(['person', 'company']).describe('個人、公司');
+
+export type PartyCategory = zod.input<typeof PartyCategory>;
+export type PartyCategoryOutput = zod.output<typeof PartyCategory>;
+
+export const partyNameMin = 1;
+export const partyNameMax = 50;
+
+export const partyPhonesItemRegExp = new RegExp('^[0-9#-]{1,20}$');
+export const partyPhonesMax = 5;
+
+export const Party = zod.object({
+  id: zod.uuid(),
+  name: zod.string().min(partyNameMin).max(partyNameMax),
+  category: PartyCategory,
+  phones: zod
+    .array(zod.string().regex(partyPhonesItemRegExp))
+    .max(partyPhonesMax)
+    .describe('依輸入順序排列的全部電話'),
+  allowedActions: zod.array(zod.string()),
+});
+
+export type Party = zod.input<typeof Party>;
+export type PartyOutput = zod.output<typeof Party>;
+
+export const PartyList = zod.object({
+  items: zod.array(Party),
+  page: zod.int(),
+  pageSize: zod.int(),
+  total: zod.int(),
+});
+
+export type PartyList = zod.input<typeof PartyList>;
+export type PartyListOutput = zod.output<typeof PartyList>;
+
 export const FacilityCategory = zod.enum(['room', 'public']).describe('房間設備、公共設施');
 
 export type FacilityCategory = zod.input<typeof FacilityCategory>;
