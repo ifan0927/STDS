@@ -89,6 +89,26 @@ describe('PartyFormPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/parties'], { queryParamsHandling: 'preserve' });
   });
 
+  it.each([
+    { operation: 'create', data: undefined },
+    { operation: 'change a person to a company', data: party },
+  ])('submits the selected company category on $operation', async ({ data }) => {
+    const { root, fill, name, click, save } = await open(data);
+    const company = Array.from(root.querySelectorAll<HTMLElement>('[nz-radio]')).find(
+      (option) => option.textContent.trim() === '公司',
+    );
+    company!.click();
+    fill(name, '大明有限公司');
+    await click('儲存');
+    const request = save();
+    expect(request.request.body).toEqual({
+      category: 'company',
+      name: '大明有限公司',
+      phones: data?.phones ?? [],
+    });
+    request.flush({ ...party, ...request.request.body });
+  });
+
   it('starts with one blank row for an existing party without phones', async () => {
     const { phones } = await open({ ...party, phones: [] });
     expect(phones().map((p) => p.value)).toEqual(['']);
