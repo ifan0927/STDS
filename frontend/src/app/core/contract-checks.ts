@@ -41,7 +41,8 @@ function missing(schema: z.ZodType, label: string, value: unknown): string | und
     schema.format !== 'datetime'
   ) {
     // ID selectors clear to null. Text inputs still follow minLength.
-    if (schema.format === 'uuid' && value === null) {
+    // A pattern on a generated UUID changes its reported format to regex.
+    if ((schema instanceof z.ZodUUID || schema.format === 'uuid') && value === null) {
       return `請選擇${label}`;
     }
     const minimum = schema.minLength ?? 0;
