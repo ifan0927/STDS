@@ -2,8 +2,7 @@
   [title]="pageNames.parties"
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
-  <!-- Walkthrough: switch back to leasing.party.create when connecting to #156. #157 adds that permission. -->
-  @if (!forbidden && currentUser.can('leasing.facility.create')) {
+  @if (!forbidden && currentUser.can('leasing.party.create')) {
     <button pageActions nz-button nzType="primary" type="button">
       <nz-icon nzType="plus" />{{ pageNames.createParty }}
     </button>
@@ -28,6 +27,7 @@
           aria-label="搜尋名稱或電話"
           placeholder="名稱或電話"
           [value]="query().q"
+          [attr.maxlength]="searchMaxLength"
           (keyup.enter)="show({ q: search.value.trim() })"
         />
         <nz-segmented
@@ -41,8 +41,9 @@
       </div>
       <ng-container *appListTable>
         <thead>
-          <tr>
+          <tr appListColumns>
             <th
+              appColumn="name"
               nzEllipsis
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
@@ -51,10 +52,10 @@
             >
               名稱
             </th>
-            <th nzWidth="96px">類別</th>
-            <th nzWidth="224px">電話</th>
+            <th appColumn="category">類別</th>
+            <th appColumn="phone">電話</th>
             @if (hasActions()) {
-              <th nzWidth="72px">操作</th>
+              <th appColumn="oneAction">操作</th>
             }
           </tr>
         </thead>

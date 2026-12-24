@@ -9,8 +9,12 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 
+import { LeasingService } from '../../../api/generated/client';
+import { ListPartiesSort, PartyCategory } from '../../../api/generated/client/model';
+import * as contract from '../../../api/generated/zod/leasing/leasing.zod';
 import { pageNames, common } from '../../../core/shared-text';
 import {
+  atMost,
   lastPageIfPastEnd,
   oneOf,
   toUrlParams,
@@ -20,14 +24,28 @@ import {
 import { CurrentUser } from '../../../core/current-user';
 import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
+import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { PartyCategory, PartyQuery, PartyWalkthrough } from './party-list.walkthrough';
+
+interface PartyQuery {
+  page: number;
+  pageSize: number;
+  q: string;
+  category: PartyCategory | null;
+  sort: ListPartiesSort;
+}
 
 const categories: Record<PartyCategory, string> = { person: '個人', company: '公司' };
-const defaults: PartyQuery = { page: 1, pageSize: 20, q: '', category: null, sort: 'name' };
+const defaults: PartyQuery = {
+  page: contract.listPartiesQueryPageDefault,
+  pageSize: contract.listPartiesQueryPageSizeDefault,
+  q: '',
+  category: null,
+  sort: contract.listPartiesQuerySortDefault,
+};
 
 @Component({
   selector: 'app-party-list-page',
@@ -42,6 +60,8 @@ const defaults: PartyQuery = { page: 1, pageSize: 20, q: '', category: null, sor
     NzTableModule,
     FilterWidth,
     List,
+    ListColumn,
+    ListColumns,
     ListTable,
     PageBody,
     PageFrame,
@@ -52,7 +72,7 @@ const defaults: PartyQuery = { page: 1, pageSize: 20, q: '', category: null, sor
 export class PartyListPage {
   protected readonly pageNames = pageNames;
   protected readonly common = common;
-  private readonly api = inject(PartyWalkthrough);
+  private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
   protected readonly currentUser = inject(CurrentUser);
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
@@ -69,20 +89,30 @@ export class PartyListPage {
     ...Object.entries(categories).map(([value, label]) => ({ value, label })),
   ];
 
-  protected readonly query = computed<PartyQuery>(() => {
-    const q = this.q();
-    return {
-      page: wholeNumber(this.page(), 1, Number.MAX_SAFE_INTEGER) ?? defaults.page,
-      pageSize: defaults.pageSize,
-      q: typeof q === 'string' ? q : '',
-      category: oneOf(this.category(), ['person', 'company'] as const),
-      sort: this.sort() === '-name' ? '-name' : 'name',
-    };
-  });
+  protected readonly searchMaxLength = contract.listPartiesQueryQMax;
+  protected readonly query = computed<PartyQuery>(() => ({
+    page:
+      wholeNumber(
+        this.page(),
+        contract.listPartiesQueryPageMin,
+        contract.listPartiesQueryPageMax,
+      ) ?? defaults.page,
+    pageSize: defaults.pageSize,
+    q: atMost(this.q(), this.searchMaxLength) ?? '',
+    category: oneOf(this.category(), Object.values(PartyCategory)),
+    sort: oneOf(this.sort(), Object.values(ListPartiesSort)) ?? defaults.sort,
+  }));
 
   protected readonly result = rxResource({
     params: () => (this.forbidden ? undefined : this.query()),
-    stream: ({ params }) => this.api.listParties(params),
+    stream: ({ params: { page, pageSize, sort, q, category } }) =>
+      this.api.listParties({
+        page,
+        pageSize,
+        sort,
+        ...(q ? { q } : {}),
+        ...(category ? { category } : {}),
+      }),
   });
   protected readonly editAction = 'leasing.party.update';
   protected readonly hasActions = computed(() =>
@@ -108,7 +138,7 @@ export class PartyListPage {
 
   protected readonly sortOrder = computed(() => {
     const sort = this.query().sort;
-    return sort === 'name' ? 'ascend' : sort === '-name' ? 'descend' : null;
+    return sort === 'name' ? 'ascend' : 'descend';
   });
 
   protected sortByName(order: string | null): void {
