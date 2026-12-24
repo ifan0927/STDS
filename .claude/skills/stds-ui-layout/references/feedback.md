@@ -11,6 +11,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | A save failed for a reason not tied to one field | `nz-alert nzType="error" nzShowIcon` above the form, inside the panel; stays | the person reads it while fixing |
 | It is unknown whether a save happened | `nz-alert nzType="warning"` above the form with the two ways on; fields locked | see `IdempotentSubmission` |
 | A page, list or panel table failed to load | the state in place of the content (`app-view-state`, or the `error` input of `app-list` or `app-panel-table`) | nothing else to show |
+| Other records block an authorized action | `app-action-button` with the backend reason | explain the obstacle before an attempt |
 | A row action failed | `NzMessageService.error(readProblem(error).message)` | there is no form to put it on |
 | Before something that cannot be undone, or that affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
 | Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |
@@ -18,6 +19,18 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 Never: an error in a message that disappears when the person must act on it; a success in an alert that stays; a dialog that only says something failed; two mechanisms for one event.
 
 Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `user-form-outcome-unknown`, `people-list-action-failed`, `people-list-error`, `people-list-confirm` in `frontend/ui-shots/latest/`.
+
+## Blocked actions (ADR 0035)
+
+Hide actions the person lacks permission for. When the opposite action applies,
+show only that direction. For an authorized action blocked by other records,
+pass the backend reason unchanged. It matches the error on execution.
+Hover or focus shows the tooltip. Leaving, losing focus or pressing Escape
+dismisses it. A single tab stop exposes the name, disabled state and reason.
+The backend checks again on execution, so keep normal failure handling.
+Use `disabled` alone for a page-controlled in-flight or read-only state.
+It adds no tooltip. Always use `reason` for blocks by other records, even when
+`disabled` is also set. Save follows the form rules below.
 
 ## Confirming
 
@@ -73,13 +86,14 @@ Rules that hold for all of them:
 - Use `contractChecks` in `core/contract-checks.ts` for kinds 2 to 4. Pass the generated request schema from `api/generated/zod`, the form controls, field labels in screen order and a focus callback. The helper builds the fixed messages from the labels. Display `control.getError('contract')` in the field's error tip alongside backend messages.
 - Only repeat the contract's `minLength`, `maxLength`, `format`, `pattern`, `minimum` and `maximum` checks. Leave `format: email` unchecked (ADR 0031). If the contract does not state a rule, the frontend does not check it. Add it to the contract first. Never write rules in a page. Business rules such as allowed domains and duplicates are kind 5 or 6 only.
 - A required key only has to be present. Text is required only when the contract specifies a positive minimum length. A pattern or string format alone does not make text required. On save, show `請填寫名稱` for empty text with `minLength: 1` and a length message such as `名稱至少 2 字` for a higher minimum. Leave whitespace for the backend. Keep `maxlength` for ordinary input.
+- For a required UUID selection cleared to `null`, show the same save-time hint as for a required choice, e.g. `請選擇房東`. An optional ID may stay empty. Search feedback stays in the dropdown: `搜尋中`, `沒有符合的資料` or `搜尋失敗，請重新輸入`. Keep the selection on failure and retry on the next input.
 - Use request-format values in the form. Dates must be `YYYY-MM-DD` strings. Send a cleared optional select, number or date as `null` or omit the key, as the contract allows. The helper does not convert values.
 - Bind `(focusout)="checks.blur(name)"` on each field host so the event bubbles from nested inputs. On save, use `save(send)` to check every enabled field, including untouched prefilled values. Skip locked fields. Treat ISO dates and datetimes as non-text fields. Report an empty non-text field (including a select, number or date) on save if the schema rejects all three empty values (`''`, `null` and `undefined`).
 - Never show an error on a field the person has not left or tried to save. No message on focus, none while they are still typing the first time.
 - Wait until save to show missing values. After a blocked save, keep checking for missing values on edits until a save passes all frontend checks.
 - Once a field shows an error, recheck it on every change, so the message disappears the moment it is fixed.
 - Save with client-side errors: do not send; move focus to the first field with an error.
-- The save button is disabled only while a request is in flight, never because the form is incomplete: a disabled button cannot say what is missing.
+- The save button is disabled only while a request is in flight, never because the form is incomplete: pressing save reveals missing fields.
 - A message says what to do, in the words of the label: `請填寫顯示名稱`, `名稱格式不正確`. Not `無效的輸入`, not a code.
 - An error is always text, with ng-zorro's red border and icon; colour alone never carries it.
 - No green ticks on valid fields.

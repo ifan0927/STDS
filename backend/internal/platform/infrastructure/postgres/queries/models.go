@@ -6,6 +6,8 @@ package queries
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // 設施項目，同一份清單內名稱唯一
@@ -49,6 +51,32 @@ type LeasingPartyPhone struct {
 	// 搬遷資料的來源系統
 	SourceSystem *string
 	// 電話在舊系統的編號
+	LegacyID *string
+}
+
+// 租賃物業
+type LeasingProperty struct {
+	// 物業識別碼
+	ID string
+	// 物業名稱
+	Name string
+	// 物業簡稱，未填時以名稱顯示
+	ShortName *string
+	// 物業地址
+	Address string
+	// 房東的客戶識別碼
+	LandlordID string
+	// 聯絡人的客戶識別碼，未填時由房東擔任
+	ContactID pgtype.UUID
+	// 設施備註
+	FacilityNotes *string
+	// 物業備註
+	Notes *string
+	// 代管狀態，managed 為代管中，ended 為已結束代管
+	Status string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 物業在舊系統的編號
 	LegacyID *string
 }
 

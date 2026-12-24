@@ -7,12 +7,14 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/shell/` | `app-shell` | sider, header, content padding |
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
+| `templates/record-select/` | `app-record-select` | search for and pick one record in a form |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/panel-table/` | `app-panel-table`, `*appListTable` | all detail rows of one record inside a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
+| `templates/action-button/` | `app-action-button` | action with an optional blocking reason |
 | `templates/confirm-dialog/` | none: the `ConfirmDialog` service | the question before a row or record action, then its request and its message |
 | `templates/dialog-form/` | `app-dialog-form`, and the `DialogForm` service | a small form in a dialog: alert area, loading state, footer, closing |
 
@@ -180,7 +182,7 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 ```
 
 - `app-row-actions` keeps buttons on one line with 8px gaps. Align the first border with the left edge of the `操作` header text. For two-character labels, choose `oneAction`, `twoActions` or `threeActions`.
-- Use `nz-button` with `nzSize="small"` and omit `nzType` to keep the default border. Use `<a>` for navigation and `<button type="button">` for other actions. Put destructive actions last with `nzDanger`.
+- Use `nz-button` with `nzSize="small"` and omit `nzType` to keep the default border. Use `<a>` for navigation, `app-action-button` for actions that other records can block and `<button type="button">` for remaining actions. Put destructive actions last with `nzDanger`.
 - More than three actions:
 
 ```html
@@ -274,8 +276,46 @@ This edit form uses two columns.
 ```
 
 - The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and left-hand group of buttons. Read-only forms hide save and keep the link back with the list query parameters.
-- For an optional action on the right of the button row, put `<ng-container formActions>` after `*appFormFields` as a sibling. Inside it, use `@if (canDelete())` to show `<button nz-button nzDanger type="button">刪除</button>`. The template projects it even when read-only, saving or the outcome is unknown. The page decides when to hide or disable it.
+- For an optional action on the right of the button row, put `<ng-container formActions>` after `*appFormFields` as a sibling. Inside it, use the action button below for actions that other records can block. The template projects it even when read-only, saving or the outcome is unknown. The page decides when to hide or disable it.
 - `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
+
+### Search for one record
+
+Import `RecordSelect` and `ReactiveFormsModule`. Bind a `FormControl<string | null>` to
+`app-record-select`. The control holds the ID alone. For edits, pass the matching
+`RecordOption` as `current` so the label is available before the first search.
+Use the same `fieldId` as the label's `nzFor`.
+
+```ts
+readonly landlord = new FormControl<string | null>(null);
+readonly picker = viewChild.required(RecordSelect);
+readonly existing = signal<RecordOption | null>(null);
+readonly search: RecordSearch = (query, limit) => {
+  const matches = this.records.filter(item => item.primary.includes(query));
+  return of({ items: matches.slice(0, limit), hasMore: matches.length > limit });
+};
+```
+
+```html
+<nz-form-item (focusout)="checks.blur('landlord')">
+  <nz-form-label nzFor="landlord" nzRequired>房東</nz-form-label>
+  <nz-form-control [nzErrorTip]="errors">
+    <app-record-select fieldId="landlord" [formControl]="landlord"
+      [current]="existing()" [search]="search" />
+  </nz-form-control>
+</nz-form-item>
+```
+
+For a walkthrough, supply fixed `records` with `id`, `primary` and `secondary` strings.
+For live data, return the generated client's observable mapped to the same
+`{ items, hasMore }` shape. Include category and phone in the secondary line
+to distinguish customers with identical names. Opening requests 20 records with an empty query.
+Typing cancels the previous request and waits 300 ms before searching again.
+
+Call `this.picker().focus()` from the contract check's focus callback. Disable the
+control through `FormSubmission` for read-only, saving and unknown outcomes.
+For optional fields set `[allowClear]="true"`. With an empty search box, Backspace
+or Delete clears the ID to `null`. Use arrow keys and Enter to select.
 
 ### Repeatable rows
 
@@ -332,6 +372,31 @@ Use `setEditable(this.phones, editable)` inside the page method for the list.
 Inside `checks.save`, build the body with `phones: this.phones.requestValues()`
 in the request callback. This records which controls were sent so indexed
 server errors reach the right rows. Keep the same body for a resend.
+
+## Action button
+
+Import `ActionButton` from `templates/action-button/action-button`. The page looks
+up the action in the response. Render it without a reason for `allowedActions` and pass
+the matching `blockedActions` entry's `reason` for a blocked action. Hide it
+when absent from both lists. Never infer a reason from record fields.
+
+```html
+<ng-container formActions>
+  @if (canDelete() || blockedDelete()) {
+    <app-action-button text="刪除" [danger]="true" [reason]="blockedDelete()?.reason"
+      [disabled]="submission.saving()" (activate)="confirmDelete()" />
+  }
+</ng-container>
+```
+
+Use the same component inside `app-row-actions` with `size="small"`.
+Size defaults to `default` and danger to `false`. Bind the action to `activate`.
+Use `disabled` (default `false`) only for in-flight or read-only states the page
+already controls. On its own it disables the native button without a tooltip.
+Always pass `reason` when other records block the action. It takes precedence
+over `disabled`. With a reason, the template wraps a disabled button in a focusable element
+and controls one tooltip for mouse and keyboard. See `feedback.md` for
+dismissal and the separate save rules.
 
 ## Confirm
 

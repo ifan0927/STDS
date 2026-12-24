@@ -304,3 +304,48 @@ describe('contractChecks', () => {
     expect(page.form.controls.note.getError('server')).toEqual(['拒絕']);
   });
 });
+
+describe('record selection', () => {
+  it('focuses a missing required UUID only on save and clears the hint on selection', () => {
+    const id = new FormControl<string | null>(null);
+    const focus = vi.fn();
+    const send = vi.fn();
+    const checks = TestBed.runInInjectionContext(() =>
+      contractChecks(GetUserParams, { id }, { id: '房東' }, focus),
+    );
+
+    checks.blur('id');
+    expect(id.errors).toBeNull();
+    checks.save(send);
+    expect(send).not.toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledWith('id', undefined);
+    expect(id.getError('contract')).toBe('請選擇房東');
+
+    id.setValue('5f40c93a-71a1-45c7-9f8e-43241df17a1f');
+    expect(id.errors).toBeNull();
+    checks.save(send);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('accepts cleared nullable and optional UUIDs', () => {
+    const fields = z.object({ landlord: z.uuid().nullable(), contact: z.uuid().optional() });
+    TestBed.configureTestingModule({
+      providers: [{ provide: generatedSchemas, useValue: new Set([fields]) }],
+    });
+    const landlord = new FormControl(null);
+    const contact = new FormControl(null);
+    const send = vi.fn();
+    const checks = TestBed.runInInjectionContext(() =>
+      contractChecks(
+        fields,
+        { landlord, contact },
+        { landlord: '房東', contact: '聯絡人' },
+        vi.fn(),
+      ),
+    );
+    checks.save(send);
+    expect(send).toHaveBeenCalledOnce();
+    expect(landlord.errors).toBeNull();
+    expect(contact.errors).toBeNull();
+  });
+});

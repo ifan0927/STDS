@@ -116,3 +116,43 @@ func decodeResult[Out any](saved []byte, out *Out) error {
 	*out = decoded
 	return nil
 }
+
+// Only the keyed execution path can mark a refusal. Preserve the original
+// errors for the normal Problem code, message and field mapping.
+type operationRefusal struct{ error }
+
+func (r *operationRefusal) Unwrap() error { return r.error }
+
+// OperationRefused reports whether the operation itself refused after a
+// successful key lookup found no result. A transaction error (including
+// a rollback failure joined to the refusal) must not carry the signal.
+func OperationRefused(err error) bool {
+	_, ok := err.(*operationRefusal)
+	return ok
+}
+
+// A marker belongs only to the execution that created it. Only a direct
+// marker can affect the response, so leave all other wrappers intact.
+func withoutOperationRefusal(err error) error {
+	if refusal, ok := err.(*operationRefusal); ok {
+		return refusal.Unwrap()
+	}
+	return err
+}
+
+func isBusinessRefusal(err error) bool {
+	// AsErrors picks one branch of a joined error, which could hide an
+	// infrastructure failure. Only follow single-error wrappers here.
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		return false
+	}
+	errs := domain.AsErrors(err)
+	for _, e := range errs {
+		kind := e.Code.Kind()
+		if !e.Code.Defined() || (kind != domain.KindInvalid && kind != domain.KindNotFound && kind != domain.KindConflict) {
+			return false
+		}
+	}
+	return len(errs) > 0
+}

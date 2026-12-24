@@ -21,14 +21,6 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 
 import { categories } from '../facility-labels';
 
-// Only these use case refusals settle a resend (ADR 0018).
-const refusals = [
-  'leasing.facility_name_required',
-  'leasing.facility_name_invalid',
-  'leasing.facility_name_too_long',
-  'leasing.facility_name_taken',
-];
-
 const description =
   '這項設施可能已新增。請以相同內容重新送出，或回到清單確認。重新送出不會重複新增。';
 
@@ -68,9 +60,8 @@ export class FacilityCreatePage {
     labels,
     (name) => this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus(),
   );
-  private readonly creation = new IdempotentSubmission(
-    (body: NewFacility, key: string) => this.api.createFacility(body, { 'Idempotency-Key': key }),
-    { refusals },
+  private readonly creation = new IdempotentSubmission((body: NewFacility, key: string) =>
+    this.api.createFacility(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
     record: signal(undefined),

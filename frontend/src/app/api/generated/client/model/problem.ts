@@ -5,7 +5,7 @@
 import type { FieldError } from './fieldError';
 
 /**
- * RFC 9457 Problem Details，擴充 code 與 errors
+ * RFC 9457 Problem Details，擴充 code、errors 與 operationRefused
  */
 export interface Problem {
   /** 固定為 about:blank */
@@ -16,6 +16,8 @@ export interface Problem {
   status: number;
   /** 錯誤碼，見 docs/generated 的錯誤碼清單 */
   code: string;
+  /** 只有本次請求鎖定冪等鍵、查無已保存的結果，且操作本身執行後因輸入錯誤、找不到或衝突而拒絕，變更未提交時才回傳 true。 其他情況省略。較早的請求仍可能晚到並執行。 */
+  operationRefused?: true;
   detail?: string;
   /** 請求識別碼，可用來查日誌 */
   instance?: string;

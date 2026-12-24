@@ -20,25 +20,19 @@ function failure(status: number, code: string, bodyStatus = status): HttpErrorRe
   });
 }
 
-// The codes the use case in these tests refuses with.
-const refusals = [
-  'platform.user_name_required',
-  'platform.user_email_invalid',
-  'platform.user_email_taken',
-  'platform.user_not_found',
-];
+function refused(status: number, code: string, bodyStatus = status): HttpErrorResponse {
+  const response = failure(status, code, bodyStatus);
+  return new HttpErrorResponse({ status, error: { ...response.error, operationRefused: true } });
+}
 
 // A submission whose requests are recorded and answered with `answer`.
 function setUp() {
   const sent: { body: Details; key: string }[] = [];
   const state = { answer: of('saved') as Observable<string> };
-  const submission = new IdempotentSubmission(
-    (body: Details, key: string) => {
-      sent.push({ body, key });
-      return state.answer;
-    },
-    { refusals },
-  );
+  const submission = new IdempotentSubmission((body: Details, key: string) => {
+    sent.push({ body, key });
+    return state.answer;
+  });
   const answerWith = (error: unknown) => (state.answer = throwError(() => error));
   const answerOk = () => (state.answer = of('saved'));
   return { submission, sent, answerWith, answerOk };
@@ -140,20 +134,50 @@ describe('IdempotentSubmission', () => {
       resend: 'unknown',
     },
     {
+      answer: 'a 409 with a familiar code but no operationRefused',
+      error: failure(409, 'platform.user_email_taken'),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 409 with operationRefused set to false',
+      error: new HttpErrorResponse({
+        status: 409,
+        error: { ...failure(409, 'platform.user_email_taken').error, operationRefused: false },
+      }),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
+      answer: 'a 409 with a previously unseen refusal code',
+      error: refused(409, 'example.new_conflict'),
+      first: 'not saved',
+      resend: 'not saved',
+    },
+    {
+      answer: 'a 422 without a required Problem field',
+      error: new HttpErrorResponse({
+        status: 422,
+        error: { type: 'about:blank', status: 422, title: '錯誤', operationRefused: true },
+      }),
+      first: 'not saved',
+      resend: 'unknown',
+    },
+    {
       answer: 'a 422 field error',
-      error: failure(422, 'platform.user_name_required'),
+      error: refused(422, 'platform.user_name_required'),
       first: 'not saved',
       resend: 'not saved',
     },
     {
       answer: 'a 409 email taken',
-      error: failure(409, 'platform.user_email_taken'),
+      error: refused(409, 'platform.user_email_taken'),
       first: 'not saved',
       resend: 'not saved',
     },
     {
       answer: 'a 404 user not found',
-      error: failure(404, 'platform.user_not_found'),
+      error: refused(404, 'platform.user_not_found'),
       first: 'not saved',
       resend: 'not saved',
     },
@@ -201,7 +225,7 @@ describe('IdempotentSubmission', () => {
     },
     {
       answer: 'a 400 with a use-case code',
-      error: failure(400, 'platform.user_email_invalid'),
+      error: refused(400, 'platform.user_email_invalid'),
       first: 'not saved',
       resend: 'unknown',
     },
@@ -219,13 +243,13 @@ describe('IdempotentSubmission', () => {
     },
     {
       answer: 'a 409 Problem whose status is 422, with a use-case code',
-      error: failure(409, 'platform.user_name_required', 422),
+      error: refused(409, 'platform.user_name_required', 422),
       first: 'not saved',
       resend: 'unknown',
     },
     {
       answer: 'a 422 Problem whose status is 409, with a use-case code',
-      error: failure(422, 'platform.user_email_taken', 409),
+      error: refused(422, 'platform.user_email_taken', 409),
       first: 'not saved',
       resend: 'unknown',
     },

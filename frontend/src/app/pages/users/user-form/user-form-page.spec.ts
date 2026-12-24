@@ -216,17 +216,20 @@ describe('UserFormPage', () => {
     it('lets the person correct the form when the resend is refused, with a new key', async () => {
       const first = save('/api/v1/users');
       const key = first.request.headers.get('Idempotency-Key');
+      expect(key).toBeTruthy();
       first.error(new ProgressEvent('error'));
       await harness.fixture.whenStable();
+      expect(field('Email').disabled).toBe(true);
 
-      // A definite answer: createUser refused, so the first attempt saved
-      // nothing (ADR 0010). The body is what the backend sends.
-      resend().flush(
+      const retry = resend();
+      expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+      retry.flush(
         {
           type: 'about:blank',
           title: 'email 已被使用',
           status: 409,
           code: 'platform.user_email_taken',
+          operationRefused: true,
           errors: [
             { field: 'email', code: 'platform.user_email_taken', message: 'email 已被使用' },
           ],
@@ -241,6 +244,7 @@ describe('UserFormPage', () => {
 
       type('Email', 'cat2@example.com');
       const next = save('/api/v1/users');
+      expect(next.request.headers.get('Idempotency-Key')).toBeTruthy();
       expect(next.request.body).toEqual({ email: 'cat2@example.com', displayName: 'Cat' });
       expect(next.request.headers.get('Idempotency-Key')).not.toBe(key);
       next.flush({ ...amy, id: 'id-cat' }, { status: 201, statusText: 'Created' });
@@ -403,6 +407,7 @@ describe('UserFormPage', () => {
           title: '這個 email 已經有人使用。',
           status: 409,
           code: 'platform.user_email_taken',
+          operationRefused: true,
         },
         { status: 409, statusText: 'Conflict', headers: problemHeaders },
       );

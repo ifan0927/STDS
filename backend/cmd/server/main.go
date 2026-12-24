@@ -101,6 +101,7 @@ func run(logger *slog.Logger) error {
 		AllowedDomains: allowed,
 		Facilities:     leasingpg.FacilityStore{Pool: pool},
 		Parties:        leasingpg.PartyStore{Pool: pool},
+		Properties:     leasingpg.PropertyStore{Pool: pool},
 		Users:          postgres.UserStore{Pool: pool},
 		Ready:          pool.Ping,
 		Login: &server.LoginConfig{
