@@ -34,6 +34,18 @@ const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
 const partyList = 'leasing.party.list';
+function partyForm(path: string, name: string): Routes {
+  const route = {
+    path,
+    title: `${name} | STDS`,
+    loadComponent: () =>
+      import('./pages/parties/party-form/party-form-page').then((m) => m.PartyFormPage),
+  };
+  return [
+    { ...route, canMatch: [requireAction(partyList, 'tryNextRoute')] },
+    { ...route, data: { forbidden: true } },
+  ];
+}
 
 const home = () => {
   const user = inject(CurrentUser);
@@ -73,6 +85,8 @@ export const routes: Routes = [
     component: Shell,
     children: [
       ...shotRoutes,
+      ...partyForm('parties/new', pageNames.createParty),
+      ...partyForm('parties/:id/edit', pageNames.editParty),
       {
         path: 'parties',
         title: `${pageNames.parties} | STDS`,

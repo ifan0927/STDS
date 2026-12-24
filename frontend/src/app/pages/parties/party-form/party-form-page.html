@@ -1,0 +1,71 @@
+<app-page-frame
+  [title]="id() === undefined ? pageNames.createParty : pageNames.editParty"
+  [state]="state()"
+>
+  <ng-container *appPageBody>
+    <app-form-page
+      [form]="form"
+      [submission]="submission"
+      [canSave]="canSave()"
+      listLink="/parties"
+      [recovery]="id() === undefined ? recovery : null"
+      (save)="save()"
+    >
+      <ng-container *appFormFields>
+        <nz-form-item (focusout)="checks.blur('category')">
+          <nz-form-label nzRequired>{{ labels.category }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <nz-radio-group formControlName="category" [attr.aria-label]="labels.category">
+              <span nz-radio nzValue="person">個人</span>
+              <span nz-radio nzValue="company">公司</span>
+            </nz-radio-group>
+          </nz-form-control>
+        </nz-form-item>
+        <nz-form-item (focusout)="checks.blur('name')">
+          <nz-form-label nzRequired nzFor="name">{{ labels.name }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <input nz-input id="name" formControlName="name" [attr.maxlength]="nameMax" />
+          </nz-form-control>
+        </nz-form-item>
+        <!-- eslint-disable-next-line stds/page-layout -- max is the row limit of RepeatableRows, not a field validator. -->
+        <app-repeatable-rows
+          [rows]="phones"
+          [label]="labels.phones"
+          addText="新增電話"
+          [max]="max"
+          (rowBlur)="checks.blur('phones', $event)"
+        >
+          <ng-template let-row let-i="index">
+            <input
+              nz-input
+              type="tel"
+              [attr.aria-label]="'第 ' + (i + 1) + ' 筆電話'"
+              [formControl]="row"
+            />
+          </ng-template>
+        </app-repeatable-rows>
+      </ng-container>
+      <ng-container formActions>
+        @if (canDelete()) {
+          <button
+            nz-button
+            nzDanger
+            type="button"
+            [disabled]="submission.saving()"
+            (click)="confirmDelete()"
+          >
+            刪除
+          </button>
+        }
+      </ng-container>
+    </app-form-page>
+  </ng-container>
+</app-page-frame>
+<ng-template #tip let-control>
+  @if (control.getError('contract'); as hint) {
+    <div>{{ hint }}</div>
+  }
+  @for (message of serverErrors(control); track $index) {
+    <div>{{ message }}</div>
+  }
+</ng-template>

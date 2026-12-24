@@ -1,3 +1,5 @@
+import { PartyWalkthrough } from '../party-walkthrough';
+import { map } from 'rxjs';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -72,6 +74,7 @@ const defaults: PartyQuery = {
 export class PartyListPage {
   protected readonly pageNames = pageNames;
   protected readonly common = common;
+  private readonly walkthrough = inject(PartyWalkthrough);
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
   protected readonly currentUser = inject(CurrentUser);
@@ -106,13 +109,15 @@ export class PartyListPage {
   protected readonly result = rxResource({
     params: () => (this.forbidden ? undefined : this.query()),
     stream: ({ params: { page, pageSize, sort, q, category } }) =>
-      this.api.listParties({
-        page,
-        pageSize,
-        sort,
-        ...(q ? { q } : {}),
-        ...(category ? { category } : {}),
-      }),
+      this.api
+        .listParties({
+          page,
+          pageSize,
+          sort,
+          ...(q ? { q } : {}),
+          ...(category ? { category } : {}),
+        })
+        .pipe(map((result) => this.walkthrough.list(result, q, category))),
   });
   protected readonly editAction = 'leasing.party.update';
   protected readonly hasActions = computed(() =>
@@ -140,6 +145,10 @@ export class PartyListPage {
     const sort = this.query().sort;
     return sort === 'name' ? 'ascend' : 'descend';
   });
+
+  protected open(...segments: string[]): void {
+    void this.router.navigate(['/parties', ...segments], { queryParamsHandling: 'preserve' });
+  }
 
   protected sortByName(order: string | null): void {
     if (order !== null) {

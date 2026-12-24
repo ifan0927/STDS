@@ -14,21 +14,24 @@
   }
   <form nz-form nzLayout="vertical" [formGroup]="form()" (ngSubmit)="save.emit()">
     <ng-container [ngTemplateOutlet]="fields().template" [ngTemplateOutletInjector]="'outlet'" />
-    <div nz-flex nzGap="small">
-      @if (canSave() && !submission().outcomeUnknown()) {
-        <button
-          nz-button
-          nzType="primary"
-          type="submit"
-          [nzLoading]="submission().saving()"
-          [disabled]="submission().saving()"
-        >
-          {{ common.save }}
-        </button>
-      }
-      <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">{{
-        common.backToList
-      }}</a>
+    <div nz-flex nzJustify="space-between">
+      <div nz-flex nzGap="small">
+        @if (canSave() && !submission().outcomeUnknown()) {
+          <button
+            nz-button
+            nzType="primary"
+            type="submit"
+            [nzLoading]="submission().saving()"
+            [disabled]="submission().saving()"
+          >
+            {{ common.save }}
+          </button>
+        }
+        <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">{{
+          common.backToList
+        }}</a>
+      </div>
+      <ng-content select="[formActions]" />
     </div>
   </form>
 </app-panel>
