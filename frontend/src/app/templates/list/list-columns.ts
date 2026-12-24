@@ -14,7 +14,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NzResizeObserver } from 'ng-zorro-antd/cdk/resize-observer';
 import { NzResizableDirective, NzResizeHandleComponent } from 'ng-zorro-antd/resizable';
-import { distinctUntilChanged, map, skip } from 'rxjs';
 
 import { PanelTable } from '../panel-table/panel-table';
 import { List } from './list';
@@ -97,7 +96,7 @@ export class ListColumn {
  *
  * <tr appListColumns><th appColumn="name">...</th><th appColumn="status">...</th></tr>
  */
-@Directive({ selector: 'tr[appListColumns]' })
+@Directive({ selector: 'tr[appListColumns]', host: { '(window:resize)': 'checkWindowWidth()' } })
 export class ListColumns {
   private readonly columns = contentChildren(ListColumn);
   readonly lastFlexible = computed((): ListColumn | undefined => {
@@ -106,6 +105,10 @@ export class ListColumns {
   });
   readonly last = computed(() => this.columns().at(-1));
   private readonly adjusted = signal<number[]>([]);
+  private windowWidth = window.innerWidth;
+  // Remember the fill column even while loading temporarily hides the actions.
+  private fillIndex = 0;
+  private fillMinimum = 72;
   resize?: (width: number) => void;
 
   constructor() {
@@ -116,17 +119,16 @@ export class ListColumns {
       // The block wrapper follows the panel even when fixed column widths overflow it.
       const wrapper = row.nativeElement.closest('nz-table');
       if (!wrapper) return;
+      let available = wrapper.getBoundingClientRect().width;
       observer
         .observe(wrapper)
-        .pipe(
-          map(([entry]) => entry.contentRect.width),
-          distinctUntilChanged(),
-          skip(1),
-          takeUntilDestroyed(destroyRef),
-        )
-        .subscribe(() => {
-          this.resize = undefined;
-          this.adjusted.set([]);
+        .pipe(takeUntilDestroyed(destroyRef))
+        .subscribe(([entry]) => {
+          const width = entry.contentRect.width;
+          if (width === available) return;
+          available = width;
+          this.checkWindowWidth();
+          this.fitToWidth(width);
         });
     });
 
@@ -137,6 +139,22 @@ export class ListColumns {
       const count = this.adjusted().length;
       if (count && count !== this.columns().length) this.adjusted.set([]);
     });
+  }
+
+  protected checkWindowWidth(): void {
+    if (this.windowWidth === window.innerWidth) return;
+    this.windowWidth = window.innerWidth;
+    this.resize = undefined;
+    this.adjusted.set([]);
+  }
+
+  private fitToWidth(width: number): void {
+    const adjusted = [...this.adjusted()];
+    if (!adjusted.length) return;
+    const difference = width - adjusted.reduce((sum, value) => sum + value, 0);
+    adjusted[this.fillIndex] += difference;
+    this.resize = undefined;
+    this.adjusted.set(adjusted[this.fillIndex] < this.fillMinimum ? [] : adjusted);
   }
 
   adjustedWidth(column: ListColumn): number | undefined {
@@ -152,6 +170,9 @@ export class ListColumns {
     const partner = right.find((cell) => cell.flexible()) ?? right[0];
     const other = columns.indexOf(partner);
     const initial = columns.map((cell) => cell.header.getBoundingClientRect().width);
+    const fill = columns.find((cell) => cell.flexible()) ?? columns[columns.length - 1];
+    this.fillIndex = columns.indexOf(fill);
+    this.fillMinimum = fill.minimum();
     const total = initial[index] + initial[other];
     this.resize = (width) => {
       if (columns !== this.columns()) return;

@@ -175,30 +175,74 @@ describe('column dragging', () => {
     document.dispatchEvent(new MouseEvent('mouseup', { clientX: clientX + delta }));
   }
 
-  it('uses spare width to the right, then the neighbour, until available width changes', async () => {
+  async function resizedTable(email = true) {
     const sizes = new Subject<{ contentRect: DOMRect }[]>();
     TestBed.configureTestingModule({
       providers: [{ provide: NzResizeObserver, useValue: { observe: () => sizes } }],
     });
     const fixture = TestBed.createComponent(Host);
-    fixture.componentInstance.email.set(true);
+    fixture.componentInstance.email.set(email);
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
     const widths = () => Array.from(root.querySelectorAll('th'), (th) => th.style.width);
-    drag(root, [320, 160, 96, 120], 0, 100);
-    await fixture.whenStable();
-    expect(widths()).toEqual(['408px', '72px', '96px', '120px']);
-    drag(root, [408, 72, 96, 120], 1, 50);
-    await fixture.whenStable();
-    expect(widths()).toEqual(['408px', '96px', '72px', '120px']);
+    if (email) {
+      drag(root, [320, 160, 96, 120], 0, 100);
+      await fixture.whenStable();
+      expect(widths()).toEqual(['408px', '72px', '96px', '120px']);
+      drag(root, [408, 72, 96, 120], 1, 50);
+      await fixture.whenStable();
+      expect(widths()).toEqual(['408px', '96px', '72px', '120px']);
+    } else {
+      drag(root, [320, 96, 184], 0, 50);
+      await fixture.whenStable();
+      expect(widths()).toEqual(['370px', '96px', '134px']);
+    }
+    return {
+      async observe(width: number, height = 200) {
+        sizes.next([{ contentRect: new DOMRect(0, 0, width, height) }]);
+        await fixture.whenStable();
+        return widths();
+      },
+      widths,
+      fixture,
+    };
+  }
 
-    sizes.next([{ contentRect: new DOMRect(0, 0, 696, 200) }]);
-    sizes.next([{ contentRect: new DOMRect(0, 0, 696, 400) }]);
-    await fixture.whenStable();
-    expect(widths()).toEqual(['408px', '96px', '72px', '120px']);
-    sizes.next([{ contentRect: new DOMRect(0, 0, 796, 400) }]);
-    await fixture.whenStable();
-    expect(widths()).toEqual(['320px', '', '96px', '120px']);
+  it('absorbs scrollbar changes in free text even if the first notification is a resize', async () => {
+    const { observe } = await resizedTable();
+    const narrower = await observe(681);
+    expect(narrower).toEqual(['408px', '81px', '72px', '120px']);
+    expect(narrower.reduce((sum, width) => sum + parseFloat(width), 0)).toBe(681);
+    expect(await observe(681, 400)).toEqual(narrower);
+    const wider = await observe(696);
+    expect(wider).toEqual(['408px', '96px', '72px', '120px']);
+    expect(wider.reduce((sum, width) => sum + parseFloat(width), 0)).toBe(696);
+  });
+
+  it('resets only when the remaining width would be below the minimum', async () => {
+    const { observe } = await resizedTable();
+    expect(await observe(696)).toEqual(['408px', '96px', '72px', '120px']);
+    expect(await observe(672)).toEqual(['408px', '72px', '72px', '120px']);
+    expect(await observe(671)).toEqual(['320px', '', '96px', '120px']);
+  });
+
+  it('resets when the last action column cannot absorb the scrollbar', async () => {
+    const { observe } = await resizedTable(false);
+    expect(await observe(586)).toEqual(['370px', '96px', '120px']);
+    expect(await observe(585)).toEqual(['320px', '96px', '']);
+  });
+
+  it('resets when the window width changes even if the fill column could absorb it', async () => {
+    const { fixture, widths } = await resizedTable();
+    const original = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { value: original + 100, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await fixture.whenStable();
+      expect(widths()).toEqual(['320px', '', '96px', '120px']);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: original });
+    }
   });
 
   it('uses the overridden action width as the lower bound even below the type default', async () => {

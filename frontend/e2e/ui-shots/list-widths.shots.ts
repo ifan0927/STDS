@@ -61,7 +61,7 @@ async function drag(page: Page, index: number, delta: number, expected: number[]
   await expectWidths(page, expected);
 }
 
-test('users resize against email then the right neighbour and reset when available width changes', async ({
+test('users resize against email then the right neighbour and keep widths across menu changes', async ({
   page,
   api,
 }) => {
@@ -74,11 +74,11 @@ test('users resize against email then the right neighbour and reset when availab
   await drag(page, 2, 40, [302, 72, 136, 136, 160, 176]);
   await drag(page, 2, -90, [302, 72, 72, 200, 160, 176]);
   await page.getByRole('button', { name: '收合選單' }).click();
-  await expectWidths(page, [176, 318, 96, 176, 160, 176]);
-  await drag(page, 0, 60, [236, 258, 96, 176, 160, 176]);
+  await expectWidths(page, [302, 192, 72, 200, 160, 176]);
+  await drag(page, 0, -60, [242, 252, 72, 200, 160, 176]);
   await page.getByRole('button', { name: '展開選單' }).click();
-  await expectWidths(page, [176, 198, 96, 176, 160, 176]);
-  await drag(page, 0, 60, [236, 138, 96, 176, 160, 176]);
+  await expectWidths(page, [242, 132, 72, 200, 160, 176]);
+  await drag(page, 0, 60, [302, 72, 72, 200, 160, 176]);
   await page.setViewportSize({ width: 1440, height: 720 });
   await expectWidths(page, [176, 358, 96, 176, 160, 176]);
 });
