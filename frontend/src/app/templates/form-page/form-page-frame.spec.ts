@@ -97,13 +97,18 @@ describe('FormPage', () => {
       <ng-container *appFormFields>
         <input formControlName="name" />
       </ng-container>
-      <button formActions type="button">刪除</button>
+      <ng-container formActions>
+        @if (canDelete()) {
+          <button type="button">刪除</button>
+        }
+      </ng-container>
     </app-form-page>
   `,
 })
 class CreateHost {
   readonly form = new FormGroup({ name: new FormControl('Amy', { nonNullable: true }) });
   readonly canSave = signal(true);
+  readonly canDelete = signal(true);
   readonly requests: Subject<string>[] = [];
   readonly creation = new IdempotentSubmission(
     () => {
@@ -156,6 +161,21 @@ describe('FormPage create', () => {
 
     return { fixture, host, page, save, loseReply };
   }
+
+  it('shows the action to the right of the list group only when the page allows it', async () => {
+    const { fixture, host, page } = await render();
+    const group = page.querySelector('form a')!.parentElement!;
+    host.canDelete.set(false);
+    await fixture.whenStable();
+    expect(group.nextElementSibling).toBeNull();
+    expect(page.querySelector('form button[type="button"]')).toBeNull();
+
+    host.canDelete.set(true);
+    await fixture.whenStable();
+    const action = page.querySelector('form button[type="button"]');
+    expect(action?.textContent).toBe('刪除');
+    expect(group.nextElementSibling).toBe(action);
+  });
 
   it('keeps page actions after the list group while saving, after a lost reply and read-only', async () => {
     const { fixture, host, page } = await render();

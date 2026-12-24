@@ -133,7 +133,7 @@ The selectable list on the left may be denser than a `small` table. Its template
 - Required mark and colon: ng-zorro's. Hints under a field: `nzExtra`, one sentence.
 - Errors: a field's error under that field (`nzErrorTip`); errors not tied to a field in `nz-alert nzType="error" nzShowIcon` above the form, inside the panel. The panel spaces them 16px apart. When a field may show an error, and where its text comes from: `feedback.md`.
 - Outcome unknown (the request may or may not have been saved): fields locked, a `nz-alert nzType="warning"` above the form saying what is uncertain and the two ways on; the normal save button hidden.
-- Below the last field, group `儲存` and `返回清單` on the left with `nzGap="small"`. While saving, disable `儲存` and set `[nzLoading]`.
+- Place one button row under the last field, left-aligned with the fields. In the left group (`nz-flex nzGap="small"`), place the primary button `儲存` first, followed by the default button `返回清單`. While saving, disable `儲存` and set `[nzLoading]`.
 - The same row uses `nzJustify="space-between"` to place optional `formActions` content such as `刪除` on the right. The page controls visibility and disabled state, including while saving, when read-only and when the outcome is unknown.
 - Read-only form (no permission to save): fields disabled, no primary button, the way back stays.
 

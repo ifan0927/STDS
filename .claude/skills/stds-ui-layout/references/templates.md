@@ -274,7 +274,7 @@ This edit form uses two columns.
 ```
 
 - The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and left-hand group of buttons. Read-only forms hide save and keep the link back with the list query parameters.
-- For an optional action on the right of the button row, put a sibling such as `<button formActions nz-button nzDanger type="button">刪除</button>` after `*appFormFields`. The template projects it even when read-only, saving or the outcome is unknown. The page decides when to hide or disable it.
+- For an optional action on the right of the button row, put `<ng-container formActions>` after `*appFormFields` as a sibling. Inside it, use `@if (canDelete())` to show `<button nz-button nzDanger type="button">刪除</button>`. The template projects it even when read-only, saving or the outcome is unknown. The page decides when to hide or disable it.
 - `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
 
 ### Repeatable rows
