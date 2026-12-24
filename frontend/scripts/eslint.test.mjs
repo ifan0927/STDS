@@ -401,3 +401,15 @@ for (const [filePath, source] of [
     assert.deepEqual(result.messages, []);
   });
 }
+
+for (const attr of ['nzWidth="120px"', '[nzWidth]="width"']) {
+  sample(html, attr, `<th ${attr}>Code</th>`, layout, 'Use appColumn on th instead of nzWidth.');
+}
+
+test('page headers accept column types and dialogs keep nzWidth', async () => {
+  const [result] = await eslint.lintText(
+    '<tr appListColumns><th appColumn="code">Code</th></tr><nz-modal nzWidth="520px" />',
+    { filePath: html },
+  );
+  assert.deepEqual(result.messages, []);
+});

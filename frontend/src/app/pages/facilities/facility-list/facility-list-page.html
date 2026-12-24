@@ -53,8 +53,9 @@
       </div>
       <ng-container *appListTable>
         <thead>
-          <tr>
+          <tr appListColumns>
             <th
+              appColumn="name"
               nzEllipsis
               [nzSortFn]="true"
               [nzSortDirections]="sortDirections"
@@ -63,10 +64,10 @@
             >
               名稱
             </th>
-            <th nzWidth="160px">清單</th>
-            <th nzWidth="96px">狀態</th>
+            <th appColumn="facilityList">清單</th>
+            <th appColumn="status">狀態</th>
             @if (hasActions()) {
-              <th nzWidth="120px">操作</th>
+              <th appColumn="twoActions">操作</th>
             }
           </tr>
         </thead>

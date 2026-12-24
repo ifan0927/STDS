@@ -211,6 +211,9 @@ const pageLayout = {
         const inForm = ancestors.some((a) => a.name === 'form' || a.name === 'app-form-page');
         if (context.filename.includes('/pages/')) {
           for (const attr of [...element.attributes, ...element.inputs]) {
+            if (['th', 'td', 'col'].includes(element.name) && attr.name === 'nzWidth') {
+              context.report({ node, message: 'Use appColumn on th instead of nzWidth.' });
+            }
             // Allow a native cap bound to a named limit, not Angular's validator.
             if (
               attr.keySpan?.toString().toLowerCase() === 'attr.maxlength' &&
@@ -385,7 +388,7 @@ module.exports = defineConfig([
         ].map((selector) => ({
           selector,
           message:
-            'No inline styles in pages or layout. Use a template from src/app/templates/ or an ng-zorro input (nzWidth, nzAlign, ...).',
+            'No inline styles in pages or layout. Use a template from src/app/templates/ or an ng-zorro input (nzAlign, nzGap, ...).',
         })),
       ],
     },

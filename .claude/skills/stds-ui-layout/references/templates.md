@@ -120,19 +120,19 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 
   <ng-container *appListTable>
     <thead>
-      <tr>
-        <th nzWidth="176px">承租人</th>
-        <th nzEllipsis>地址</th>
-        <th nzWidth="96px">狀態</th>
-        <th nzWidth="120px">起租日</th>
-        <th nzWidth="120px" nzAlign="right">月租金</th>
-        <th nzWidth="120px">操作</th>
+      <tr appListColumns>
+        <th appColumn="person">承租人</th>
+        <th appColumn="freeText" nzEllipsis>地址</th>
+        <th appColumn="status">狀態</th>
+        <th appColumn="date">起租日</th>
+        <th appColumn="amount" nzAlign="right">月租金</th>
+        <th appColumn="twoActions">操作</th>
       </tr>
     </thead>
     <tbody>
       @for (lease of rows(); track lease.id) {
         <tr>
-          <td>{{ lease.tenantName }}</td>
+          <td nzEllipsis [title]="lease.tenantName">{{ lease.tenantName }}</td>
           <td nzEllipsis [title]="lease.address">{{ lease.address }}</td>
           <td>
             <nz-tag [nzColor]="statusColors[lease.status]">{{ statusLabels[lease.status] }}</nz-tag>
@@ -162,6 +162,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 
 - `app-list` brings its own panel: do not wrap it in `app-panel`.
 - The filters element keeps the `listFilters` attribute and the four `nz-flex` settings shown. `appFilterWidth` goes on the control itself.
+- Import `ListColumns` and `ListColumn` from `templates/list/list-columns.ts`. Use data types on headers. Free text takes spare width, otherwise the last visible column does. Give the `name` type an ellipsis and the full value in `title`.
 - The page imports `FilterWidth`, `RowActions`, `List`, `ListTable` and the ng-zorro modules it uses (`NzTagModule`, `NzSelectModule`…).
 - Format functions are exposed as fields: `protected readonly formatMoney = formatMoney;`.
 - Status colours sit next to the labels, typed by the status:
@@ -175,7 +176,7 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 };
 ```
 
-- `app-row-actions` keeps buttons on one line with 8px gaps. Align the first border with the left edge of the `操作` header text. For two-character labels, allow 72px for one action, 120px for two or 176px for three.
+- `app-row-actions` keeps buttons on one line with 8px gaps. Align the first border with the left edge of the `操作` header text. For two-character labels, choose `oneAction`, `twoActions` or `threeActions`.
 - Use `nz-button` with `nzSize="small"` and omit `nzType` to keep the default border. Use `<a>` for navigation and `<button type="button">` for other actions. Put destructive actions last with `nzDanger`.
 - More than three actions:
 
@@ -198,7 +199,7 @@ Put `PanelTable` inside `Panel` for the detail rows of one record. Import `Panel
 
 Bind `loading` and `error` as for `app-list`. Loading keeps existing rows under an overlay and shows loading text in place of `emptyText` when there are no rows. Pass `undefined` for no error. A failure replaces the table with `app-view-state` and leaves the panel header in place.
 
-Reuse `ListTable`, `RowActions` and `NzTableModule` from the list example. Loop over the same array you pass to `rows`. Follow the list rules for widths, alignment, status tags and up to three visible row actions.
+Reuse `ListColumns`, `ListColumn`, `ListTable`, `RowActions` and `NzTableModule` from the list example. Loop over the same array you pass to `rows`. Follow the list rules for widths, alignment, status tags and up to three visible row actions.
 
 ```html
 <app-panel title="…">
@@ -206,17 +207,17 @@ Reuse `ListTable`, `RowActions` and `NzTableModule` from the list example. Loop 
   <app-panel-table [rows]="rows()" [loading]="details.isLoading()" [error]="details.error()" emptyText="…">
     <ng-container *appListTable>
       <thead>
-        <tr>
-          <th nzEllipsis>…</th>
-          <th nzWidth="120px" nzAlign="right">…</th>
-          <th nzWidth="72px">…</th>
+        <tr appListColumns>
+          <th appColumn="name" nzEllipsis>…</th>
+          <th appColumn="amount" nzAlign="right">…</th>
+          <th appColumn="oneAction">…</th>
         </tr>
       </thead>
       <tbody>
         @for (row of rows(); track row.id) {
           <tr>
             <td nzEllipsis [title]="row.name">{{ row.name }}</td>
-            <td nzAlign="right">{{ row.count }}</td>
+            <td nzAlign="right">{{ formatMoney(row.amount) }}</td>
             <td>
               <app-row-actions>
                 <button nz-button nzSize="small" type="button" (click)="edit(row)">…</button>
@@ -379,7 +380,7 @@ Checked against ng-zorro-antd 22.2.1's type definitions and stylesheet.
 
 - `nz-flex`'s `nzAlign` has no `baseline`; the build fails. Use `center`.
 - The dropdown module is `NzDropdownModule` (lower-case d). `nz-input-group` is gone: use `nz-input-search` or `nz-input-wrapper`.
-- `nzEllipsis` and `nzWidth` only hold in a fixed-layout table; `app-list` sets `nzTableLayout="fixed"`.
+- Both `app-list` and `app-panel-table` support `nzEllipsis` by setting `nzTableLayout="fixed"`.
 - `nzFrontPagination` defaults to true; `app-list` sets it false. Do not use a bare `nz-table` for backend-paged data.
 - A bare `h1` gets no font size from ng-zorro, only a bottom margin.
 - `nz-spin` with `nzSimple` does not show `nzTip`.
