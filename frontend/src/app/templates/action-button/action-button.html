@@ -1,0 +1,38 @@
+@if (reason(); as message) {
+  <span
+    role="button"
+    tabindex="0"
+    [attr.aria-label]="text()"
+    aria-disabled="true"
+    [attr.aria-describedby]="reasonId"
+    nz-tooltip
+    #tip="nzTooltip"
+    [nzTooltipTitle]="message"
+    [nzTooltipTrigger]="null"
+    (mouseenter)="tip.show()"
+    (mouseleave)="tip.hide()"
+    (focus)="tip.show()"
+    (blur)="tip.hide()"
+    (document:keydown.escape)="tip.hide()"
+    (click)="block($event)"
+    (keydown.enter)="block($event)"
+    (keydown.space)="block($event)"
+  >
+    <button
+      nz-button
+      type="button"
+      [nzDanger]="danger()"
+      [nzSize]="size()"
+      disabled
+      inert
+      aria-hidden="true"
+    >
+      {{ text() }}
+    </button>
+  </span>
+  <span hidden [id]="reasonId">{{ message }}</span>
+} @else {
+  <button nz-button type="button" [nzDanger]="danger()" [nzSize]="size()" (click)="activate.emit()">
+    {{ text() }}
+  </button>
+}

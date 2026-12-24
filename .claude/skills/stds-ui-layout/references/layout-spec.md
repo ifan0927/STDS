@@ -86,10 +86,10 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 
 - One row: `nz-flex nzGap="small" nzWrap="wrap" nzAlign="center"`. It wraps by itself when the window is narrow; never force a second row.
 - Widths through `appFilterWidth`: `sm` 160 (select, single date), `md` 240 (search box), `lg` 320 (search box with a button, date range). No control spans the row.
-- Order: free-text search first, then selects and dates, then status. The 搜尋/篩選 button follows the last condition directly; a 清除 button (default type) follows it when there are three or more conditions.
+- Order: free-text search first, then selects and dates, then status. The `搜尋` or `篩選` button follows the last condition directly; a `清除` button (default type) follows it when there are three or more conditions.
 - Up to about five status values: `nz-segmented`. More: `nz-select` with `nzAllowClear` and a placeholder naming the field.
 - Every control has an accessible name (`aria-label` or a label), since the row has no visible labels.
-- Secondary actions such as 匯出 go to the page header's `pageActions`, not into the filter row.
+- Secondary actions such as `匯出` go to the page header's `pageActions`, not into the filter row.
 
 ## Table (`*appListTable` in `app-list` and `app-panel-table`)
 
@@ -105,7 +105,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Missing | `—` (the format functions return it); for text, write `—` too, never an empty cell where a value is expected. An empty list of things (no roles) stays empty. |
 | Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone), `error` (failed, overdue), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
-| Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Only actions the backend allows for that row. |
+| Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Destructive action last, `nzDanger`. Use `app-action-button` with `size="small"` for actions that other records can block (ADR 0035). |
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
 | Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows. |
 
@@ -128,7 +128,7 @@ The selectable list on the left may be denser than a `small` table. Its template
 - The owner decided on 2026-12-21 that each standalone form page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
 - Put fields in `*appFormFields`. The template uses `nz-form` with `nzLayout="vertical"` for labels above fields. Chinese labels vary from two to eight characters, so side labels can misalign or waste width.
 - The default width is 640px of fields for up to about eight fields in one column. For longer forms, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
-- Order in a two-column form: read row by row, related fields side by side (起日/迄日, 縣市/區).
+- Order in a two-column form: read row by row, related fields side by side (start and end dates, city and district).
 - Field size follows content where it matters: an amount or date field need not fill its column, but do not hand-tune widths in pages; put such fields in a 12-column and accept the width.
 - Required mark and colon: ng-zorro's. Hints under a field: `nzExtra`, one sentence.
 - Errors: a field's error under that field (`nzErrorTip`); errors not tied to a field in `nz-alert nzType="error" nzShowIcon` above the form, inside the panel. The panel spaces them 16px apart. When a field may show an error, and where its text comes from: `feedback.md`.
@@ -136,6 +136,14 @@ The selectable list on the left may be denser than a `small` table. Its template
 - Place one button row under the last field, left-aligned with the fields. In the left group (`nz-flex nzGap="small"`), place the primary button `儲存` first, followed by the default button `返回清單`. While saving, disable `儲存` and set `[nzLoading]`.
 - The same row uses `nzJustify="space-between"` to place optional `formActions` content such as `刪除` on the right. The page controls visibility and disabled state, including while saving, when read-only and when the outcome is unknown.
 - Read-only form (no permission to save): fields disabled, no primary button, the way back stays.
+
+### Action buttons
+
+Hide actions without permission and actions whose opposite applies in the current state.
+Keep an action blocked by other records in its usual position with the backend reason
+(see `feedback.md`). Use the default size in the right-hand `formActions` slot.
+The parent supplies the 8px gap between neighbouring buttons. Keep ng-zorro's
+disabled appearance. An incomplete form still allows save.
 
 ### Record options
 

@@ -11,6 +11,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | A save failed for a reason not tied to one field | `nz-alert nzType="error" nzShowIcon` above the form, inside the panel; stays | the person reads it while fixing |
 | It is unknown whether a save happened | `nz-alert nzType="warning"` above the form with the two ways on; fields locked | see `IdempotentSubmission` |
 | A page, list or panel table failed to load | the state in place of the content (`app-view-state`, or the `error` input of `app-list` or `app-panel-table`) | nothing else to show |
+| Other records block an authorized action | `app-action-button` with the backend reason | explain the obstacle before an attempt |
 | A row action failed | `NzMessageService.error(readProblem(error).message)` | there is no form to put it on |
 | Before something that cannot be undone, or that affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
 | Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |
@@ -18,6 +19,16 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 Never: an error in a message that disappears when the person must act on it; a success in an alert that stays; a dialog that only says something failed; two mechanisms for one event.
 
 Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `user-form-outcome-unknown`, `people-list-action-failed`, `people-list-error`, `people-list-confirm` in `frontend/ui-shots/latest/`.
+
+## Blocked actions (ADR 0035)
+
+Hide actions the person lacks permission for. When the opposite action applies,
+show only that direction. For an authorized action blocked by other records,
+pass the backend reason unchanged. It matches the error on execution.
+Hover or focus shows the tooltip. Leaving, losing focus or pressing Escape
+dismisses it. A single tab stop exposes the name, disabled state and reason.
+The backend checks again on execution, so keep normal failure handling.
+Save follows the form rules below.
 
 ## Confirming
 
@@ -32,7 +43,7 @@ Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `use
 |---|---|
 | A page (the default) | Required for creation above the four-field limit below and for edits of more than four fields. Use a page for a task that needs its own link or history entry. |
 | An in-panel form | Create a record without leaving the workbench when the user must fill in at most four fields. Exclude prefilled and optional fields from this count. |
-| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: 指派角色, 改備註, 指派負責人 |
+| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: assign roles, edit a note, assign an owner |
 | A drawer | Show secondary information read-only or offer one form for a secondary action within the same four-field limit as an in-panel form. |
 
 For in-panel forms and drawers (ADR 0033):
@@ -80,7 +91,7 @@ Rules that hold for all of them:
 - Wait until save to show missing values. After a blocked save, keep checking for missing values on edits until a save passes all frontend checks.
 - Once a field shows an error, recheck it on every change, so the message disappears the moment it is fixed.
 - Save with client-side errors: do not send; move focus to the first field with an error.
-- The save button is disabled only while a request is in flight, never because the form is incomplete: a disabled button cannot say what is missing.
+- The save button is disabled only while a request is in flight, never because the form is incomplete: pressing save reveals missing fields.
 - A message says what to do, in the words of the label: `請填寫顯示名稱`, `名稱格式不正確`. Not `無效的輸入`, not a code.
 - An error is always text, with ng-zorro's red border and icon; colour alone never carries it.
 - No green ticks on valid fields.
