@@ -355,6 +355,49 @@ export class LeasingService {
     });
   }
   /**
+   * 省略的選填欄位會清空。已結束代管的物業也能修改，代管狀態不變。
+   * @summary 整筆取代租賃物業可編輯的欄位
+   */
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 租賃客戶清單
    */
   listParties<TData = PartyList>(
@@ -922,6 +965,7 @@ export class LeasingService {
 export type ListPropertiesClientResult = NonNullable<PropertyList>;
 export type CreatePropertyClientResult = NonNullable<Property>;
 export type GetPropertyClientResult = NonNullable<Property>;
+export type UpdatePropertyClientResult = NonNullable<Property>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

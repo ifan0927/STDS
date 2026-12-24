@@ -230,6 +230,26 @@ paths:
                 $ref: "#/components/schemas/Property"
         default:
           $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateProperty
+      tags: [leasing]
+      summary: 整筆取代租賃物業可編輯的欄位
+      description: 省略的選填欄位會清空。已結束代管的物業也能修改，代管狀態不變。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProperty"
+      responses:
+        "200":
+          description: 修改後的租賃物業
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties

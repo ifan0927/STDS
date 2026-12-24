@@ -36,7 +36,7 @@ func TestViewPropertyMatchesCreateAndList(t *testing.T) {
 	}
 	item := propertyList(t, s, "", 1, "河岸").Items[0]
 	if item.Id != got.Id || got.AllowedActions == nil || !slices.Equal(got.AllowedActions, item.AllowedActions) {
-		t.Errorf("view = %s, want same ID and empty actions as list item %+v", rec.Body, item)
+		t.Errorf("view = %s, want same ID and update action as list item %+v", rec.Body, item)
 	}
 	var n int
 	if err := tx.QueryRow(t.Context(), "SELECT count(*) FROM platform_audit_log WHERE action = 'leasing.property.view'").Scan(&n); err != nil || n != 0 {

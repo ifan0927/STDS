@@ -33,6 +33,11 @@ type NewProperty struct {
 	ContactID                     string `json:",omitempty"`
 }
 
+type PropertyUpdate struct {
+	ID string
+	NewProperty
+}
+
 type Property struct {
 	ID, Name, DisplayName, Address string
 	ShortName, FacilityNote, Note  string
@@ -44,6 +49,8 @@ type Property struct {
 
 type PropertyStore interface {
 	PropertyByID(context.Context, string) (Property, error)
+	LockPropertyByID(context.Context, string) (Property, error)
+	UpdateProperty(context.Context, Property) error
 	InsertProperty(context.Context, NewProperty) (string, error)
 	ListProperties(context.Context, PropertyFilter) (PropertyPage, error)
 }
@@ -53,28 +60,69 @@ type propertyCases struct {
 	parties PartyStore
 }
 
-func (p propertyCases) listProperties(ctx context.Context, _ usecase.Call, f PropertyFilter) (PropertyPage, error) {
+func propertyActions(actor usecase.Actor) []string {
+	if usecase.Allowed(actor, usecase.ActionPropertyUpdate) {
+		return []string{string(usecase.ActionPropertyUpdate)}
+	}
+	return []string{}
+}
+
+func describeProperty(actor usecase.Actor, item Property) Property {
+	item.DisplayName = cmp.Or(item.ShortName, item.Name)
+	item.AllowedActions = propertyActions(actor)
+	return item
+}
+
+func (p propertyCases) listProperties(ctx context.Context, c usecase.Call, f PropertyFilter) (PropertyPage, error) {
 	page, err := p.store.ListProperties(ctx, f)
 	if err != nil {
 		return PropertyPage{}, err
 	}
 	for i := range page.Items {
-		page.Items[i].AllowedActions = []string{}
+		page.Items[i].AllowedActions = propertyActions(c.Actor)
 	}
 	return page, nil
 }
 
-func (p propertyCases) viewProperty(ctx context.Context, _ usecase.Call, id string) (Property, error) {
+func (p propertyCases) viewProperty(ctx context.Context, c usecase.Call, id string) (Property, error) {
 	item, err := p.store.PropertyByID(ctx, id)
 	if err != nil {
 		return Property{}, err
 	}
-	item.DisplayName = cmp.Or(item.ShortName, item.Name)
-	item.AllowedActions = []string{}
-	return item, nil
+	return describeProperty(c.Actor, item), nil
 }
 
-func (p propertyCases) createProperty(ctx context.Context, _ usecase.Call, in NewProperty) (Property, error) {
+func (p propertyCases) createProperty(ctx context.Context, c usecase.Call, in NewProperty) (Property, error) {
+	item, err := p.prepareProperty(ctx, &in)
+	if err != nil {
+		return Property{}, err
+	}
+	item.ID, err = p.store.InsertProperty(ctx, in)
+	if err != nil {
+		return Property{}, err
+	}
+	item.Status = domain.Managed
+	return describeProperty(c.Actor, item), nil
+}
+
+func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in PropertyUpdate) (Property, error) {
+	current, err := p.store.LockPropertyByID(ctx, in.ID)
+	if err != nil {
+		return Property{}, err
+	}
+	item, err := p.prepareProperty(ctx, &in.NewProperty)
+	if err != nil {
+		return Property{}, err
+	}
+	item.ID, item.Status = current.ID, current.Status
+	if err := p.store.UpdateProperty(ctx, item); err != nil {
+		return Property{}, err
+	}
+	return describeProperty(c.Actor, item), nil
+}
+
+// Normalize the input for storage and resolve the parties under row locks.
+func (p propertyCases) prepareProperty(ctx context.Context, in *NewProperty) (Property, error) {
 	var err error
 	in.Name, in.Address, err = domain.ValidateNewProperty(in.Name, in.Address)
 	errs := platform.AsErrors(err)
@@ -114,13 +162,9 @@ func (p propertyCases) createProperty(ctx context.Context, _ usecase.Call, in Ne
 	if len(errs) > 0 {
 		return Property{}, errs
 	}
-	id, err := p.store.InsertProperty(ctx, in)
-	if err != nil {
-		return Property{}, err
-	}
 	return Property{
-		ID: id, Name: in.Name, DisplayName: cmp.Or(in.ShortName, in.Name), Address: in.Address,
+		Name: in.Name, Address: in.Address,
 		ShortName: in.ShortName, FacilityNote: in.FacilityNote, Note: in.Note,
-		Landlord: landlord, Contact: contact, Status: domain.Managed, AllowedActions: []string{},
+		Landlord: landlord, Contact: contact,
 	}, nil
 }
