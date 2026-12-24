@@ -11,6 +11,7 @@
 | `leasing.facility.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.facility.rename` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.restore` | `admin`、`leasing_staff` | 是 |
+| `leasing.party.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.list` | `admin`、`leasing_staff` | 否 |
 | `platform.profile.view` | 所有登入者 | 否 |
 | `platform.role.list` | `admin` | 否 |

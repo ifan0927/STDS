@@ -233,6 +233,10 @@ func invalidRequest(w http.ResponseWriter, r *http.Request, err error) {
 	field := ""
 	var schemaErr *openapi3.SchemaError
 	if errors.As(err, &schemaErr) {
+		if errs := partyRequestErrors(r, err); len(errs) > 0 {
+			platformapi.WriteProblem(w, r, errs)
+			return
+		}
 		field = strings.Join(schemaErr.JSONPointer(), ".")
 	}
 	var reqErr *openapi3filter.RequestError

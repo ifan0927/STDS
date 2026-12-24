@@ -71,8 +71,43 @@ export const PartyCategory = zod.enum(['person', 'company']).describe('個人、
 export type PartyCategory = zod.input<typeof PartyCategory>;
 export type PartyCategoryOutput = zod.output<typeof PartyCategory>;
 
+export const newPartyNameMin = 1;
+
+export const newPartyNameRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
+);
+export const newPartyPhonesItemOneRegExp = new RegExp('^[ \\u3000]*[0-9#-]{1,20}[ \\u3000]*$');
+export const newPartyPhonesItemTwoRegExp = new RegExp('[0-9]');
+export const newPartyPhonesMax = 5;
+
+export const NewParty = zod.object({
+  category: PartyCategory,
+  name: zod
+    .string()
+    .min(newPartyNameMin)
+    .regex(newPartyNameRegExp)
+    .describe('去掉首尾的一般空格與全形空格後必填且最多 50 字，允許同名'),
+  phones: zod
+    .array(
+      zod
+        .string()
+        .regex(newPartyPhonesItemOneRegExp)
+        .and(zod.string().regex(newPartyPhonesItemTwoRegExp))
+        .describe(
+          '去掉首尾的一般空格與全形空格後最多 20 字，只能用數字、連字號與井字號，至少要有一個數字',
+        ),
+    )
+    .max(newPartyPhonesMax)
+    .describe('依輸入順序儲存，允許重複，沒有電話時送空陣列'),
+});
+
+export type NewParty = zod.input<typeof NewParty>;
+export type NewPartyOutput = zod.output<typeof NewParty>;
+
 export const partyNameMin = 1;
 export const partyNameMax = 50;
+
+export const partyPhonesItemMax = 20;
 
 export const partyPhonesItemRegExp = new RegExp('^[0-9#-]{1,20}$');
 export const partyPhonesMax = 5;
@@ -82,7 +117,7 @@ export const Party = zod.object({
   name: zod.string().min(partyNameMin).max(partyNameMax),
   category: PartyCategory,
   phones: zod
-    .array(zod.string().regex(partyPhonesItemRegExp))
+    .array(zod.string().max(partyPhonesItemMax).regex(partyPhonesItemRegExp))
     .max(partyPhonesMax)
     .describe('依輸入順序排列的全部電話'),
   allowedActions: zod.array(zod.string()),
