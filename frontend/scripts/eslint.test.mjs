@@ -406,6 +406,16 @@ for (const attr of ['nzWidth="120px"', '[nzWidth]="width"']) {
   sample(html, attr, `<th ${attr}>Code</th>`, layout, 'Use appColumn on th instead of nzWidth.');
 }
 
+for (const tag of ['th', 'col', 'td']) {
+  const cell = (attr) => (tag === 'col' ? `<col ${attr}>` : `<${tag} ${attr}>Code</${tag}>`);
+  for (const attr of ['width="400"', '[width]="size"', '[attr.width]="size"']) {
+    sample(html, `${tag} ${attr}`, cell(attr), layout, 'Use appColumn on th instead of width.');
+  }
+  for (const attr of ['[style.width]="size"', '[style.width.px]="size"', 'style="width: 400px"']) {
+    sample(html, `${tag} ${attr}`, cell(attr), syntax, 'No inline styles in pages or layout.');
+  }
+}
+
 test('page headers accept column types and dialogs keep nzWidth', async () => {
   const [result] = await eslint.lintText(
     '<tr appListColumns><th appColumn="code">Code</th></tr><nz-modal nzWidth="520px" />',

@@ -2,7 +2,9 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NzTableModule } from 'ng-zorro-antd/table';
 
+import { PanelTable } from '../panel-table/panel-table';
 import { ListColumn, ListColumns } from './list-columns';
+import { ListTable } from './list-table';
 
 @Component({
   imports: [ListColumn, ListColumns, NzTableModule],
@@ -29,7 +31,35 @@ class Host {
   readonly actions = signal(true);
 }
 
+@Component({
+  imports: [PanelTable, ListTable, ListColumn, ListColumns, NzTableModule],
+  template: `
+    <app-panel-table [rows]="[]" [loading]="false" [error]="undefined" emptyText="No records">
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="name">Name</th>
+            <th appColumn="status">Status</th>
+            <th appColumn="oneAction">Actions</th>
+          </tr>
+        </thead>
+      </ng-container>
+    </app-panel-table>
+  `,
+})
+class PanelTableHost {}
+
 describe('ListColumns', () => {
+  it('applies widths through app-panel-table and leaves the last projected column flexible', async () => {
+    const fixture = TestBed.createComponent(PanelTableHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const table = root.querySelector<HTMLTableElement>('app-panel-table table');
+    expect(table?.style.tableLayout).toBe('fixed');
+    const headers = root.querySelectorAll<HTMLElement>('app-panel-table table thead th');
+    expect(Array.from(headers, (header) => header.style.width)).toEqual(['320px', '96px', '']);
+  });
+
   function render() {
     const fixture = TestBed.createComponent(Host);
     const root = fixture.nativeElement as HTMLElement;

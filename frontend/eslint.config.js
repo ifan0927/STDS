@@ -211,8 +211,14 @@ const pageLayout = {
         const inForm = ancestors.some((a) => a.name === 'form' || a.name === 'app-form-page');
         if (context.filename.includes('/pages/')) {
           for (const attr of [...element.attributes, ...element.inputs]) {
-            if (['th', 'td', 'col'].includes(element.name) && attr.name === 'nzWidth') {
-              context.report({ node, message: 'Use appColumn on th instead of nzWidth.' });
+            // Angular normalizes [attr.width] and [style.width.px] to width.
+            // The inline style rule already covers style bindings.
+            if (
+              /^(th|td|col)$/i.test(element.name) &&
+              /^(nzWidth|width)$/i.test(attr.name) &&
+              !attr.keySpan?.toString().startsWith('style.')
+            ) {
+              context.report({ node, message: `Use appColumn on th instead of ${attr.name}.` });
             }
             // Allow a native cap bound to a named limit, not Angular's validator.
             if (
