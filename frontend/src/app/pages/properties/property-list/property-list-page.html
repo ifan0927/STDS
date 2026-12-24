@@ -2,7 +2,7 @@
   [title]="pageNames.properties"
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
-  @if (!forbidden && currentUser.can('leasing.property.create')) {
+  @if (!forbidden && currentUser.can('leasing.party.list')) {
     <button (click)="open('new')" pageActions nz-button nzType="primary" type="button">
       <nz-icon nzType="plus" />{{ pageNames.createProperty }}
     </button>
