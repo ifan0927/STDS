@@ -37,7 +37,7 @@ export class FormSection {}
 /**
  * One panel and one save inside the page frame (PageFrame and PageBody).
  * Import FormPage and FormFields and put everything
- * inside one *appFormFields slot. Siblings of that slot are not rendered.
+ * inside one *appFormFields slot. Use [formActions] for actions after the list link.
  * Import ReactiveFormsModule on the page: without it formControlName is
  * just an attribute, even though the frame binds the group. Import
  * NzFormModule and NzInputModule for form items and inputs, FormSection

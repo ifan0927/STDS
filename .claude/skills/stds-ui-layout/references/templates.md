@@ -8,7 +8,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/page-frame/` | `app-page-frame`, `*appPageBody` | page header, and the state in place of the body |
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
-| `templates/form-page/` | `app-form-page`, `*appFormFields`, `app-form-section` | form panel, alerts, section headings and buttons |
+| `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/panel-table/` | `app-panel-table`, `*appListTable` | all detail rows of one record inside a panel |
@@ -236,7 +236,7 @@ Reuse `ListColumns`, `ListColumn`, `ListTable`, `RowActions` and `NzTableModule`
 
 ## Forms
 
-Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. Content beside the slot does not appear. Include the following in the page component's `imports`.
+Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. The template ignores siblings without `formActions`. Include the following in the page component's `imports`.
 
 - Import `PageFrame` and `PageBody` for the frame, `FormPage` and `FormFields` for the form, and `FormSection` for section headings.
 - Import `ReactiveFormsModule` on the page too. Since `[formGroup]` is in the template, the page compiles without this import, but `formControlName` is then just an attribute and the values typed never reach the form.
@@ -273,12 +273,15 @@ This edit form uses two columns.
 </app-form-page>
 ```
 
-- The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and buttons. On a read-only form only the link back remains. It preserves the list query parameters.
+- The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and left-hand group of buttons. Read-only forms hide save and keep the link back with the list query parameters.
+- For an optional action on the right of the button row, put `<ng-container formActions>` after `*appFormFields` as a sibling. Inside it, use `@if (canDelete())` to show `<button nz-button nzDanger type="button">刪除</button>`. The template projects it even when read-only, saving or the outcome is unknown. The page decides when to hide or disable it.
 - `recovery` is required. A page that only sends PUT passes `null` explicitly. For a create, pass `{ description, saved }`. The description names the record that may have been created and explains both ways forward. The callback receives the result of a successful resend. When `submission.outcomeUnknown()` is true, the template shows the warning and the resend button. Pressing it calls `submission.resend(saved)`. See `core/form-submission.ts` for the locking and resend rules and `pages/users/user-form/` for a working example.
 
 ### Repeatable rows
 
 Import `RepeatableRows`, `ReactiveFormsModule` and the field's widget module.
+Set the required `max` input on `app-repeatable-rows` to cap the row count. `stds/page-layout` allows this input only on this component and still checks other validation attributes.
+
 Put a `RowList` from `core/row-list` in the page's form. Its factory creates one
 control per add. The second argument opts into omitting null, empty and
 whitespace-only values from both contract checks and the request.
