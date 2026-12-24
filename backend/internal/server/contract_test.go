@@ -132,6 +132,19 @@ func contractCases() []contractCase {
 		{name: "parties long query", req: contractRequest{method: "GET", path: "/parties?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "parties NUL", req: contractRequest{method: "GET", path: "/parties?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
+		// createParty
+		{name: "LEASE-004 create party leasing", req: createParty(asStaff, "k", partyBody), status: 201, sendTwice: true},
+		{name: "LEASE-005 create party admin", req: createParty(asAdmin, "k", `{"category":"company","name":"三和","phones":["02-123#4"]}`), status: 201},
+		{name: "LEASE-004 create party scrivener", req: createParty(activeID+":scrivener_staff", "k", partyBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 create party no role", req: createParty(pendingID+":", "k", partyBody), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-004 party missing key", req: createParty(asStaff, "", partyBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-004 party invalid key", req: createParty(asStaff, "a b", partyBody), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-004 party missing category", req: createParty(asStaff, "k", `{"name":"王明","phones":[]}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-004 party invalid category", req: createParty(asStaff, "k", `{"category":"other","name":"王明","phones":[]}`), status: 422, code: "platform.invalid_request", field: "category"},
+		{name: "LEASE-004 party missing name", req: createParty(asStaff, "k", `{"category":"person","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-004 party blank name", req: createParty(asStaff, "k", `{"category":"person","name":" 　 ","phones":[]}`), status: 422, code: "leasing.party_name_required", field: "name"},
+		{name: "LEASE-004 party long name", req: createParty(asStaff, "k", `{"category":"person","name":"`+strings.Repeat("名", 51)+`","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
+
 		// listFacilities
 		{name: "facilities admin", req: contractRequest{method: "GET", path: "/facilities", actor: asAdmin}, status: 200},
 		{name: "facilities leasing", req: contractRequest{method: "GET", path: "/facilities", actor: asStaff}, status: 200},
