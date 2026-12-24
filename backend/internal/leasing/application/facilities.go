@@ -46,6 +46,8 @@ type FacilityStore interface {
 type Service struct {
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
+	ViewParty   usecase.UseCase[string, Party]
+	UpdateParty usecase.UseCase[PartyUpdate, Party]
 
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
 	CreateFacility usecase.UseCase[NewFacility, Facility]
@@ -78,6 +80,9 @@ func describeFacility(actor usecase.Actor, item Facility) Facility {
 func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore) *Service {
 	p := partyCases{store: parties}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
+		return "party", out.ID
+	})
+	auditPartyUpdate := usecase.AuditTarget(func(_ PartyUpdate, out Party) (string, string) {
 		return "party", out.ID
 	})
 	list := func(ctx context.Context, c usecase.Call, f FacilityFilter) (FacilityPage, error) {
@@ -150,6 +155,8 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore) *Se
 	return &Service{
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),
+		ViewParty:   usecase.New(deps, usecase.ActionPartyView, usecase.NoAudit[string, Party](), p.viewParty),
+		UpdateParty: usecase.New(deps, usecase.ActionPartyUpdate, auditPartyUpdate, p.updateParty),
 
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
 		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),

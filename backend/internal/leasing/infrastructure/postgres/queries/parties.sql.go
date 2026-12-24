@@ -67,6 +67,15 @@ func (q *Queries) CreatePartyPhone(ctx context.Context, arg CreatePartyPhonePara
 	return err
 }
 
+const deletePartyPhones = `-- name: DeletePartyPhones :exec
+DELETE FROM leasing_party_phone WHERE party_id = $1
+`
+
+func (q *Queries) DeletePartyPhones(ctx context.Context, partyID string) error {
+	_, err := q.db.Exec(ctx, deletePartyPhones, partyID)
+	return err
+}
+
 const listParties = `-- name: ListParties :many
 SELECT p.id, p.category, p.name,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -129,4 +138,59 @@ func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockParty = `-- name: LockParty :one
+SELECT id FROM leasing_party WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockParty(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockParty, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const partyByID = `-- name: PartyByID :one
+SELECT p.id, p.category, p.name,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
+FROM leasing_party p
+WHERE p.id = $1
+`
+
+type PartyByIDRow struct {
+	ID       string
+	Category string
+	Name     string
+	Phones   []string
+}
+
+func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error) {
+	row := q.db.QueryRow(ctx, partyByID, id)
+	var i PartyByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Category,
+		&i.Name,
+		&i.Phones,
+	)
+	return i, err
+}
+
+const updateParty = `-- name: UpdateParty :exec
+UPDATE leasing_party
+SET category = $1, name = $2
+WHERE id = $3
+`
+
+type UpdatePartyParams struct {
+	Category string
+	Name     string
+	ID       string
+}
+
+func (q *Queries) UpdateParty(ctx context.Context, arg UpdatePartyParams) error {
+	_, err := q.db.Exec(ctx, updateParty, arg.Category, arg.Name, arg.ID)
+	return err
 }

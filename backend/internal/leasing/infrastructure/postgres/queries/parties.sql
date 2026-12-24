@@ -34,3 +34,21 @@ RETURNING id;
 -- name: CreatePartyPhone :exec
 INSERT INTO leasing_party_phone (party_id, position, number)
 VALUES (@party_id, @position, @number);
+
+-- name: LockParty :one
+SELECT id FROM leasing_party WHERE id = @id FOR UPDATE;
+
+-- name: PartyByID :one
+SELECT p.id, p.category, p.name,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
+FROM leasing_party p
+WHERE p.id = @id;
+
+-- name: UpdateParty :exec
+UPDATE leasing_party
+SET category = @category, name = @name
+WHERE id = @id;
+
+-- name: DeletePartyPhones :exec
+DELETE FROM leasing_party_phone WHERE party_id = @party_id;

@@ -220,6 +220,41 @@ paths:
                 $ref: "#/components/schemas/Party"
         default:
           $ref: "#/components/responses/Problem"
+  /parties/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PartyId"
+    get:
+      operationId: getParty
+      tags: [leasing]
+      summary: 查看單筆租賃客戶
+      responses:
+        "200":
+          description: 租賃客戶與依輸入順序排列的全部電話
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Party"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateParty
+      tags: [leasing]
+      summary: 整筆取代租賃客戶的類別、名稱與電話清單
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewParty"
+      responses:
+        "200":
+          description: 修改後的租賃客戶
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Party"
+        default:
+          $ref: "#/components/responses/Problem"
   /facilities:
     get:
       operationId: listFacilities
@@ -363,6 +398,14 @@ components:
       in: path
       required: true
       description: 人員識別碼
+      schema:
+        type: string
+        format: uuid
+    PartyId:
+      name: id
+      in: path
+      required: true
+      description: 租賃客戶識別碼
       schema:
         type: string
         format: uuid

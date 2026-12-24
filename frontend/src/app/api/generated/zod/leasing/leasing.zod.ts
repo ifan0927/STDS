@@ -84,6 +84,26 @@ export const CreatePartyBody = NewParty;
 export const CreatePartyResponse = Party;
 
 /**
+ * @summary 查看單筆租賃客戶
+ */
+export const GetPartyParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const GetPartyResponse = Party;
+
+/**
+ * @summary 整筆取代租賃客戶的類別、名稱與電話清單
+ */
+export const UpdatePartyParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const UpdatePartyBody = NewParty;
+
+export const UpdatePartyResponse = Party;
+
+/**
  * @summary 設施清單
  */
 export const listFacilitiesQueryPageDefault = 1;
