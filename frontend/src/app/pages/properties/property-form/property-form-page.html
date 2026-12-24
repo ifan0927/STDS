@@ -1,11 +1,12 @@
 <app-page-frame
-  [title]="pageNames.createProperty"
-  [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
+  [title]="isNew() ? pageNames.createProperty : pageNames.editProperty"
+  [state]="state()"
 >
   <ng-container *appPageBody>
     <app-property-form
       listLink="/properties"
-      [canSave]="user.can('leasing.property.create')"
+      [property]="property.value()"
+      [canSave]="canSave()"
       (saved)="saved()"
     />
   </ng-container>

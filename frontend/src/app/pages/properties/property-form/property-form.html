@@ -3,7 +3,7 @@
   [submission]="submission"
   [canSave]="canSave()"
   [listLink]="listLink()"
-  [recovery]="recovery"
+  [recovery]="property() ? null : recovery"
   (save)="save()"
 >
   <ng-container *appFormFields>
@@ -29,18 +29,16 @@
     <app-form-section>房東與聯絡人</app-form-section>
     <nz-form-item (focusout)="checks.blur('landlordId')">
       <nz-form-label nzRequired nzFor="landlordId">{{ labels.landlordId }}</nz-form-label>
-      <nz-form-control
-        [nzErrorTip]="tip"
-        [nzExtra]="user.can('leasing.party.create') ? addParty : undefined"
-      >
+      <nz-form-control [nzErrorTip]="tip" [nzExtra]="canAddParty() ? addParty : undefined">
         <app-record-select
           #landlord
           fieldId="landlordId"
+          [current]="currentLandlord()"
           formControlName="landlordId"
           placeholder="輸入名稱或電話搜尋"
           [search]="search"
         >
-          @if (user.can('leasing.party.create')) {
+          @if (canAddParty()) {
             <ng-container [ngTemplateOutlet]="addParty" />
           }
         </app-record-select>
@@ -56,12 +54,13 @@
       <nz-form-control [nzErrorTip]="tip" nzExtra="沒有另外指定時，聯絡人就是房東">
         <app-record-select
           fieldId="contactId"
+          [current]="currentContact()"
           formControlName="contactId"
           [allowClear]="true"
           placeholder="輸入名稱或電話搜尋"
           [search]="search"
         >
-          @if (user.can('leasing.party.create')) {
+          @if (canAddParty()) {
             <ng-container [ngTemplateOutlet]="addParty" />
           }
         </app-record-select>
