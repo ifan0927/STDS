@@ -66,6 +66,7 @@ For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-H
 
 - One work item or story at a time.
 - When a coordinator delegates to you, do not start other agents.
+- When a coordinator delegates to you, nobody can answer a question while you work. On a routine point, take the narrower option. If the answer would change a business rule or the scope, do not guess: stop there. In both cases, list your open questions and assumptions in your final reply, for the coordinator to settle.
 - A coordinator started by the dispatcher follows `docs/agents/coordinator.md`.
 - Either Claude Code or Codex may implement. The reviewer is always the other vendor's model, in a new session. It works in the same checkout, only while the implementer is idle; it reports findings and changes nothing.
 - Review checks the change against the rule IDs and the API contract; look for missed edge cases, tests that do not verify what they claim, and business logic in the frontend. No style comments.
