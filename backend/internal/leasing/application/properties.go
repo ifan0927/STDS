@@ -1,10 +1,12 @@
 package application
 
 import (
+	"cmp"
 	"context"
 
 	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/platform/application/usecase"
+	platform "stds/backend/internal/platform/domain"
 )
 
 type PropertyFilter struct {
@@ -26,17 +28,20 @@ type PropertyPage struct {
 
 type NewProperty struct {
 	Name, Address, LandlordID string
+	// Preserve the idempotency hash of requests made before these fields existed.
+	ShortName, FacilityNote, Note string `json:",omitempty"`
 }
 
 type Property struct {
 	ID, Name, DisplayName, Address string
+	ShortName, FacilityNote, Note  string
 	Landlord                       Party
 	Status                         domain.PropertyStatus
 	AllowedActions                 []string
 }
 
 type PropertyStore interface {
-	CreateProperty(ctx context.Context, name, address, landlordID string) (string, error)
+	InsertProperty(context.Context, NewProperty) (string, error)
 	ListProperties(context.Context, PropertyFilter) (PropertyPage, error)
 }
 
@@ -57,11 +62,22 @@ func (p propertyCases) listProperties(ctx context.Context, _ usecase.Call, f Pro
 }
 
 func (p propertyCases) createProperty(ctx context.Context, _ usecase.Call, in NewProperty) (Property, error) {
-	name, address, err := domain.ValidateNewProperty(in.Name, in.Address)
-	if err != nil {
-		return Property{}, err
+	var err error
+	in.Name, in.Address, err = domain.ValidateNewProperty(in.Name, in.Address)
+	errs := platform.AsErrors(err)
+	var shortErr, facilityErr, noteErr *platform.Error
+	in.ShortName, shortErr = domain.ValidatePropertyShortName(in.ShortName)
+	in.FacilityNote, facilityErr = domain.ValidatePropertyNote("facilityNote", in.FacilityNote)
+	in.Note, noteErr = domain.ValidatePropertyNote("note", in.Note)
+	for _, fieldErr := range []*platform.Error{shortErr, facilityErr, noteErr} {
+		if fieldErr != nil {
+			errs = append(errs, fieldErr)
+		}
 	}
-	id, err := p.store.CreateProperty(ctx, name, address, in.LandlordID)
+	if len(errs) > 0 {
+		return Property{}, errs
+	}
+	id, err := p.store.InsertProperty(ctx, in)
 	if err != nil {
 		return Property{}, err
 	}
@@ -71,7 +87,8 @@ func (p propertyCases) createProperty(ctx context.Context, _ usecase.Call, in Ne
 		return Property{}, err
 	}
 	return Property{
-		ID: id, Name: name, DisplayName: name, Address: address,
+		ID: id, Name: in.Name, DisplayName: cmp.Or(in.ShortName, in.Name), Address: in.Address,
+		ShortName: in.ShortName, FacilityNote: in.FacilityNote, Note: in.Note,
 		Landlord: landlord, Status: domain.Managed, AllowedActions: []string{},
 	}, nil
 }

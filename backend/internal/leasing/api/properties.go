@@ -50,6 +50,7 @@ func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePr
 	}
 	in := application.NewProperty{
 		Name: req.Body.Name, Address: req.Body.Address, LandlordID: req.Body.LandlordId.String(),
+		ShortName: valueOr(req.Body.ShortName, ""), FacilityNote: valueOr(req.Body.FacilityNote, ""), Note: valueOr(req.Body.Note, ""),
 	}
 	row, err := h.App.CreateProperty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
@@ -57,6 +58,7 @@ func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePr
 	}
 	out := apigen.CreateProperty201JSONResponse{
 		Name: row.Name, DisplayName: row.DisplayName, Address: row.Address,
+		ShortName: row.ShortName, FacilityNote: row.FacilityNote, Note: row.Note,
 		Status: apigen.PropertyStatus(row.Status), AllowedActions: row.AllowedActions,
 		Landlord: apigen.PropertyParty{
 			Name: row.Landlord.Name, Category: apigen.PartyCategory(row.Landlord.Category), Phones: row.Landlord.Phones,

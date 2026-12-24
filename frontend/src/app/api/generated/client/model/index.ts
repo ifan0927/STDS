@@ -38,6 +38,7 @@ export * from './problemResponse';
 export * from './property';
 export * from './propertyList';
 export * from './propertyListItem';
+export * from './propertyNote';
 export * from './propertyParty';
 export * from './propertyStatus';
 export * from './queryParameter';

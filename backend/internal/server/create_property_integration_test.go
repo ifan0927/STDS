@@ -42,6 +42,7 @@ func TestNewPropertyIsManagedWithLandlordAndReplay(t *testing.T) {
 		t.Fatalf("create = %d %s, want 201", rec.Code, rec.Body)
 	}
 	loadContract(t).validate(t, req, rec)
+	propertyDetails{}.checkResponse(t, rec)
 	if item.ID == "" || item.Name != name || item.DisplayName != name || item.Address != address ||
 		item.Status != "managed" || item.AllowedActions == nil || len(item.AllowedActions) != 0 {
 		t.Errorf("unexpected new property: %s", rec.Body)

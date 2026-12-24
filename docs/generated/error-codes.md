@@ -24,7 +24,11 @@
 | `leasing.property_name_required` | 輸入不符規則 | 請輸入物業名稱 |
 | `leasing.property_name_taken` | 目前狀態不允許 | 已有其他物業使用這個名稱或簡稱 |
 | `leasing.property_name_too_long` | 輸入不符規則 | 物業名稱最多 50 個字 |
+| `leasing.property_note_invalid` | 輸入不符規則 | 備註含有無法使用的字元 |
+| `leasing.property_note_too_long` | 輸入不符規則 | 備註最多 2,000 個字 |
 | `leasing.property_party_unknown` | 輸入不符規則 | 找不到這位客戶，請重新選擇 |
+| `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
+| `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
 | `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
 | `platform.idempotency_key_reused` | 輸入不符規則 | 此 Idempotency-Key 已用於另一個不同的請求 |
