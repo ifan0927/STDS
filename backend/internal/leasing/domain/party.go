@@ -16,7 +16,7 @@ const (
 )
 
 var (
-	ErrPartyNotFound      = platform.Define("leasing.party_not_found", platform.KindNotFound, "找不到客戶")
+	ErrPartyNotFound      = platform.Define("leasing.party_not_found", platform.KindNotFound, "找不到此客戶")
 	ErrPartyNameRequired  = platform.Define("leasing.party_name_required", platform.KindInvalid, "請輸入客戶名稱")
 	ErrPartyNameInvalid   = platform.Define("leasing.party_name_invalid", platform.KindInvalid, "客戶名稱含有無法使用的字元")
 	ErrPartyNameTooLong   = platform.Define("leasing.party_name_too_long", platform.KindInvalid, "客戶名稱最多 50 個字")
