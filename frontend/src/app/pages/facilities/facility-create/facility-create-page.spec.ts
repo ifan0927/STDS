@@ -58,6 +58,40 @@ describe('FacilityCreatePage', () => {
     expect(navigate).toHaveBeenCalledWith(['/facilities'], { queryParamsHandling: 'preserve' });
   });
 
+  it('unlocks after a lost response and a refused resend, then sends edits with a new key', async () => {
+    const { page, request } = await open();
+    page['form'].setValue(body);
+    page['save']();
+    const first = request();
+    const key = first.request.headers.get('Idempotency-Key');
+    expect(key).toBeTruthy();
+    first.error(new ProgressEvent('error'));
+    expect(page['form'].disabled).toBe(true);
+
+    page['submission'].resend(page['recovery'].saved);
+    const retry = request();
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    expect(retry.request.body).toEqual(body);
+    retry.flush(
+      {
+        type: 'about:blank',
+        title: '名稱重複',
+        status: 409,
+        code: 'leasing.facility_name_taken',
+        operationRefused: true,
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    expect(page['form'].controls.name.enabled).toBe(true);
+    page['form'].controls.name.setValue('分離式冷氣');
+    page['save']();
+    const next = request();
+    expect(next.request.body).toEqual({ ...body, name: '分離式冷氣' });
+    expect(next.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(next.request.headers.get('Idempotency-Key')).not.toBe(key);
+    next.error(new ProgressEvent('error'));
+  });
+
   it('reuses the original facility and key only while the result is unknown', async () => {
     const { page, request, http, fixture } = await open();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -108,7 +142,7 @@ describe('FacilityCreatePage', () => {
     };
     resend().flush(null, { status: 403, statusText: 'Forbidden' });
     expect(page['form'].disabled).toBe(true);
-    resend().flush(conflict, options);
+    resend().flush({ ...conflict, operationRefused: true }, options);
     expect(page['form'].enabled).toBe(true);
 
     page['save']();

@@ -256,11 +256,17 @@ export const Problem = zod
     title: zod.string().describe('給使用者看的訊息（繁體中文）'),
     status: zod.int().describe('HTTP 狀態碼'),
     code: zod.string().describe('錯誤碼，見 docs/generated 的錯誤碼清單'),
+    operationRefused: zod
+      .literal(true)
+      .optional()
+      .describe(
+        '只有本次請求鎖定冪等鍵、查無已保存的結果，且操作本身執行後因輸入錯誤、找不到或衝突而拒絕，變更未提交時才回傳 true。 其他情況省略。較早的請求仍可能晚到並執行。',
+      ),
     detail: zod.string().optional(),
     instance: zod.string().optional().describe('請求識別碼，可用來查日誌'),
     errors: zod.array(FieldError).optional().describe('欄位錯誤；前端顯示在對應欄位旁'),
   })
-  .describe('RFC 9457 Problem Details，擴充 code 與 errors');
+  .describe('RFC 9457 Problem Details，擴充 code、errors 與 operationRefused');
 
 export type Problem = zod.input<typeof Problem>;
 export type ProblemOutput = zod.output<typeof Problem>;

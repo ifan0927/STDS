@@ -713,7 +713,7 @@ components:
           description: 角色名稱
     Problem:
       type: object
-      description: RFC 9457 Problem Details，擴充 code 與 errors
+      description: RFC 9457 Problem Details，擴充 code、errors 與 operationRefused
       required: [type, title, status, code]
       properties:
         type:
@@ -728,6 +728,12 @@ components:
         code:
           type: string
           description: 錯誤碼，見 docs/generated 的錯誤碼清單
+        operationRefused:
+          type: boolean
+          enum: [true]
+          description: >-
+            只有本次請求鎖定冪等鍵、查無已保存的結果，且操作本身執行後因輸入錯誤、找不到或衝突而拒絕，變更未提交時才回傳 true。
+            其他情況省略。較早的請求仍可能晚到並執行。
         detail:
           type: string
         instance:

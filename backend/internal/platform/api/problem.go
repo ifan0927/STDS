@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"stds/backend/internal/apigen"
+	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/domain"
 )
 
@@ -48,6 +49,9 @@ func ProblemFrom(r *http.Request, err error) apigen.Problem {
 		Title:  first.Message(),
 		Status: StatusOf(first.Kind()),
 		Code:   first.ID(),
+	}
+	if usecase.OperationRefused(err) {
+		p.OperationRefused = new(apigen.True)
 	}
 	if id := RequestID(r.Context()); id != "" {
 		p.Instance = &id

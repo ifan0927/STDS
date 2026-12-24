@@ -12,30 +12,12 @@ interface Attempt<Body> {
 }
 
 /**
- * The codes a create use case itself returns when it refuses, taken from
- * the backend's domain codes that use case can return (its validation and
- * its store's conflicts). Only these, on a resend, prove that the earlier
- * attempt saved nothing; see outcomeIsUnknown.
- */
-export interface UseCaseRefusals {
-  refusals: readonly string[];
-}
-
-/**
  * Sends a create form's submissions with an Idempotency-Key (ADR 0010).
- * Create one per form, with the request that takes the key and the codes
- * its use case refuses with:
+ * Create one per form, with the request that takes the key:
  *
  *   private readonly creation = new IdempotentSubmission(
  *     (body: UserDetails, key: string) => this.api.createUser(body, { 'Idempotency-Key': key }),
- *     { refusals: createUserRefusals },
  *   );
- *
- * A form that copies this must list its own use case's refusal codes,
- * taken from the backend's domain codes that use case can return (not the
- * platform's codes, which are answered outside the use case). A code left
- * out only keeps a resend's outcome unknown; a code listed wrongly could
- * let a record be created twice.
  *
  * The rule: a submission whose outcome is unknown is resolved before
  * anything else is sent. When the backend gives no definite answer (see
@@ -47,24 +29,17 @@ export interface UseCaseRefusals {
  * the same key, for which the backend returns the saved result if the
  * first attempt went through. Or the person leaves to check the list.
  *
- * A definite answer ends that: on success the record exists; on a
- * refusal that outcomeIsUnknown counts as definite, nothing was saved (the
- * backend keeps only successes), so the person may correct the form and
- * the next submit() uses a new key.
+ * A success or a definite refusal ends recovery. After a refusal the
+ * person may correct the form and submit with a new key. This says
+ * nothing about an earlier request that has yet to reach the backend.
  */
 export class IdempotentSubmission<Body, Result> {
   private readonly unresolved = signal<Attempt<Body> | null>(null);
-  private readonly refusals: ReadonlySet<string>;
 
   /** True while the last attempt may or may not have been saved. */
   readonly outcomeUnknown = computed(() => this.unresolved() !== null);
 
-  constructor(
-    private readonly send: (body: Body, key: string) => Observable<Result>,
-    { refusals }: UseCaseRefusals,
-  ) {
-    this.refusals = new Set(refusals);
-  }
+  constructor(private readonly send: (body: Body, key: string) => Observable<Result>) {}
 
   /** Sends `body` as a new submission, with a new key. */
   submit(body: Body): Observable<Result> {
@@ -100,7 +75,7 @@ export class IdempotentSubmission<Body, Result> {
       tap({
         next: () => this.unresolved.set(null),
         error: (error: unknown) =>
-          this.unresolved.set(outcomeIsUnknown(error, isResend, this.refusals) ? attempt : null),
+          this.unresolved.set(outcomeIsUnknown(error, isResend) ? attempt : null),
       }),
     );
   }
@@ -128,11 +103,7 @@ export function outcomeUnknownReason(error: unknown): string {
   return forbidden ? resendForbiddenMessage : readProblem(error).message;
 }
 
-/**
- * The statuses of a use case's refusals (domain.Kind in the backend:
- * invalid 422, not found 404, conflict 409). Only these can say that the
- * use case ran and refused; 401 and 403 come before the key lookup.
- */
+// The three business error kinds that can carry operationRefused (ADR 0034).
 const useCaseRefusalStatuses: ReadonlySet<number> = new Set([
   HttpStatusCode.NotFound,
   HttpStatusCode.Conflict,
@@ -140,74 +111,26 @@ const useCaseRefusalStatuses: ReadonlySet<number> = new Set([
 ]);
 
 /**
- * Whether a failed request leaves it unknown if the backend saved it.
- * ADR 0010 fixes the backend's order: login check, permission check, then,
- * in one transaction, lock the key, look up a saved result, run the use
- * case; only successes are saved. `refusals` are the codes the form's use
- * case itself refuses with (UseCaseRefusals).
+ * A first attempt uses a fresh key. Any 4xx except an in-progress
+ * response settles it. A missing response or a server error does not.
  *
- * | Answer                                       | First attempt | Resend    |
- * | -------------------------------------------- | ------------- | --------- |
- * | no response (status 0)                       | unknown       | unknown   |
- * | not an HttpErrorResponse                     | unknown       | unknown   |
- * | 5xx                                          | unknown       | unknown   |
- * | 409 `platform.idempotency_in_progress`       | unknown       | unknown   |
- * | 404/409/422 Problem, matching `status`,      | not saved     | not saved |
- * |   code in `refusals`                         |               |           |
- * | any other 4xx (including a Problem with a    | not saved     | unknown   |
- * |   code not in `refusals`, or whose `status`  |               |           |
- * |   differs from the HTTP status)              |               |           |
- *
- * Why each row:
- * - No response: the network dropped or the request was cut off; the
- *   backend may have received it and saved.
- * - Not an HTTP response (e.g. an answer that could not be read): the
- *   request may have gone through.
- * - 5xx: a proxy or gateway may give up (502/503/504) while the backend
- *   goes on and saves; a 500 says something failed, not that nothing was
- *   saved.
- * - In progress: an attempt with this key is still running and may yet be
- *   saved.
- * - First attempt, any other 4xx: the key is new, so there is no earlier
- *   attempt, and a refusal (from the backend, or from a proxy before it)
- *   means this one saved nothing.
- * - Resend, a use-case refusal: a 404, 409 or 422 whose body is a Problem
- *   with the same `status` and a code in `refusals` comes from the use
- *   case, which runs only after the key lookup found no saved result. So
- *   the earlier attempt saved nothing. The codes are an allowlist: a
- *   denylist of the codes answered outside the use case cannot catch a
- *   code it has never seen, such as a proxy's 409 `gateway.conflict` sent
- *   before the request reaches the backend.
- * - Resend, any other 4xx: it does not prove the lookup ran. 401 and 403
- *   come before it; `platform.idempotency_key_reused` means a result is
- *   saved under the key; the contract validator (`invalid_request`) and the
- *   router (`route_not_found`) answer outside the use case, and the contract
- *   may have changed since the earlier attempt (a deploy); a proxy's 409 or
- *   429, an unreadable body, or a Problem whose `status` does not match the
- *   response may not come from the backend at all. (After a 401 the
- *   interceptor loads /login, which drops this state: the person has to
- *   check the list.)
+ * On a resend only a matching Problem explicitly marked by the backend
+ * settles a failure. A proxy, contract check or permission check can
+ * refuse the request before the key lookup. Error codes cannot tell
+ * where the refusal came from (ADR 0034).
  */
-function outcomeIsUnknown(
-  error: unknown,
-  isResend: boolean,
-  refusals: ReadonlySet<string>,
-): boolean {
+function outcomeIsUnknown(error: unknown, isResend: boolean): boolean {
   if (!(error instanceof HttpErrorResponse)) {
     return true;
   }
-  const isClientError = error.status >= 400 && error.status < 500;
   const problem = Problem.safeParse(error.error).data;
-  if (!isClientError || problem?.code === 'platform.idempotency_in_progress') {
-    return true;
-  }
   if (!isResend) {
-    return false;
+    const isClientError = error.status >= 400 && error.status < 500;
+    return !isClientError || problem?.code === 'platform.idempotency_in_progress';
   }
   const refusedByTheUseCase =
     useCaseRefusalStatuses.has(error.status) &&
-    problem !== undefined &&
-    problem.status === error.status &&
-    refusals.has(problem.code);
+    problem?.status === error.status &&
+    problem.operationRefused === true;
   return !refusedByTheUseCase;
 }

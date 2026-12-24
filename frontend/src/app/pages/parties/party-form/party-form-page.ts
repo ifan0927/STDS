@@ -36,16 +36,6 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { RepeatableRows } from '../../../templates/repeatable-rows/repeatable-rows';
 
 const invalidAddress = { title: '找不到此客戶', description: '網址中的客戶識別碼不正確。' };
-// Only domain.ValidateNewParty refusals establish that a retry did not create a party.
-const refusals = [
-  'leasing.party_name_required',
-  'leasing.party_name_invalid',
-  'leasing.party_name_too_long',
-  'leasing.party_phones_too_many',
-  'leasing.party_phone_invalid',
-  'leasing.party_phone_too_long',
-];
-
 const labels = { category: '類別', name: '名稱', phones: '電話' };
 const recoveryText = '客戶可能已新增。請以相同內容重新送出，或回到清單確認。';
 function deletion(name: string) {
@@ -135,9 +125,8 @@ export class PartyFormPage {
       else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
     },
   );
-  private readonly creation = new IdempotentSubmission(
-    (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
-    { refusals },
+  private readonly creation = new IdempotentSubmission((details: NewParty, key: string) =>
+    this.api.createParty(details, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
     record: this.id,

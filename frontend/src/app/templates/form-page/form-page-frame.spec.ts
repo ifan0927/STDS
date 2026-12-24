@@ -110,14 +110,11 @@ class CreateHost {
   readonly canSave = signal(true);
   readonly canDelete = signal(true);
   readonly requests: Subject<string>[] = [];
-  readonly creation = new IdempotentSubmission(
-    () => {
-      const reply = new Subject<string>();
-      this.requests.push(reply);
-      return reply;
-    },
-    { refusals: [] },
-  );
+  readonly creation = new IdempotentSubmission(() => {
+    const reply = new Subject<string>();
+    this.requests.push(reply);
+    return reply;
+  });
   readonly submission = new FormSubmission({
     record: signal(undefined),
     form: this.form,

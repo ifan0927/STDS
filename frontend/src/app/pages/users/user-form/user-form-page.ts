@@ -28,24 +28,6 @@ import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
 
-/**
- * The codes createUser refuses with: its validation (domain.ValidateNewUser
- * in backend/internal/platform/domain/user.go) and the store's taken email
- * (userWriteError in backend/internal/platform/infrastructure/postgres/
- * user_store.go). Only these, on a resend, prove the person was not
- * created (IdempotentSubmission). A code the use case starts to return
- * must be added here; until then such a refusal keeps the form read-only.
- */
-const createUserRefusals = [
-  'platform.user_email_required',
-  'platform.user_email_invalid',
-  'platform.user_email_domain_not_allowed',
-  'platform.user_email_taken',
-  'platform.user_name_required',
-  'platform.user_name_too_long',
-  'platform.user_name_invalid',
-] as const;
-
 // An address whose id the contract does not accept: never sent (core/path-param.ts).
 const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
 
@@ -138,9 +120,8 @@ export class UserFormPage {
 
   // Creating sends an Idempotency-Key; while the outcome of an attempt is
   // unknown, the form stays read-only and only 重新送出 sends (ADR 0010).
-  protected readonly creation = new IdempotentSubmission(
-    (details: UserDetails, key: string) => this.api.createUser(details, { 'Idempotency-Key': key }),
-    { refusals: createUserRefusals },
+  protected readonly creation = new IdempotentSubmission((details: UserDetails, key: string) =>
+    this.api.createUser(details, { 'Idempotency-Key': key }),
   );
 
   /**
