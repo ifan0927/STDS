@@ -62,6 +62,9 @@ describe('FormPage', () => {
       '其他資料',
     ]);
     expect(form.querySelectorAll('.ant-col-12 input')).toHaveLength(2);
+    const group = form.querySelector('a')!.parentElement!;
+    expect(group.firstElementChild).toBe(form.querySelector('button[type="submit"]'));
+    expect(group.parentElement!.children).toHaveLength(1);
     const note = form.querySelectorAll('input')[2];
     note.value = 'updated';
     note.dispatchEvent(new Event('input'));
@@ -94,6 +97,7 @@ describe('FormPage', () => {
       <ng-container *appFormFields>
         <input formControlName="name" />
       </ng-container>
+      <button formActions type="button">刪除</button>
     </app-form-page>
   `,
 })
@@ -152,6 +156,30 @@ describe('FormPage create', () => {
 
     return { fixture, host, page, save, loseReply };
   }
+
+  it('keeps page actions after the list group while saving, after a lost reply and read-only', async () => {
+    const { fixture, host, page } = await render();
+    function expectAction() {
+      const group = page.querySelector('form a')!.parentElement!;
+      const action = group.nextElementSibling as HTMLButtonElement;
+      expect(action.textContent).toBe('刪除');
+      expect(action.disabled).toBe(false);
+    }
+
+    expectAction();
+    host.canSave.set(false);
+    await fixture.whenStable();
+    expectAction();
+    host.canSave.set(true);
+    await fixture.whenStable();
+    page.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    await fixture.whenStable();
+    expectAction();
+    host.requests[0].error(new Error('offline'));
+    await fixture.whenStable();
+    expect(host.submission.outcomeUnknown()).toBe(true);
+    expectAction();
+  });
 
   it('submits with a submit button and shows progress until the reply', async () => {
     const { fixture, save } = await render();

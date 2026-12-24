@@ -248,6 +248,10 @@ const pageLayout = {
                 message: `Use appColumn on th instead of ${attr.name}. ${columnAdvice}`,
               });
             }
+            // The row limit is a required component input.
+            if (element.name === 'app-repeatable-rows' && attr.keySpan?.toString() === 'max') {
+              continue;
+            }
             // Allow a native cap bound to a named limit, not Angular's validator.
             if (
               attr.keySpan?.toString().toLowerCase() === 'attr.maxlength' &&
