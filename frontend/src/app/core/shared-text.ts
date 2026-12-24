@@ -5,6 +5,7 @@ export const pageNames = {
   facilities: '設施清單',
   properties: '物業',
   createProperty: '新增物業',
+  editProperty: '編輯物業',
   parties: '客戶',
   createParty: '新增客戶',
   editParty: '編輯客戶',

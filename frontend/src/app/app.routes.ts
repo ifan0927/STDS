@@ -17,6 +17,7 @@ import { shotRoutes } from './shot-routes';
 //   /parties          leasing.party.list     /login      403
 //   /parties/new      leasing.party.create   /login      403
 //   /parties/:id/edit leasing.party.view     /login      403
+//   /properties/:id/edit leasing.property.view /login   403
 //   /properties/new   leasing.property.create /login    403
 //   /properties       leasing.property.list  /login      403
 //   /facilities       leasing.facility.list  /login      /
@@ -53,12 +54,18 @@ function partyForm(path: string, name: string, action: string): Routes {
   ];
 }
 
-const propertyForm = {
-  path: 'properties/new',
-  title: `${pageNames.createProperty} | STDS`,
-  loadComponent: () =>
-    import('./pages/properties/property-form/property-form-page').then((m) => m.PropertyFormPage),
-};
+function propertyForm(path: string, name: string, action: string): Routes {
+  const route = {
+    path,
+    title: `${name} | STDS`,
+    loadComponent: () =>
+      import('./pages/properties/property-form/property-form-page').then((m) => m.PropertyFormPage),
+  };
+  return [
+    { ...route, canMatch: [requireAction(action, 'tryNextRoute')] },
+    { ...route, data: { forbidden: true } },
+  ];
+}
 
 const home = () => {
   const user = inject(CurrentUser);
@@ -115,8 +122,8 @@ export const routes: Routes = [
           import('./pages/parties/party-list/party-list-page').then((m) => m.PartyListPage),
         data: { forbidden: true },
       },
-      { ...propertyForm, canMatch: [requireAction('leasing.property.create', 'tryNextRoute')] },
-      { ...propertyForm, data: { forbidden: true } },
+      ...propertyForm('properties/new', pageNames.createProperty, 'leasing.property.create'),
+      ...propertyForm('properties/:id/edit', pageNames.editProperty, 'leasing.property.view'),
       {
         path: 'properties',
         title: `${pageNames.properties} | STDS`,

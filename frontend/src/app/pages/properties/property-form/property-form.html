@@ -3,7 +3,7 @@
   [submission]="submission"
   [canSave]="canSave()"
   [listLink]="listLink()"
-  [recovery]="recovery"
+  [recovery]="property() ? null : recovery"
   (save)="save()"
 >
   <ng-container *appFormFields>
@@ -36,6 +36,7 @@
         <app-record-select
           #landlord
           fieldId="landlordId"
+          [current]="currentLandlord()"
           formControlName="landlordId"
           placeholder="輸入名稱或電話搜尋"
           [search]="search"
@@ -56,6 +57,7 @@
       <nz-form-control [nzErrorTip]="tip" nzExtra="沒有另外指定時，聯絡人就是房東">
         <app-record-select
           fieldId="contactId"
+          [current]="currentContact()"
           formControlName="contactId"
           [allowClear]="true"
           placeholder="輸入名稱或電話搜尋"

@@ -1,0 +1,142 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import type { Property } from '../../../api/generated/client/model';
+import { CurrentUser } from '../../../core/current-user';
+import { PropertyForm } from './property-form';
+import { PropertyFormPage } from './property-form-page';
+
+const id = '0193f0a0-0000-7000-8000-000000000000';
+const landlordId = '0193f0a0-0000-7000-8000-000000000001';
+const contactId = '0193f0a0-0000-7000-8000-000000000002';
+const endpoint = '/api/v1/properties/' + id;
+const details = {
+  name: '天晴大廈',
+  shortName: '天晴',
+  address: '天晴路 7 號',
+  facilityNote: '  電梯\r\n每月保養  ',
+  note: ' 前段\n\n後段　',
+};
+const property: Property = {
+  ...details,
+  id,
+  displayName: details.shortName,
+  landlord: { id: landlordId, name: '春和置業', category: 'company', phones: ['02-22223333'] },
+  contact: { id: contactId, name: '林怡君', category: 'person', phones: ['0912-345678'] },
+  status: 'managed',
+  allowedActions: ['leasing.property.update'],
+};
+
+describe('editing a property', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'properties/:id/edit', component: PropertyFormPage }]),
+        { provide: CurrentUser, useValue: { can: () => false } },
+      ],
+    });
+  });
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  async function open(record = property) {
+    const harness = await RouterTestingHarness.create('/properties/' + id + '/edit');
+    const http = TestBed.inject(HttpTestingController);
+    const root = harness.routeNativeElement!;
+    expect(root.querySelector('h1')?.textContent).toBe('編輯物業');
+    http.expectOne({ method: 'GET', url: endpoint }).flush(record);
+    await harness.fixture.whenStable();
+    const component = harness.routeDebugElement!.query(By.directive(PropertyForm))
+      .componentInstance as PropertyForm;
+    const form = component['form'];
+    const field = (name: string) => root.querySelector('#' + name)!.closest('nz-form-item')!;
+    function save() {
+      root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+      const put = http.expectOne({ method: 'PUT', url: endpoint });
+      expect(put.request.headers.has('Idempotency-Key')).toBe(false);
+      return put;
+    }
+    return { root, form, field, save };
+  }
+
+  it('rejects an invalid path without a request', async () => {
+    const harness = await RouterTestingHarness.create('/properties/x%2F..%2F' + id + '/edit');
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement!.textContent).toContain('找不到此物業');
+    expect(harness.routeNativeElement!.querySelector('form')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone(() => true);
+  });
+
+  it('prefills both parties without a search and sends unchanged notes verbatim', async () => {
+    const { field, save, form } = await open();
+    expect(field('landlordId').textContent).toContain('春和置業');
+    expect(field('contactId').textContent).toContain('林怡君');
+    const body = { ...details, landlordId, contactId };
+    expect(form.getRawValue()).toStrictEqual(body);
+    expect(save().request.body).toStrictEqual(body);
+  });
+
+  it('updates an ended property without sending a status change', async () => {
+    const { form, save } = await open({ ...property, status: 'ended' });
+    form.controls.name.setValue('晴天大廈');
+    expect(save().request.body).toStrictEqual({
+      ...details,
+      name: '晴天大廈',
+      landlordId,
+      contactId,
+    });
+  });
+
+  it.each([undefined, property.landlord])(
+    'leaves an implicit contact blank (%j)',
+    async (contact) => {
+      const { field, form, save } = await open({ ...property, contact });
+      expect(form.controls.contactId.value).toBeNull();
+      expect(field('contactId').textContent).toContain('沒有另外指定時，聯絡人就是房東');
+      expect(field('contactId').textContent).not.toContain('春和置業');
+      expect(save().request.body).toStrictEqual({ ...details, landlordId });
+    },
+  );
+
+  it('keeps both names visible without the record update action', async () => {
+    const { form, root, field } = await open({ ...property, allowedActions: [] });
+    expect(Object.values(form.controls).every((control) => control.disabled)).toBe(true);
+    expect(root.querySelector('button[type=submit]')).toBeNull();
+    expect(root.textContent).toContain('返回清單');
+    expect(field('landlordId').textContent).toContain('春和置業');
+    expect(field('contactId').textContent).toContain('林怡君');
+  });
+
+  it('shows PUT errors under their fields and retains the edits', async () => {
+    const { field, form, save } = await open();
+    form.patchValue({ name: '晴天大廈', note: ' 新備註 ' });
+    const body = form.getRawValue();
+    const code = 'leasing.property_party_phone_required';
+    save().flush(
+      {
+        type: 'about:blank',
+        status: 422,
+        title: '請修正以下欄位。',
+        code,
+        operationRefused: true,
+        errors: [
+          { field: 'name', code: 'leasing.property_name_taken', message: '物業名稱重複' },
+          { field: 'contactId', code, message: '聯絡人沒有電話' },
+        ],
+      },
+      {
+        status: 422,
+        statusText: 'Invalid',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+    await vi.waitFor(() => expect(field('name').textContent).toContain('物業名稱重複'));
+    expect(field('contactId').textContent).toContain('聯絡人沒有電話');
+    expect(form.getRawValue()).toStrictEqual(body);
+    expect(form.enabled).toBe(true);
+  });
+});

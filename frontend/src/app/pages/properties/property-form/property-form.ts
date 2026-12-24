@@ -5,7 +5,8 @@ import {
   output,
   ElementRef,
   inject,
-  signal,
+  computed,
+  OnInit,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,7 +17,7 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NgTemplateOutlet } from '@angular/common';
 import { LeasingService } from '../../../api/generated/client';
-import type { Party } from '../../../api/generated/client/model';
+import type { Property, PropertyParty } from '../../../api/generated/client/model';
 import { NewProperty } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import { CurrentUser } from '../../../core/current-user';
@@ -27,7 +28,7 @@ import { pageNames } from '../../../core/shared-text';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
 import { RecordSelect, RecordSearch } from '../../../templates/record-select/record-select';
 
-function partyOption({ id, name, category, phones }: Party) {
+function partyOption({ id, name, category, phones }: PropertyParty) {
   const type = category === 'person' ? '個人' : '公司';
   const count = phones.length > 1 ? `（共 ${phones.length} 筆）` : '';
   return { id, primary: name, secondary: `${type}，${phones[0] ?? '沒有電話'}${count}` };
@@ -60,7 +61,19 @@ const recoveryText = '物業可能已新增。請以相同內容重新送出，�
   templateUrl: './property-form.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PropertyForm {
+export class PropertyForm implements OnInit {
+  readonly property = input<Property>();
+  private readonly id = computed(() => this.property()?.id);
+  protected readonly currentLandlord = computed(() => {
+    const landlord = this.property()?.landlord;
+    return landlord ? partyOption(landlord) : null;
+  });
+  protected readonly currentContact = computed(() => {
+    const property = this.property();
+    return property?.contact && property.contact.id !== property.landlord.id
+      ? partyOption(property.contact)
+      : null;
+  });
   readonly listLink = input.required<string>();
   readonly canSave = input.required<boolean>();
   readonly saved = output<void>();
@@ -99,7 +112,7 @@ export class PropertyForm {
     this.api.createProperty(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
-    record: signal(undefined),
+    record: this.id,
     form: this.form,
     canSave: this.canSave,
     idempotent: this.creation,
@@ -116,13 +129,29 @@ export class PropertyForm {
     });
   }
 
+  ngOnInit() {
+    const property = this.property();
+    if (!property) return;
+    const { name, shortName, address, landlord, facilityNote, note } = property;
+    this.form.reset({
+      name,
+      shortName,
+      address,
+      landlordId: landlord.id,
+      contactId: this.currentContact()?.id ?? null,
+      facilityNote,
+      note,
+    });
+  }
+
   protected save() {
     this.checks.save(() => {
       const { landlordId, contactId, ...details } = this.form.getRawValue();
       if (landlordId === null) return;
       const body = { ...details, landlordId, ...(contactId === null ? {} : { contactId }) };
+      const id = this.id();
       this.submission.send(
-        () => this.creation.submit(body),
+        () => (id === undefined ? this.creation.submit(body) : this.api.updateProperty(id, body)),
         () => this.saved.emit(),
       );
     });
