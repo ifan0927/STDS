@@ -12,9 +12,11 @@ import {
   FacilityStatus,
   NewFacility,
   NewParty,
+  NewProperty,
   Party,
   PartyCategory,
   PartyList,
+  Property,
   PropertyList,
   PropertyStatus,
 } from '../stdsApi.schemas.zod';
@@ -53,6 +55,29 @@ export const ListPropertiesQueryParams = zod.object({
 });
 
 export const ListPropertiesResponse = PropertyList;
+
+/**
+ * @summary 新增租賃物業
+ */
+export const createPropertyHeaderIdempotencyKeyMin = 1;
+export const createPropertyHeaderIdempotencyKeyMax = 200;
+
+export const createPropertyHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreatePropertyHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createPropertyHeaderIdempotencyKeyMin)
+    .max(createPropertyHeaderIdempotencyKeyMax)
+    .regex(createPropertyHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const CreatePropertyBody = NewProperty;
+
+export const CreatePropertyResponse = Property;
 
 /**
  * @summary 租賃客戶清單

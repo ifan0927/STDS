@@ -132,6 +132,18 @@ func contractCases() []contractCase {
 		{name: "properties empty status", req: contractRequest{method: "GET", path: "/properties?status=", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 		{name: "properties repeated status", req: contractRequest{method: "GET", path: "/properties?status=managed&status=ended", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 
+		// createProperty
+		{name: "create property leasing", req: createProperty(asStaff, "k", "河岸", "一號", adminID), status: 201, sendTwice: true},
+		{name: "create property admin", req: createProperty(asAdmin, "k", "河岸", "一號", adminID), status: 201},
+		{name: "create property scrivener", req: createProperty(activeID+":scrivener_staff", "k", "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "create property no role", req: createProperty(pendingID+":", "k", "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "property missing key", req: createProperty(asStaff, "", "河岸", "一號", adminID), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "property invalid key", req: createProperty(asStaff, "a b", "河岸", "一號", adminID), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "property malformed landlord", req: createProperty(asStaff, "k", "河岸", "一號", "bad-id"), status: 422, code: "platform.invalid_request", field: "landlordId"},
+		{name: "LEASE-008 property missing name", req: contractRequest{method: "POST", path: "/properties", actor: asStaff, idempotencyKey: "k", body: `{"address":"一號","landlordId":"` + adminID + `"}`}, status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-010 property missing address", req: contractRequest{method: "POST", path: "/properties", actor: asStaff, idempotencyKey: "k", body: `{"name":"河岸","landlordId":"` + adminID + `"}`}, status: 422, code: "platform.invalid_request", field: "address"},
+		{name: "property missing landlord", req: contractRequest{method: "POST", path: "/properties", actor: asStaff, idempotencyKey: "k", body: `{"name":"河岸","address":"一號"}`}, status: 422, code: "platform.invalid_request", field: "landlordId"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},

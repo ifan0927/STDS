@@ -42,3 +42,31 @@ func (h LeasingHandlers) ListProperties(ctx context.Context, req apigen.ListProp
 	}
 	return out, nil
 }
+
+func (h LeasingHandlers) CreateProperty(ctx context.Context, req apigen.CreatePropertyRequestObject) (apigen.CreatePropertyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.NewProperty{
+		Name: req.Body.Name, Address: req.Body.Address, LandlordID: req.Body.LandlordId.String(),
+	}
+	row, err := h.App.CreateProperty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.CreateProperty201JSONResponse{
+		Name: row.Name, DisplayName: row.DisplayName, Address: row.Address,
+		Status: apigen.PropertyStatus(row.Status), AllowedActions: row.AllowedActions,
+		Landlord: apigen.PropertyParty{
+			Name: row.Landlord.Name, Category: apigen.PartyCategory(row.Landlord.Category), Phones: row.Landlord.Phones,
+		},
+	}
+	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
+		return nil, fmt.Errorf("api: invalid property ID: %w", err)
+	}
+	if err := out.Landlord.Id.UnmarshalText([]byte(row.Landlord.ID)); err != nil {
+		return nil, fmt.Errorf("api: invalid landlord ID: %w", err)
+	}
+	return out, nil
+}
