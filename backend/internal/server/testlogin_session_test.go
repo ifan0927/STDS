@@ -50,6 +50,7 @@ func authConfig(store platformapp.AuthStore, appEnv string, testLogin bool) serv
 	return server.Config{
 		Facilities: sampleFacilities{},
 		Parties:    sampleParties{},
+		Properties: sampleProperties{},
 
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:   usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),

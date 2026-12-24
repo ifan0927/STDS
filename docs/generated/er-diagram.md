@@ -9,6 +9,7 @@ erDiagram
     leasing_facility
     leasing_party
     leasing_party_phone
+    leasing_property
     platform_admin_bootstrap
     platform_audit_log
     platform_email_outbox
@@ -18,6 +19,8 @@ erDiagram
     platform_user
     platform_user_role
     leasing_party ||--o{ leasing_party_phone : "party_id"
+    leasing_party |o--o{ leasing_property : "contact_id"
+    leasing_party ||--o{ leasing_property : "landlord_id"
     platform_user ||--o{ platform_admin_bootstrap : "user_id"
     platform_user ||--o{ platform_email_outbox : "user_id"
     platform_user ||--o| platform_google_token : "user_id"

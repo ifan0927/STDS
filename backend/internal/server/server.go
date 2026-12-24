@@ -37,6 +37,7 @@ type Config struct {
 	Users      platformapp.UserStore
 	Facilities leasingapp.FacilityStore
 	Parties    leasingapp.PartyStore
+	Properties leasingapp.PropertyStore
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
 	// Login serves /auth/login, /auth/callback, and /auth/logout and
@@ -101,6 +102,9 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Parties == nil {
 		return nil, errors.New("server: no party store configured")
 	}
+	if cfg.Properties == nil {
+		return nil, errors.New("server: no property store configured")
+	}
 	var auth *platformapi.Auth
 	if l := cfg.Login; l != nil {
 		provider := l.Provider
@@ -128,7 +132,7 @@ func New(cfg Config) (http.Handler, error) {
 	strict := apigen.NewStrictHandlerWithOptions(
 		handlers{
 			Handlers:        platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)},
-			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties)},
+			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties, cfg.Properties)},
 		},
 		nil,
 		apigen.StrictHTTPServerOptions{

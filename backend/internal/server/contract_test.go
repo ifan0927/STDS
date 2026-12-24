@@ -117,6 +117,21 @@ func contractCases() []contractCase {
 		{name: "getMe", req: contractRequest{method: "GET", path: "/me", actor: asStaff}, status: 200},
 		{name: "getMe not logged in", req: contractRequest{method: "GET", path: "/me", actor: asNone}, status: 401, code: "platform.unauthenticated"},
 
+		// listProperties
+		{name: "properties admin", req: contractRequest{method: "GET", path: "/properties", actor: asAdmin}, status: 200},
+		{name: "properties leasing", req: contractRequest{method: "GET", path: "/properties", actor: asStaff}, status: 200},
+		{name: "properties scrivener", req: contractRequest{method: "GET", path: "/properties", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
+		{name: "properties no role", req: contractRequest{method: "GET", path: "/properties", actor: pendingID + ":"}, status: 403, code: "platform.forbidden"},
+		{name: "properties page", req: contractRequest{method: "GET", path: "/properties?page=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "properties large page", req: contractRequest{method: "GET", path: "/properties?page=100001", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "properties malformed page", req: contractRequest{method: "GET", path: "/properties?page=abc", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "properties page size", req: contractRequest{method: "GET", path: "/properties?pageSize=101", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "properties zero page size", req: contractRequest{method: "GET", path: "/properties?pageSize=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "properties sort", req: contractRequest{method: "GET", path: "/properties?sort=address", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "sort"},
+		{name: "properties status", req: contractRequest{method: "GET", path: "/properties?status=active", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
+		{name: "properties empty status", req: contractRequest{method: "GET", path: "/properties?status=", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
+		{name: "properties repeated status", req: contractRequest{method: "GET", path: "/properties?status=managed&status=ended", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},
@@ -358,6 +373,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Users:          users,
 		Facilities:     sampleFacilities{},
 		Parties:        sampleParties{},
+		Properties:     sampleProperties{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 	})
