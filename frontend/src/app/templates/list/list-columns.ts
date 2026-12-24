@@ -1,6 +1,8 @@
 import {
+  afterNextRender,
   computed,
   contentChildren,
+  DestroyRef,
   Directive,
   effect,
   ElementRef,
@@ -10,7 +12,9 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NzResizeObserver } from 'ng-zorro-antd/cdk/resize-observer';
 import { NzResizableDirective, NzResizeHandleComponent } from 'ng-zorro-antd/resizable';
+import { distinctUntilChanged, map, skip } from 'rxjs';
 
 import { PanelTable } from '../panel-table/panel-table';
 import { List } from './list';
@@ -52,7 +56,7 @@ export class ListColumn {
   readonly minimum = computed(() => {
     const type = this.type();
     return type === 'oneAction' || type === 'twoActions' || type === 'threeActions'
-      ? Math.max(widths[type], this.appColumnWidth() ?? 0)
+      ? (this.appColumnWidth() ?? widths[type])
       : 72;
   });
 
@@ -93,7 +97,7 @@ export class ListColumn {
  *
  * <tr appListColumns><th appColumn="name">...</th><th appColumn="status">...</th></tr>
  */
-@Directive({ selector: 'tr[appListColumns]', host: { '(window:resize)': 'resetOnWidthChange()' } })
+@Directive({ selector: 'tr[appListColumns]' })
 export class ListColumns {
   private readonly columns = contentChildren(ListColumn);
   readonly lastFlexible = computed((): ListColumn | undefined => {
@@ -102,10 +106,30 @@ export class ListColumns {
   });
   readonly last = computed(() => this.columns().at(-1));
   private readonly adjusted = signal<number[]>([]);
-  private windowWidth = window.innerWidth;
   resize?: (width: number) => void;
 
   constructor() {
+    const row = inject<ElementRef<HTMLTableRowElement>>(ElementRef);
+    const observer = inject(NzResizeObserver);
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      // The block wrapper follows the panel even when fixed column widths overflow it.
+      const wrapper = row.nativeElement.closest('nz-table');
+      if (!wrapper) return;
+      observer
+        .observe(wrapper)
+        .pipe(
+          map(([entry]) => entry.contentRect.width),
+          distinctUntilChanged(),
+          skip(1),
+          takeUntilDestroyed(destroyRef),
+        )
+        .subscribe(() => {
+          this.resize = undefined;
+          this.adjusted.set([]);
+        });
+    });
+
     const table = inject(List, { optional: true }) ?? inject(PanelTable, { optional: true });
     // Row-dependent actions can disappear temporarily while loading or on an empty page.
     effect(() => {
@@ -137,13 +161,5 @@ export class ListColumns {
       adjusted[other] = total - next;
       this.adjusted.set(adjusted);
     };
-  }
-
-  protected resetOnWidthChange(): void {
-    if (window.innerWidth !== this.windowWidth) {
-      this.windowWidth = window.innerWidth;
-      this.resize = undefined;
-      this.adjusted.set([]);
-    }
   }
 }

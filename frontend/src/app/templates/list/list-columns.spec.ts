@@ -1,6 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { NzResizeObserver } from 'ng-zorro-antd/cdk/resize-observer';
 import { NzTableModule } from 'ng-zorro-antd/table';
+import { Subject } from 'rxjs';
 
 import { PanelTable } from '../panel-table/panel-table';
 import { ListColumn, ListColumns } from './list-columns';
@@ -40,7 +42,7 @@ class Host {
           <tr appListColumns>
             <th appColumn="name">Name</th>
             <th appColumn="status">Status</th>
-            <th appColumn="oneAction">Actions</th>
+            <th appColumn="twoActions">Actions</th>
           </tr>
         </thead>
       </ng-container>
@@ -62,7 +64,9 @@ class PanelTableHost {}
             References
           </th>
           @if (actions()) {
-            <th appColumn="oneAction">Actions</th>
+            <th appColumn="threeActions" [appColumnWidth]="150" appColumnReason="Compact actions">
+              Actions
+            </th>
           }
         </tr>
       </thead>
@@ -171,7 +175,11 @@ describe('column dragging', () => {
     document.dispatchEvent(new MouseEvent('mouseup', { clientX: clientX + delta }));
   }
 
-  it('uses spare width to the right, then the neighbour, until the window changes width', async () => {
+  it('uses spare width to the right, then the neighbour, until available width changes', async () => {
+    const sizes = new Subject<{ contentRect: DOMRect }[]>();
+    TestBed.configureTestingModule({
+      providers: [{ provide: NzResizeObserver, useValue: { observe: () => sizes } }],
+    });
     const fixture = TestBed.createComponent(Host);
     fixture.componentInstance.email.set(true);
     await fixture.whenStable();
@@ -184,15 +192,26 @@ describe('column dragging', () => {
     await fixture.whenStable();
     expect(widths()).toEqual(['408px', '96px', '72px', '120px']);
 
-    const original = window.innerWidth;
-    try {
-      Object.defineProperty(window, 'innerWidth', { value: original + 100, configurable: true });
-      window.dispatchEvent(new Event('resize'));
-      await fixture.whenStable();
-      expect(widths()).toEqual(['320px', '', '96px', '120px']);
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { value: original });
-    }
+    sizes.next([{ contentRect: new DOMRect(0, 0, 696, 200) }]);
+    sizes.next([{ contentRect: new DOMRect(0, 0, 696, 400) }]);
+    await fixture.whenStable();
+    expect(widths()).toEqual(['408px', '96px', '72px', '120px']);
+    sizes.next([{ contentRect: new DOMRect(0, 0, 796, 400) }]);
+    await fixture.whenStable();
+    expect(widths()).toEqual(['320px', '', '96px', '120px']);
+  });
+
+  it('uses the overridden action width as the lower bound even below the type default', async () => {
+    const fixture = TestBed.createComponent(OverrideHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    drag(root, [200, 240, 160], 0, 60);
+    await fixture.whenStable();
+    expect(Array.from(root.querySelectorAll('th'), (th) => th.style.width)).toEqual([
+      '210px',
+      '240px',
+      '150px',
+    ]);
   });
 
   it('resizes the projected panel table and protects the action button', async () => {
@@ -202,9 +221,9 @@ describe('column dragging', () => {
     drag(root, [320, 96, 184], 0, 150);
     await fixture.whenStable();
     expect(Array.from(root.querySelectorAll('th'), (th) => th.style.width)).toEqual([
-      '432px',
+      '384px',
       '96px',
-      '72px',
+      '120px',
     ]);
   });
 
