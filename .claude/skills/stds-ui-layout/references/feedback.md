@@ -28,7 +28,9 @@ pass the backend reason unchanged. It matches the error on execution.
 Hover or focus shows the tooltip. Leaving, losing focus or pressing Escape
 dismisses it. A single tab stop exposes the name, disabled state and reason.
 The backend checks again on execution, so keep normal failure handling.
-Save follows the form rules below.
+Use `disabled` alone for a page-controlled in-flight or read-only state.
+It adds no tooltip. Always use `reason` for blocks by other records, even when
+`disabled` is also set. Save follows the form rules below.
 
 ## Confirming
 
@@ -43,7 +45,7 @@ Save follows the form rules below.
 |---|---|
 | A page (the default) | Required for creation above the four-field limit below and for edits of more than four fields. Use a page for a task that needs its own link or history entry. |
 | An in-panel form | Create a record without leaving the workbench when the user must fill in at most four fields. Exclude prefilled and optional fields from this count. |
-| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: assign roles, edit a note, assign an owner |
+| A dialog with a form | at most four fields, changes an existing record, and the person returns to exactly where they were: 指派角色, 改備註, 指派負責人 |
 | A drawer | Show secondary information read-only or offer one form for a secondary action within the same four-field limit as an in-panel form. |
 
 For in-panel forms and drawers (ADR 0033):

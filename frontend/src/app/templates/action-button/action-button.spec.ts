@@ -17,6 +17,7 @@ const reason = '這位客戶是物業的房東或聯絡人，不能刪除';
         text="刪除"
         size="small"
         [danger]="true"
+        [disabled]="disabled()"
         [reason]="message()"
         (activate)="remove()"
       />
@@ -25,6 +26,7 @@ const reason = '這位客戶是物業的房東或聯絡人，不能刪除';
   `,
 })
 class Host {
+  readonly disabled = signal(false);
   readonly message = signal<string | null>(reason);
   readonly remove = vi.fn();
 }
@@ -69,6 +71,30 @@ describe('ActionButton', () => {
     expect(host.remove).toHaveBeenCalledOnce();
   });
 
+  it('disables the native button without a tooltip or activation', async () => {
+    const { fixture, host, button, wrapper } = setup(null);
+    host.disabled.set(true);
+    await fixture.whenStable();
+    expect(wrapper()).toBeNull();
+    expect(button().disabled).toBe(true);
+    button().dispatchEvent(new MouseEvent('mouseenter'));
+    button().click();
+    await fixture.whenStable();
+    expect(tooltip()).toBeUndefined();
+    expect(host.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reason and tooltip when disabled is also true', async () => {
+    const { fixture, host, wrapper, button } = setup();
+    host.disabled.set(true);
+    await fixture.whenStable();
+    expect(button().disabled).toBe(true);
+    expect(description(wrapper())).toBe(reason);
+    wrapper().focus();
+    await fixture.whenStable();
+    expect(tooltip()).toBe(reason);
+  });
+
   it('exposes one named disabled button with its own description per action', () => {
     const { root, action, button, wrapper } = setup();
     expect(wrapper().getAttribute('aria-label')).toBe('刪除');
@@ -77,7 +103,7 @@ describe('ActionButton', () => {
     const other = root.querySelectorAll<HTMLElement>('[role="button"]')[1];
     expect(description(other)).toBe('仍有租約');
     expect(button().disabled).toBe(true);
-    expect(button().hasAttribute('inert')).toBe(true);
+    expect(button().hasAttribute('inert')).toBe(false);
     expect(button().getAttribute('aria-hidden')).toBe('true');
     expect(button().textContent?.trim()).toBe('刪除');
     expect(wrapper().tabIndex).toBe(0);
@@ -125,6 +151,21 @@ describe('ActionButton', () => {
     expect(tooltip()).toBeUndefined();
   });
 
+  it('stops Escape only while the tooltip is open', async () => {
+    const { fixture, root, wrapper } = setup();
+    const dialog = vi.fn();
+    root.addEventListener('keydown', dialog);
+    wrapper().focus();
+    await fixture.whenStable();
+    expect(tooltip()).toBe(reason);
+    expect(press(wrapper(), 'Escape').defaultPrevented).toBe(true);
+    await fixture.whenStable();
+    expect(tooltip()).toBeUndefined();
+    expect(dialog).not.toHaveBeenCalled();
+    expect(press(wrapper(), 'Escape').defaultPrevented).toBe(false);
+    expect(dialog).toHaveBeenCalledOnce();
+  });
+
   it('blocks click, Enter and Space without activating the action or its row', () => {
     const { host, action, wrapper, button } = setup();
     const row = vi.fn();
@@ -141,11 +182,12 @@ describe('ActionButton', () => {
   it('switches when a reason appears, changes or disappears while visible', async () => {
     const { fixture, host, wrapper, button } = setup('');
     expect(button().disabled).toBe(false);
+    button().focus();
+    expect(document.activeElement).toBe(button());
     host.message.set(reason);
     await fixture.whenStable();
     expect(button().disabled).toBe(true);
-    wrapper().focus();
-    await fixture.whenStable();
+    expect(document.activeElement).toBe(wrapper());
     expect(tooltip()).toBe(reason);
     host.message.set('仍有 <A> & B');
     await fixture.whenStable();
@@ -155,6 +197,7 @@ describe('ActionButton', () => {
     await fixture.whenStable();
     expect(tooltip()).toBeUndefined();
     expect(wrapper()).toBeNull();
+    expect(document.activeElement).toBe(button());
     button().click();
     expect(host.remove).toHaveBeenCalledOnce();
   });

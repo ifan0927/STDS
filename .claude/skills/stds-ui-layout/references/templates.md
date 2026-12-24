@@ -376,7 +376,7 @@ server errors reach the right rows. Keep the same body for a resend.
 ## Action button
 
 Import `ActionButton` from `templates/action-button/action-button`. The page looks
-up the action in the response. Render it enabled for `allowedActions` and pass
+up the action in the response. Render it without a reason for `allowedActions` and pass
 the matching `blockedActions` entry's `reason` for a blocked action. Hide it
 when absent from both lists. Never infer a reason from record fields.
 
@@ -384,14 +384,17 @@ when absent from both lists. Never infer a reason from record fields.
 <ng-container formActions>
   @if (canDelete() || blockedDelete()) {
     <app-action-button text="刪除" [danger]="true" [reason]="blockedDelete()?.reason"
-      (activate)="confirmDelete()" />
+      [disabled]="submission.saving()" (activate)="confirmDelete()" />
   }
 </ng-container>
 ```
 
 Use the same component inside `app-row-actions` with `size="small"`.
 Size defaults to `default` and danger to `false`. Bind the action to `activate`.
-With a reason, the template wraps a disabled button in a focusable element
+Use `disabled` (default `false`) only for in-flight or read-only states the page
+already controls. On its own it disables the native button without a tooltip.
+Always pass `reason` when other records block the action. It takes precedence
+over `disabled`. With a reason, the template wraps a disabled button in a focusable element
 and controls one tooltip for mouse and keyboard. See `feedback.md` for
 dismissal and the separate save rules.
 
