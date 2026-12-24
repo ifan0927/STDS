@@ -121,14 +121,23 @@ func decodeResult[Out any](saved []byte, out *Out) error {
 // errors for the normal Problem code, message and field mapping.
 type operationRefusal struct{ error }
 
-func (r operationRefusal) Unwrap() error { return r.error }
+func (r *operationRefusal) Unwrap() error { return r.error }
 
 // OperationRefused reports whether the operation itself refused after a
 // successful key lookup found no result. A transaction error (including
 // a rollback failure joined to the refusal) must not carry the signal.
 func OperationRefused(err error) bool {
-	_, ok := err.(operationRefusal)
+	_, ok := err.(*operationRefusal)
 	return ok
+}
+
+// A marker belongs only to the execution that created it. Only a direct
+// marker can affect the response, so leave all other wrappers intact.
+func withoutOperationRefusal(err error) error {
+	if refusal, ok := err.(*operationRefusal); ok {
+		return refusal.Unwrap()
+	}
+	return err
 }
 
 func isBusinessRefusal(err error) bool {

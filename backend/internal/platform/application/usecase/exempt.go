@@ -76,7 +76,7 @@ func (e Exempt[In, Out]) Execute(ctx context.Context, in In) (Out, error) {
 	}
 	out, err := e.run(ctx, Call{Actor: e.actor, Now: e.deps.clock().UTC()}, in)
 	if err != nil {
-		return zero, err
+		return zero, withoutOperationRefusal(err)
 	}
 	return out, nil
 }

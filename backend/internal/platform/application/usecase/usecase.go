@@ -253,6 +253,7 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 
 	call := Call{Actor: actor, Now: u.deps.clock().UTC()}
 	var out Out
+	var refusal *operationRefusal
 	err := u.deps.tx.InTx(ctx, func(ctx context.Context) error {
 		if once != nil {
 			saved, found, err := once.begin(ctx)
@@ -266,7 +267,8 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 		result, err := u.run(ctx, call, in)
 		if err != nil {
 			if once != nil && isBusinessRefusal(err) {
-				return operationRefusal{err}
+				refusal = &operationRefusal{withoutOperationRefusal(err)}
+				return refusal
 			}
 			return err
 		}
@@ -286,6 +288,10 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 		return decodeResult(saved, &out)
 	})
 	if err != nil {
+		// Only propagate the exact marker this execution created.
+		if err != refusal {
+			err = withoutOperationRefusal(err)
+		}
 		return zero, err
 	}
 	return out, nil
