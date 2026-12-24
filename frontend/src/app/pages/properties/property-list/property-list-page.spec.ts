@@ -119,6 +119,17 @@ describe('PropertyListPage', () => {
     expect(root.querySelector('app-list')).toBeNull();
   });
 
+  it('shows create on an empty list when /me grants leasing.property.create', async () => {
+    await open([list, 'leasing.property.create'], '/properties', [], {}, 0);
+    expect(root.querySelector('[pageActions]')?.textContent).toContain('新增物業');
+  });
+
+  it('ignores party and row grants when /me omits leasing.property.create', async () => {
+    const row = { ...firstPage[0], allowedActions: ['leasing.property.create'] };
+    await open([list, 'leasing.party.list', 'leasing.party.create'], '/properties', [row], {}, 1);
+    expect(root.textContent).not.toContain('新增物業');
+  });
+
   it('places properties before facilities and opens the granted form URLs', async () => {
     await open([list, 'leasing.facility.list', 'leasing.property.create']);
     const group = root.querySelector('nav a[href="/properties"]')?.closest('[nz-submenu]');
