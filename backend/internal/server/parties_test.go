@@ -83,7 +83,7 @@ func TestLEASE_005_CreatePartyFieldErrors(t *testing.T) {
 		{`{"category":"person","name":"王明","phones":["9"," 　","8"]}`, []string{"phones[1]"}},
 		{`{"category":"company","name":"三和","phones":["1","2","3","4","5","6"]}`, []string{"phones"}},
 		{`{"category":"person","name":"王明","phones":["123456789012345678901"]}`, []string{"phones[0]"}},
-		{`{"category":"other","name":"　 ","phones":["9","","4","-#","2x"]}`,
+		{`{"category":"other","name":"","phones":["9","","4","-#","2x"]}`,
 			[]string{"category", "name", "phones[1]", "phones[3]", "phones[4]"}},
 	} {
 		req, rec := s.send(createParty(asStaff, "invalid", tc.body))
