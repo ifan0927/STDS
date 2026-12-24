@@ -17,6 +17,7 @@ import { shotRoutes } from './shot-routes';
 //   /parties          leasing.party.list     /login      403
 //   /parties/new      leasing.party.create   /login      403
 //   /parties/:id/edit leasing.party.view     /login      403
+//   /properties       leasing.party.list     /login      403 (walkthrough)
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -101,6 +102,24 @@ export const routes: Routes = [
         title: `${pageNames.parties} | STDS`,
         loadComponent: () =>
           import('./pages/parties/party-list/party-list-page').then((m) => m.PartyListPage),
+        data: { forbidden: true },
+      },
+      {
+        path: 'properties',
+        title: `${pageNames.properties} | STDS`,
+        canMatch: [requireAction(partyList, 'tryNextRoute')],
+        loadComponent: () =>
+          import('./pages/properties/property-list/property-list-page').then(
+            (m) => m.PropertyListPage,
+          ),
+      },
+      {
+        path: 'properties',
+        title: `${pageNames.properties} | STDS`,
+        loadComponent: () =>
+          import('./pages/properties/property-list/property-list-page').then(
+            (m) => m.PropertyListPage,
+          ),
         data: { forbidden: true },
       },
       {
