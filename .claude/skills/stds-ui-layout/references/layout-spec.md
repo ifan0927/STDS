@@ -136,6 +136,12 @@ The selectable list on the left may be denser than a `small` table. Its template
 - Buttons: one row under the last field, left-aligned with the fields, `nz-flex nzGap="small"`; primary first (`儲存`), then the way back (`返回清單`) as a default button. While saving: `[nzLoading]` and disabled.
 - Read-only form (no permission to save): fields disabled, no primary button, the way back stays.
 
+### Repeatable rows
+
+- Keep the group label above the list. Leave 8px between rows and 8px between the field and its top-aligned, small bordered `移除` button on the right.
+- Show each error directly below its own field in `nzErrorTip`. The next row follows the error.
+- Left-align the default add button 8px below the last row. Place the limit 8px to its right. Keep both visible at zero rows and at the limit.
+
 ## Dialogs and messages
 
 See `feedback.md` for confirmation wording, form errors and how to choose a page, in-panel form, dialog or drawer. Sizes: a confirm is 416px wide and a form dialog 520px (ng-zorro); corners 8px and the dimming behind come from the theme.

@@ -1,9 +1,11 @@
 import { inject, InjectionToken } from '@angular/core';
-import { AbstractControl, ValidationErrors } from '@angular/forms';
+import { AbstractControl, FormArray, ValidationErrors } from '@angular/forms';
 import { z } from 'zod';
 
 import * as operations from '../api/generated/zod/index.zod';
 import * as models from '../api/generated/zod/stdsApi.schemas.zod';
+
+import { RowList } from './row-list';
 
 export const generatedSchemas = new InjectionToken<ReadonlySet<unknown>>('generated schemas', {
   factory: () => new Set([...Object.values(models), ...Object.values(operations)]),
@@ -99,7 +101,7 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
   schema: z.ZodObject<Shape>,
   controls: Record<keyof Shape, AbstractControl>,
   labels: Record<keyof Shape, string>,
-  focus: (name: keyof Shape) => void,
+  focus: (name: keyof Shape, index?: number) => void,
 ) {
   // A page can construct a structurally identical schema with different
   // limits. Only accept the very objects exported by the generator.
@@ -110,29 +112,46 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
 
   let saveBlocked = false;
 
-  function check(name: keyof Shape, checkMissing: boolean): ValidationErrors | null {
-    const control = controls[name];
-    if (control.disabled) {
-      return null;
-    }
-    const message = messageFor(schema.shape[name], labels[name], control.value, checkMissing);
-    return message ? { contract: message } : null;
-  }
+  const registered = new WeakSet<AbstractControl>();
 
-  for (const name of names) {
-    // After a blocked save, clearing a corrected field must bring back
-    // its missing message. New nonempty errors still wait for blur.
-    controls[name].addValidators((control) => {
-      if (control.hasError('contract') || (saveBlocked && isEmpty(control.value))) {
-        return check(name, saveBlocked);
+  function fields(name: keyof Shape) {
+    const parent = controls[name];
+    const field = schema.shape[name];
+    const list = parent instanceof FormArray;
+    const item =
+      list && field instanceof z.ZodArray && field.element instanceof z.ZodType
+        ? field.element
+        : field;
+    const rows: AbstractControl[] = list ? parent.controls : [parent];
+    return rows.map((control, i) => {
+      const index = list ? i : undefined;
+      function check(checkMissing: boolean): ValidationErrors | null {
+        if (control.disabled || (parent instanceof RowList && parent.skips(control.value))) {
+          return null;
+        }
+        const message = messageFor(item, labels[name], control.value, checkMissing);
+        return message ? { contract: message } : null;
       }
-      return null;
+
+      // Register new rows on their first blur or save. Indices can change,
+      // so a validator always reads its own control.
+      if (!registered.has(control)) {
+        registered.add(control);
+        control.addValidators(() => {
+          if (control.hasError('contract') || (saveBlocked && isEmpty(control.value))) {
+            return check(saveBlocked);
+          }
+          return null;
+        });
+      }
+      return { name, index, control, check };
     });
   }
 
-  function show(name: keyof Shape, checkMissing: boolean): boolean {
-    const control = controls[name];
-    const error = check(name, checkMissing);
+  type Field = ReturnType<typeof fields>[number];
+
+  function show({ control, check }: Field, checkMissing: boolean): boolean {
+    const error = check(checkMissing);
     if (error) {
       control.markAsTouched();
       control.setErrors({ ...control.errors, ...error });
@@ -140,12 +159,13 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
     return !!error;
   }
 
+  names.forEach(fields);
+
   return {
     // Clear the previous record's hints before form.reset runs validators.
     reset(): void {
       saveBlocked = false;
-      for (const name of names) {
-        const control = controls[name];
+      for (const { control } of names.flatMap(fields)) {
         if (control.hasError('contract')) {
           const errors = { ...control.errors };
           delete errors['contract'];
@@ -153,14 +173,18 @@ export function contractChecks<Shape extends Record<string, z.ZodType>>(
         }
       }
     },
-    blur(name: keyof Shape): void {
-      show(name, false);
+    blur(name: keyof Shape, index?: number): void {
+      const field = fields(name).find((entry) => entry.index === index);
+      if (field) {
+        show(field, false);
+      }
     },
     save(send: () => void): void {
-      const invalid = names.filter((name) => show(name, true));
+      const invalid = names.flatMap(fields).filter((field) => show(field, true));
       saveBlocked = invalid.length > 0;
       if (saveBlocked) {
-        focus(invalid[0]);
+        const { name, index } = invalid[0];
+        focus(name, index);
         return;
       }
       send();
