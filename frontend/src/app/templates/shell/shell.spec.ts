@@ -209,7 +209,9 @@ describe('Shell', () => {
     const others = menu.map((e) => e.action).filter((action) => action !== entry.action);
     const shell = await render({ ...amy, allowedActions: others });
     expect(shell.querySelector(`nav a[href="${entry.path}"]`)).toBeNull();
-    expect(shell.textContent).not.toContain(entry.label);
+    // Whole link texts: 物業工作台 contains 物業.
+    const links = Array.from(shell.querySelectorAll('nav a'), (a) => a.textContent.trim());
+    expect(links).not.toContain(entry.label);
   });
 });
 
