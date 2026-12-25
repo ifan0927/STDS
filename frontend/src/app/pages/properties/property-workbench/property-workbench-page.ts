@@ -7,8 +7,16 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import { LeasingService } from '../../../api/generated/client';
-import type { PropertyListItem } from '../../../api/generated/client/model';
-import { listPropertiesQueryPageSizeMax } from '../../../api/generated/zod/leasing/leasing.zod';
+import type {
+  PropertyListItem,
+  RoomListItem,
+  RoomStatus,
+  RoomType,
+} from '../../../api/generated/client/model';
+import {
+  listPropertiesQueryPageSizeMax,
+  listRoomsQueryPageSizeMax,
+} from '../../../api/generated/zod/leasing/leasing.zod';
 import { formatArea, missing } from '../../../core/format';
 import { oneOf, UrlValue } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
@@ -22,7 +30,6 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
 import { SelectableItem, SelectableList } from '../../../templates/selectable-list/selectable-list';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
-import { Room, RoomStatus, RoomType, roomPageSizeMax, RoomWalkthrough } from './rooms.walkthrough';
 
 const roomTypes: Record<RoomType, string> = {
   suite: '套房',
@@ -47,13 +54,13 @@ function propertyOption({ id, displayName, status }: PropertyListItem) {
   return { value: id, label: status === 'ended' ? `${displayName}（已結束代管）` : displayName };
 }
 
-function roomItem({ id, number, status }: Room): SelectableItem {
+function roomItem({ id, number, status }: RoomListItem): SelectableItem {
   return status === 'inactive'
     ? { id, text: number, status: { text: roomStatuses.inactive.label, color: 'default' } }
     : { id, text: number };
 }
 
-function roomTitle({ propertyDisplayName, number }: Room) {
+function roomTitle({ propertyDisplayName, number }: RoomListItem) {
   return `${propertyDisplayName} ${number}`;
 }
 
@@ -99,7 +106,6 @@ export class PropertyWorkbenchPage {
   protected readonly missing = missing;
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
   private readonly api = inject(LeasingService);
-  private readonly walkthrough = inject(RoomWalkthrough);
   private readonly router = inject(Router);
 
   protected readonly properties = rxResource({
@@ -123,7 +129,7 @@ export class PropertyWorkbenchPage {
     params: () => this.propertyId() ?? undefined,
     stream: ({ params: propertyId }) =>
       loadAllPages((page) =>
-        this.walkthrough.listRooms({ propertyId, page, pageSize: roomPageSizeMax }),
+        this.api.listRooms({ propertyId, page, pageSize: listRoomsQueryPageSizeMax }),
       ),
   });
   private readonly roomList = computed(() => (this.rooms.hasValue() ? this.rooms.value() : []));

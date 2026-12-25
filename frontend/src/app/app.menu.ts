@@ -31,7 +31,7 @@ export const menu: readonly MenuEntry[] = [
     path: '/workbench',
     label: pageNames.workbench,
     group: 'leasing',
-    action: 'leasing.property.list',
+    action: 'leasing.room.list',
   },
   {
     path: '/properties',
