@@ -304,6 +304,18 @@ describe('PropertyListPage', () => {
     );
   });
 
+  it.each([true, false])('links names to the workbench only with room access (%s)', async (can) => {
+    await open(can ? [list, 'leasing.room.list'] : [list]);
+    const cells = Array.from(root.querySelectorAll<HTMLElement>('tbody td:first-child'));
+    const links = cells.map((cell) => cell.querySelector('a')?.getAttribute('href') ?? null);
+    expect(links).toEqual(firstPage.map(({ id }) => (can ? `/workbench?property=${id}` : null)));
+    expect(root.querySelectorAll('tbody a')).toHaveLength(can ? 20 : 0);
+    // The longest name is still cut by the cell and complete in its title.
+    expect(cells[0].hasAttribute('nzEllipsis')).toBe(true);
+    expect(cells[0].title).toHaveLength(50);
+    expect(cells[0].textContent.trim()).toBe(cells[0].title);
+  });
+
   it('shows the empty list message without a filter', async () => {
     await open([list], '/properties', [], {}, 0);
     expect(root.textContent).toContain('尚無物業');

@@ -3,7 +3,10 @@ import { adminMe, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
-const me = { ...adminMe, allowedActions: [...adminMe.allowedActions, 'leasing.property.list'] };
+const me = {
+  ...adminMe,
+  allowedActions: [...adminMe.allowedActions, 'leasing.property.list', 'leasing.room.list'],
+};
 const editable: PropertyList = {
   items: properties.slice(0, 20),
   page: 1,
