@@ -1,13 +1,10 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { NzTableModule } from 'ng-zorro-antd/table';
+import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import type { PropertyFacility } from '../../../api/generated/client/model';
 import { formatMoney, missing } from '../../../core/format';
 import { errorState, ViewState } from '../../../core/view-state';
-import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
-import { ListTable } from '../../../templates/list/list-table';
-import { PanelTable } from '../../../templates/panel-table/panel-table';
 import { RentCycle, RoomDetail, RoomWalkthrough } from './rooms.walkthrough';
 
 const cycles: Record<RentCycle, string> = {
@@ -20,7 +17,7 @@ const inactiveFacility = '（已停用）';
 const separator = '、';
 
 /** What the page imports to show the room's rents. */
-export const roomDetailImports = [NzTableModule, ListColumn, ListColumns, ListTable, PanelTable];
+export const roomDetailImports = [NzTypographyModule];
 
 /** Half months as months: 23 is `11.5`, 12 is `6`. */
 function months(halves: number): string {

@@ -74,7 +74,13 @@ const fourWays = [
 ];
 const monthlyOnly = [rent('monthly', 12800, 2, 12800)];
 const halfYearOrMonth = [rent('semiannual', 6850, 11, 37675), rent('monthly', 7200, 2, 7200)];
-const yearOrQuarter = [rent('annual', 38500, 24, 462000), rent('quarterly', 39800, 6, 119400)];
+// Five-digit monthly rents, the widest amounts a cell shows.
+const fiveDigits = [
+  rent('annual', 38500, 23, 442750),
+  rent('semiannual', 39200, 12, 235200),
+  rent('quarterly', 39500, 6, 118500),
+  rent('monthly', 39800, 2, 39800),
+];
 const parkingRents = [rent('quarterly', 2750, 6, 16500), rent('monthly', 3000, 2, 3000)];
 
 const facility = (n: number, name: string, status: 'active' | 'inactive' = 'active') => ({
@@ -114,8 +120,7 @@ const fifty: Sample[] = Array.from({ length: 50 }, (_, i) => {
   const floor = Math.floor(i / 10) + 1;
   const number = `${floor}${String((i % 10) + 1).padStart(2, '0')}`;
   const type: RoomType = i >= 48 ? 'apartment' : i % 7 === 3 ? 'shared' : 'suite';
-  const rents =
-    type === 'apartment' ? yearOrQuarter : [fourWays, monthlyOnly, halfYearOrMonth][i % 3];
+  const rents = type === 'apartment' ? fiveDigits : [fourWays, monthlyOnly, halfYearOrMonth][i % 3];
   const facilities = type === 'shared' ? [aircon, desk] : suite;
   const note = i % 5 === 0 ? '靠電梯，窗戶朝東。' : '';
   const extra = i === 13 || i === 26 ? inactive : { rents, facilities, note };
@@ -136,7 +141,7 @@ const mixed: Sample[] = [
   ['2F-2', 'suite', '2 樓', 825, byLift],
   ['2F-10', 'shared', '2 樓', 450, inactive],
   ['99', 'apartment', '9 樓', 2860, twoLines],
-  ['101', 'house', '1 樓', 4512, { rents: yearOrQuarter, facilities: [aircon, heater], note: '' }],
+  ['101', 'house', '1 樓', 4512, { rents: fiveDigits, facilities: [aircon, heater], note: '' }],
   ['A2', 'suite', '3 樓', 700, { rents: monthlyOnly, facilities: [aircon, desk], note: '' }],
   ['A10', 'suite', '3 樓', 1050, { rents: fourWays, facilities: [desk, cable], note: '' }],
   ['B1景觀露台套房含獨立儲藏室及洗衣工作間', 'suite', '頂樓加蓋', 1838, longest],

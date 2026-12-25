@@ -101,7 +101,17 @@ const extras: Record<string, Extra> = {
     facilities: [...suite, facility(6, '第四台', 'inactive')],
     note: '靠電梯，窗戶朝東。\n陽台不得加裝鐵窗。',
   },
-  '101': { rents: [rent('annual', 38500, 24, 462000)], facilities: suite.slice(0, 2), note: '' },
+  // Five-digit monthly rents, the widest amounts a cell shows.
+  '101': {
+    rents: [
+      rent('annual', 38500, 23, 442750),
+      rent('semiannual', 39200, 12, 235200),
+      rent('quarterly', 39500, 6, 118500),
+      rent('monthly', 39800, 2, 39800),
+    ],
+    facilities: suite.slice(0, 2),
+    note: '',
+  },
   A2: { rents: [rent('monthly', 12800, 2, 12800)], facilities: suite.slice(0, 1), note: '' },
   '505': { rents: fourWays.slice(1), facilities: suite, note: '靠電梯，窗戶朝東。' },
   B1景觀露台套房含獨立儲藏室及洗衣工作間: { rents: fourWays, facilities: suite, note: longNote },
@@ -142,8 +152,10 @@ const cases: readonly [string, string, ApiReply, ApiReply, string, ApiReply?][] 
   ['room-not-found', at(mixed, 99), ok, rooms(mixed, mixedSamples), 'text=找不到此房間'],
   ['property-not-found', at('not-an-id'), ok, rooms(mixed, []), 'text=找不到此物業'],
   ['forbidden', at(mixed), ok, ok, '.ant-result-403'],
-  ['rents', at(mixed, 0), ok, mixedRooms, 'td:has-text("$92,000")'],
-  ['one-rent', at(mixed, 4), ok, mixedRooms, 'td:has-text("$12,800")'],
+  ['rents', at(mixed, 0), ok, mixedRooms, 'strong:has-text("$92,000")'],
+  ['one-rent', at(mixed, 4), ok, mixedRooms, 'strong:has-text("$12,800")'],
+  ['five-digits', at(mixed, 3), ok, mixedRooms, 'strong:has-text("$442,750")'],
+  ['no-rents', at(mixed, 1), ok, mixedRooms, 'text=尚無繳法'],
   ['long-note', at(mixed, 6), ok, mixedRooms, '.ant-descriptions'],
   ['loading-room', at(mixed, 0), ok, mixedRooms, '.ant-spin-spinning', 'pending'],
   ['room-error', at(mixed, 0), ok, mixedRooms, '.ant-alert-error', internal],
@@ -193,6 +205,18 @@ for (const width of [1280, 1440, 1920]) {
         expect(layout.selectedInList).toBe(true);
         expect(layout.listScrolled).toBe(true);
       }
+      if (state === 'five-digits') {
+        // Neither line of a way to pay wraps: each is a single line box.
+        const lines = await page.evaluate(() =>
+          Array.from(
+            document.querySelectorAll(
+              'nz-descriptions:nth-of-type(2) .ant-descriptions-item-content :is(strong, span)',
+            ),
+            (line) => line.getClientRects().length,
+          ),
+        );
+        expect(lines).toEqual(Array(8).fill(1));
+      }
       await shot(`property-workbench-${state}-${width}`);
       if (state === 'long-note') {
         await shot(`property-workbench-${state}-full-${width}`, { fullPage: true });
@@ -212,7 +236,7 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
     ...details(mixedRooms),
   });
   await page.goto(at(mixed, 3));
-  await expect(page.locator('.ant-descriptions')).toBeVisible();
+  await expect(page.locator('.ant-descriptions').first()).toBeVisible();
   await shot('property-workbench-room-1000');
 });
 
@@ -228,7 +252,7 @@ for (const width of [1280, 1440, 1920]) {
       const replies = { ...loggedIn, 'GET /api/v1/me': { json: me }, 'GET /api/v1/properties': ok };
       api({ ...replies, 'GET /api/v1/rooms': reply(everyRoom), ...details(reply(everyRoom)) });
       await page.goto(`/workbench?room=${room(properties.indexOf(mixed), 0)}`);
-      await expect(page.locator('.ant-descriptions')).toBeVisible();
+      await expect(page.locator('.ant-descriptions').first()).toBeVisible();
       api({ ...replies, 'GET /api/v1/rooms': reply(found), ...details(reply(everyRoom)) });
       await page.getByPlaceholder('房號').fill(text);
       await expect(page.locator('[role=option]')).toHaveCount(found.length);

@@ -51,10 +51,10 @@
                 <nz-descriptions-item nzTitle="坪數">
                   {{ formatArea(detail.areaHundredths) }}
                 </nz-descriptions-item>
-                <nz-descriptions-item nzTitle="設備" [nzSpan]="4">
+                <nz-descriptions-item nzTitle="設備" [nzSpan]="2">
                   {{ details.facilityText(detail.facilities) }}
                 </nz-descriptions-item>
-                <nz-descriptions-item nzTitle="備註" [nzSpan]="4">
+                <nz-descriptions-item nzTitle="備註" [nzSpan]="2">
                   @for (line of details.noteLines(detail.note); track $index) {
                     @if (!$first) {
                       <br />
@@ -63,33 +63,23 @@
                   }
                 </nz-descriptions-item>
               </nz-descriptions>
-              <app-panel-table
-                [rows]="detail.rents"
-                [loading]="false"
-                [error]="undefined"
-                emptyText="尚無繳法"
-              >
-                <ng-container *appListTable>
-                  <thead>
-                    <tr appListColumns>
-                      <th appColumn="category">繳法</th>
-                      <th appColumn="amount" nzAlign="right">月租金</th>
-                      <th appColumn="number" nzAlign="right">計費月數</th>
-                      <th appColumn="amount" nzAlign="right">每期應繳</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (rent of detail.rents; track rent.cycle) {
-                      <tr>
-                        <td>{{ details.cycles[rent.cycle] }}</td>
-                        <td nzAlign="right">{{ details.money(rent.monthlyRent) }}</td>
-                        <td nzAlign="right">{{ details.months(rent.billingHalfMonths) }}</td>
-                        <td nzAlign="right">{{ details.money(rent.amountDue) }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </ng-container>
-              </app-panel-table>
+              <nz-descriptions nzTitle="每期應繳（月租金 × 計費月數）" [nzColumn]="4">
+                @for (rent of detail.rents; track rent.cycle) {
+                  <nz-descriptions-item [nzTitle]="details.cycles[rent.cycle]">
+                    <!-- One element, so the two lines stack instead of sitting side by side. -->
+                    <div>
+                      <strong>{{ details.money(rent.amountDue) }}</strong>
+                      <br />
+                      <span nz-typography nzType="secondary">
+                        {{ details.money(rent.monthlyRent) }} ×
+                        {{ details.months(rent.billingHalfMonths) }}
+                      </span>
+                    </div>
+                  </nz-descriptions-item>
+                } @empty {
+                  <nz-descriptions-item nzTitle="繳法">尚無繳法</nz-descriptions-item>
+                }
+              </nz-descriptions>
             } @else {
               <app-view-state [state]="details.state()" />
             }

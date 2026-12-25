@@ -210,9 +210,11 @@ describe('PropertyWorkbenchPage', () => {
     Array.from(root.querySelectorAll('app-selectable-list [role=option]'), (o) =>
       Array.from(o.children, (part) => part.textContent.trim()).join(' '),
     );
+  // The room's details; its ways to pay are the second block (cycles below).
   const details = () =>
-    Array.from(root.querySelectorAll('.ant-descriptions-item'), (item) =>
-      item.textContent.trim().replace(/\s+/g, ' '),
+    Array.from(
+      root.querySelectorAll('nz-descriptions:first-of-type .ant-descriptions-item'),
+      (item) => item.textContent.trim().replace(/\s+/g, ' '),
     );
   const at = (p: PropertyListItem, r?: RoomListItem) =>
     `/workbench?property=${p.id}` + (r ? `&room=${r.id}` : '');
@@ -680,9 +682,14 @@ describe('PropertyWorkbenchPage', () => {
     expect(root.querySelector('app-selectable-list')).toBeNull();
     expect(roomRequests).toEqual([]);
   });
-  const rentRows = () =>
-    Array.from(root.querySelectorAll('app-panel-table tbody tr:not(.ant-table-placeholder)'), (r) =>
-      Array.from(r.children, (cell) => cell.textContent.trim()),
+  const cycles = () =>
+    Array.from(
+      root.querySelectorAll('nz-descriptions:nth-of-type(2) .ant-descriptions-item'),
+      (i) => i.textContent.trim().replace(/\s+/g, ' '),
+    );
+  const colSpans = (block: number) =>
+    Array.from(root.querySelectorAll(`nz-descriptions:nth-of-type(${block}) tr`), (row) =>
+      Array.from(row.querySelectorAll('td'), (cell) => cell.colSpan),
     );
   const failure = (status: number, title: string, code: string) =>
     new HttpErrorResponse({
@@ -711,28 +718,33 @@ describe('PropertyWorkbenchPage', () => {
     return answers;
   }
 
-  it('shows every way to pay in the order given, in months and with amounts on the right', async () => {
+  it('shows every way to pay in the order given: the amount due over rent × months', async () => {
     await open(at(hill, a2));
     expect(detailRequests).toEqual([a2.id]);
-    expect(rentRows()).toEqual([
-      ['年繳', '$8,000', '11.5', '$92,000'],
-      ['半年繳', '$8,200', '6', '$49,200'],
-      ['季繳', '$8,300', '3', '$24,900'],
-      ['月繳', '$8,500', '1', '$8,500'],
+    const title = root.querySelector('nz-descriptions:nth-of-type(2) .ant-descriptions-title');
+    expect(title?.textContent.trim()).toBe('每期應繳（月租金 × 計費月數）');
+    expect(cycles()).toEqual([
+      '年繳 $92,000 $8,000 × 11.5',
+      '半年繳 $49,200 $8,200 × 6',
+      '季繳 $24,900 $8,300 × 3',
+      '月繳 $8,500 $8,500 × 1',
     ]);
-    const headers = Array.from(root.querySelectorAll<HTMLElement>('app-panel-table th'));
-    expect(headers.map((th) => th.textContent.trim())).toEqual([
-      '繳法',
-      '月租金',
-      '計費月數',
-      '每期應繳',
+    const contents = root.querySelectorAll(
+      'nz-descriptions:nth-of-type(2) .ant-descriptions-item-content',
+    );
+    for (const content of Array.from(contents)) {
+      const amount = content.querySelector('strong')!;
+      const formula = content.querySelector('.ant-typography-secondary')!;
+      // Both lines in one element, so they stack instead of sitting side by side.
+      expect(amount.parentElement).toBe(formula.parentElement);
+      expect(amount.parentElement!.parentElement).toBe(content);
+    }
+    // Four cells a row in both blocks, so the ways to pay line up under the details.
+    expect(colSpans(1)).toEqual([
+      [1, 1, 1, 1],
+      [2, 2],
     ]);
-    expect(headers.map((th) => th.style.width)).toEqual(['96px', '120px', '96px', '']);
-    const cells = root.querySelectorAll<HTMLElement>('app-panel-table tbody tr:first-child td');
-    expect([...headers, ...cells].map((cell) => cell.style.textAlign)).toEqual([
-      ...['', 'right', 'right', 'right'],
-      ...['', 'right', 'right', 'right'],
-    ]);
+    expect(colSpans(2)).toEqual([[1, 1, 1, 1]]);
   });
 
   it('lists facilities in the given order, marks inactive ones and keeps the note on its lines', async () => {
@@ -749,10 +761,9 @@ describe('PropertyWorkbenchPage', () => {
 
   it('shows 尚無繳法 for a room without rents and a single way to pay on its own', async () => {
     await open(at(hill, space));
-    expect(rentRows()).toEqual([]);
-    expect(root.querySelector('app-panel-table')?.textContent).toContain('尚無繳法');
+    expect(cycles()).toEqual(['繳法 尚無繳法']);
     await pickRoom('A10');
-    expect(rentRows()).toEqual([['月繳', '$12,800', '1', '$12,800']]);
+    expect(cycles()).toEqual(['月繳 $12,800 $12,800 × 1']);
   });
 
   it('shows 找不到此房間 for a room that is gone and keeps the list usable', async () => {
@@ -763,9 +774,9 @@ describe('PropertyWorkbenchPage', () => {
     await open(at(hill, a10));
     expect(right()).toContain('山景大樓 A10');
     expect(right()).toContain('找不到此房間');
-    expect(rentRows()).toEqual([]);
+    expect(cycles()).toEqual([]);
     await pickRoom('A2');
-    expect(rentRows()).toHaveLength(4);
+    expect(cycles()).toHaveLength(4);
   });
 
   it('keeps the list usable while the room loads and after it failed', async () => {
@@ -779,10 +790,10 @@ describe('PropertyWorkbenchPage', () => {
     answers.get(a10.id)!.error(failure(500, '無法載入房間資料。', 'internal'));
     await stable();
     expect(right()).toContain('無法載入房間資料。');
-    expect(rentRows()).toEqual([]);
+    expect(cycles()).toEqual([]);
     detailReply = undefined;
     await pickRoom('A2');
-    expect(rentRows()).toHaveLength(4);
+    expect(cycles()).toHaveLength(4);
   });
 
   it('shows only the room clicked last, never the rents of another', async () => {
@@ -796,22 +807,22 @@ describe('PropertyWorkbenchPage', () => {
     answers.get(a2.id)!.next(answer(a2));
     await stable();
     expect(right()).toContain('山景大樓 A10');
-    expect(rentRows()).toEqual([['月繳', '$12,800', '1', '$12,800']]);
+    expect(cycles()).toEqual(['月繳 $12,800 $12,800 × 1']);
     await select('A2', a2);
     expect(right()).toContain('山景大樓 A2');
     expect(right()).toContain('載入中');
-    expect(rentRows()).toEqual([]);
+    expect(cycles()).toEqual([]);
     answers.get(a2.id)!.next(answer(a2));
     answers.get(a2.id)!.complete();
     await stable();
-    expect(rentRows()).toHaveLength(4);
+    expect(cycles()).toHaveLength(4);
   });
 
   it('shows the chosen room when a search leaves it out, and again after reloading', async () => {
     await open(at(hill, a2));
     await type('車位');
     expect(options()).toEqual(['車位2']);
-    expect(rentRows()).toHaveLength(4);
+    expect(cycles()).toHaveLength(4);
     await harness.navigateByUrl('/properties');
     detailRequests = [];
     const reopened = harness.navigateByUrl(at(hill, a2));
@@ -820,6 +831,6 @@ describe('PropertyWorkbenchPage', () => {
     await stable();
     expect(detailRequests).toEqual([a2.id]);
     expect(right()).toContain('山景大樓 A2');
-    expect(rentRows()).toHaveLength(4);
+    expect(cycles()).toHaveLength(4);
   });
 });
