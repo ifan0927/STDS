@@ -56,9 +56,10 @@ func TestLEASE_013_ConcurrentPropertyEnds(t *testing.T) {
 
 func TestLEASE_013_UpdateWaitsForPropertyEnd(t *testing.T) {
 	rec, stored := concurrentWithPropertyEnd(t, true)
+	stored = propertyWithDelete(stored)
 	var got apigen.Property
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Name != "公園大樓" ||
-		got.Address != "二號" || got.Status != "ended" || !slices.Equal(got.AllowedActions, []string{"leasing.property.update", "leasing.property.restore"}) ||
+		got.Address != "二號" || got.Status != "ended" || !slices.Equal(got.AllowedActions, []string{"leasing.property.update", "leasing.property.restore", "leasing.property.delete"}) ||
 		!reflect.DeepEqual(got, stored) {
 		t.Errorf("update = %d %s, want both changes in response and storage, stored = %+v", rec.Code, rec.Body, stored)
 	}

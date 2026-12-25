@@ -8,6 +8,7 @@ const party: Party = {
   category: 'person',
   phones: ['0912-345-678', '02-2345-6789'],
   allowedActions: ['leasing.party.update', 'leasing.party.delete'],
+  blockedActions: [],
 };
 const path = '/api/v1/parties/' + party.id;
 const editPath = '/parties/' + party.id + '/edit';

@@ -14,6 +14,7 @@ function party(
     category,
     phones,
     allowedActions: [],
+    blockedActions: [],
   };
 }
 

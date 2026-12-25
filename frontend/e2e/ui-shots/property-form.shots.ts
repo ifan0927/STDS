@@ -15,6 +15,7 @@ function party(
     phones,
     category,
     allowedActions: [],
+    blockedActions: [],
   };
 }
 const parties = [
@@ -187,6 +188,7 @@ test('open from a filtered list, clear a contact, correct the name and return', 
     facilityNote: '',
     facilities: [],
     allowedActions: [],
+    blockedActions: [],
     status: 'managed',
   };
   api({ ...list, 'POST /api/v1/properties': { status: 201, json: created } });

@@ -181,6 +181,14 @@ export const PropertyFacility = zod.object({
 export type PropertyFacility = zod.input<typeof PropertyFacility>;
 export type PropertyFacilityOutput = zod.output<typeof PropertyFacility>;
 
+export const BlockedAction = zod.object({
+  action: zod.string().describe('操作名稱'),
+  reason: zod.string().describe('與執行操作時的拒絕訊息相同'),
+});
+
+export type BlockedAction = zod.input<typeof BlockedAction>;
+export type BlockedActionOutput = zod.output<typeof BlockedAction>;
+
 export const propertyNameMin = 1;
 export const propertyNameMax = 50;
 
@@ -208,7 +216,12 @@ export const Property = zod.object({
   facilityNote: PropertyNote,
   note: PropertyNote,
   status: PropertyStatus,
-  allowedActions: zod.array(zod.string()),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
 });
 
 export type Property = zod.input<typeof Property>;
@@ -237,7 +250,12 @@ export const PropertyListItem = zod.object({
     .min(propertyListItemLandlordNameMin)
     .max(propertyListItemLandlordNameMax),
   status: PropertyStatus,
-  allowedActions: zod.array(zod.string()),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
 });
 
 export type PropertyListItem = zod.input<typeof PropertyListItem>;
@@ -302,7 +320,12 @@ export const Party = zod.object({
     .array(zod.string().max(partyPhonesItemMax).regex(partyPhonesItemRegExp))
     .max(partyPhonesMax)
     .describe('依輸入順序排列的全部電話'),
-  allowedActions: zod.array(zod.string()),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
 });
 
 export type Party = zod.input<typeof Party>;

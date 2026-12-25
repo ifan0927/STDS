@@ -29,6 +29,7 @@ const property: Property = {
   contact: { id: contactId, name: '林怡君', category: 'person', phones: ['0912-345678'] },
   status: 'managed',
   allowedActions: ['leasing.property.update'],
+  blockedActions: [],
 };
 
 describe('editing a property', () => {

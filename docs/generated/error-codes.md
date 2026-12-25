@@ -10,6 +10,7 @@
 | `leasing.facility_name_too_long` | 輸入不符規則 | 設施名稱最多 20 個字 |
 | `leasing.facility_not_found` | 找不到 | 找不到設施項目 |
 | `leasing.facility_state` | 目前狀態不允許 | 設施項目目前的狀態不允許此操作 |
+| `leasing.party_in_use` | 目前狀態不允許 | 這位客戶是物業的房東或聯絡人，不能刪除 |
 | `leasing.party_name_invalid` | 輸入不符規則 | 客戶名稱含有無法使用的字元 |
 | `leasing.party_name_required` | 輸入不符規則 | 請輸入客戶名稱 |
 | `leasing.party_name_too_long` | 輸入不符規則 | 客戶名稱最多 50 個字 |

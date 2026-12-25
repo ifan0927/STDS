@@ -151,7 +151,7 @@ func TestLEASE_008_ConcurrentPropertyUpdatesLockThenRead(t *testing.T) {
 	s := facilityServer(t, pool, pool)
 	_, rec = s.send(viewProperty(asStaff, id))
 	var stored apigen.Property
-	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &stored) != nil || !reflect.DeepEqual(stored, last) {
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &stored) != nil || !reflect.DeepEqual(propertyWithDelete(stored), last) {
 		t.Errorf("stored = %d %s, want entire second update %+v", rec.Code, rec.Body, last)
 	}
 	trace.check(t)

@@ -254,6 +254,7 @@ describe('PropertyFormPage', () => {
         category: 'person',
         phones: ['0933-456-789'],
         allowedActions: [],
+        blockedActions: [],
       };
       search('林怡君').flush({ ...empty, items: [party], total: 1 });
       harness.detectChanges();

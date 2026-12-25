@@ -109,5 +109,9 @@ func toParty(row application.Party) (apigen.Party, error) {
 	item.Category = apigen.PartyCategory(row.Category)
 	item.Phones = row.Phones
 	item.AllowedActions = row.AllowedActions
+	item.BlockedActions = make([]apigen.BlockedAction, len(row.BlockedActions))
+	for i, blocked := range row.BlockedActions {
+		item.BlockedActions[i] = apigen.BlockedAction{Action: blocked.Action, Reason: blocked.Reason}
+	}
 	return item, nil
 }

@@ -29,7 +29,14 @@ function party(
   phones: string[],
   category: Party['category'] = 'person',
 ): Party {
-  return { id: String(id), name, category, phones, allowedActions: ['leasing.party.update'] };
+  return {
+    id: String(id),
+    name,
+    category,
+    phones,
+    allowedActions: ['leasing.party.update'],
+    blockedActions: [],
+  };
 }
 const companies = [
   party(

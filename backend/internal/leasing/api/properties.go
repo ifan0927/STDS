@@ -40,6 +40,7 @@ func (h LeasingHandlers) ListProperties(ctx context.Context, req apigen.ListProp
 		item.LandlordName = row.LandlordName
 		item.Status = apigen.PropertyStatus(row.Status)
 		item.AllowedActions = row.AllowedActions
+		item.BlockedActions = []apigen.BlockedAction{}
 	}
 	return out, nil
 }
@@ -94,6 +95,17 @@ func (h LeasingHandlers) UpdateProperty(ctx context.Context, req apigen.UpdatePr
 	return apigen.UpdateProperty200JSONResponse(item), nil
 }
 
+func (h LeasingHandlers) DeleteProperty(ctx context.Context, req apigen.DeletePropertyRequestObject) (apigen.DeletePropertyResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := h.App.DeleteProperty.Execute(ctx, actor, req.Id.String()); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteProperty204Response{}, nil
+}
+
 func (h LeasingHandlers) EndProperty(ctx context.Context, req apigen.EndPropertyRequestObject) (apigen.EndPropertyResponseObject, error) {
 	item, err := changePropertyStatus(ctx, h.App.EndProperty, req.Id.String())
 	return apigen.EndProperty200JSONResponse{ChangedPropertyJSONResponse: item}, err
@@ -138,6 +150,7 @@ func toProperty(row application.Property) (apigen.Property, error) {
 		Name: row.Name, DisplayName: row.DisplayName, Address: row.Address,
 		ShortName: row.ShortName, FacilityNote: row.FacilityNote, Note: row.Note,
 		Status: apigen.PropertyStatus(row.Status), AllowedActions: row.AllowedActions,
+		BlockedActions: []apigen.BlockedAction{},
 	}
 	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
 		return out, fmt.Errorf("api: invalid property ID: %w", err)

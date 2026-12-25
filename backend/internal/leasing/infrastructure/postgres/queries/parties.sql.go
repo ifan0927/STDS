@@ -90,6 +90,8 @@ func (q *Queries) DeletePartyPhones(ctx context.Context, partyID string) error {
 
 const listParties = `-- name: ListParties :many
 SELECT p.id, p.category, p.name,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -118,6 +120,7 @@ type ListPartiesRow struct {
 	ID       string
 	Category string
 	Name     string
+	InUse    bool
 	Phones   []string
 }
 
@@ -140,6 +143,7 @@ func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]Lis
 			&i.ID,
 			&i.Category,
 			&i.Name,
+			&i.InUse,
 			&i.Phones,
 		); err != nil {
 			return nil, err
@@ -189,22 +193,10 @@ func (q *Queries) LockPropertyParties(ctx context.Context, ids []string) ([]stri
 	return items, nil
 }
 
-const partyAssigned = `-- name: PartyAssigned :one
-SELECT EXISTS (
-    SELECT 1 FROM leasing_property
-    WHERE landlord_id = $1 OR contact_id = $1
-)
-`
-
-func (q *Queries) PartyAssigned(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRow(ctx, partyAssigned, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const partyByID = `-- name: PartyByID :one
 SELECT p.id, p.category, p.name,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -215,6 +207,7 @@ type PartyByIDRow struct {
 	ID       string
 	Category string
 	Name     string
+	InUse    bool
 	Phones   []string
 }
 
@@ -225,6 +218,7 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 		&i.ID,
 		&i.Category,
 		&i.Name,
+		&i.InUse,
 		&i.Phones,
 	)
 	return i, err

@@ -54,6 +54,7 @@ type PropertyStore interface {
 	LockPropertyByID(context.Context, string) (Property, error)
 	LockPropertyFacilities(context.Context, []string) ([]Facility, error)
 	UpdateProperty(context.Context, Property) error
+	DeleteProperty(context.Context, string) error
 	UpdatePropertyStatus(context.Context, string, domain.PropertyStatus) error
 	InsertProperty(context.Context, NewProperty) (string, error)
 	ListProperties(context.Context, PropertyFilter) (PropertyPage, error)
@@ -79,6 +80,9 @@ func propertyActions(actor usecase.Actor, status domain.PropertyStatus) []string
 		if status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
 			actions = append(actions, string(action))
 		}
+	}
+	if usecase.Allowed(actor, usecase.ActionPropertyDelete) {
+		actions = append(actions, string(usecase.ActionPropertyDelete))
 	}
 	return actions
 }
@@ -135,6 +139,10 @@ func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in Pr
 		return Property{}, err
 	}
 	return describeProperty(c.Actor, item), nil
+}
+
+func (p propertyCases) deleteProperty(ctx context.Context, _ usecase.Call, id string) (struct{}, error) {
+	return struct{}{}, p.store.DeleteProperty(ctx, id)
 }
 
 func (p propertyCases) endProperty(ctx context.Context, c usecase.Call, id string) (Property, error) {

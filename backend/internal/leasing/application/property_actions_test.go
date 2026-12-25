@@ -19,6 +19,9 @@ func TestLEASE_013_PropertyActions(t *testing.T) {
 		for _, role := range []usecase.Role{usecase.RoleLeasingStaff, usecase.RoleAdmin, usecase.RoleScrivenerStaff} {
 			actor := usecase.Actor{UserID: "user", Roles: []usecase.Role{role}}
 			want := tc.want
+			if role == usecase.RoleAdmin {
+				want = append(want, "leasing.property.delete")
+			}
 			if role == usecase.RoleScrivenerStaff {
 				want = nil
 			}
