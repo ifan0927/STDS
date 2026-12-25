@@ -99,6 +99,11 @@ const extras: Record<string, Pick<Room, 'rents' | 'facilities' | 'note'>> = {
     note: '靠電梯，窗戶朝東。\n陽台不得加裝鐵窗。\r\n押金兩個月。',
   },
   [a10.id]: { rents: [rent('monthly', 12800, 2, 12800)], facilities: [], note: '' },
+  [skyRoom.id]: {
+    rents: [rent('quarterly', 8300, 6, 24900), rent('monthly', 8500, 2, 8500)],
+    facilities: [],
+    note: '',
+  },
 };
 const detail = (item: RoomListItem): Room => ({
   ...item,
@@ -433,6 +438,8 @@ describe('PropertyWorkbenchPage', () => {
       '設備 —',
       '備註 —',
     ]);
+    // The amount per period shows without another click.
+    expect(cycles()).toEqual(['季繳 $24,900 $8,300 × 3', '月繳 $8,500 $8,500 × 1']);
   });
 
   it('searches within the chosen scope and keeps the text, not the room, across properties', async () => {
@@ -778,6 +785,32 @@ describe('PropertyWorkbenchPage', () => {
     expect(cycles()).toEqual([]);
     await pickRoom('A2');
     expect(cycles()).toHaveLength(4);
+  });
+
+  it("shows the backend's amount due and order as they come, computing and sorting nothing", async () => {
+    // Neither amount is rent × months, and monthly comes before annual.
+    const odd: Room = {
+      ...detail(a2),
+      rents: [rent('monthly', 8500, 2, 9999), rent('annual', 8000, 23, 12345)],
+    };
+    detailReply = () => of(new HttpResponse({ status: 200, body: odd }));
+    await open(at(hill, a2));
+    expect(cycles()).toEqual(['月繳 $9,999 $8,500 × 1', '年繳 $12,345 $8,000 × 11.5']);
+  });
+
+  it('shows no permission inside the panel when the room may not be viewed', async () => {
+    // Only leasing.room.list: the backend refuses GET /rooms/{id}.
+    detailReply = (id) =>
+      id === a2.id ? throwError(() => failure(403, '沒有權限', 'forbidden')) : of(answer(a10));
+    await open(at(hill, a2));
+    expect(right()).toContain('山景大樓 A2');
+    expect(right()).toContain('您沒有檢視此頁的權限');
+    expect(cycles()).toEqual([]);
+    expect(root.querySelector('app-selectable-list')).not.toBeNull();
+    expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
+    await pickRoom('A10');
+    expect(url()).toBe(at(hill, a10));
+    expect(cycles()).toEqual(['月繳 $12,800 $12,800 × 1']);
   });
 
   it('keeps the list usable while the room loads and after it failed', async () => {

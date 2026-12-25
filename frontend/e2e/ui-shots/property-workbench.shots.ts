@@ -157,7 +157,15 @@ const cases: readonly [string, string, ApiReply, ApiReply, string, ApiReply?][] 
   ['five-digits', at(mixed, 3), ok, mixedRooms, 'strong:has-text("$442,750")'],
   ['no-rents', at(mixed, 1), ok, mixedRooms, 'text=尚無繳法'],
   ['long-note', at(mixed, 6), ok, mixedRooms, '.ant-descriptions'],
-  ['loading-room', at(mixed, 0), ok, mixedRooms, '.ant-spin-spinning', 'pending'],
+  // The spinner of the room panel, not of the list on the left.
+  [
+    'loading-room',
+    at(mixed, 0),
+    ok,
+    mixedRooms,
+    'app-grid-item:last-child .ant-spin-spinning',
+    'pending',
+  ],
   ['room-error', at(mixed, 0), ok, mixedRooms, '.ant-alert-error', internal],
   ['room-gone', at(mixed, 0), ok, mixedRooms, 'text=找不到此房間', gone],
 ];
@@ -181,6 +189,11 @@ for (const width of [1280, 1440, 1920]) {
       await expect(page.locator(waitFor).first()).toBeVisible();
       if (!state.startsWith('loading')) {
         await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      }
+      if (state === 'loading-room') {
+        // Only the room loads: the list on the left is already there.
+        await expect(page.locator('app-grid-item:first-child .ant-spin-spinning')).toHaveCount(0);
+        await expect(page.locator('app-selectable-list [role=option]')).toHaveCount(9);
       }
       if (state === 'fifty') {
         await expect(page.locator('app-selectable-list [role=option]')).toHaveCount(50);
