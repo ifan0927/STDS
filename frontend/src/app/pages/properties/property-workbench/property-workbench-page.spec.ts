@@ -27,12 +27,13 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import type {
   PropertyListItem,
   PropertyStatus,
+  Room,
   RoomList,
   RoomListItem,
+  RoomRent,
   RoomType,
 } from '../../../api/generated/client/model';
 import { routes } from '../../../app.routes';
-import type { RoomDetail, RoomRent } from './rooms.walkthrough';
 
 const list = 'leasing.room.list';
 const problemHeaders = new HttpHeaders({ 'Content-Type': 'application/problem+json' });
@@ -86,7 +87,7 @@ const facility = (n: number, name: string, status: 'active' | 'inactive' = 'acti
   ...{ id: `0193f0c0-0000-7000-8000-${String(n).padStart(12, '0')}`, name, status },
 });
 // What GET /rooms/{id} adds to a list item; rooms not named here have nothing.
-const extras: Record<string, Pick<RoomDetail, 'rents' | 'facilities' | 'note'>> = {
+const extras: Record<string, Pick<Room, 'rents' | 'facilities' | 'note'>> = {
   [a2.id]: {
     rents: [
       rent('annual', 8000, 23, 92000),
@@ -99,7 +100,7 @@ const extras: Record<string, Pick<RoomDetail, 'rents' | 'facilities' | 'note'>> 
   },
   [a10.id]: { rents: [rent('monthly', 12800, 2, 12800)], facilities: [], note: '' },
 };
-const detail = (item: RoomListItem): RoomDetail => ({
+const detail = (item: RoomListItem): Room => ({
   ...item,
   ...(extras[item.id] ?? { rents: [], facilities: [], note: '' }),
 });

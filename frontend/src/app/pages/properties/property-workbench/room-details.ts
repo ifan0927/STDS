@@ -2,10 +2,10 @@ import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
-import type { PropertyFacility } from '../../../api/generated/client/model';
+import { LeasingService } from '../../../api/generated/client';
+import type { PropertyFacility, RentCycle, Room } from '../../../api/generated/client/model';
 import { formatMoney, missing } from '../../../core/format';
 import { errorState, ViewState } from '../../../core/view-state';
-import { RentCycle, RoomDetail, RoomWalkthrough } from './rooms.walkthrough';
 
 const cycles: Record<RentCycle, string> = {
   annual: '年繳',
@@ -44,13 +44,13 @@ function noteLines(note: string): string[] {
  * an injection context.
  */
 export function roomDetails(id: () => string | undefined) {
-  const api = inject(RoomWalkthrough);
+  const api = inject(LeasingService);
   const detail = rxResource({
     params: () => id(),
     stream: ({ params: room }) => api.getRoom(room),
   });
   // A new ID drops the previous record, so it never shows for the next room.
-  const room = computed((): RoomDetail | null => (detail.hasValue() ? detail.value() : null));
+  const room = computed((): Room | null => (detail.hasValue() ? detail.value() : null));
   const state = computed((): ViewState => {
     const error = detail.error();
     return error === undefined ? { kind: 'loading' } : errorState(error);

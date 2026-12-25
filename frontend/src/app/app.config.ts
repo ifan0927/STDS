@@ -16,7 +16,6 @@ import { provideNzIcons } from 'ng-zorro-antd/icon';
 
 import { routes } from './app.routes';
 import { unauthorizedInterceptor } from './core/unauthorized-interceptor';
-import { roomsWalkthrough } from './pages/properties/property-workbench/rooms.walkthrough';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -24,8 +23,7 @@ export const appConfig: ApplicationConfig = {
     // Component input binding hands query parameters to page inputs. Pages
     // read path parameters with pathParam instead; core/path-param.ts says why.
     provideRouter(routes, withComponentInputBinding()),
-    // roomsWalkthrough: fixed rooms until the rooms contract is complete.
-    provideHttpClient(withInterceptors([unauthorizedInterceptor, roomsWalkthrough])),
+    provideHttpClient(withInterceptors([unauthorizedInterceptor])),
     provideNzI18n(zh_TW),
     // Only the icons the screens use, so the others stay out of the bundle.
     provideNzIcons([

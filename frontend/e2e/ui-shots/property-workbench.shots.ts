@@ -1,11 +1,12 @@
 import type {
   PropertyList,
   PropertyListItem,
+  RentCycle,
+  Room,
   RoomList,
   RoomListItem,
   RoomType,
 } from '../../src/app/api/generated/client/model';
-import type { RoomDetail } from '../../src/app/pages/properties/property-workbench/rooms.walkthrough';
 import { adminMe, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiMap, type ApiReply } from './harness';
 import { properties } from './property-list-data';
@@ -70,9 +71,8 @@ const everyRoom = [fifty, mixed, ended].flatMap((property) =>
 );
 
 // What GET /rooms/{id} adds to a list item, by room number; others have nothing.
-type Extra = Pick<RoomDetail, 'rents' | 'facilities' | 'note'>;
-type Cycle = RoomDetail['rents'][0]['cycle'];
-const rent = (cycle: Cycle, monthlyRent: number, halves: number, amountDue: number) => ({
+type Extra = Pick<Room, 'rents' | 'facilities' | 'note'>;
+const rent = (cycle: RentCycle, monthlyRent: number, halves: number, amountDue: number) => ({
   ...{ cycle, monthlyRent, billingHalfMonths: halves, amountDue },
 });
 const facility = (n: number, name: string, status: 'active' | 'inactive' = 'active') => ({
@@ -128,7 +128,7 @@ function details(rooms: ApiReply, room?: ApiReply): ApiMap {
   return Object.fromEntries(
     items.map((item) => [
       `GET /api/v1/rooms/${item.id}`,
-      room ?? { json: { ...item, ...(extras[item.number] ?? none) } satisfies RoomDetail },
+      room ?? { json: { ...item, ...(extras[item.number] ?? none) } satisfies Room },
     ]),
   );
 }
