@@ -1,4 +1,8 @@
-<app-page-frame [title]="isNew() ? pageNames.createParty : pageNames.editParty" [state]="state()">
+<app-page-frame
+  width="form"
+  [title]="isNew() ? pageNames.createParty : pageNames.editParty"
+  [state]="state()"
+>
   <ng-container *appPageBody>
     <app-form-page
       [form]="form"

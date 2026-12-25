@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, contentChild, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, contentChild, input } from '@angular/core';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
@@ -7,6 +7,8 @@ import { ViewState } from '../../core/view-state';
 import { Panel } from '../panel/panel';
 import { ViewStateDisplay } from '../view-state/view-state';
 import { PageBody } from './page-body';
+
+const pageWidths = { form: 690, list: 1200, workbench: 1440 };
 
 /**
  * The outer frame of every page after login: a header with the title (the
@@ -28,9 +30,14 @@ import { PageBody } from './page-body';
   imports: [NgTemplateOutlet, NzFlexModule, NzTypographyModule, Panel, ViewStateDisplay],
   templateUrl: './page-frame.html',
   styleUrl: './page-frame.css',
+  host: { '[style.max-width.px]': 'maxWidth()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PageFrame {
+  /** The same limit applies to the header, the body and every fallback state. */
+  readonly width = input<keyof typeof pageWidths>('list');
+  protected readonly maxWidth = computed(() => pageWidths[this.width()]);
+
   readonly title = input.required<string>();
   /** Shown beside the title, outside the `<h1>`; e.g. a count such as `(42/44)`. */
   readonly subtitle = input<string>();

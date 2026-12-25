@@ -1,4 +1,8 @@
-<app-page-frame [title]="isNew() ? pageNames.createUser : pageNames.editUser" [state]="state()">
+<app-page-frame
+  width="form"
+  [title]="isNew() ? pageNames.createUser : pageNames.editUser"
+  [state]="state()"
+>
   <ng-container *appPageBody>
     <app-form-page
       [form]="form"

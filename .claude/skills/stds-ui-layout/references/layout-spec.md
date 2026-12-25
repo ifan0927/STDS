@@ -23,6 +23,10 @@ The frame is light: sider and top bar in the surface colour, content on the page
 - Do not set `nzTheme="dark"` on the sider or the menu, and do not use `nz-header`.
 - Icons in the menu come from `app.config.ts`; register an icon there before using it.
 
+## Page width
+
+The page frame centres the header and body together within the shell's content padding. Use the full available width up to 690px for standalone one-column forms, 1200px for lists and other pages by default, or 1440px for workbenches. Keep the same width while loading and when showing errors or permission messages. There is currently no page width for two-column form pages, so ask the owner before building one.
+
 ## Page header (`templates/page-frame/`)
 
 | Part | Value |
@@ -58,7 +62,7 @@ If two neighbouring gaps differ, the bigger one separates less related things. E
 - One panel per block of a page. Several panels on a page each get a `title` (16px/500, ng-zorro card head). A page with one panel gives it no title: the page header already says what it is.
 - A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two.
 - Never a panel in a panel. Group inside a panel with a `nz-divider` or a `nz-descriptions` title instead.
-- `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding), at the left edge. The space to its right stays empty; do not fill it and do not centre the panel. Inside a grid item, leave `width` at `full`: the item sets the width.
+- `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding and borders). The page frame centres standalone one-column forms. There is currently no page width for two-column form pages, so ask the owner before building one. Inside a grid item, leave `width` at `full`: the item sets the width.
 - Panels do not space themselves. What holds them does: the page frame's body stacks blocks 24px apart, and `app-grid` keeps 24px between its items.
 
 ## Grid (`templates/grid/`)
@@ -127,7 +131,7 @@ The selectable list on the left may be denser than a `small` table. Its template
 
 - The owner decided on 2026-12-21 that each standalone form page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
 - Put fields in `*appFormFields`. The template uses `nz-form` with `nzLayout="vertical"` for labels above fields. Chinese labels vary from two to eight characters, so side labels can misalign or waste width.
-- The default width is 640px of fields for up to about eight fields in one column. For longer forms, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
+- The default width is 640px of fields for up to about eight fields in one column. There is currently no page width for two-column form pages, so ask the owner before building one. For an approved two-column layout, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
 - Order in a two-column form: read row by row, related fields side by side (起日/迄日, 縣市/區).
 - Field size follows content where it matters: an amount or date field need not fill its column, but do not hand-tune widths in pages; put such fields in a 12-column and accept the width.
 - Required mark and colon: ng-zorro's. Hints under a field: `nzExtra`, one sentence.
