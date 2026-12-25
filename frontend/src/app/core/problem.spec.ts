@@ -107,6 +107,34 @@ describe('showProblemOnForm', () => {
     expect(messages).toEqual(['資料有誤', '角色不存在']);
   });
 
+  it('returns only the title when unmatched errors repeat it', () => {
+    const message = '這個設施不能選用，請重新選擇';
+    const messages = showProblemOnForm(userForm(), {
+      message,
+      fieldErrors: [
+        { field: 'facilityIds[0]', message },
+        { field: 'facilityIds[1]', message },
+      ],
+    });
+    expect(messages).toEqual([message]);
+  });
+
+  it('keeps distinct form messages in order of first occurrence', () => {
+    const form = userForm();
+    form.controls.email.disable();
+    const messages = showProblemOnForm(form, {
+      message: '資料有誤',
+      fieldErrors: [
+        { field: 'roles', message: '角色不存在' },
+        { field: 'email', message: '不能修改 email' },
+        { field: 'name', message: '資料有誤' },
+        { field: 'roles[0]', message: '角色不存在' },
+        { field: 'nickname', message: '暱稱不存在' },
+      ],
+    });
+    expect(messages).toEqual(['資料有誤', '角色不存在', '不能修改 email', '暱稱不存在']);
+  });
+
   it('shows the error of a locked field above the form, in order', () => {
     const form = userForm();
     form.controls.email.disable();
