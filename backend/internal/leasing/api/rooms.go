@@ -1,0 +1,49 @@
+package api
+
+import (
+	"context"
+	"fmt"
+
+	"stds/backend/internal/apigen"
+	"stds/backend/internal/leasing/application"
+	"stds/backend/internal/platform/api"
+)
+
+func (h LeasingHandlers) ListRooms(ctx context.Context, req apigen.ListRoomsRequestObject) (apigen.ListRoomsResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := req.Params
+	f := application.RoomFilter{Page: valueOr(p.Page, 1), PageSize: valueOr(p.PageSize, 20)}
+	if p.PropertyId != nil {
+		f.PropertyID = p.PropertyId.String()
+	}
+	page, err := h.App.ListRooms.Execute(ctx, actor, f)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.ListRooms200JSONResponse{
+		Items: make([]apigen.RoomListItem, len(page.Items)), Total: page.Total, Page: f.Page, PageSize: f.PageSize,
+	}
+	for i, row := range page.Items {
+		item := &out.Items[i]
+		if err := item.Id.UnmarshalText([]byte(row.ID)); err != nil {
+			return nil, fmt.Errorf("api: invalid room ID: %w", err)
+		}
+		if err := item.PropertyId.UnmarshalText([]byte(row.PropertyID)); err != nil {
+			return nil, fmt.Errorf("api: invalid property ID: %w", err)
+		}
+		item.PropertyDisplayName = row.PropertyDisplayName
+		item.Number = row.Number
+		item.Type = apigen.RoomType(row.Type)
+		item.Floor = row.Floor
+		if row.AreaHundredths > 0 {
+			item.AreaHundredths = &row.AreaHundredths
+		}
+		item.Status = apigen.RoomStatus(row.Status)
+		item.AllowedActions = row.AllowedActions
+		item.BlockedActions = []apigen.BlockedAction{}
+	}
+	return out, nil
+}

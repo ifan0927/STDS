@@ -27,6 +27,13 @@ CREATE COLLATION public.leasing_party_stroke (provider = icu, locale = 'zh-Hant-
 
 
 --
+-- Name: leasing_room_number; Type: COLLATION; Schema: public; Owner: -
+--
+
+CREATE COLLATION public.leasing_room_number (provider = icu, locale = 'und-u-kn');
+
+
+--
 -- Name: platform_reject_modification(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -385,6 +392,98 @@ COMMENT ON COLUMN public.leasing_property_facility.source_system IS '搬遷資�
 --
 
 COMMENT ON COLUMN public.leasing_property_facility.legacy_id IS '對照資料在舊系統的編號';
+
+
+--
+-- Name: leasing_room; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_room (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    property_id uuid NOT NULL,
+    number text NOT NULL,
+    type text NOT NULL,
+    floor text,
+    area_hundredths integer,
+    status text DEFAULT 'rentable'::text NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_room_area_hundredths_check CHECK ((area_hundredths > 0)),
+    CONSTRAINT leasing_room_floor_check CHECK (((floor = btrim(floor, ' 　'::text)) AND ((char_length(floor) >= 1) AND (char_length(floor) <= 10)))),
+    CONSTRAINT leasing_room_number_check CHECK (((number = btrim(number, ' 　'::text)) AND ((char_length(number) >= 1) AND (char_length(number) <= 20)))),
+    CONSTRAINT leasing_room_status_check CHECK ((status = ANY (ARRAY['rentable'::text, 'inactive'::text]))),
+    CONSTRAINT leasing_room_type_check CHECK ((type = ANY (ARRAY['suite'::text, 'shared'::text, 'apartment'::text, 'house'::text, 'parking'::text])))
+);
+
+
+--
+-- Name: TABLE leasing_room; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_room IS '租賃房間';
+
+
+--
+-- Name: COLUMN leasing_room.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.id IS '房間識別碼';
+
+
+--
+-- Name: COLUMN leasing_room.property_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.property_id IS '所屬物業的識別碼';
+
+
+--
+-- Name: COLUMN leasing_room.number; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.number IS '房號，同一物業內不分大小寫不可重複';
+
+
+--
+-- Name: COLUMN leasing_room.type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.type IS '房型，suite 為套房、shared 為雅房、apartment 為公寓、house 為透天、parking 為車位';
+
+
+--
+-- Name: COLUMN leasing_room.floor; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.floor IS '樓層，未填為 NULL';
+
+
+--
+-- Name: COLUMN leasing_room.area_hundredths; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.area_hundredths IS '坪數，單位 0.01 坪，未填為 NULL';
+
+
+--
+-- Name: COLUMN leasing_room.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.status IS '房間狀態，rentable 為可出租，inactive 為已停用';
+
+
+--
+-- Name: COLUMN leasing_room.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_room.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.legacy_id IS '房間在舊系統的編號';
 
 
 --
@@ -943,6 +1042,14 @@ ALTER TABLE ONLY public.leasing_property
 
 
 --
+-- Name: leasing_room leasing_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room
+    ADD CONSTRAINT leasing_room_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: platform_admin_bootstrap platform_admin_bootstrap_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1081,6 +1188,13 @@ CREATE UNIQUE INDEX leasing_property_lower_short_name_key ON public.leasing_prop
 
 
 --
+-- Name: leasing_room_property_id_lower_number_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX leasing_room_property_id_lower_number_key ON public.leasing_room USING btree (property_id, lower(number));
+
+
+--
 -- Name: platform_audit_log_target_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1153,6 +1267,14 @@ ALTER TABLE ONLY public.leasing_property_facility
 
 ALTER TABLE ONLY public.leasing_property
     ADD CONSTRAINT leasing_property_landlord_id_fkey FOREIGN KEY (landlord_id) REFERENCES public.leasing_party(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: leasing_room leasing_room_property_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room
+    ADD CONSTRAINT leasing_room_property_id_fkey FOREIGN KEY (property_id) REFERENCES public.leasing_property(id) ON DELETE RESTRICT;
 
 
 --

@@ -19,6 +19,7 @@ import {
   Property,
   PropertyList,
   PropertyStatus,
+  RoomList,
 } from '../stdsApi.schemas.zod';
 
 /**
@@ -127,6 +128,39 @@ export const RestorePropertyParams = zod.object({
 });
 
 export const RestorePropertyResponse = Property;
+
+/**
+ * 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。
+ * @summary 房間清單
+ */
+export const listRoomsQueryPageDefault = 1;
+export const listRoomsQueryPageMin = 1;
+export const listRoomsQueryPageMax = 100000;
+
+export const listRoomsQueryPageSizeDefault = 20;
+export const listRoomsQueryPageSizeMin = 1;
+export const listRoomsQueryPageSizeMax = 100;
+
+export const ListRoomsQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listRoomsQueryPageMin)
+    .max(listRoomsQueryPageMax)
+    .default(listRoomsQueryPageDefault)
+    .describe('頁碼，從 1 開始'),
+  pageSize: zod
+    .int()
+    .min(listRoomsQueryPageSizeMin)
+    .max(listRoomsQueryPageSizeMax)
+    .default(listRoomsQueryPageSizeDefault)
+    .describe('每頁筆數'),
+  propertyId: zod
+    .uuid()
+    .optional()
+    .describe('只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間'),
+});
+
+export const ListRoomsResponse = RoomList;
 
 /**
  * @summary 租賃客戶清單

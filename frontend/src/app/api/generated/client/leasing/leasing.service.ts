@@ -21,6 +21,7 @@ import type {
   ListFacilitiesParams,
   ListPartiesParams,
   ListPropertiesParams,
+  ListRoomsParams,
   NewFacility,
   NewParty,
   NewProperty,
@@ -28,6 +29,7 @@ import type {
   PartyList,
   Property,
   PropertyList,
+  RoomList,
 } from '../model';
 
 import { HttpHeaders } from '@angular/common/http';
@@ -508,6 +510,53 @@ export class LeasingService {
     return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
+    });
+  }
+  /**
+   * 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。
+   * @summary 房間清單
+   */
+  listRooms<TData = RoomList>(
+    params?: ListRoomsParams,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  listRooms<TData = RoomList>(
+    params?: ListRoomsParams,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  listRooms<TData = RoomList>(
+    params?: ListRoomsParams,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  listRooms<TData = RoomList>(
+    params?: ListRoomsParams,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    const filteredParams = filterParams(
+      { ...params, ...paramsToObject(options?.params) },
+      new Set<string>([]),
+    );
+
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/rooms`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        params: filteredParams,
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/rooms`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        params: filteredParams,
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/rooms`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      params: filteredParams,
     });
   }
   /**
@@ -1082,6 +1131,7 @@ export type UpdatePropertyClientResult = NonNullable<Property>;
 export type DeletePropertyClientResult = NonNullable<void>;
 export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
+export type ListRoomsClientResult = NonNullable<RoomList>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

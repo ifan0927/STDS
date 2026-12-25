@@ -26,6 +26,6 @@
 | [LEASE-020](<../rules/leasing.md>) | 繳法、月租金與計費月數 | 尚未實作 |
 | [LEASE-021](<../rules/leasing.md>) | 每期應繳金額 | 尚未實作 |
 | [LEASE-022](<../rules/leasing.md>) | 房間備註 | 尚未實作 |
-| [LEASE-023](<../rules/leasing.md>) | 房號排序 | 尚未實作 |
+| [LEASE-023](<../rules/leasing.md>) | 房號排序 | internal/server.TestLEASE_023_RoomNumbersInNumericOrder |
 | [LEASE-024](<../rules/leasing.md>) | 房間狀態 | 尚未實作 |
 | [LEASE-025](<../rules/leasing.md>) | 刪除房間 | 尚未實作 |
