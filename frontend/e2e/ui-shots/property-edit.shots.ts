@@ -1,8 +1,10 @@
 import type { Property } from '../../src/app/api/generated/client/model';
-import { adminMe, loggedIn, problem } from './fixtures';
+import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
+const choices = facilityPage.items.filter((item) => item.category === 'public');
+const inactive = { ...choices[0], status: 'inactive' as const };
 const row = properties[4];
 const property: Property = {
   id: row.id,
@@ -25,11 +27,14 @@ const property: Property = {
     phones: ['0912-345678'],
   },
   facilityNote: '電梯每月第二週保養。',
-  facilities: [],
+  facilities: [choices[2]],
   note: '平日上午聯絡。\n週末請先預約。',
 };
 const session = {
   ...loggedIn,
+  'GET /api/v1/facilities': {
+    json: { ...facilityPage, items: [inactive, ...choices.slice(1)], total: choices.length },
+  },
   'GET /api/v1/me': {
     json: { ...adminMe, allowedActions: ['leasing.property.view', 'leasing.property.list'] },
   },
@@ -73,6 +78,8 @@ test('view a read-only property', async ({ page, api, shot }) => {
   await expect(page.locator('app-record-select').first()).toContainText(row.landlordName);
   await expect(page.locator('app-record-select').last()).toContainText('林怡君');
   await expect(page.locator('app-property-form-page button[type=submit]')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: '電梯' })).toBeChecked();
+  await expect(page.locator('nz-checkbox-group input:disabled')).toHaveCount(2);
   await shot('property-edit-readonly', { fullPage: true });
 });
 
@@ -98,4 +105,50 @@ test('deny edit URL in place without view permission', async ({ page, api, shot 
   await expect(page).toHaveURL(url);
   await expect(page.locator('app-property-form-page form')).toHaveCount(0);
   await shot('property-edit-forbidden');
+});
+
+test('inactive selection disappears after save and reopening', async ({ page, api, shot }) => {
+  const saved = {
+    ...session,
+    ['GET ' + endpoint]: { json: property },
+    ['PUT ' + endpoint]: { json: property },
+    'GET /api/v1/properties': { json: { page: 1, pageSize: 20, total: 1, items: [row] } },
+  };
+  api({
+    ...saved,
+    ['GET ' + endpoint]: { json: { ...property, facilities: [inactive, choices[2]] } },
+  });
+  await page.goto(url);
+  const washer = page.getByRole('checkbox', { name: '洗衣機（已停用）' });
+  await expect(washer).toBeChecked();
+  await shot('property-edit-inactive-facility', { fullPage: true });
+  await washer.uncheck();
+  const put = page.waitForRequest(
+    (request) => request.method() === 'PUT' && new URL(request.url()).pathname === endpoint,
+  );
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page).toHaveURL('/properties');
+  expect((await put).postDataJSON().facilityIds).toEqual([choices[2].id]);
+  api(saved);
+  await page.goto(url);
+  await expect(page.getByRole('checkbox', { name: '電梯' })).toBeChecked();
+  await expect(washer).toHaveCount(0);
+});
+
+test('facility rejection above the form retains edits', async ({ page, api }) => {
+  const code = 'leasing.property_facility_unavailable';
+  const message = '這個設施不能選用，請重新選擇';
+  api({
+    ...session,
+    ['GET ' + endpoint]: { json: { ...property, facilities: [] } },
+    ['PUT ' + endpoint]: problem(422, message, code, [{ field: 'facilityIds[0]', code, message }]),
+  });
+  await page.goto(url);
+  const gate = page.getByRole('checkbox', { name: '門禁設備' });
+  await gate.check();
+  await page.locator('#note').fill('保留備註');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('nz-alert:has(~ form)')).toHaveText([message]);
+  await expect(gate).toBeChecked();
+  await expect(page.locator('#note')).toHaveValue('保留備註');
 });

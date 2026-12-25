@@ -1,6 +1,6 @@
 import type { Party, Property } from '../../src/app/api/generated/client/model';
 import { properties } from './property-list-data';
-import { adminMe, loggedIn, problem } from './fixtures';
+import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test } from './harness';
 
 function party(
@@ -28,7 +28,9 @@ const parties = [
     'company',
   ),
 ];
+const choices = facilityPage.items.filter((item) => item.category === 'public');
 const session = {
+  'GET /api/v1/facilities': { json: { ...facilityPage, items: choices, total: choices.length } },
   'GET /api/v1/parties': { json: { items: parties, page: 1, pageSize: 20, total: parties.length } },
   ...loggedIn,
   'GET /api/v1/me': {
@@ -192,4 +194,68 @@ test('open from a filtered list, clear a contact, correct the name and return', 
   await save.click();
   await expect(page).toHaveURL('/properties' + query);
   await expect(page.getByText('已儲存')).toBeVisible();
+});
+
+test('property form with no facilities', async ({ page, api, shot }) => {
+  api({ ...session, 'GET /api/v1/facilities': { json: { ...facilityPage, items: [], total: 0 } } });
+  await page.goto(url);
+  await expect(page.getByText('沒有可勾選的設施')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '儲存' })).toBeEnabled();
+  await shot('property-form-empty-facilities', { fullPage: true });
+});
+
+test('twenty facilities wrap inside the form and support keyboard selection', async ({
+  page,
+  api,
+  shot,
+}) => {
+  const items = [
+    '中庭',
+    '交誼廳',
+    '健身房',
+    '停車場',
+    '公共廚房',
+    '垃圾集中區',
+    '大廳',
+    '屋頂花園',
+    '曬衣場',
+    '會議室',
+    '洗衣機',
+    '游泳池',
+    '烘衣機',
+    '管理室',
+    '自行車停放區',
+    '閱覽室',
+    '門禁設備',
+    '開飲機',
+    '電梯',
+    '電動車充電站',
+  ].map((name, index) => ({
+    ...choices[0],
+    name,
+    id: '0193f0a0-0000-7000-8000-0000000000' + (10 + index),
+  }));
+  api({
+    ...session,
+    'GET /api/v1/facilities': { json: { ...facilityPage, items, total: items.length } },
+  });
+  await page.goto(url);
+  const boxes = page.getByRole('checkbox');
+  await expect(boxes).toHaveCount(20);
+  await expect(page.locator('h2')).toHaveText(['基本資料', '房東與聯絡人', '公共設施', '備註']);
+  const wrapped = await page.locator('nz-checkbox-group label').evaluateAll((labels) => {
+    const bounds = labels[0].closest('form')!.getBoundingClientRect();
+    const rects = labels.map((label) => label.getBoundingClientRect());
+    return (
+      rects[19].top > rects[0].top &&
+      rects.every((r) => r.left >= bounds.left && r.right <= bounds.right)
+    );
+  });
+  expect(wrapped).toBe(true);
+  await shot('property-form-twenty-facilities', { fullPage: true });
+  await page.locator('#facilityNote').press('Shift+Tab');
+  await expect(boxes.last()).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(boxes.last()).toBeChecked();
 });
