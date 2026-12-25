@@ -32,6 +32,7 @@ import type {
   RoomType,
 } from '../../../api/generated/client/model';
 import { routes } from '../../../app.routes';
+import type { RoomDetail, RoomRent } from './rooms.walkthrough';
 
 const list = 'leasing.room.list';
 const problemHeaders = new HttpHeaders({ 'Content-Type': 'application/problem+json' });
@@ -79,6 +80,29 @@ const types: RoomType[] = ['suite', 'shared', 'apartment', 'house', 'parking'];
 const towerRooms = Array.from({ length: 120 }, (_, i) =>
   room(tower, i + 1, String(i + 1), { type: types[i % types.length] }),
 );
+const rent = (cycle: RoomRent['cycle'], monthlyRent: number, halves: number, amountDue: number) =>
+  ({ cycle, monthlyRent, billingHalfMonths: halves, amountDue }) satisfies RoomRent;
+const facility = (n: number, name: string, status: 'active' | 'inactive' = 'active') => ({
+  ...{ id: `0193f0c0-0000-7000-8000-${String(n).padStart(12, '0')}`, name, status },
+});
+// What GET /rooms/{id} adds to a list item; rooms not named here have nothing.
+const extras: Record<string, Pick<RoomDetail, 'rents' | 'facilities' | 'note'>> = {
+  [a2.id]: {
+    rents: [
+      rent('annual', 8000, 23, 92000),
+      rent('semiannual', 8200, 12, 49200),
+      rent('quarterly', 8300, 6, 24900),
+      rent('monthly', 8500, 2, 8500),
+    ],
+    facilities: [facility(1, '冷氣'), facility(2, '第四台', 'inactive'), facility(3, '書桌')],
+    note: '靠電梯，窗戶朝東。\n陽台不得加裝鐵窗。\r\n押金兩個月。',
+  },
+  [a10.id]: { rents: [rent('monthly', 12800, 2, 12800)], facilities: [], note: '' },
+};
+const detail = (item: RoomListItem): RoomDetail => ({
+  ...item,
+  ...(extras[item.id] ?? { rents: [], facilities: [], note: '' }),
+});
 
 describe('PropertyWorkbenchPage', () => {
   let harness: RouterTestingHarness;
@@ -87,6 +111,8 @@ describe('PropertyWorkbenchPage', () => {
   let roomRequests: Record<string, string | null>[];
   let roomUrls: string[];
   let roomReply: ((request: HttpRequest<unknown>) => Observable<HttpEvent<unknown>>) | undefined;
+  let detailRequests: string[];
+  let detailReply: ((id: string) => Observable<HttpEvent<unknown>>) | undefined;
   const rooms: Record<string, RoomListItem[]> = {
     [hill.id]: [a2, a10, space],
     [park.id]: [],
@@ -99,6 +125,13 @@ describe('PropertyWorkbenchPage', () => {
 
   // Answers GET /rooms the way the backend pages it; a test may answer otherwise.
   const backend: HttpInterceptorFn = (request, next) => {
+    const one = /^\/api\/v1\/rooms\/(.+)$/.exec(request.url)?.[1];
+    if (one !== undefined) {
+      detailRequests.push(one);
+      if (detailReply) return detailReply(one);
+      const item = everyRoom.find(({ id }) => id === one)!;
+      return of(new HttpResponse({ status: 200, body: detail(item) }));
+    }
     if (request.url !== '/api/v1/rooms') return next(request);
     const params = request.params;
     roomRequests.push(Object.fromEntries(params.keys().map((key) => [key, params.get(key)])));
@@ -129,6 +162,8 @@ describe('PropertyWorkbenchPage', () => {
     roomRequests = [];
     roomUrls = [];
     roomReply = undefined;
+    detailRequests = [];
+    detailReply = undefined;
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
@@ -313,9 +348,16 @@ describe('PropertyWorkbenchPage', () => {
     expect(url()).toBe(at(hill, a10));
     expect(root.querySelector('[aria-selected=true]')?.textContent).toContain('A10');
     expect(root.querySelector('.ant-card-head-title')?.textContent.trim()).toBe('山景大樓 A10');
-    expect(details()).toEqual(['狀態 已停用', '房型 雅房', '樓層 2 樓', '坪數 8.25 坪']);
+    expect(details()).toEqual([
+      '狀態 已停用',
+      '房型 雅房',
+      '樓層 2 樓',
+      '坪數 8.25 坪',
+      '設備 —',
+      '備註 —',
+    ]);
     await pickRoom('車位2');
-    expect(details()).toEqual(['狀態 可出租', '房型 車位', '樓層 —', '坪數 —']);
+    expect(details()).toEqual(['狀態 可出租', '房型 車位', '樓層 —', '坪數 —', '設備 —', '備註 —']);
   });
 
   it('clears the room when the property changes', async () => {
@@ -380,7 +422,14 @@ describe('PropertyWorkbenchPage', () => {
     expect(options()).toEqual(['301']);
     await pickRoom('301');
     expect(right()).toContain('天晴大廈 301');
-    expect(details()).toEqual(['狀態 可出租', '房型 套房', '樓層 2 樓', '坪數 8.25 坪']);
+    expect(details()).toEqual([
+      '狀態 可出租',
+      '房型 套房',
+      '樓層 2 樓',
+      '坪數 8.25 坪',
+      '設備 —',
+      '備註 —',
+    ]);
   });
 
   it('searches within the chosen scope and keeps the text, not the room, across properties', async () => {
@@ -570,6 +619,7 @@ describe('PropertyWorkbenchPage', () => {
     expect(right()).toContain('找不到此房間');
     expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
     expect(root.querySelector('[aria-selected=true]')).toBeNull();
+    expect(detailRequests).toEqual([]);
     await pickRoom('A2');
     expect(right()).toContain('山景大樓 A2');
   });
@@ -629,5 +679,147 @@ describe('PropertyWorkbenchPage', () => {
     expect(root.textContent).toContain('您沒有檢視此頁的權限');
     expect(root.querySelector('app-selectable-list')).toBeNull();
     expect(roomRequests).toEqual([]);
+  });
+  const rentRows = () =>
+    Array.from(root.querySelectorAll('app-panel-table tbody tr:not(.ant-table-placeholder)'), (r) =>
+      Array.from(r.children, (cell) => cell.textContent.trim()),
+    );
+  const failure = (status: number, title: string, code: string) =>
+    new HttpErrorResponse({
+      ...{ status, headers: problemHeaders },
+      error: { type: 'about:blank', title, status, code },
+    });
+  const answer = (item: RoomListItem) => new HttpResponse({ status: 200, body: detail(item) });
+
+  // Clicks a room while its record may still be loading, so nothing waits for stability.
+  async function select(number: string, item: RoomListItem) {
+    Array.from(root.querySelectorAll<HTMLElement>('app-selectable-list [role=option]'))
+      .find((row) => row.firstElementChild!.textContent.trim() === number)!
+      .click();
+    await vi.waitFor(() => {
+      harness.fixture.detectChanges();
+      expect(detailRequests.at(-1)).toBe(item.id);
+    });
+  }
+
+  function holdDetails() {
+    const answers = new Map<string, Subject<HttpEvent<unknown>>>();
+    detailReply = (id) => {
+      answers.set(id, new Subject());
+      return answers.get(id)!;
+    };
+    return answers;
+  }
+
+  it('shows every way to pay in the order given, in months and with amounts on the right', async () => {
+    await open(at(hill, a2));
+    expect(detailRequests).toEqual([a2.id]);
+    expect(rentRows()).toEqual([
+      ['年繳', '$8,000', '11.5', '$92,000'],
+      ['半年繳', '$8,200', '6', '$49,200'],
+      ['季繳', '$8,300', '3', '$24,900'],
+      ['月繳', '$8,500', '1', '$8,500'],
+    ]);
+    const headers = Array.from(root.querySelectorAll<HTMLElement>('app-panel-table th'));
+    expect(headers.map((th) => th.textContent.trim())).toEqual([
+      '繳法',
+      '月租金',
+      '計費月數',
+      '每期應繳',
+    ]);
+    expect(headers.map((th) => th.style.width)).toEqual(['96px', '120px', '96px', '']);
+    const cells = root.querySelectorAll<HTMLElement>('app-panel-table tbody tr:first-child td');
+    expect([...headers, ...cells].map((cell) => cell.style.textAlign)).toEqual([
+      ...['', 'right', 'right', 'right'],
+      ...['', 'right', 'right', 'right'],
+    ]);
+  });
+
+  it('lists facilities in the given order, marks inactive ones and keeps the note on its lines', async () => {
+    await open(at(hill, a2));
+    expect(details()).toEqual([
+      ...['狀態 可出租', '房型 套房', '樓層 2 樓', '坪數 8.25 坪'],
+      '設備 冷氣、第四台（已停用）、書桌',
+      '備註 靠電梯，窗戶朝東。 陽台不得加裝鐵窗。 押金兩個月。',
+    ]);
+    const note = root.querySelectorAll('.ant-descriptions-item-content')[5];
+    expect(note.querySelectorAll('br')).toHaveLength(2);
+    expect(note.textContent).not.toContain('\r');
+  });
+
+  it('shows 尚無繳法 for a room without rents and a single way to pay on its own', async () => {
+    await open(at(hill, space));
+    expect(rentRows()).toEqual([]);
+    expect(root.querySelector('app-panel-table')?.textContent).toContain('尚無繳法');
+    await pickRoom('A10');
+    expect(rentRows()).toEqual([['月繳', '$12,800', '1', '$12,800']]);
+  });
+
+  it('shows 找不到此房間 for a room that is gone and keeps the list usable', async () => {
+    detailReply = (id) =>
+      id === a10.id
+        ? throwError(() => failure(404, '找不到此房間', 'leasing.room_not_found'))
+        : of(answer(a2));
+    await open(at(hill, a10));
+    expect(right()).toContain('山景大樓 A10');
+    expect(right()).toContain('找不到此房間');
+    expect(rentRows()).toEqual([]);
+    await pickRoom('A2');
+    expect(rentRows()).toHaveLength(4);
+  });
+
+  it('keeps the list usable while the room loads and after it failed', async () => {
+    const answers = holdDetails();
+    await open(at(hill));
+    await select('A2', a2);
+    expect(right()).toContain('山景大樓 A2');
+    expect(right()).toContain('載入中');
+    expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
+    await select('A10', a10);
+    answers.get(a10.id)!.error(failure(500, '無法載入房間資料。', 'internal'));
+    await stable();
+    expect(right()).toContain('無法載入房間資料。');
+    expect(rentRows()).toEqual([]);
+    detailReply = undefined;
+    await pickRoom('A2');
+    expect(rentRows()).toHaveLength(4);
+  });
+
+  it('shows only the room clicked last, never the rents of another', async () => {
+    const answers = holdDetails();
+    await open(at(hill));
+    await select('A2', a2);
+    await select('A10', a10);
+    expect(answers.get(a2.id)!.observed).toBe(false);
+    answers.get(a10.id)!.next(answer(a10));
+    answers.get(a10.id)!.complete();
+    answers.get(a2.id)!.next(answer(a2));
+    await stable();
+    expect(right()).toContain('山景大樓 A10');
+    expect(rentRows()).toEqual([['月繳', '$12,800', '1', '$12,800']]);
+    await select('A2', a2);
+    expect(right()).toContain('山景大樓 A2');
+    expect(right()).toContain('載入中');
+    expect(rentRows()).toEqual([]);
+    answers.get(a2.id)!.next(answer(a2));
+    answers.get(a2.id)!.complete();
+    await stable();
+    expect(rentRows()).toHaveLength(4);
+  });
+
+  it('shows the chosen room when a search leaves it out, and again after reloading', async () => {
+    await open(at(hill, a2));
+    await type('車位');
+    expect(options()).toEqual(['車位2']);
+    expect(rentRows()).toHaveLength(4);
+    await harness.navigateByUrl('/properties');
+    detailRequests = [];
+    const reopened = harness.navigateByUrl(at(hill, a2));
+    await properties([hill, park, sky, tower]);
+    await reopened;
+    await stable();
+    expect(detailRequests).toEqual([a2.id]);
+    expect(right()).toContain('山景大樓 A2');
+    expect(rentRows()).toHaveLength(4);
   });
 });
