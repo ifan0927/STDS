@@ -157,7 +157,15 @@ func TestLEASE_006_AssignedPartyMustKeepPhone(t *testing.T) {
 				wantPropertyError(t, rec, 422, partyPhoneRequired())
 				loadContract(t).validate(t, req, rec)
 				_, rec = s.send(viewParty(asAdmin, id))
-				checkParty(t, rec, asAdmin, id, "person", "王明", "8")
+				var item apigen.Party
+				if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &item) != nil || item.Id.String() != id ||
+					item.Category != "person" || item.Name != "王明" || item.Phones == nil || !slices.Equal(item.Phones, []string{"8"}) {
+					t.Fatalf("got %d %s, want %s person 王明 with phone 8", rec.Code, rec.Body, id)
+				}
+				want := []apigen.BlockedAction{{Action: "leasing.party.delete", Reason: partyInUseReason}}
+				if !slices.Equal(item.AllowedActions, []string{"leasing.party.update"}) || !slices.Equal(item.BlockedActions, want) {
+					t.Errorf("want only update allowed and delete blocked with %q, got %s", partyInUseReason, rec.Body)
+				}
 			})
 		}
 	}
