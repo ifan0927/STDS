@@ -9,6 +9,7 @@
         <app-panel>
           <app-selectable-list
             label="房間清單"
+            searchLabel="房號"
             [items]="left().items"
             [selectedId]="selected()?.id ?? null"
             [loading]="left().loading !== undefined"
@@ -16,6 +17,7 @@
             [emptyText]="left().emptyText"
             [error]="left().error"
             (selectedIdChange)="selectRoom($event)"
+            (searchChange)="search.set($event)"
           >
             <nz-select
               listFilters
@@ -24,7 +26,7 @@
               [attr.aria-label]="pageNames.properties"
               [nzLoading]="properties.isLoading()"
               [nzOptions]="options()"
-              [ngModel]="propertyId()"
+              [ngModel]="allShown() ? '' : propertyId()"
               (ngModelChange)="selectProperty($event)"
             />
           </app-selectable-list>

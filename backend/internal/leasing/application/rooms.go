@@ -5,12 +5,15 @@ import (
 
 	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/platform/application/usecase"
+	platform "stds/backend/internal/platform/domain"
 )
 
 type RoomFilter struct {
 	Page, PageSize int
 	// PropertyID limits the list to one property; empty lists every property.
 	PropertyID string
+	// Query matches any part of the room number, ignoring case; empty matches all.
+	Query string
 }
 
 type RoomListItem struct {
@@ -37,6 +40,9 @@ type roomCases struct {
 }
 
 func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) (RoomPage, error) {
+	if platform.HasControlCharacter(f.Query) {
+		return RoomPage{}, platform.AtField(platform.ErrInvalidRequest, "q")
+	}
 	page, err := r.store.ListRooms(ctx, f)
 	if err != nil {
 		return RoomPage{}, err

@@ -18,16 +18,21 @@ const me = {
 };
 
 type Sample = [number: string, type: RoomType, floor: string, area?: number, inactive?: boolean];
+const reply = (items: RoomListItem[]): ApiReply => ({
+  json: { items, page: 1, pageSize: 100, total: items.length } satisfies RoomList,
+});
 function rooms(property: PropertyListItem, samples: Sample[]): ApiReply {
+  return reply(roomItems(property, samples));
+}
+function roomItems(property: PropertyListItem, samples: Sample[]): RoomListItem[] {
   const place = properties.indexOf(property);
-  const items = samples.map(([number, type, floor, area, inactive], index): RoomListItem => ({
+  return samples.map(([number, type, floor, area, inactive], index): RoomListItem => ({
     id: room(place, index),
     propertyId: property.id,
     propertyDisplayName: property.displayName,
     ...{ number, type, floor, ...(area === undefined ? {} : { areaHundredths: area }) },
     ...{ status: inactive ? 'inactive' : 'rentable', allowedActions: [], blockedActions: [] },
   }));
-  return { json: { items, page: 1, pageSize: 100, total: items.length } satisfies RoomList };
 }
 const room = (place: number, index: number) =>
   `0193f0b0-0000-7000-8000-${String(place).padStart(4, '0')}${String(index).padStart(8, '0')}`;
@@ -38,15 +43,13 @@ const at = (property: PropertyListItem | string, index?: number) =>
     : `&room=${room(properties.indexOf(property as PropertyListItem), index)}`);
 
 // Fifty rooms on five floors, in room number order.
-const fiftyRooms = rooms(
-  fifty,
-  Array.from({ length: 50 }, (_, i): Sample => {
-    const floor = Math.floor(i / 10) + 1;
-    const type = i >= 48 ? 'apartment' : i % 7 === 3 ? 'shared' : 'suite';
-    const number = `${floor}${String((i % 10) + 1).padStart(2, '0')}`;
-    return [number, type, `${floor} 樓`, 612 + ((i * 137) % 900), i === 13 || i === 26];
-  }),
-);
+const fiftySamples = Array.from({ length: 50 }, (_, i): Sample => {
+  const floor = Math.floor(i / 10) + 1;
+  const type = i >= 48 ? 'apartment' : i % 7 === 3 ? 'shared' : 'suite';
+  const number = `${floor}${String((i % 10) + 1).padStart(2, '0')}`;
+  return [number, type, `${floor} 樓`, 612 + ((i * 137) % 900), i === 13 || i === 26];
+});
+const fiftyRooms = rooms(fifty, fiftySamples);
 // Every type, a 20-character number, a parking space with neither floor nor
 // area, a disabled room, in the backend's order (LEASE-023).
 const mixedSamples: Sample[] = [
@@ -60,11 +63,15 @@ const mixedSamples: Sample[] = [
   ['車位2', 'parking', ''],
   ['車位10', 'parking', 'B1', 375],
 ];
+// Every property, in the backend's order; the second property has no rooms.
+const everyRoom = [fifty, mixed, ended].flatMap((property) =>
+  roomItems(property, property === fifty ? fiftySamples : mixedSamples),
+);
 const ok = { json: list };
 const failed = (what: string) => problem(500, `無法載入${what}清單，請稍後再試。`, 'internal');
 
 const cases: readonly [string, string, ApiReply, ApiReply, string][] = [
-  ['no-property', '/workbench', ok, rooms(mixed, mixedSamples), 'text=請先選擇物業'],
+  ['all-properties', '/workbench', ok, reply(everyRoom), '.heading:has-text("天晴大廈")'],
   ['property', at(mixed), ok, rooms(mixed, mixedSamples), '[role=option]:has-text("2F-10")'],
   ['room', at(mixed, 3), ok, rooms(mixed, mixedSamples), '.ant-descriptions'],
   ['fifty', at(fifty, 44), ok, fiftyRooms, '.ant-descriptions'],
@@ -139,3 +146,26 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
   await expect(page.locator('.ant-descriptions')).toBeVisible();
   await shot('property-workbench-room-1000');
 });
+
+// Searching every property: the room chosen first stays on the right.
+const searches: readonly [string, string, RoomListItem[], string][] = [
+  ['search', '2f', everyRoom.filter(({ number }) => number.startsWith('2F')), '[role=listbox]'],
+  ['search-no-match', 'B12', [], 'text=沒有符合條件的房間'],
+];
+for (const width of [1280, 1440, 1920]) {
+  for (const [state, text, found, waitFor] of searches) {
+    test(`property workbench ${state} at ${width}`, async ({ page, api, shot }) => {
+      await page.setViewportSize({ width, height: 720 });
+      const replies = { ...loggedIn, 'GET /api/v1/me': { json: me }, 'GET /api/v1/properties': ok };
+      api({ ...replies, 'GET /api/v1/rooms': reply(everyRoom) });
+      await page.goto(`/workbench?room=${room(properties.indexOf(mixed), 0)}`);
+      await expect(page.locator('.ant-descriptions')).toBeVisible();
+      api({ ...replies, 'GET /api/v1/rooms': reply(found) });
+      await page.getByPlaceholder('房號').fill(text);
+      await expect(page.locator('[role=option]')).toHaveCount(found.length);
+      await expect(page.locator(waitFor).first()).toBeVisible();
+      await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      await shot(`property-workbench-${state}-${width}`);
+    });
+  }
+}

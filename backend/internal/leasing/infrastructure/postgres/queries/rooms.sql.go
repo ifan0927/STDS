@@ -12,10 +12,16 @@ import (
 const countRooms = `-- name: CountRooms :one
 SELECT count(*) FROM leasing_room r
 WHERE ($1::text = '' OR r.property_id = nullif($1::text, '')::uuid)
+  AND strpos(lower(r.number), lower($2::text)) > 0
 `
 
-func (q *Queries) CountRooms(ctx context.Context, propertyID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countRooms, propertyID)
+type CountRoomsParams struct {
+	PropertyID string
+	Query      string
+}
+
+func (q *Queries) CountRooms(ctx context.Context, arg CountRoomsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRooms, arg.PropertyID, arg.Query)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -28,13 +34,15 @@ SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_dis
 FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE ($1::text = '' OR r.property_id = nullif($1::text, '')::uuid)
+  AND strpos(lower(r.number), lower($2::text)) > 0
 ORDER BY coalesce(p.short_name, p.name) COLLATE leasing_party_stroke, p.id,
          r.number COLLATE leasing_room_number, r.id
-LIMIT $3::bigint OFFSET $2::bigint
+LIMIT $4::bigint OFFSET $3::bigint
 `
 
 type ListRoomsParams struct {
 	PropertyID string
+	Query      string
 	RowOffset  int64
 	PageSize   int64
 }
@@ -50,10 +58,16 @@ type ListRoomsRow struct {
 	Status              string
 }
 
-// An empty property_id lists the rooms of every property. The area is 0
-// when not filled in; the table allows only positive areas.
+// An empty property_id lists the rooms of every property; an empty query
+// matches every number. The area is 0 when not filled in; the table allows
+// only positive areas.
 func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoomsRow, error) {
-	rows, err := q.db.Query(ctx, listRooms, arg.PropertyID, arg.RowOffset, arg.PageSize)
+	rows, err := q.db.Query(ctx, listRooms,
+		arg.PropertyID,
+		arg.Query,
+		arg.RowOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

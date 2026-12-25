@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
@@ -106,6 +106,7 @@ const defaults: PropertyQuery = {
     ListTable,
     PageBody,
     PageFrame,
+    RouterLink,
   ],
   templateUrl: './property-list-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -116,6 +117,7 @@ export class PropertyListPage {
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
   protected readonly currentUser = inject(CurrentUser);
+  protected readonly roomList = 'leasing.room.list';
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
 
   private readonly dialog = inject(ConfirmDialog);

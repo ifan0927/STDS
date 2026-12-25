@@ -64,7 +64,15 @@
         <tbody>
           @for (item of rows(); track item.id) {
             <tr>
-              <td nzEllipsis [title]="item.displayName">{{ item.displayName }}</td>
+              <td nzEllipsis [title]="item.displayName">
+                @if (currentUser.can(roomList)) {
+                  <a routerLink="/workbench" [queryParams]="{ property: item.id }">{{
+                    item.displayName
+                  }}</a>
+                } @else {
+                  {{ item.displayName }}
+                }
+              </td>
               <td nzEllipsis [title]="item.address">{{ item.address }}</td>
               <td nzEllipsis [title]="item.landlordName">{{ item.landlordName }}</td>
               <td>

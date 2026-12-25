@@ -20,13 +20,13 @@ type RoomStore struct {
 func (s RoomStore) ListRooms(ctx context.Context, f application.RoomFilter) (application.RoomPage, error) {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
 	rows, err := q.ListRooms(ctx, queries.ListRoomsParams{
-		PropertyID: f.PropertyID,
-		PageSize:   int64(f.PageSize), RowOffset: int64(f.Page-1) * int64(f.PageSize),
+		PropertyID: f.PropertyID, Query: f.Query,
+		PageSize: int64(f.PageSize), RowOffset: int64(f.Page-1) * int64(f.PageSize),
 	})
 	if err != nil {
 		return application.RoomPage{}, fmt.Errorf("postgres: list rooms: %w", err)
 	}
-	total, err := q.CountRooms(ctx, f.PropertyID)
+	total, err := q.CountRooms(ctx, queries.CountRoomsParams{PropertyID: f.PropertyID, Query: f.Query})
 	if err != nil {
 		return application.RoomPage{}, fmt.Errorf("postgres: count rooms: %w", err)
 	}

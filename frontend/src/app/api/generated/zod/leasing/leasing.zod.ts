@@ -144,6 +144,7 @@ export const listRoomsQueryPageSizeMax = 100;
 export const listRoomsQueryPropertyIdRegExp = new RegExp(
   '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
+export const listRoomsQueryQMax = 100;
 
 export const ListRoomsQueryParams = zod.object({
   page: zod
@@ -163,6 +164,11 @@ export const ListRoomsQueryParams = zod.object({
     .regex(listRoomsQueryPropertyIdRegExp)
     .optional()
     .describe('只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間'),
+  q: zod
+    .string()
+    .max(listRoomsQueryQMax)
+    .optional()
+    .describe('不分大小寫，比對房號的任一部分；% _ \\ 都當成一般文字。可以和 propertyId 一起用'),
 });
 
 export const ListRoomsResponse = RoomList;

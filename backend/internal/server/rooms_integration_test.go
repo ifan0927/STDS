@@ -284,3 +284,71 @@ func TestUnknownRoomTypeAndStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestRoomSearch(t *testing.T) {
+	tx, s := roomTestServer(t)
+	created := map[string][]string{
+		activeID:   {"203", "A1", "B 2", "1%", "1_2", `1\2`, "12"},
+		adminID:    {"1203", "a10", "1;2"},
+		inactiveID: {"203"},
+		pendingID:  {"203", "Ａ1"},
+	}
+	var everyRoom []string
+	for propertyID, numbers := range created {
+		addRooms(t, tx, propertyID, numbers...)
+		for _, number := range numbers {
+			everyRoom = append(everyRoom, propertyID+" "+number)
+		}
+	}
+	search := func(t *testing.T, query string, want ...string) {
+		t.Helper()
+		page := roomList(t, s, query)
+		if got := roomKeys(page); !slices.Equal(got, want) || page.Total != len(want) {
+			t.Errorf("GET /rooms%s = %v, total %d, want %v", query, got, page.Total, want)
+		}
+	}
+	t.Run("no propertyId finds the same number in every property, in list order", func(t *testing.T) {
+		// pendingID and inactiveID share the display name 大明; the ID breaks the tie.
+		search(t, "?q=203", pendingID+" 203", inactiveID+" 203", adminID+" 1203", activeID+" 203")
+	})
+	t.Run("matches any part of the number, ignoring case", func(t *testing.T) {
+		search(t, "?q=a1", adminID+" a10", activeID+" A1")
+		search(t, "?q=A10", adminID+" a10")
+		search(t, "?q=03", pendingID+" 203", inactiveID+" 203", adminID+" 1203", activeID+" 203")
+	})
+	t.Run("full-width letters differ from half-width ones", func(t *testing.T) {
+		search(t, "?q=%EF%BC%A11", pendingID+" Ａ1")
+	})
+	t.Run("percent, underscore, backslash and semicolon are plain text", func(t *testing.T) {
+		search(t, "?q=%25", activeID+" 1%")
+		search(t, "?q=_", activeID+" 1_2")
+		search(t, "?q=%5C", activeID+` 1\2`)
+		search(t, "?q=1_", activeID+" 1_2")
+		// Sent encoded: Go drops a query pair with a bare semicolon.
+		search(t, "?q=%3B", adminID+" 1;2")
+	})
+	t.Run("combines with propertyId", func(t *testing.T) {
+		search(t, "?propertyId="+activeID+"&q=2", activeID+" 1_2", activeID+` 1\2`, activeID+" 12", activeID+" 203", activeID+" B 2")
+		search(t, "?propertyId="+adminID+"&q=A1", adminID+" a10")
+		search(t, "?propertyId="+adminID+"&q=203", adminID+" 1203")
+		search(t, "?propertyId="+pendingID+"&q=B")
+	})
+	t.Run("pages count only matches", func(t *testing.T) {
+		page := roomList(t, s, "?q=203&pageSize=3&page=2")
+		if got := roomKeys(page); !slices.Equal(got, []string{activeID + " 203"}) || page.Total != 4 {
+			t.Errorf("got %v, total %d, want the fourth match of 4", got, page.Total)
+		}
+	})
+	t.Run("an empty query lists every room, as on the customer list", func(t *testing.T) {
+		got := roomKeys(roomList(t, s, "?q="))
+		if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(everyRoom))) {
+			t.Errorf("GET /rooms?q= = %v, want every room created: %v", got, everyRoom)
+		}
+		search(t, "?q=", roomKeys(roomList(t, s, ""))...)
+	})
+	t.Run("a query of spaces is matched as typed, as on the customer list", func(t *testing.T) {
+		search(t, "?q=%20", activeID+" B 2")
+		search(t, "?q=%20%20")
+		search(t, "?q=%E3%80%80")
+	})
+}

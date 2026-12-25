@@ -15,7 +15,7 @@ func (h LeasingHandlers) ListRooms(ctx context.Context, req apigen.ListRoomsRequ
 		return nil, err
 	}
 	p := req.Params
-	f := application.RoomFilter{Page: valueOr(p.Page, 1), PageSize: valueOr(p.PageSize, 20)}
+	f := application.RoomFilter{Page: valueOr(p.Page, 1), PageSize: valueOr(p.PageSize, 20), Query: valueOr(p.Q, "")}
 	if p.PropertyId != nil {
 		f.PropertyID = p.PropertyId.String()
 	}
