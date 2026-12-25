@@ -92,6 +92,28 @@ type LeasingPropertyFacility struct {
 	LegacyID *string
 }
 
+// 租賃房間
+type LeasingRoom struct {
+	// 房間識別碼
+	ID string
+	// 所屬物業的識別碼
+	PropertyID string
+	// 房號，同一物業內不分大小寫不可重複
+	Number string
+	// 房型，suite 為套房、shared 為雅房、apartment 為公寓、house 為透天、parking 為車位
+	Type string
+	// 樓層，未填為 NULL
+	Floor *string
+	// 坪數，單位 0.01 坪，未填為 NULL
+	AreaHundredths *int32
+	// 房間狀態，rentable 為可出租，inactive 為已停用
+	Status string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 房間在舊系統的編號
+	LegacyID *string
+}
+
 // 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除
 type PlatformAdminBootstrap struct {
 	// 固定為 true，讓這張表最多只有一列

@@ -36,6 +36,7 @@ const (
 	ActionPropertyEnd     Action = "leasing.property.end"
 	ActionPropertyRestore Action = "leasing.property.restore"
 	ActionPropertyDelete  Action = "leasing.property.delete"
+	ActionRoomList        Action = "leasing.room.list"
 	ActionPartyList       Action = "leasing.party.list"
 	ActionPartyCreate     Action = "leasing.party.create"
 	ActionPartyView       Action = "leasing.party.view"
@@ -102,6 +103,7 @@ var matrix = map[Action]Permission{
 	ActionPropertyEnd:     {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionPropertyRestore: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionPropertyDelete:  {Roles: []Role{RoleAdmin}, Audit: Audited},
+	ActionRoomList:        {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionPartyList:       {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionPartyCreate:     {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionPartyView:       {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},

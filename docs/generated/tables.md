@@ -124,6 +124,36 @@
 
 - `CREATE INDEX leasing_property_facility_facility_id_idx ON public.leasing_property_facility USING btree (facility_id)`
 
+## leasing_room
+
+租賃房間
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 房間識別碼 |
+| `property_id` | `uuid` | 否 |  | 所屬物業的識別碼 |
+| `number` | `text` | 否 |  | 房號，同一物業內不分大小寫不可重複 |
+| `type` | `text` | 否 |  | 房型，suite 為套房、shared 為雅房、apartment 為公寓、house 為透天、parking 為車位 |
+| `floor` | `text` | 是 |  | 樓層，未填為 NULL |
+| `area_hundredths` | `integer` | 是 |  | 坪數，單位 0.01 坪，未填為 NULL |
+| `status` | `text` | 否 | `'rentable'::text` | 房間狀態，rentable 為可出租，inactive 為已停用 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 房間在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_room_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_room_property_id_fkey` | 外鍵 | `FOREIGN KEY (property_id) REFERENCES leasing_property(id) ON DELETE RESTRICT` |
+| `leasing_room_area_hundredths_check` | CHECK | `CHECK ((area_hundredths > 0))` |
+| `leasing_room_floor_check` | CHECK | `CHECK (((floor = btrim(floor, ' 　'::text)) AND ((char_length(floor) >= 1) AND (char_length(floor) <= 10))))` |
+| `leasing_room_number_check` | CHECK | `CHECK (((number = btrim(number, ' 　'::text)) AND ((char_length(number) >= 1) AND (char_length(number) <= 20))))` |
+| `leasing_room_status_check` | CHECK | `CHECK ((status = ANY (ARRAY['rentable'::text, 'inactive'::text])))` |
+| `leasing_room_type_check` | CHECK | `CHECK ((type = ANY (ARRAY['suite'::text, 'shared'::text, 'apartment'::text, 'house'::text, 'parking'::text])))` |
+
+索引：
+
+- `CREATE UNIQUE INDEX leasing_room_property_id_lower_number_key ON public.leasing_room USING btree (property_id, lower(number))`
+
 ## platform_admin_bootstrap
 
 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除

@@ -288,6 +288,31 @@ paths:
           $ref: "#/components/responses/ChangedProperty"
         default:
           $ref: "#/components/responses/Problem"
+  /rooms:
+    get:
+      operationId: listRooms
+      tags: [leasing]
+      summary: 房間清單
+      description: 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: propertyId
+          in: query
+          description: 只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      responses:
+        "200":
+          description: 一頁房間，含已停用的房間
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomList"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -861,6 +886,72 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PropertyListItem"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    RoomType:
+      type: string
+      enum: [suite, shared, apartment, house, parking]
+      description: 套房、雅房、公寓、透天、車位
+    RoomStatus:
+      type: string
+      enum: [rentable, inactive]
+      description: 可出租、已停用
+    RoomListItem:
+      type: object
+      additionalProperties: false
+      required: [id, propertyId, propertyDisplayName, number, type, floor, status, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        propertyId:
+          type: string
+          format: uuid
+        propertyDisplayName:
+          type: string
+          description: 物業有簡稱時顯示簡稱，否則顯示名稱
+          minLength: 1
+          maxLength: 50
+        number:
+          type: string
+          description: 房號
+          minLength: 1
+          maxLength: 20
+        type:
+          $ref: "#/components/schemas/RoomType"
+        floor:
+          type: string
+          description: 樓層，沒填時是空字串
+          maxLength: 10
+        areaHundredths:
+          type: integer
+          description: 坪數，單位 0.01 坪；沒填時不帶這個欄位
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/RoomStatus"
+        allowedActions:
+          type: array
+          description: 只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。
+          items:
+            type: string
+        blockedActions:
+          type: array
+          description: 只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。
+          items:
+            $ref: "#/components/schemas/BlockedAction"
+    RoomList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoomListItem"
         page:
           type: integer
         pageSize:
