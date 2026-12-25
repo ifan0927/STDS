@@ -4,6 +4,7 @@
  */
 
 export * from './changedFacilityResponse';
+export * from './changedPropertyResponse';
 export * from './createFacilityHeaders';
 export * from './createPartyHeaders';
 export * from './createPropertyHeaders';

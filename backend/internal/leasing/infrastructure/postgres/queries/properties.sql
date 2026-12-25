@@ -67,6 +67,11 @@ SET name = @name, short_name = nullif(@short_name::text, ''), address = @address
     facility_notes = nullif(@facility_note::text, ''), notes = nullif(@note::text, '')
 WHERE id = @id;
 
+-- name: UpdatePropertyStatus :exec
+UPDATE leasing_property
+SET status = @status
+WHERE id = @id;
+
 -- name: LockPropertyFacilities :many
 SELECT id FROM leasing_facility
 WHERE id = ANY(@ids::uuid[])

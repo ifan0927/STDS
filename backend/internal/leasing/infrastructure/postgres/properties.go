@@ -167,6 +167,14 @@ func (s PropertyStore) UpdateProperty(ctx context.Context, item application.Prop
 	return replacePropertyFacilities(ctx, q, item.ID, ids)
 }
 
+func (s PropertyStore) UpdatePropertyStatus(ctx context.Context, id string, status domain.PropertyStatus) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	if err := q.UpdatePropertyStatus(ctx, queries.UpdatePropertyStatusParams{ID: id, Status: string(status)}); err != nil {
+		return fmt.Errorf("postgres: update property status: %w", err)
+	}
+	return nil
+}
+
 func replacePropertyFacilities(ctx context.Context, q *queries.Queries, id string, ids []string) error {
 	if err := q.ReplacePropertyFacilities(ctx, queries.ReplacePropertyFacilitiesParams{PropertyID: id, Ids: ids}); err != nil {
 		return fmt.Errorf("postgres: replace property facilities: %w", err)

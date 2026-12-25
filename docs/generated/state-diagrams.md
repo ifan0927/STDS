@@ -23,3 +23,13 @@ stateDiagram-v2
     s_Active --> s_Inactive
     s_Inactive --> s_Active
 ```
+
+## internal/leasing/domain.propertyTransitions
+
+```mermaid
+stateDiagram-v2
+    state "代管中" as s_Managed
+    state "已結束代管" as s_Ended
+    s_Managed --> s_Ended
+    s_Ended --> s_Managed
+```

@@ -16,6 +16,11 @@ var facilityStatusNames = map[domain.Status]string{
 	domain.Inactive: "已停用",
 }
 
+var propertyStatusNames = map[domain.PropertyStatus]string{
+	domain.Managed: "代管中",
+	domain.Ended:   "已結束代管",
+}
+
 // diagram is one transition table, ready to draw.
 type diagram struct {
 	pkg, table string
@@ -40,16 +45,26 @@ func diagrams(p *checkedPackage) []diagram {
 		}
 		slices.SortFunc(states, func(a, b string) int { return cmp.Compare(scope.Lookup(a).Pos(), scope.Lookup(b).Pos()) })
 		d := diagram{pkg: strings.TrimPrefix(p.path, modulePath+"/"), table: name, states: states, moves: moves}
-		if d.pkg == "internal/leasing/domain" && name == "facilityTransitions" {
-			d.labels = make(map[string]string)
-			for _, s := range states {
-				value := scope.Lookup(s).(*types.Const).Val()
-				d.labels[s] = facilityStatusNames[domain.Status(constant.StringVal(value))]
+		if d.pkg == "internal/leasing/domain" {
+			switch name {
+			case "facilityTransitions":
+				d.labels = stateLabels(scope, states, facilityStatusNames)
+			case "propertyTransitions":
+				d.labels = stateLabels(scope, states, propertyStatusNames)
 			}
 		}
 		out = append(out, d)
 	}
 	return out
+}
+
+func stateLabels[S ~string](scope *types.Scope, states []string, names map[S]string) map[string]string {
+	labels := make(map[string]string, len(states))
+	for _, s := range states {
+		value := scope.Lookup(s).(*types.Const).Val()
+		labels[s] = names[S(constant.StringVal(value))]
+	}
+	return labels
 }
 
 // drawDiagrams renders one section per table. The "s_" prefix keeps state

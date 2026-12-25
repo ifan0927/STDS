@@ -101,6 +101,24 @@ export const UpdatePropertyBody = NewProperty;
 export const UpdatePropertyResponse = Property;
 
 /**
+ * @summary 結束物業代管
+ */
+export const EndPropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const EndPropertyResponse = Property;
+
+/**
+ * @summary 恢復物業代管
+ */
+export const RestorePropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const RestorePropertyResponse = Property;
+
+/**
  * @summary 租賃客戶清單
  */
 export const listPartiesQueryPageDefault = 1;

@@ -348,3 +348,19 @@ func (q *Queries) UpdateProperty(ctx context.Context, arg UpdatePropertyParams) 
 	)
 	return err
 }
+
+const updatePropertyStatus = `-- name: UpdatePropertyStatus :exec
+UPDATE leasing_property
+SET status = $1
+WHERE id = $2
+`
+
+type UpdatePropertyStatusParams struct {
+	Status string
+	ID     string
+}
+
+func (q *Queries) UpdatePropertyStatus(ctx context.Context, arg UpdatePropertyStatusParams) error {
+	_, err := q.db.Exec(ctx, updatePropertyStatus, arg.Status, arg.ID)
+	return err
+}
