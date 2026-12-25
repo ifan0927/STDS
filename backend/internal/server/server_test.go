@@ -66,6 +66,7 @@ func newHarness(t *testing.T) *harness {
 		Facilities:   sampleFacilities{},
 		Parties:      sampleParties{},
 		Properties:   sampleProperties{},
+		Rooms:        sampleRooms{},
 		Ready:        func(context.Context) error { return h.ready },
 		Authenticate: authenticateFromHeader,
 	})
