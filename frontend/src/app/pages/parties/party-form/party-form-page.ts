@@ -10,7 +10,7 @@ import {
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize } from 'rxjs';
+import { tap } from 'rxjs';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -191,7 +191,7 @@ export class PartyFormPage {
       request: () => {
         this.deleting.set(true);
         setEditable(this.form, false);
-        return this.api.deleteParty(id).pipe(finalize(() => this.deleting.set(false)));
+        return this.api.deleteParty(id).pipe(tap({ error: () => this.deleting.set(false) }));
       },
       done: () => this.back(),
     });

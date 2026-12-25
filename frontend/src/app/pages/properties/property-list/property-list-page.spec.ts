@@ -170,8 +170,8 @@ describe('PropertyListPage', () => {
   });
 
   it('returns to the previous filtered page after deleting its only remaining successor', async () => {
-    const query = { status: 'managed', page: '2' };
-    await open([list], '/properties?page=2&status=managed', [item], query, 21);
+    const query = { status: 'managed', page: '2', sort: '-name' };
+    await open([list], '/properties?page=2&status=managed&sort=-name', [item], query, 21);
     await confirm('刪除');
     http
       .expectOne({ method: 'DELETE', url: path })
@@ -182,11 +182,11 @@ describe('PropertyListPage', () => {
     );
     expect(emptyPage.request.params.get('page')).toBe('2');
     expect(emptyPage.request.params.get('status')).toBe('managed');
-    expect(emptyPage.request.params.get('sort')).toBe('name');
+    expect(emptyPage.request.params.get('sort')).toBe('-name');
     expect(emptyPage.request.params.get('pageSize')).toBe('20');
     emptyPage.flush({ items: [], total: 20, page: 2, pageSize: 20 } satisfies PropertyList);
-    await answer(managed.slice(0, 20), { status: 'managed' }, 20);
-    expect(TestBed.inject(Router).url).toBe('/properties?status=managed');
+    await answer(managed.slice(1, 21).reverse(), { status: 'managed', sort: '-name' }, 20);
+    expect(TestBed.inject(Router).url).toBe('/properties?status=managed&sort=-name');
     expect(rows()).toHaveLength(20);
   });
 

@@ -201,10 +201,10 @@ for (const width of [1280, 1440]) {
 }
 
 test('keeps filter and sort when deleting the last row on page two', async ({ page, api }) => {
-  const managed = properties.filter((item) => item.status === 'managed');
+  const managed = properties.filter((item) => item.status === 'managed').reverse();
   const last = { ...managed[20], allowedActions: [remove] };
   api({ ...admin, [collection]: list([last], 2, 21) });
-  await page.goto(url + '?status=managed&page=2');
+  await page.goto(url + '?status=managed&sort=-name&page=2');
   const rows = page.locator('tbody tr');
   await expect(rows).toHaveCount(1);
   await rows.getByText('刪除').click();
@@ -217,7 +217,7 @@ test('keeps filter and sort when deleting the last row on page two', async ({ pa
     },
   });
   await page.getByRole('dialog').getByText('刪除', { exact: true }).click();
-  await expect(page).toHaveURL(url + '?status=managed');
+  await expect(page).toHaveURL(url + '?status=managed&sort=-name');
   await expect(rows).toHaveCount(20);
   await expect(page.locator('tbody nz-tag')).toHaveText(Array(20).fill('代管中'));
 });

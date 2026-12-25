@@ -234,6 +234,24 @@ describe('PartyFormPage', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('keeps the form locked after deletion while returning to the list', async () => {
+    const { root, button, click, navigate, name } = await open(party);
+    navigate.mockReturnValue(new Promise<boolean>(() => undefined));
+    await click('刪除');
+    document.querySelector<HTMLButtonElement>('[role=dialog] button.ant-btn-primary')!.click();
+    TestBed.tick();
+    TestBed.inject(HttpTestingController)
+      .expectOne({ method: 'DELETE', url: record })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledWith(['/parties'], { queryParamsHandling: 'preserve' });
+    expectLocked(root);
+    expect(name.disabled).toBe(true);
+    for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(true);
+    expect(button('儲存')?.disabled).toBe(true);
+    expect(button('刪除')?.disabled).toBe(true);
+  });
+
   it('locks all loaded rows during save', async () => {
     const { root, save, click, button } = await open(party);
     await click('儲存');
