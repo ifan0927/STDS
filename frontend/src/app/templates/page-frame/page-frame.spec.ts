@@ -90,8 +90,16 @@ describe('PageFrame', () => {
 
     const frame = page.nativeElement as HTMLElement;
     expect(frame.style.maxWidth).toBe(expected);
-    expect(frame.querySelector('h1')).not.toBeNull();
-    expect(frame.querySelector('app-panel app-view-state')).not.toBeNull();
+    expect(frame.querySelector(':scope > .header h1')).not.toBeNull();
+    expect(frame.querySelector(':scope > app-panel app-view-state')).not.toBeNull();
+  });
+
+  it('keeps the header and ready body inside the same constrained host', async () => {
+    const host = await render();
+    const frame = host.querySelector<HTMLElement>('app-page-frame')!;
+    expect(frame.style.maxWidth).toBe('1200px');
+    expect(frame.querySelector(':scope > .header h1')).not.toBeNull();
+    expect(frame.querySelector(':scope > .body app-body-probe')).not.toBeNull();
   });
 
   it('shows the title as the page’s only h1, holding exactly the title', async () => {

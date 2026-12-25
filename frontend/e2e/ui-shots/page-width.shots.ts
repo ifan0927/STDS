@@ -92,3 +92,11 @@ test('a narrow form fills the available space', async ({ page, api }) => {
   await expect(page.locator('app-form-page form')).toBeVisible();
   await checkWidth(page, 652, 24);
 });
+
+test('the workbench centres its header and panel together', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1920, height: 720 });
+  api(loggedIn);
+  await page.goto('/ui-shots/workbench-width');
+  await expect(page.locator('app-page-frame')).toHaveCSS('display', 'block');
+  await checkWidth(page, 1440, 140);
+});

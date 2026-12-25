@@ -2,11 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  DOCUMENT,
   inject,
   InjectionToken,
   signal,
 } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { measureScrollbar } from 'ng-zorro-antd/core/util';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzLayoutModule } from 'ng-zorro-antd/layout';
@@ -46,4 +49,17 @@ export class Shell {
   protected readonly entries = computed(() =>
     groupMenu(this.menu.filter((entry) => this.user.can(entry.action))),
   );
+
+  constructor() {
+    // The document scrolls, not nz-content. Keep centred pages still as content loads.
+    // Chromium can reserve a gutter even when the browser hides scrollbars.
+    if (measureScrollbar() === 0) return;
+
+    const style = inject(DOCUMENT).documentElement.style;
+    const previous = style.scrollbarGutter;
+    style.scrollbarGutter = 'stable';
+    inject(DestroyRef).onDestroy(() => {
+      style.scrollbarGutter = previous;
+    });
+  }
 }

@@ -53,7 +53,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 <app-panel title="繳款紀錄">…</app-panel>
 ```
 
-- Inputs: `title?: string`, `width: 'full' | 'form' | 'form-wide'` (default `full`). `form` and `form-wide` limit the panel itself to 690px and 1010px respectively. The page frame handles centring.
+- Inputs: `title?: string`, `width: 'full' | 'form' | 'form-wide'` (default `full`). `form` and `form-wide` limit the panel itself to 690px and 1010px respectively. The page frame centres standalone one-column forms. There is currently no page width for two-column form pages, so ask the owner before building one.
 - Panels are spaced by what holds them (the page frame's body, or a grid); a page adds nothing between them.
 - Actions of one panel, right of its title:
 
@@ -245,7 +245,7 @@ For a one-column form, set `width="form"` on the outer `app-page-frame`. Put one
 - Import `ReactiveFormsModule` on the page too. Since `[formGroup]` is in the template, the page compiles without this import, but `formControlName` is then just an attribute and the values typed never reach the form.
 - Import `NzFormModule` and `NzInputModule` for form items and inputs. The default is one column. For two columns, add `NzGridModule`.
 
-This edit form uses two columns.
+There is currently no page width for two-column form pages, so ask the owner before building one. The following example shows only the two-column panel.
 
 ```html
 <app-form-page [form]="form" [submission]="submission" [canSave]="canSave()"
