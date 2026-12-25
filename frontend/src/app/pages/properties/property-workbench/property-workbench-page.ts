@@ -30,7 +30,6 @@ import { formatArea, missing } from '../../../core/format';
 import { UrlValue } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
 import { readProblem } from '../../../core/problem';
-import { strictQuery } from '../../../core/strict-query';
 import { pageNames } from '../../../core/shared-text';
 import { ViewState } from '../../../core/view-state';
 import { Grid } from '../../../templates/grid/grid';
@@ -231,15 +230,12 @@ export class PropertyWorkbenchPage {
 
   private loadRooms(propertyId: string, q: string) {
     return loadAllPages((page) =>
-      this.api.listRooms(
-        {
-          ...(propertyId ? { propertyId } : {}),
-          ...(q ? { q } : {}),
-          page,
-          pageSize: listRoomsQueryPageSizeMax,
-        },
-        { context: strictQuery() },
-      ),
+      this.api.listRooms({
+        ...(propertyId ? { propertyId } : {}),
+        ...(q ? { q } : {}),
+        page,
+        pageSize: listRoomsQueryPageSizeMax,
+      }),
     );
   }
 

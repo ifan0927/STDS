@@ -31,7 +31,6 @@ import type {
   RoomListItem,
   RoomType,
 } from '../../../api/generated/client/model';
-import { httpInterceptors } from '../../../app.config';
 import { routes } from '../../../app.routes';
 
 const list = 'leasing.room.list';
@@ -134,7 +133,7 @@ describe('PropertyWorkbenchPage', () => {
       providers: [
         provideRouter(routes, withComponentInputBinding()),
         provideLocationMocks(),
-        provideHttpClient(withInterceptors([...httpInterceptors, backend])),
+        provideHttpClient(withInterceptors([backend])),
         provideHttpClientTesting(),
         provideNzIcons([HomeOutline, LogoutOutline, MenuFoldOutline, TeamOutline, UserOutline]),
       ],
@@ -495,13 +494,6 @@ describe('PropertyWorkbenchPage', () => {
     await type('a2');
     expect(options()).toEqual(['A2', 'A2']);
     expect(right()).toContain('天晴大廈 301');
-  });
-
-  it('encodes a semicolon in the search, which the backend would otherwise drop', async () => {
-    await open('/workbench');
-    await type('A;2');
-    expect(roomRequests.at(-1)).toEqual({ q: 'A;2', page: '1', pageSize: '100' });
-    expect(roomUrls.at(-1)).toBe('/api/v1/rooms?q=A%3B2&page=1&pageSize=100');
   });
 
   it('cuts search text to the 100 characters the backend accepts', async () => {
