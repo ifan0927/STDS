@@ -19,6 +19,13 @@ SELECT id FROM leasing_property WHERE id = @id FOR UPDATE;
 -- name: PropertyByID :one
 SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
        coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'category', f.category, 'status', f.status)
+                            ORDER BY f.name, f.id)
+           FROM leasing_property_facility pf
+           JOIN leasing_facility f ON f.id = pf.facility_id
+           WHERE pf.property_id = p.id
+       ), '[]'::jsonb)::jsonb AS facilities,
        landlord.id AS landlord_id, landlord.name AS landlord_name, landlord.category AS landlord_category,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = landlord.id ORDER BY ph.position)::text[] AS landlord_phones,
@@ -59,3 +66,23 @@ SET name = @name, short_name = nullif(@short_name::text, ''), address = @address
     landlord_id = @landlord_id, contact_id = nullif(@contact_id::text, '')::uuid,
     facility_notes = nullif(@facility_note::text, ''), notes = nullif(@note::text, '')
 WHERE id = @id;
+
+-- name: LockPropertyFacilities :many
+SELECT id FROM leasing_facility
+WHERE id = ANY(@ids::uuid[])
+ORDER BY id FOR UPDATE;
+
+-- name: PropertyFacilitiesByIDs :many
+SELECT id, name, category, status FROM leasing_facility
+WHERE id = ANY(@ids::uuid[])
+ORDER BY name, id;
+
+-- name: ReplacePropertyFacilities :exec
+-- Preserve the source columns on retained links.
+WITH removed AS (
+    DELETE FROM leasing_property_facility
+    WHERE property_id = @property_id AND NOT (facility_id = ANY(@ids::uuid[]))
+)
+INSERT INTO leasing_property_facility (property_id, facility_id)
+SELECT @property_id, unnest(@ids::uuid[])
+ON CONFLICT (property_id, facility_id) DO NOTHING;

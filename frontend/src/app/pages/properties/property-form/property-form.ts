@@ -40,6 +40,7 @@ const labels = {
   address: '地址',
   landlordId: '房東',
   contactId: '聯絡人',
+  facilityIds: '公共設施',
   facilityNote: '設施備註',
   note: '備註',
 };
@@ -100,6 +101,7 @@ export class PropertyForm implements OnInit {
     address: new FormControl('', { nonNullable: true }),
     landlordId: new FormControl<string | null>(null),
     contactId: new FormControl<string | null>(null),
+    facilityIds: new FormControl<string[]>([], { nonNullable: true }),
     facilityNote: new FormControl('', { nonNullable: true }),
     note: new FormControl('', { nonNullable: true }),
   });
@@ -140,6 +142,7 @@ export class PropertyForm implements OnInit {
       address,
       landlordId: landlord.id,
       contactId: this.currentContact()?.id ?? null,
+      facilityIds: property.facilities.map(({ id }) => id),
       facilityNote,
       note,
     });

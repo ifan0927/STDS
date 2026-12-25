@@ -101,6 +101,11 @@ func propertyInput(body apigen.NewProperty) application.NewProperty {
 	if body.ContactId != nil {
 		in.ContactID = body.ContactId.String()
 	}
+	if body.FacilityIds != nil {
+		for _, id := range *body.FacilityIds {
+			in.FacilityIDs = append(in.FacilityIDs, id.String())
+		}
+	}
 	return in
 }
 
@@ -116,6 +121,14 @@ func toProperty(row application.Property) (apigen.Property, error) {
 	landlord, err := toPropertyParty(row.Landlord)
 	if err != nil {
 		return out, err
+	}
+	out.Facilities = make([]apigen.PropertyFacility, len(row.Facilities))
+	for i, f := range row.Facilities {
+		item := &out.Facilities[i]
+		if err := item.Id.UnmarshalText([]byte(f.ID)); err != nil {
+			return out, fmt.Errorf("api: invalid property facility ID: %w", err)
+		}
+		item.Name, item.Status = f.Name, apigen.FacilityStatus(f.Status)
 	}
 	out.Landlord = landlord
 	if row.Contact != nil {

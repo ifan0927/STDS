@@ -665,6 +665,13 @@ components:
           format: uuid
           pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
           description: 未指定或與房東相同時，由房東擔任聯絡人
+        facilityIds:
+          type: array
+          description: 物業的全部公共設施識別碼。省略或空清單表示沒有設施，重複項目只計一次。已停用項目只能保留原有的勾選。
+          items:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         facilityNote:
           $ref: "#/components/schemas/PropertyNote"
         note:
@@ -691,10 +698,22 @@ components:
             type: string
             maxLength: 20
             pattern: '^[0-9#-]{1,20}$'
+    PropertyFacility:
+      type: object
+      additionalProperties: false
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/FacilityStatus"
     Property:
       type: object
       additionalProperties: false
-      required: [id, name, shortName, displayName, address, landlord, facilityNote, note, status, allowedActions]
+      required: [id, name, shortName, displayName, address, landlord, facilities, facilityNote, note, status, allowedActions]
       properties:
         id:
           type: string
@@ -719,6 +738,11 @@ components:
           $ref: "#/components/schemas/PropertyParty"
         contact:
           $ref: "#/components/schemas/PropertyParty"
+        facilities:
+          type: array
+          description: 依設施名稱排序的公共設施，包含已停用的項目
+          items:
+            $ref: "#/components/schemas/PropertyFacility"
         facilityNote:
           $ref: "#/components/schemas/PropertyNote"
         note:

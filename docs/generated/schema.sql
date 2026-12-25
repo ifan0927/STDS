@@ -341,6 +341,53 @@ COMMENT ON COLUMN public.leasing_property.legacy_id IS '物業在舊系統的編
 
 
 --
+-- Name: leasing_property_facility; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_property_facility (
+    property_id uuid NOT NULL,
+    facility_id uuid NOT NULL,
+    source_system text,
+    legacy_id text
+);
+
+
+--
+-- Name: TABLE leasing_property_facility; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_property_facility IS '物業勾選的公共設施';
+
+
+--
+-- Name: COLUMN leasing_property_facility.property_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property_facility.property_id IS '物業識別碼';
+
+
+--
+-- Name: COLUMN leasing_property_facility.facility_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property_facility.facility_id IS '公共設施識別碼';
+
+
+--
+-- Name: COLUMN leasing_property_facility.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property_facility.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_property_facility.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_property_facility.legacy_id IS '對照資料在舊系統的編號';
+
+
+--
 -- Name: platform_admin_bootstrap; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -880,6 +927,14 @@ ALTER TABLE ONLY public.leasing_party
 
 
 --
+-- Name: leasing_property_facility leasing_property_facility_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_property_facility
+    ADD CONSTRAINT leasing_property_facility_pkey PRIMARY KEY (property_id, facility_id);
+
+
+--
 -- Name: leasing_property leasing_property_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -998,6 +1053,13 @@ CREATE INDEX leasing_property_contact_id_idx ON public.leasing_property USING bt
 
 
 --
+-- Name: leasing_property_facility_facility_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_property_facility_facility_id_idx ON public.leasing_property_facility USING btree (facility_id);
+
+
+--
 -- Name: leasing_property_landlord_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1067,6 +1129,22 @@ ALTER TABLE ONLY public.leasing_party_phone
 
 ALTER TABLE ONLY public.leasing_property
     ADD CONSTRAINT leasing_property_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES public.leasing_party(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: leasing_property_facility leasing_property_facility_facility_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_property_facility
+    ADD CONSTRAINT leasing_property_facility_facility_id_fkey FOREIGN KEY (facility_id) REFERENCES public.leasing_facility(id);
+
+
+--
+-- Name: leasing_property_facility leasing_property_facility_property_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_property_facility
+    ADD CONSTRAINT leasing_property_facility_property_id_fkey FOREIGN KEY (property_id) REFERENCES public.leasing_property(id) ON DELETE CASCADE;
 
 
 --

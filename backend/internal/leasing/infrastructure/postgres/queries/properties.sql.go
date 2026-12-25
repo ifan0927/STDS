@@ -124,6 +124,32 @@ func (q *Queries) LockProperty(ctx context.Context, id string) (string, error) {
 	return id_2, err
 }
 
+const lockPropertyFacilities = `-- name: LockPropertyFacilities :many
+SELECT id FROM leasing_facility
+WHERE id = ANY($1::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockPropertyFacilities(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockPropertyFacilities, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPropertyNames = `-- name: LockPropertyNames :exec
 SELECT pg_advisory_xact_lock(2, 1)
 `
@@ -137,6 +163,13 @@ func (q *Queries) LockPropertyNames(ctx context.Context) error {
 const propertyByID = `-- name: PropertyByID :one
 SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
        coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'category', f.category, 'status', f.status)
+                            ORDER BY f.name, f.id)
+           FROM leasing_property_facility pf
+           JOIN leasing_facility f ON f.id = pf.facility_id
+           WHERE pf.property_id = p.id
+       ), '[]'::jsonb)::jsonb AS facilities,
        landlord.id AS landlord_id, landlord.name AS landlord_name, landlord.category AS landlord_category,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = landlord.id ORDER BY ph.position)::text[] AS landlord_phones,
@@ -158,6 +191,7 @@ type PropertyByIDRow struct {
 	Status           string
 	FacilityNote     string
 	Note             string
+	Facilities       []byte
 	LandlordID       string
 	LandlordName     string
 	LandlordCategory string
@@ -179,6 +213,7 @@ func (q *Queries) PropertyByID(ctx context.Context, id string) (PropertyByIDRow,
 		&i.Status,
 		&i.FacilityNote,
 		&i.Note,
+		&i.Facilities,
 		&i.LandlordID,
 		&i.LandlordName,
 		&i.LandlordCategory,
@@ -189,6 +224,44 @@ func (q *Queries) PropertyByID(ctx context.Context, id string) (PropertyByIDRow,
 		&i.ContactPhones,
 	)
 	return i, err
+}
+
+const propertyFacilitiesByIDs = `-- name: PropertyFacilitiesByIDs :many
+SELECT id, name, category, status FROM leasing_facility
+WHERE id = ANY($1::uuid[])
+ORDER BY name, id
+`
+
+type PropertyFacilitiesByIDsRow struct {
+	ID       string
+	Name     string
+	Category string
+	Status   string
+}
+
+func (q *Queries) PropertyFacilitiesByIDs(ctx context.Context, ids []string) ([]PropertyFacilitiesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, propertyFacilitiesByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PropertyFacilitiesByIDsRow
+	for rows.Next() {
+		var i PropertyFacilitiesByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Category,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const propertyNameConflicts = `-- name: PropertyNameConflicts :one
@@ -220,6 +293,27 @@ func (q *Queries) PropertyNameConflicts(ctx context.Context, arg PropertyNameCon
 	var i PropertyNameConflictsRow
 	err := row.Scan(&i.NameTaken, &i.ShortNameTaken)
 	return i, err
+}
+
+const replacePropertyFacilities = `-- name: ReplacePropertyFacilities :exec
+WITH removed AS (
+    DELETE FROM leasing_property_facility
+    WHERE property_id = $1 AND NOT (facility_id = ANY($2::uuid[]))
+)
+INSERT INTO leasing_property_facility (property_id, facility_id)
+SELECT $1, unnest($2::uuid[])
+ON CONFLICT (property_id, facility_id) DO NOTHING
+`
+
+type ReplacePropertyFacilitiesParams struct {
+	PropertyID string
+	Ids        []string
+}
+
+// Preserve the source columns on retained links.
+func (q *Queries) ReplacePropertyFacilities(ctx context.Context, arg ReplacePropertyFacilitiesParams) error {
+	_, err := q.db.Exec(ctx, replacePropertyFacilities, arg.PropertyID, arg.Ids)
+	return err
 }
 
 const updateProperty = `-- name: UpdateProperty :exec

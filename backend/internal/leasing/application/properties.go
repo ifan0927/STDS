@@ -29,8 +29,9 @@ type PropertyPage struct {
 type NewProperty struct {
 	Name, Address, LandlordID string
 	// Preserve the idempotency hash of requests made before these fields existed.
-	ShortName, FacilityNote, Note string `json:",omitempty"`
-	ContactID                     string `json:",omitempty"`
+	ShortName, FacilityNote, Note string   `json:",omitempty"`
+	ContactID                     string   `json:",omitempty"`
+	FacilityIDs                   []string `json:",omitempty"`
 }
 
 type PropertyUpdate struct {
@@ -43,6 +44,7 @@ type Property struct {
 	ShortName, FacilityNote, Note  string
 	Landlord                       Party
 	Contact                        *Party
+	Facilities                     []Facility
 	Status                         domain.PropertyStatus
 	AllowedActions                 []string
 }
@@ -50,6 +52,7 @@ type Property struct {
 type PropertyStore interface {
 	PropertyByID(context.Context, string) (Property, error)
 	LockPropertyByID(context.Context, string) (Property, error)
+	LockPropertyFacilities(context.Context, []string) ([]Facility, error)
 	UpdateProperty(context.Context, Property) error
 	InsertProperty(context.Context, NewProperty) (string, error)
 	ListProperties(context.Context, PropertyFilter) (PropertyPage, error)
@@ -93,7 +96,7 @@ func (p propertyCases) viewProperty(ctx context.Context, c usecase.Call, id stri
 }
 
 func (p propertyCases) createProperty(ctx context.Context, c usecase.Call, in NewProperty) (Property, error) {
-	item, err := p.prepareProperty(ctx, &in)
+	item, err := p.prepareProperty(ctx, &in, nil)
 	if err != nil {
 		return Property{}, err
 	}
@@ -110,7 +113,7 @@ func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in Pr
 	if err != nil {
 		return Property{}, err
 	}
-	item, err := p.prepareProperty(ctx, &in.NewProperty)
+	item, err := p.prepareProperty(ctx, &in.NewProperty, current.Facilities)
 	if err != nil {
 		return Property{}, err
 	}
@@ -121,8 +124,8 @@ func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in Pr
 	return describeProperty(c.Actor, item), nil
 }
 
-// Normalize the input for storage and resolve the parties under row locks.
-func (p propertyCases) prepareProperty(ctx context.Context, in *NewProperty) (Property, error) {
+// Normalize the input for storage and resolve parties and facilities under row locks.
+func (p propertyCases) prepareProperty(ctx context.Context, in *NewProperty, current []Facility) (Property, error) {
 	var err error
 	in.Name, in.Address, err = domain.ValidateNewProperty(in.Name, in.Address)
 	errs := platform.AsErrors(err)
@@ -159,12 +162,42 @@ func (p propertyCases) prepareProperty(ctx context.Context, in *NewProperty) (Pr
 		}
 		contact = &party
 	}
+	facilities, err := p.store.LockPropertyFacilities(ctx, in.FacilityIDs)
+	if err != nil {
+		return Property{}, err
+	}
+	errs = append(errs, validatePropertyFacilities(in.FacilityIDs, current, facilities)...)
 	if len(errs) > 0 {
 		return Property{}, errs
 	}
 	return Property{
 		Name: in.Name, Address: in.Address,
 		ShortName: in.ShortName, FacilityNote: in.FacilityNote, Note: in.Note,
-		Landlord: landlord, Contact: contact,
+		Landlord: landlord, Contact: contact, Facilities: facilities,
 	}, nil
+}
+
+func validatePropertyFacilities(ids []string, current, facilities []Facility) platform.Errors {
+	selected := make(map[string]bool, len(current))
+	for _, f := range current {
+		selected[f.ID] = true
+	}
+	byID := make(map[string]Facility, len(facilities))
+	for _, f := range facilities {
+		byID[f.ID] = f
+	}
+	// Report each distinct selection at its first position in the request.
+	seen := make(map[string]bool, len(ids))
+	var errs platform.Errors
+	for i, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		f := byID[id]
+		if err := domain.ValidatePropertyFacility(i, f.Category, f.Status, selected[id]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
 }

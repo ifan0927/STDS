@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -76,6 +77,14 @@ func (s PropertyStore) PropertyByID(ctx context.Context, id string) (application
 	if !item.Landlord.Category.Known() || (item.Contact != nil && !item.Contact.Category.Known()) {
 		return application.Property{}, errors.New("postgres: unknown party category")
 	}
+	if err := json.Unmarshal(row.Facilities, &item.Facilities); err != nil {
+		return application.Property{}, fmt.Errorf("postgres: read property facilities: %w", err)
+	}
+	for _, f := range item.Facilities {
+		if !domain.Known(f.Category, f.Status) {
+			return application.Property{}, errors.New("postgres: unknown facility category or status")
+		}
+	}
 	return item, nil
 }
 
@@ -90,6 +99,31 @@ func (s PropertyStore) LockPropertyByID(ctx context.Context, id string) (applica
 	return s.PropertyByID(ctx, id)
 }
 
+func (s PropertyStore) LockPropertyFacilities(ctx context.Context, ids []string) ([]application.Facility, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	locked, err := q.LockPropertyFacilities(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: lock property facilities: %w", err)
+	}
+	// Read the locked set in name order with a fresh snapshot after any wait.
+	rows, err := q.PropertyFacilitiesByIDs(ctx, locked)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: read locked property facilities: %w", err)
+	}
+	items := make([]application.Facility, len(rows))
+	for i, row := range rows {
+		category, status := domain.Category(row.Category), domain.Status(row.Status)
+		if !domain.Known(category, status) {
+			return nil, errors.New("postgres: unknown facility category or status")
+		}
+		items[i] = application.Facility{ID: row.ID, Name: row.Name, Category: category, Status: status}
+	}
+	return items, nil
+}
+
 func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewProperty) (string, error) {
 	q, err := s.lockAndCheckNames(ctx, "", in.Name, in.ShortName)
 	if err != nil {
@@ -99,7 +133,15 @@ func (s PropertyStore) InsertProperty(ctx context.Context, in application.NewPro
 		Name: in.Name, ShortName: in.ShortName, Address: in.Address, LandlordID: in.LandlordID,
 		ContactID: in.ContactID, FacilityNote: in.FacilityNote, Note: in.Note,
 	})
-	return id, propertyWriteError(err)
+	if err != nil {
+		return "", propertyWriteError(err)
+	}
+	if len(in.FacilityIDs) > 0 {
+		if err := replacePropertyFacilities(ctx, q, id, in.FacilityIDs); err != nil {
+			return "", err
+		}
+	}
+	return id, nil
 }
 
 func (s PropertyStore) UpdateProperty(ctx context.Context, item application.Property) error {
@@ -115,7 +157,21 @@ func (s PropertyStore) UpdateProperty(ctx context.Context, item application.Prop
 		ID: item.ID, Name: item.Name, ShortName: item.ShortName, Address: item.Address,
 		LandlordID: item.Landlord.ID, ContactID: contactID, FacilityNote: item.FacilityNote, Note: item.Note,
 	})
-	return propertyWriteError(err)
+	if err != nil {
+		return propertyWriteError(err)
+	}
+	ids := make([]string, len(item.Facilities))
+	for i, f := range item.Facilities {
+		ids[i] = f.ID
+	}
+	return replacePropertyFacilities(ctx, q, item.ID, ids)
+}
+
+func replacePropertyFacilities(ctx context.Context, q *queries.Queries, id string, ids []string) error {
+	if err := q.ReplacePropertyFacilities(ctx, queries.ReplacePropertyFacilitiesParams{PropertyID: id, Ids: ids}); err != nil {
+		return fmt.Errorf("postgres: replace property facilities: %w", err)
+	}
+	return nil
 }
 
 func (s PropertyStore) lockAndCheckNames(ctx context.Context, excludeID, name, shortName string) (*queries.Queries, error) {
