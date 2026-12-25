@@ -184,6 +184,10 @@ func contractCases() []contractCase {
 		{name: "rooms zero page size", req: contractRequest{method: "GET", path: "/rooms?pageSize=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
 		{name: "rooms malformed propertyId", req: contractRequest{method: "GET", path: "/rooms?propertyId=bad", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "propertyId"},
 		{name: "rooms empty propertyId", req: contractRequest{method: "GET", path: "/rooms?propertyId=", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "propertyId"},
+		{name: "rooms query with propertyId", req: contractRequest{method: "GET", path: "/rooms?q=A%25_%5C&propertyId=" + activeID, actor: asStaff}, status: 200},
+		{name: "rooms longest query", req: contractRequest{method: "GET", path: "/rooms?q=" + longestName, actor: asStaff}, status: 200},
+		{name: "rooms long query", req: contractRequest{method: "GET", path: "/rooms?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+		{name: "rooms NUL", req: contractRequest{method: "GET", path: "/rooms?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},

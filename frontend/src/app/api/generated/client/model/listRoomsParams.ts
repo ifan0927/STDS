@@ -23,4 +23,9 @@ export type ListRoomsParams = {
    * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
    */
   propertyId?: string;
+  /**
+   * 不分大小寫，比對房號的任一部分；% _ \ 都當成一般文字。可以和 propertyId 一起用
+   * @maxLength 100
+   */
+  q?: string;
 };
