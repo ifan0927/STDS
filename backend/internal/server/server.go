@@ -16,6 +16,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
+	"github.com/getkin/kin-openapi/routers/gorillamux"
 	nethttpmw "github.com/oapi-codegen/nethttp-middleware"
 
 	"stds/backend/internal/apigen"
@@ -205,34 +207,75 @@ func New(cfg Config) (http.Handler, error) {
 		ErrorHandlerFunc: invalidRequest,
 	})
 
-	return platformapi.AccessLog(cfg.Logger, apiQuery(mux)), nil
+	router, err := gorillamux.NewRouter(spec)
+	if err != nil {
+		return nil, err
+	}
+	return platformapi.AccessLog(cfg.Logger, apiQuery(router, mux)), nil
 }
 
 // apiQuery prepares the query string of API requests. It wraps the router
 // because the generated handler binds query parameters before any generated
 // middleware runs. Go reads an unencoded ";" as an error and drops the
 // whole pair, so it is escaped here and becomes ordinary text, the same as
-// %3B. A query string that still cannot be decoded is refused instead of
-// being read as if those parameters were absent.
-func apiQuery(next http.Handler) http.Handler {
+// %3B. A parameter the operation declares whose value cannot be decoded is
+// refused instead of being read as absent. Undeclared parameters stay
+// ignored, and requests the contract has no operation for go on to the
+// router.
+func apiQuery(router routers.Router, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != apiBase && !strings.HasPrefix(r.URL.Path, apiBase+"/") {
 			next.ServeHTTP(w, r)
 			return
 		}
 		query := strings.ReplaceAll(r.URL.RawQuery, ";", "%3B")
-		if _, err := url.ParseQuery(query); err != nil {
+		if route, _, err := router.FindRoute(r); err == nil && undecodableParam(route, query) {
 			platformapi.WriteProblem(w, r, domain.New(domain.ErrInvalidRequest))
 			return
 		}
-		if query != r.URL.RawQuery {
-			u := *r.URL
-			u.RawQuery = query
-			r = r.WithContext(r.Context())
-			r.URL = &u
+		if query == r.URL.RawQuery {
+			next.ServeHTTP(w, r)
+			return
 		}
-		next.ServeHTTP(w, r)
+		u := *r.URL
+		u.RawQuery = query
+		escaped := r.WithContext(r.Context())
+		escaped.URL = &u
+		next.ServeHTTP(w, escaped)
+		// AccessLog reads the matched route from the request it passed down.
+		r.Pattern = escaped.Pattern
 	})
+}
+
+// undecodableParam reports whether query has a pair for a query parameter
+// the route declares whose value cannot be decoded. It splits pairs the way
+// url.ParseQuery does. A key that cannot be decoded is no declared name, so
+// that pair is ignored like any undeclared parameter.
+func undecodableParam(route *routers.Route, query string) bool {
+	for query != "" {
+		var pair string
+		pair, query, _ = strings.Cut(query, "&")
+		rawKey, rawValue, _ := strings.Cut(pair, "=")
+		key, err := url.QueryUnescape(rawKey)
+		if err != nil {
+			continue
+		}
+		if _, err := url.QueryUnescape(rawValue); err != nil && declaresQuery(route, key) {
+			return true
+		}
+	}
+	return false
+}
+
+func declaresQuery(route *routers.Route, name string) bool {
+	for _, params := range []openapi3.Parameters{route.PathItem.Parameters, route.Operation.Parameters} {
+		for _, p := range params {
+			if p.Value != nil && p.Value.In == openapi3.ParameterInQuery && p.Value.Name == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // noProvider stands in for Google when the server runs with only the test

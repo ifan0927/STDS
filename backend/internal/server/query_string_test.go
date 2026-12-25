@@ -11,6 +11,7 @@ import (
 	"time"
 
 	leasing "stds/backend/internal/leasing/application"
+	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/server"
 )
@@ -95,6 +96,41 @@ func TestAPIQueryUndecodableIsRefused(t *testing.T) {
 		}
 		if len(parties.filters) != 0 {
 			t.Errorf("%s: the party list ran with %+v", path, parties.filters)
+		}
+		if s.users.lastFilter != (platformapp.UserFilter{}) {
+			t.Errorf("%s: the people list ran with %+v", path, s.users.lastFilter)
+		}
+	}
+}
+
+// Only the parameters an operation declares are refused; an undeclared one
+// that cannot be decoded is ignored, and a path outside the contract is
+// still not found.
+func TestAPIQueryUndecodableUndeclaredIsIgnored(t *testing.T) {
+	parties := &recordingParties{}
+	s := newQueryServer(t, parties, &recordingRooms{})
+	_, rec := s.send(contractRequest{method: "GET", path: "/parties?q=A&unknown=%ZZ", actor: asStaff})
+	if rec.Code != 200 {
+		t.Fatalf("got %d %s, want 200", rec.Code, rec.Body)
+	}
+	if len(parties.filters) != 1 || parties.filters[0].Query != "A" {
+		t.Errorf("store got %+v, want query A", parties.filters)
+	}
+	_, rec = s.send(contractRequest{method: "GET", path: "/nowhere?q=%ZZ", actor: asStaff})
+	if rec.Code != 404 || decodeProblem(t, rec).Code != "platform.route_not_found" {
+		t.Errorf("unknown path: got %d %s, want 404 platform.route_not_found", rec.Code, rec.Body)
+	}
+}
+
+// The access log names the matched route for a ";" as it does for %3B.
+func TestAPIQuerySemicolonKeepsLoggedRoute(t *testing.T) {
+	for _, q := range []string{"A;B", "A%3BB"} {
+		h := newHarness(t)
+		if rec := h.do(http.MethodGet, "/api/v1/parties?q="+q, asStaff); rec.Code != 200 {
+			t.Fatalf("q=%s: got %d %s, want 200", q, rec.Code, rec.Body)
+		}
+		if logs := h.logs.String(); !strings.Contains(logs, `"route":"GET /api/v1/parties"`) {
+			t.Errorf("q=%s: logs lack the matched route:\n%s", q, logs)
 		}
 	}
 }
