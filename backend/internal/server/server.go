@@ -218,8 +218,9 @@ func New(cfg Config) (http.Handler, error) {
 // because the generated handler binds query parameters before any generated
 // middleware runs. Go reads an unencoded ";" as an error and drops the
 // whole pair, so it is escaped here and becomes ordinary text, the same as
-// %3B. A parameter the operation declares whose value cannot be decoded is
-// refused instead of being read as absent. Undeclared parameters stay
+// %3B. A parameter the operation declares that would be read as absent,
+// because its value cannot be decoded or the query has too many pairs, is
+// refused. Undeclared parameters stay
 // ignored, and requests the contract has no operation for go on to the
 // router.
 func apiQuery(router routers.Router, next http.Handler) http.Handler {
@@ -229,7 +230,7 @@ func apiQuery(router routers.Router, next http.Handler) http.Handler {
 			return
 		}
 		query := strings.ReplaceAll(r.URL.RawQuery, ";", "%3B")
-		if route, _, err := router.FindRoute(r); err == nil && undecodableParam(route, query) {
+		if route, _, err := router.FindRoute(r); err == nil && misreadParam(route, query) {
 			platformapi.WriteProblem(w, r, domain.New(domain.ErrInvalidRequest))
 			return
 		}
@@ -247,20 +248,33 @@ func apiQuery(router routers.Router, next http.Handler) http.Handler {
 	})
 }
 
-// undecodableParam reports whether query has a pair for a query parameter
-// the route declares whose value cannot be decoded. It splits pairs the way
-// url.ParseQuery does. A key that cannot be decoded is no declared name, so
-// that pair is ignored like any undeclared parameter.
-func undecodableParam(route *routers.Route, query string) bool {
-	for query != "" {
+// misreadParam reports whether the generated handler would misread a query
+// parameter the route declares: its value cannot be decoded, or Go's parser
+// drops it although it decodes, as it drops every pair of a query with more
+// pairs than its limit. It splits pairs the way url.ParseQuery does. A key
+// that cannot be decoded is no declared name, so that pair is ignored like
+// any undeclared parameter.
+func misreadParam(route *routers.Route, query string) bool {
+	var declared []string
+	for rest := query; rest != ""; {
 		var pair string
-		pair, query, _ = strings.Cut(query, "&")
+		pair, rest, _ = strings.Cut(rest, "&")
 		rawKey, rawValue, _ := strings.Cut(pair, "=")
 		key, err := url.QueryUnescape(rawKey)
-		if err != nil {
+		if err != nil || !declaresQuery(route, key) {
 			continue
 		}
-		if _, err := url.QueryUnescape(rawValue); err != nil && declaresQuery(route, key) {
+		if _, err := url.QueryUnescape(rawValue); err != nil {
+			return true
+		}
+		declared = append(declared, key)
+	}
+	if len(declared) == 0 {
+		return false
+	}
+	values, _ := url.ParseQuery(query)
+	for _, key := range declared {
+		if !values.Has(key) {
 			return true
 		}
 	}

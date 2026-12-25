@@ -109,14 +109,17 @@ func TestAPIQueryUndecodableIsRefused(t *testing.T) {
 func TestAPIQueryUndecodableUndeclaredIsIgnored(t *testing.T) {
 	parties := &recordingParties{}
 	s := newQueryServer(t, parties, &recordingRooms{})
-	_, rec := s.send(contractRequest{method: "GET", path: "/parties?q=A&unknown=%ZZ", actor: asStaff})
-	if rec.Code != 200 {
-		t.Fatalf("got %d %s, want 200", rec.Code, rec.Body)
+	// propertyId is declared for the room list, not the party list.
+	for i, path := range []string{"/parties?q=A&unknown=%ZZ", "/parties?q=A&propertyId=%ZZ"} {
+		_, rec := s.send(contractRequest{method: "GET", path: path, actor: asStaff})
+		if rec.Code != 200 {
+			t.Fatalf("%s: got %d %s, want 200", path, rec.Code, rec.Body)
+		}
+		if len(parties.filters) != i+1 || parties.filters[i].Query != "A" {
+			t.Errorf("%s: store got %+v, want query A", path, parties.filters)
+		}
 	}
-	if len(parties.filters) != 1 || parties.filters[0].Query != "A" {
-		t.Errorf("store got %+v, want query A", parties.filters)
-	}
-	_, rec = s.send(contractRequest{method: "GET", path: "/nowhere?q=%ZZ", actor: asStaff})
+	_, rec := s.send(contractRequest{method: "GET", path: "/nowhere?q=%ZZ", actor: asStaff})
 	if rec.Code != 404 || decodeProblem(t, rec).Code != "platform.route_not_found" {
 		t.Errorf("unknown path: got %d %s, want 404 platform.route_not_found", rec.Code, rec.Body)
 	}
@@ -144,6 +147,25 @@ func TestRoomListUndecodablePropertyIDListsNothing(t *testing.T) {
 	}
 	if rooms.calls != 0 {
 		t.Errorf("the room list ran %d times, want none", rooms.calls)
+	}
+}
+
+// Go drops every pair of a query with more pairs than its limit, which
+// would list all rooms without propertyId. One pair fewer is read as usual.
+func TestRoomListTooManyQueryPairsListsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		extra, code, calls int
+	}{{10000, 422, 0}, {9999, 200, 1}} {
+		rooms := &recordingRooms{}
+		s := newQueryServer(t, &recordingParties{}, rooms)
+		path := "/rooms?propertyId=" + activeID + strings.Repeat("&x=1", tc.extra)
+		_, rec := s.send(contractRequest{method: "GET", path: path, actor: asStaff})
+		if rec.Code != tc.code || rooms.calls != tc.calls {
+			t.Errorf("%d extra pairs: got %d, room list ran %d times, want %d and %d", tc.extra, rec.Code, rooms.calls, tc.code, tc.calls)
+		}
+		if tc.code == 422 && decodeProblem(t, rec).Code != "platform.invalid_request" {
+			t.Errorf("%d extra pairs: got %s, want platform.invalid_request", tc.extra, rec.Body)
+		}
 	}
 }
 
