@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -191,13 +199,22 @@ export class PropertyWorkbenchPage {
     };
   });
 
+  // The room last picked from the list, kept until the scope changes, so it
+  // shows even when the whole scope failed to load.
+  private readonly picked = linkedSignal<string | undefined, RoomListItem | null>({
+    source: this.scope,
+    computation: () => null,
+  });
+
   protected readonly selected = computed(() => {
     const rooms = this.scopeRooms.hasValue() ? this.scopeRooms.value() : [];
+    const picked = this.picked();
+    const candidates = picked ? [...rooms, picked] : rooms;
     const id = listedId(
       this.room(),
-      rooms.map(({ id }) => id),
+      candidates.map(({ id }) => id),
     );
-    return rooms.find((room) => room.id === id) ?? null;
+    return candidates.find((room) => room.id === id) ?? null;
   });
 
   protected readonly right = computed<ViewState>(() => {
@@ -227,6 +244,7 @@ export class PropertyWorkbenchPage {
   }
 
   protected selectRoom(room: string): void {
+    this.picked.set(this.roomList().find(({ id }) => id === room) ?? null);
     void this.router.navigate([], { queryParams: { property: this.propertyId(), room } });
   }
 }

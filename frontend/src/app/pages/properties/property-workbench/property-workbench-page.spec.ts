@@ -468,6 +468,35 @@ describe('PropertyWorkbenchPage', () => {
     expect(right()).toContain('天晴大廈 301');
   });
 
+  it('shows a room picked from the search even when every room failed to load', async () => {
+    const error = problem('無法載入房間清單。');
+    const found: Record<string, RoomListItem[]> = { '301': [skyRoom], a2: [a2, bayA2] };
+    roomReply = (request) => {
+      const q = request.params.get('q');
+      if (q === null || request.params.get('page') === '2') {
+        return throwError(
+          () => new HttpErrorResponse({ status: 500, error, headers: problemHeaders }),
+        );
+      }
+      const items = found[q];
+      return of(
+        new HttpResponse({
+          status: 200,
+          body: { items, page: 1, pageSize: 100, total: items.length },
+        }),
+      );
+    };
+    await open('/workbench');
+    expect(left()).toContain('無法載入房間清單。');
+    await type('301');
+    await pickRoom('301');
+    expect(url()).toBe(`/workbench?room=${skyRoom.id}`);
+    expect(right()).toContain('天晴大廈 301');
+    await type('a2');
+    expect(options()).toEqual(['A2', 'A2']);
+    expect(right()).toContain('天晴大廈 301');
+  });
+
   it('encodes a semicolon in the search, which the backend would otherwise drop', async () => {
     await open('/workbench');
     await type('A;2');

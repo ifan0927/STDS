@@ -27,7 +27,7 @@ class StrictCodec extends HttpUrlEncodingCodec {
 
 /** Encodes every reserved character in the query of requests marked with strictQuery(). */
 export const strictQueryInterceptor: HttpInterceptorFn = (request, next) => {
-  if (!request.context.get(strict)) return next(request);
+  if (!request.context.has(strict)) return next(request);
   let params = new HttpParams({ encoder: new StrictCodec() });
   for (const key of request.params.keys()) {
     for (const value of request.params.getAll(key) ?? []) params = params.append(key, value);
