@@ -39,6 +39,7 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
 import { SelectableItem, SelectableList } from '../../../templates/selectable-list/selectable-list';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
+import { roomDetailImports, roomDetails } from './room-details';
 
 const roomTypes: Record<RoomType, string> = {
   suite: '套房',
@@ -114,6 +115,7 @@ interface LeftState {
     Panel,
     SelectableList,
     ViewStateDisplay,
+    roomDetailImports,
   ],
   templateUrl: './property-workbench-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -215,6 +217,7 @@ export class PropertyWorkbenchPage {
     );
     return candidates.find((room) => room.id === id) ?? null;
   });
+  protected readonly details = roomDetails(() => this.selected()?.id);
 
   protected readonly right = computed<ViewState>(() => {
     if (this.room() === undefined) return noRoom;

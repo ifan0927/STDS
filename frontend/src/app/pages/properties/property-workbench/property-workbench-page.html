@@ -35,20 +35,54 @@
       <app-grid-item [span]="18">
         @if (selected(); as room) {
           <app-panel [title]="roomTitle(room)">
-            <nz-descriptions [nzColumn]="2">
-              <nz-descriptions-item nzTitle="狀態">
-                <nz-tag [nzColor]="roomStatuses[room.status].color">
-                  {{ roomStatuses[room.status].label }}
-                </nz-tag>
-              </nz-descriptions-item>
-              <nz-descriptions-item nzTitle="房型">{{ roomTypes[room.type] }}</nz-descriptions-item>
-              <nz-descriptions-item nzTitle="樓層">{{
-                room.floor || missing
-              }}</nz-descriptions-item>
-              <nz-descriptions-item nzTitle="坪數">
-                {{ formatArea(room.areaHundredths) }}
-              </nz-descriptions-item>
-            </nz-descriptions>
+            @if (details.room(); as detail) {
+              <nz-descriptions [nzColumn]="4">
+                <nz-descriptions-item nzTitle="狀態">
+                  <nz-tag [nzColor]="roomStatuses[detail.status].color">
+                    {{ roomStatuses[detail.status].label }}
+                  </nz-tag>
+                </nz-descriptions-item>
+                <nz-descriptions-item nzTitle="房型">{{
+                  roomTypes[detail.type]
+                }}</nz-descriptions-item>
+                <nz-descriptions-item nzTitle="樓層">{{
+                  detail.floor || missing
+                }}</nz-descriptions-item>
+                <nz-descriptions-item nzTitle="坪數">
+                  {{ formatArea(detail.areaHundredths) }}
+                </nz-descriptions-item>
+                <nz-descriptions-item nzTitle="設備" [nzSpan]="2">
+                  {{ details.facilityText(detail.facilities) }}
+                </nz-descriptions-item>
+                <nz-descriptions-item nzTitle="備註" [nzSpan]="2">
+                  @for (line of details.noteLines(detail.note); track $index) {
+                    @if (!$first) {
+                      <br />
+                    }
+                    {{ line }}
+                  }
+                </nz-descriptions-item>
+              </nz-descriptions>
+              <nz-descriptions nzTitle="每期應繳（月租金 × 計費月數）" [nzColumn]="4">
+                @for (rent of detail.rents; track rent.cycle) {
+                  <nz-descriptions-item [nzTitle]="details.cycles[rent.cycle]">
+                    <!-- One element, so the two lines stack instead of sitting side by side. -->
+                    <div>
+                      <strong>{{ details.money(rent.amountDue) }}</strong>
+                      <br />
+                      <span nz-typography nzType="secondary">
+                        {{ details.money(rent.monthlyRent) }} ×
+                        {{ details.months(rent.billingHalfMonths) }}
+                      </span>
+                    </div>
+                  </nz-descriptions-item>
+                } @empty {
+                  <nz-descriptions-item nzTitle="繳法">尚無繳法</nz-descriptions-item>
+                }
+              </nz-descriptions>
+            } @else {
+              <app-view-state [state]="details.state()" />
+            }
           </app-panel>
         } @else {
           <app-panel>

@@ -1,12 +1,14 @@
 import type {
   PropertyList,
   PropertyListItem,
+  RentCycle,
+  Room,
   RoomList,
   RoomListItem,
   RoomType,
 } from '../../src/app/api/generated/client/model';
 import { adminMe, loggedIn, problem } from './fixtures';
-import { expect, test, type ApiReply } from './harness';
+import { expect, test, type ApiMap, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
 // The second and the last property ended management.
@@ -67,10 +69,76 @@ const mixedSamples: Sample[] = [
 const everyRoom = [fifty, mixed, ended].flatMap((property) =>
   roomItems(property, property === fifty ? fiftySamples : mixedSamples),
 );
+
+// What GET /rooms/{id} adds to a list item, by room number; others have nothing.
+type Extra = Pick<Room, 'rents' | 'facilities' | 'note'>;
+const rent = (cycle: RentCycle, monthlyRent: number, halves: number, amountDue: number) => ({
+  ...{ cycle, monthlyRent, billingHalfMonths: halves, amountDue },
+});
+const facility = (n: number, name: string, status: 'active' | 'inactive' = 'active') => ({
+  ...{ id: `0193f0c0-0000-7000-8000-${String(n).padStart(12, '0')}`, name, status },
+});
+const fourWays = [
+  rent('annual', 8000, 23, 92000),
+  rent('semiannual', 8200, 12, 49200),
+  rent('quarterly', 8300, 6, 24900),
+  rent('monthly', 8500, 2, 8500),
+];
+const suite = ['冷氣', '冰箱', '洗衣機', '書桌'].map((name, i) => facility(i + 1, name));
+const clauses = [
+  '入住前請和房東一起抄水電表度數並拍照，退租時以此為準。',
+  '垃圾依清潔隊時間分類，資源回收放在一樓後門的藍色桶子。',
+  '晚上十點後請降低音量，走廊與樓梯不得堆放私人物品。',
+];
+const longNote = Array.from(
+  Array.from({ length: 80 }, (_, i) => `第 ${i + 1} 條：${clauses[i % 3]}`).join('\n'),
+)
+  .slice(0, 2000)
+  .join('');
+const extras: Record<string, Extra> = {
+  '2F-2': {
+    rents: fourWays,
+    facilities: [...suite, facility(6, '第四台', 'inactive')],
+    note: '靠電梯，窗戶朝東。\n陽台不得加裝鐵窗。',
+  },
+  // Five-digit monthly rents, the widest amounts a cell shows.
+  '101': {
+    rents: [
+      rent('annual', 38500, 23, 442750),
+      rent('semiannual', 39200, 12, 235200),
+      rent('quarterly', 39500, 6, 118500),
+      rent('monthly', 39800, 2, 39800),
+    ],
+    facilities: suite.slice(0, 2),
+    note: '',
+  },
+  A2: { rents: [rent('monthly', 12800, 2, 12800)], facilities: suite.slice(0, 1), note: '' },
+  '505': { rents: fourWays.slice(1), facilities: suite, note: '靠電梯，窗戶朝東。' },
+  B1景觀露台套房含獨立儲藏室及洗衣工作間: { rents: fourWays, facilities: suite, note: longNote },
+  車位2: {
+    rents: [rent('semiannual', 6850, 11, 37675), rent('monthly', 3000, 2, 3000)],
+    facilities: [],
+    note: '',
+  },
+};
+// GET /rooms/{id} for every room a list reply names, or `room` for each of them.
+function details(rooms: ApiReply, room?: ApiReply): ApiMap {
+  const items = rooms === 'pending' ? [] : ((rooms.json as Partial<RoomList>).items ?? []);
+  const none: Extra = { rents: [], facilities: [], note: '' };
+  return Object.fromEntries(
+    items.map((item) => [
+      `GET /api/v1/rooms/${item.id}`,
+      room ?? { json: { ...item, ...(extras[item.number] ?? none) } satisfies Room },
+    ]),
+  );
+}
 const ok = { json: list };
 const failed = (what: string) => problem(500, `無法載入${what}清單，請稍後再試。`, 'internal');
+const mixedRooms = rooms(mixed, mixedSamples);
+const internal = problem(500, '系統暫時無法處理您的要求，請稍後再試。', 'internal');
+const gone = problem(404, '找不到此房間', 'leasing.room_not_found');
 
-const cases: readonly [string, string, ApiReply, ApiReply, string][] = [
+const cases: readonly [string, string, ApiReply, ApiReply, string, ApiReply?][] = [
   ['all-properties', '/workbench', ok, reply(everyRoom), '.heading:has-text("天晴大廈")'],
   ['property', at(mixed), ok, rooms(mixed, mixedSamples), '[role=option]:has-text("2F-10")'],
   ['room', at(mixed, 3), ok, rooms(mixed, mixedSamples), '.ant-descriptions'],
@@ -84,10 +152,26 @@ const cases: readonly [string, string, ApiReply, ApiReply, string][] = [
   ['room-not-found', at(mixed, 99), ok, rooms(mixed, mixedSamples), 'text=找不到此房間'],
   ['property-not-found', at('not-an-id'), ok, rooms(mixed, []), 'text=找不到此物業'],
   ['forbidden', at(mixed), ok, ok, '.ant-result-403'],
+  ['rents', at(mixed, 0), ok, mixedRooms, 'strong:has-text("$92,000")'],
+  ['one-rent', at(mixed, 4), ok, mixedRooms, 'strong:has-text("$12,800")'],
+  ['five-digits', at(mixed, 3), ok, mixedRooms, 'strong:has-text("$442,750")'],
+  ['no-rents', at(mixed, 1), ok, mixedRooms, 'text=尚無繳法'],
+  ['long-note', at(mixed, 6), ok, mixedRooms, '.ant-descriptions'],
+  // The spinner of the room panel, not of the list on the left.
+  [
+    'loading-room',
+    at(mixed, 0),
+    ok,
+    mixedRooms,
+    'app-grid-item:last-child .ant-spin-spinning',
+    'pending',
+  ],
+  ['room-error', at(mixed, 0), ok, mixedRooms, '.ant-alert-error', internal],
+  ['room-gone', at(mixed, 0), ok, mixedRooms, 'text=找不到此房間', gone],
 ];
 
 for (const width of [1280, 1440, 1920]) {
-  for (const [state, url, propertyReply, roomReply, waitFor] of cases) {
+  for (const [state, url, propertyReply, roomReply, waitFor, room] of cases) {
     test(`property workbench ${state} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
       api(
@@ -98,12 +182,18 @@ for (const width of [1280, 1440, 1920]) {
               'GET /api/v1/me': { json: me },
               'GET /api/v1/properties': propertyReply,
               'GET /api/v1/rooms': roomReply,
+              ...details(roomReply, room),
             },
       );
       await page.goto(url);
       await expect(page.locator(waitFor).first()).toBeVisible();
       if (!state.startsWith('loading')) {
         await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      }
+      if (state === 'loading-room') {
+        // Only the room loads: the list on the left is already there.
+        await expect(page.locator('app-grid-item:first-child .ant-spin-spinning')).toHaveCount(0);
+        await expect(page.locator('app-selectable-list [role=option]')).toHaveCount(9);
       }
       if (state === 'fifty') {
         await expect(page.locator('app-selectable-list [role=option]')).toHaveCount(50);
@@ -128,7 +218,22 @@ for (const width of [1280, 1440, 1920]) {
         expect(layout.selectedInList).toBe(true);
         expect(layout.listScrolled).toBe(true);
       }
+      if (state === 'five-digits') {
+        // Neither line of a way to pay wraps: each is a single line box.
+        const lines = await page.evaluate(() =>
+          Array.from(
+            document.querySelectorAll(
+              'nz-descriptions:nth-of-type(2) .ant-descriptions-item-content :is(strong, span)',
+            ),
+            (line) => line.getClientRects().length,
+          ),
+        );
+        expect(lines).toEqual(Array(8).fill(1));
+      }
       await shot(`property-workbench-${state}-${width}`);
+      if (state === 'long-note') {
+        await shot(`property-workbench-${state}-full-${width}`, { fullPage: true });
+      }
     });
   }
 }
@@ -140,10 +245,11 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
     ...loggedIn,
     'GET /api/v1/me': { json: me },
     'GET /api/v1/properties': ok,
-    'GET /api/v1/rooms': rooms(mixed, mixedSamples),
+    'GET /api/v1/rooms': mixedRooms,
+    ...details(mixedRooms),
   });
   await page.goto(at(mixed, 3));
-  await expect(page.locator('.ant-descriptions')).toBeVisible();
+  await expect(page.locator('.ant-descriptions').first()).toBeVisible();
   await shot('property-workbench-room-1000');
 });
 
@@ -157,10 +263,10 @@ for (const width of [1280, 1440, 1920]) {
     test(`property workbench ${state} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
       const replies = { ...loggedIn, 'GET /api/v1/me': { json: me }, 'GET /api/v1/properties': ok };
-      api({ ...replies, 'GET /api/v1/rooms': reply(everyRoom) });
+      api({ ...replies, 'GET /api/v1/rooms': reply(everyRoom), ...details(reply(everyRoom)) });
       await page.goto(`/workbench?room=${room(properties.indexOf(mixed), 0)}`);
-      await expect(page.locator('.ant-descriptions')).toBeVisible();
-      api({ ...replies, 'GET /api/v1/rooms': reply(found) });
+      await expect(page.locator('.ant-descriptions').first()).toBeVisible();
+      api({ ...replies, 'GET /api/v1/rooms': reply(found), ...details(reply(everyRoom)) });
       await page.getByPlaceholder('房號').fill(text);
       await expect(page.locator('[role=option]')).toHaveCount(found.length);
       await expect(page.locator(waitFor).first()).toBeVisible();
