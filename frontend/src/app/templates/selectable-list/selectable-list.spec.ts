@@ -135,6 +135,12 @@ describe('SelectableList', () => {
     expect(options().map((row) => row.textContent?.trim())).toEqual(['丙', '甲', '乙']);
   });
 
+  it('leaves search and filter widths unset for the list grid to size', () => {
+    const { root, input } = setup();
+    expect(input.style.width).toBe('');
+    expect(root.querySelector<HTMLElement>('[listFilters]')!.style.width).toBe('');
+  });
+
   it('debounces from the last input and trims without filtering', () => {
     vi.useFakeTimers();
     const { host, type, options } = setup();

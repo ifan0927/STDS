@@ -73,10 +73,10 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 ```html
 <ng-container *appPageBody>
   <app-grid>
-    <app-grid-item [span]="8">
+    <app-grid-item [span]="6">
       <app-panel title="房間">…</app-panel>
     </app-grid-item>
-    <app-grid-item [span]="16">
+    <app-grid-item [span]="18">
       <app-panel title="租約 A-1024">…</app-panel>
     </app-grid-item>
 
@@ -202,7 +202,7 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 
 ## Selectable list
 
-Place `SelectableList` inside the left `Panel` of an 8/16 grid. Keep the
+Place `SelectableList` inside the left `Panel` of a 6/18 grid. Keep the
 selected ID in the URL. The page handles searches, filters and selection.
 
 ```ts
@@ -218,28 +218,35 @@ readonly items: SelectableItem[] = [
 ```
 
 ```html
-<app-panel title="房間">
-  <app-selectable-list
-    label="房間清單"
-    searchLabel="搜尋房間"
-    [items]="items"
-    [selectedId]="selectedId()"
-    [loading]="loading()"
-    loadingText="正在讀取房間"
-    emptyText="沒有符合條件的房間"
-    [error]="errorMessage()"
-    (searchChange)="search($event)"
-    (selectedIdChange)="selectRoom($event)"
-  >
-    <label listFilters nz-checkbox [ngModel]="includeInactive()" (ngModelChange)="filter($event)">
-      包含已停用
-    </label>
-  </app-selectable-list>
-</app-panel>
+<app-grid>
+  <app-grid-item [span]="6">
+    <app-panel title="房間">
+      <app-selectable-list
+        label="房間清單"
+        searchLabel="搜尋房間"
+        [items]="items"
+        [selectedId]="selectedId()"
+        [loading]="loading()"
+        loadingText="正在讀取房間"
+        emptyText="沒有符合條件的房間"
+        [error]="errorMessage()"
+        (searchChange)="search($event)"
+        (selectedIdChange)="selectRoom($event)"
+      >
+        <label listFilters nz-checkbox [ngModel]="includeInactive()" (ngModelChange)="filter($event)">
+          包含已停用
+        </label>
+      </app-selectable-list>
+    </app-panel>
+  </app-grid-item>
+  <app-grid-item [span]="18">
+    <app-panel title="房間資料">…</app-panel>
+  </app-grid-item>
+</app-grid>
 ```
 
 - Give each item a unique string ID and text. Group and status are optional. Adjacent items with the same group ID share a heading. Supply items in display order, keeping each group together for a single heading.
-- Omit `searchLabel` to hide search. The list waits 300 ms after typing or IME composition ends and emits trimmed text only if it differs from the last search. Enter always submits immediately outside composition. The page supplies matching items. Put optional filters below search with `listFilters`.
+- Omit `searchLabel` to hide search. The list waits 300 ms after typing or IME composition ends and emits trimmed text only if it differs from the last search. Enter always submits immediately outside composition. The page supplies matching items. Put optional filters below search with `listFilters`. Both fill the list width, so omit `appFilterWidth`.
 - Pass a message for `error` or `undefined` on success. Loading, error and empty states replace only the rows, keeping the controls and unfinished input. If a row has focus when the list enters one of these states, focus leaves the list. Focus also leaves the list if a refresh keeps the list visible but removes the focused ID.
 - Tab enters at the selected row or the first available row. Arrow keys, Home and End move focus. Enter, Space and clicks emit the ID. A missing ID leaves all rows unselected without emitting.
 

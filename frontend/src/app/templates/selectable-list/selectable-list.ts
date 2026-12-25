@@ -17,7 +17,6 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import { ViewState } from '../../core/view-state';
-import { FilterWidth } from '../list/filter-width';
 import { ViewStateDisplay } from '../view-state/view-state';
 
 export interface SelectableItem {
@@ -40,7 +39,7 @@ interface Section {
  */
 @Component({
   selector: 'app-selectable-list',
-  imports: [FilterWidth, NzInputModule, NzTagModule, ViewStateDisplay],
+  imports: [NzInputModule, NzTagModule, ViewStateDisplay],
   templateUrl: './selectable-list.html',
   styleUrl: './selectable-list.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

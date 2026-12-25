@@ -28,7 +28,8 @@ Steps were computed in OKLCH with even lightness steps and written as hex, becau
 | Secondary text | `#616367` | neutral-600 |
 | Accent: primary button, link, selected menu entry, focus | `#3461c9` | primary-600 |
 | Accent hover / pressed | `#5080eb` / `#254ba5` | primary-500 / 700 |
-| Selected background | `#f3f7fe` | primary-50 |
+| Selected menu entry background | `#f3f7fe` | primary-50 |
+| Selected list row background (`--stds-selected`) | `#e5edfe` | primary-100 |
 | Success, warning, error | ng-zorro's defaults | not ours yet |
 | Dimming behind a dialog | neutral-950 at 45% | `@modal-mask-bg` |
 
@@ -48,7 +49,7 @@ The surface is a soft white, not `#ffffff`, on purpose: people look at these scr
 
 ## Proportion
 
-Roughly 60% page background and surface, 30% text and lines, 10% or less accent. Use the accent only for primary buttons, links, the selected menu entry and focus. When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen. Flag other uses such as coloured panels, tinted headings or decorative coloured icons.
+Roughly 60% page background and surface, 30% text and lines, 10% or less accent. Use the accent only for primary buttons, links, the selected menu entry, the selected list row and focus. When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen. Flag other uses such as coloured panels, tinted headings or decorative coloured icons.
 
 Row actions use neutral default buttons. Use `nzDanger` for the red border and text of destructive actions.
 
@@ -74,6 +75,7 @@ Normal text needs 4.5:1; large text, control boundaries and focus indicators nee
 | White on accent (primary button) | 5.7 | pass |
 | Accent on surface (links) | 5.4 | pass |
 | Accent on selected background (menu) | 5.3 | pass |
+| Text on selected list row | 14.7 | pass |
 | White on accent pressed | 8.0 | pass |
 | White on accent hover | 3.7 | below 4.5 while hovering only |
 | Dialog surface against the dimmed page | 3.1 | pass (3:1) |
