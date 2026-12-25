@@ -132,6 +132,46 @@ func contractCases() []contractCase {
 		{name: "properties empty status", req: contractRequest{method: "GET", path: "/properties?status=", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 		{name: "properties repeated status", req: contractRequest{method: "GET", path: "/properties?status=managed&status=ended", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "status"},
 
+		// createProperty
+		{name: "create property leasing", req: createProperty(asStaff, "k", "河岸", "一號", adminID), status: 201, sendTwice: true},
+		{name: "create property admin", req: createProperty(asAdmin, "k", "河岸", "一號", adminID), status: 201},
+		{name: "create property scrivener", req: createProperty(activeID+":scrivener_staff", "k", "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "create property no role", req: createProperty(pendingID+":", "k", "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "property missing key", req: createProperty(asStaff, "", "河岸", "一號", adminID), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "property invalid key", req: createProperty(asStaff, "a b", "河岸", "一號", adminID), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "property malformed landlord", req: createProperty(asStaff, "k", "河岸", "一號", "bad-id"), status: 422, code: "platform.invalid_request", field: "landlordId"},
+		{name: "LEASE-008 property missing name", req: contractRequest{method: "POST", path: "/properties", actor: asStaff, idempotencyKey: "k", body: `{"address":"一號","landlordId":"` + adminID + `"}`}, status: 422, code: "platform.invalid_request", field: "name"},
+		{name: "LEASE-010 property missing address", req: contractRequest{method: "POST", path: "/properties", actor: asStaff, idempotencyKey: "k", body: `{"name":"河岸","landlordId":"` + adminID + `"}`}, status: 422, code: "platform.invalid_request", field: "address"},
+		{name: "property missing landlord", req: contractRequest{method: "POST", path: "/properties", actor: asStaff, idempotencyKey: "k", body: `{"name":"河岸","address":"一號"}`}, status: 422, code: "platform.invalid_request", field: "landlordId"},
+
+		// getProperty
+		{name: "view property leasing", req: viewProperty(asStaff, activeID), status: 200},
+		{name: "view property admin", req: viewProperty(asAdmin, activeID), status: 200},
+		{name: "view property scrivener", req: viewProperty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "view property no role", req: viewProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+		{name: "view property malformed ID", req: viewProperty(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
+
+		// updateProperty
+		{name: "update property leasing", req: updateProperty(asStaff, activeID, "河岸", "一號", adminID), status: 200},
+		{name: "update property admin", req: updateProperty(asAdmin, activeID, "河岸", "一號", adminID), status: 200},
+		{name: "update property scrivener", req: updateProperty(activeID+":scrivener_staff", activeID, "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "update property no role", req: updateProperty(pendingID+":", activeID, "河岸", "一號", adminID), status: 403, code: "platform.forbidden"},
+		{name: "update property malformed ID", req: updateProperty(asStaff, "bad", "河岸", "一號", adminID), status: 422, code: "platform.invalid_request", field: "id"},
+		{name: "update property rejects status", req: contractRequest{method: "PUT", path: "/properties/" + activeID, actor: asStaff,
+			body: `{"name":"河岸","address":"一號","landlordId":"` + adminID + `","status":"ended"}`}, status: 422, code: "platform.invalid_request"},
+
+		// endProperty and restoreProperty
+		{name: "LEASE-013 end managed property", req: propertyCommand(asStaff, activeID, "end"), status: 200},
+		{name: "LEASE-013 end ended property", req: propertyCommand(asStaff, inactiveID, "end"), status: 409, code: "leasing.property_state"},
+		{name: "LEASE-013 restore ended property", req: propertyCommand(asAdmin, inactiveID, "restore"), status: 200},
+		{name: "LEASE-013 restore managed property", req: propertyCommand(asAdmin, activeID, "restore"), status: 409, code: "leasing.property_state"},
+
+		// deleteProperty
+		{name: "LEASE-015 delete property admin", req: deleteProperty(asAdmin, activeID), status: 204, check: wantEmptyDelete},
+		{name: "LEASE-015 delete property leasing", req: deleteProperty(asStaff, activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-015 delete property scrivener", req: deleteProperty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},

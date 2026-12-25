@@ -193,6 +193,101 @@ paths:
                 $ref: "#/components/schemas/PropertyList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createProperty
+      tags: [leasing]
+      summary: 新增租賃物業
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProperty"
+      responses:
+        "201":
+          description: 新增的租賃物業，以相同冪等鍵重送時回傳同一筆
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+        default:
+          $ref: "#/components/responses/Problem"
+  /properties/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PropertyId"
+    get:
+      operationId: getProperty
+      tags: [leasing]
+      summary: 查看單筆租賃物業
+      responses:
+        "200":
+          description: 租賃物業（含已結束代管），附房東與另指定聯絡人依輸入順序排列的全部電話
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateProperty
+      tags: [leasing]
+      summary: 整筆取代租賃物業可編輯的欄位
+      description: 省略的選填欄位會清空。已結束代管的物業也能修改，代管狀態不變。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProperty"
+      responses:
+        "200":
+          description: 修改後的租賃物業
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteProperty
+      tags: [leasing]
+      summary: 刪除租賃物業與設施勾選
+      description: 僅管理員可刪除，其他角色回傳 403。物業不存在或已刪除時回傳 404（leasing.property_not_found）。客戶與設施項目不受影響。
+      responses:
+        "204":
+          description: 物業與設施勾選已刪除
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /properties/{id}/end:
+    parameters:
+      - $ref: "#/components/parameters/PropertyId"
+    post:
+      operationId: endProperty
+      tags: [leasing]
+      summary: 結束物業代管
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedProperty"
+        default:
+          $ref: "#/components/responses/Problem"
+  /properties/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/PropertyId"
+    post:
+      operationId: restoreProperty
+      tags: [leasing]
+      summary: 恢復物業代管
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedProperty"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -287,10 +382,12 @@ paths:
       operationId: deleteParty
       tags: [leasing]
       summary: 刪除租賃客戶與全部電話
-      description: 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+      description: 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
       responses:
         "204":
           description: 客戶與電話已刪除
+        "409":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /facilities:
@@ -439,6 +536,14 @@ components:
       schema:
         type: string
         format: uuid
+    PropertyId:
+      name: id
+      in: path
+      required: true
+      description: 租賃物業識別碼
+      schema:
+        type: string
+        format: uuid
     PartyId:
       name: id
       in: path
@@ -456,6 +561,12 @@ components:
         type: string
         format: uuid
   responses:
+    ChangedProperty:
+      description: 異動代管狀態後的租賃物業
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Property"
     ChangedFacility:
       description: 異動後的設施項目
       content:
@@ -565,10 +676,150 @@ components:
       type: string
       enum: [managed, ended]
       description: 代管中、已結束代管
+    PropertyNote:
+      type: string
+      maxLength: 4000
+      description: |
+        純文字，可換行，只有空白視為未填。其餘內容原樣保留。
+        一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，由 domain 檢查最多 2,000 字。
+    NewProperty:
+      type: object
+      additionalProperties: false
+      required: [name, address, landlordId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          # As for NewParty, allow padding outside the character limit.
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,49}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 50 字
+        shortName:
+          type: string
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,9}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後最多 10 字，未填時以名稱顯示
+        address:
+          type: string
+          minLength: 1
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,99}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 100 字
+        landlordId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        contactId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          description: 未指定或與房東相同時，由房東擔任聯絡人
+        facilityIds:
+          type: array
+          description: 物業的全部公共設施識別碼。省略或空清單表示沒有設施，重複項目只計一次。已停用項目只能保留原有的勾選。
+          items:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        facilityNote:
+          $ref: "#/components/schemas/PropertyNote"
+        note:
+          $ref: "#/components/schemas/PropertyNote"
+    PropertyParty:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, phones]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        category:
+          $ref: "#/components/schemas/PartyCategory"
+        phones:
+          type: array
+          description: 依輸入順序排列的全部電話
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 20
+            pattern: '^[0-9#-]{1,20}$'
+    PropertyFacility:
+      type: object
+      additionalProperties: false
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/FacilityStatus"
+    BlockedAction:
+      type: object
+      additionalProperties: false
+      required: [action, reason]
+      properties:
+        action:
+          type: string
+          description: 操作名稱
+        reason:
+          type: string
+          description: 與執行操作時的拒絕訊息相同
+    Property:
+      type: object
+      additionalProperties: false
+      required: [id, name, shortName, displayName, address, landlord, facilities, facilityNote, note, status, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        shortName:
+          type: string
+          description: 去掉首尾空格的簡稱，未填時為空字串
+          pattern: '^([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,10}$'
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        address:
+          type: string
+          minLength: 1
+          maxLength: 100
+        landlord:
+          $ref: "#/components/schemas/PropertyParty"
+        contact:
+          $ref: "#/components/schemas/PropertyParty"
+        facilities:
+          type: array
+          description: 依設施名稱排序的公共設施，包含已停用的項目
+          items:
+            $ref: "#/components/schemas/PropertyFacility"
+        facilityNote:
+          $ref: "#/components/schemas/PropertyNote"
+        note:
+          $ref: "#/components/schemas/PropertyNote"
+        status:
+          $ref: "#/components/schemas/PropertyStatus"
+        allowedActions:
+          type: array
+          description: 只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。
+          items:
+            type: string
+        blockedActions:
+          type: array
+          description: 只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。
+          items:
+            $ref: "#/components/schemas/BlockedAction"
     PropertyListItem:
       type: object
       additionalProperties: false
-      required: [id, displayName, address, landlordId, landlordName, status, allowedActions]
+      required: [id, displayName, address, landlordId, landlordName, status, allowedActions, blockedActions]
       properties:
         id:
           type: string
@@ -593,8 +844,14 @@ components:
           $ref: "#/components/schemas/PropertyStatus"
         allowedActions:
           type: array
+          description: 只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。
           items:
             type: string
+        blockedActions:
+          type: array
+          description: 只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。
+          items:
+            $ref: "#/components/schemas/BlockedAction"
     PropertyList:
       type: object
       additionalProperties: false
@@ -642,7 +899,7 @@ components:
     Party:
       type: object
       additionalProperties: false
-      required: [id, name, category, phones, allowedActions]
+      required: [id, name, category, phones, allowedActions, blockedActions]
       properties:
         id:
           type: string
@@ -663,8 +920,14 @@ components:
             pattern: '^[0-9#-]{1,20}$'
         allowedActions:
           type: array
+          description: 只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。
           items:
             type: string
+        blockedActions:
+          type: array
+          description: 只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。
+          items:
+            $ref: "#/components/schemas/BlockedAction"
     PartyList:
       type: object
       additionalProperties: false

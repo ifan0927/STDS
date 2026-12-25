@@ -21,6 +21,50 @@ func (q *Queries) CountProperties(ctx context.Context, status string) (int64, er
 	return count, err
 }
 
+const createProperty = `-- name: CreateProperty :one
+INSERT INTO leasing_property (name, short_name, address, landlord_id, contact_id, facility_notes, notes)
+VALUES ($1, nullif($2::text, ''), $3, $4, nullif($5::text, '')::uuid,
+        nullif($6::text, ''), nullif($7::text, ''))
+RETURNING id
+`
+
+type CreatePropertyParams struct {
+	Name         string
+	ShortName    string
+	Address      string
+	LandlordID   string
+	ContactID    string
+	FacilityNote string
+	Note         string
+}
+
+func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) (string, error) {
+	row := q.db.QueryRow(ctx, createProperty,
+		arg.Name,
+		arg.ShortName,
+		arg.Address,
+		arg.LandlordID,
+		arg.ContactID,
+		arg.FacilityNote,
+		arg.Note,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const deleteProperty = `-- name: DeleteProperty :execrows
+DELETE FROM leasing_property WHERE id = $1
+`
+
+func (q *Queries) DeleteProperty(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProperty, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listProperties = `-- name: ListProperties :many
 SELECT p.id, coalesce(p.short_name, p.name)::text AS display_name, p.address,
        p.landlord_id, landlord.name AS landlord_name, p.status
@@ -79,4 +123,256 @@ func (q *Queries) ListProperties(ctx context.Context, arg ListPropertiesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockProperty = `-- name: LockProperty :one
+SELECT id FROM leasing_property WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockProperty(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockProperty, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const lockPropertyFacilities = `-- name: LockPropertyFacilities :many
+SELECT id FROM leasing_facility
+WHERE id = ANY($1::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockPropertyFacilities(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockPropertyFacilities, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockPropertyNames = `-- name: LockPropertyNames :exec
+SELECT pg_advisory_xact_lock(2, 1)
+`
+
+// See the advisory lock key list in platform's users.sql.
+func (q *Queries) LockPropertyNames(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockPropertyNames)
+	return err
+}
+
+const propertyByID = `-- name: PropertyByID :one
+SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
+       coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'category', f.category, 'status', f.status)
+                            ORDER BY f.name, f.id)
+           FROM leasing_property_facility pf
+           JOIN leasing_facility f ON f.id = pf.facility_id
+           WHERE pf.property_id = p.id
+       ), '[]'::jsonb)::jsonb AS facilities,
+       landlord.id AS landlord_id, landlord.name AS landlord_name, landlord.category AS landlord_category,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = landlord.id ORDER BY ph.position)::text[] AS landlord_phones,
+       coalesce(contact.id::text, '')::text AS contact_id,
+       coalesce(contact.name, '')::text AS contact_name, coalesce(contact.category, '')::text AS contact_category,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = contact.id ORDER BY ph.position)::text[] AS contact_phones
+FROM leasing_property p
+JOIN leasing_party landlord ON landlord.id = p.landlord_id
+LEFT JOIN leasing_party contact ON contact.id = p.contact_id
+WHERE p.id = $1
+`
+
+type PropertyByIDRow struct {
+	ID               string
+	Name             string
+	ShortName        string
+	Address          string
+	Status           string
+	FacilityNote     string
+	Note             string
+	Facilities       []byte
+	LandlordID       string
+	LandlordName     string
+	LandlordCategory string
+	LandlordPhones   []string
+	ContactID        string
+	ContactName      string
+	ContactCategory  string
+	ContactPhones    []string
+}
+
+func (q *Queries) PropertyByID(ctx context.Context, id string) (PropertyByIDRow, error) {
+	row := q.db.QueryRow(ctx, propertyByID, id)
+	var i PropertyByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ShortName,
+		&i.Address,
+		&i.Status,
+		&i.FacilityNote,
+		&i.Note,
+		&i.Facilities,
+		&i.LandlordID,
+		&i.LandlordName,
+		&i.LandlordCategory,
+		&i.LandlordPhones,
+		&i.ContactID,
+		&i.ContactName,
+		&i.ContactCategory,
+		&i.ContactPhones,
+	)
+	return i, err
+}
+
+const propertyFacilitiesByIDs = `-- name: PropertyFacilitiesByIDs :many
+SELECT id, name, category, status FROM leasing_facility
+WHERE id = ANY($1::uuid[])
+ORDER BY name, id
+`
+
+type PropertyFacilitiesByIDsRow struct {
+	ID       string
+	Name     string
+	Category string
+	Status   string
+}
+
+func (q *Queries) PropertyFacilitiesByIDs(ctx context.Context, ids []string) ([]PropertyFacilitiesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, propertyFacilitiesByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PropertyFacilitiesByIDsRow
+	for rows.Next() {
+		var i PropertyFacilitiesByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Category,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const propertyNameConflicts = `-- name: PropertyNameConflicts :one
+SELECT EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE id IS DISTINCT FROM nullif($1::text, '')::uuid
+      AND (lower(name) = lower($2::text) OR lower(short_name) = lower($2))
+) AS name_taken, EXISTS (
+    SELECT 1 FROM leasing_property
+    WHERE id IS DISTINCT FROM nullif($1::text, '')::uuid
+      AND (lower(name) = lower($3::text) OR lower(short_name) = lower($3))
+) AS short_name_taken
+`
+
+type PropertyNameConflictsParams struct {
+	ExcludeID string
+	Name      string
+	ShortName string
+}
+
+type PropertyNameConflictsRow struct {
+	NameTaken      bool
+	ShortNameTaken bool
+}
+
+// Read in a separate statement after acquiring the lock for a fresh snapshot.
+func (q *Queries) PropertyNameConflicts(ctx context.Context, arg PropertyNameConflictsParams) (PropertyNameConflictsRow, error) {
+	row := q.db.QueryRow(ctx, propertyNameConflicts, arg.ExcludeID, arg.Name, arg.ShortName)
+	var i PropertyNameConflictsRow
+	err := row.Scan(&i.NameTaken, &i.ShortNameTaken)
+	return i, err
+}
+
+const replacePropertyFacilities = `-- name: ReplacePropertyFacilities :exec
+WITH removed AS (
+    DELETE FROM leasing_property_facility
+    WHERE property_id = $1 AND NOT (facility_id = ANY($2::uuid[]))
+)
+INSERT INTO leasing_property_facility (property_id, facility_id)
+SELECT $1, unnest($2::uuid[])
+ON CONFLICT (property_id, facility_id) DO NOTHING
+`
+
+type ReplacePropertyFacilitiesParams struct {
+	PropertyID string
+	Ids        []string
+}
+
+// Preserve the source columns on retained links.
+func (q *Queries) ReplacePropertyFacilities(ctx context.Context, arg ReplacePropertyFacilitiesParams) error {
+	_, err := q.db.Exec(ctx, replacePropertyFacilities, arg.PropertyID, arg.Ids)
+	return err
+}
+
+const updateProperty = `-- name: UpdateProperty :exec
+UPDATE leasing_property
+SET name = $1, short_name = nullif($2::text, ''), address = $3,
+    landlord_id = $4, contact_id = nullif($5::text, '')::uuid,
+    facility_notes = nullif($6::text, ''), notes = nullif($7::text, '')
+WHERE id = $8
+`
+
+type UpdatePropertyParams struct {
+	Name         string
+	ShortName    string
+	Address      string
+	LandlordID   string
+	ContactID    string
+	FacilityNote string
+	Note         string
+	ID           string
+}
+
+func (q *Queries) UpdateProperty(ctx context.Context, arg UpdatePropertyParams) error {
+	_, err := q.db.Exec(ctx, updateProperty,
+		arg.Name,
+		arg.ShortName,
+		arg.Address,
+		arg.LandlordID,
+		arg.ContactID,
+		arg.FacilityNote,
+		arg.Note,
+		arg.ID,
+	)
+	return err
+}
+
+const updatePropertyStatus = `-- name: UpdatePropertyStatus :exec
+UPDATE leasing_property
+SET status = $1
+WHERE id = $2
+`
+
+type UpdatePropertyStatusParams struct {
+	Status string
+	ID     string
+}
+
+func (q *Queries) UpdatePropertyStatus(ctx context.Context, arg UpdatePropertyStatusParams) error {
+	_, err := q.db.Exec(ctx, updatePropertyStatus, arg.Status, arg.ID)
+	return err
 }

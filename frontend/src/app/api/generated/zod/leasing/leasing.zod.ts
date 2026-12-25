@@ -12,9 +12,11 @@ import {
   FacilityStatus,
   NewFacility,
   NewParty,
+  NewProperty,
   Party,
   PartyCategory,
   PartyList,
+  Property,
   PropertyList,
   PropertyStatus,
 } from '../stdsApi.schemas.zod';
@@ -53,6 +55,78 @@ export const ListPropertiesQueryParams = zod.object({
 });
 
 export const ListPropertiesResponse = PropertyList;
+
+/**
+ * @summary 新增租賃物業
+ */
+export const createPropertyHeaderIdempotencyKeyMin = 1;
+export const createPropertyHeaderIdempotencyKeyMax = 200;
+
+export const createPropertyHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreatePropertyHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createPropertyHeaderIdempotencyKeyMin)
+    .max(createPropertyHeaderIdempotencyKeyMax)
+    .regex(createPropertyHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const CreatePropertyBody = NewProperty;
+
+export const CreatePropertyResponse = Property;
+
+/**
+ * @summary 查看單筆租賃物業
+ */
+export const GetPropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const GetPropertyResponse = Property;
+
+/**
+ * 省略的選填欄位會清空。已結束代管的物業也能修改，代管狀態不變。
+ * @summary 整筆取代租賃物業可編輯的欄位
+ */
+export const UpdatePropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const UpdatePropertyBody = NewProperty;
+
+export const UpdatePropertyResponse = Property;
+
+/**
+ * 僅管理員可刪除，其他角色回傳 403。物業不存在或已刪除時回傳 404（leasing.property_not_found）。客戶與設施項目不受影響。
+ * @summary 刪除租賃物業與設施勾選
+ */
+export const DeletePropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const DeletePropertyResponse = zod.void();
+
+/**
+ * @summary 結束物業代管
+ */
+export const EndPropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const EndPropertyResponse = Property;
+
+/**
+ * @summary 恢復物業代管
+ */
+export const RestorePropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const RestorePropertyResponse = Property;
 
 /**
  * @summary 租賃客戶清單
@@ -141,7 +215,7 @@ export const UpdatePartyBody = NewParty;
 export const UpdatePartyResponse = Party;
 
 /**
- * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+ * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
  * @summary 刪除租賃客戶與全部電話
  */
 export const DeletePartyParams = zod.object({

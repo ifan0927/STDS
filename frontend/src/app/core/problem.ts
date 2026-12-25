@@ -42,14 +42,12 @@ export function readProblem(error: unknown): ProblemMessage {
  * when the person edits the field, because editing re-runs the control's
  * own validators.
  *
- * Returns the messages to show above the form: the Problem's message, then,
- * in the backend's order, every field error that matches no control or
- * matches a disabled one (a locked field, e.g. an email that may no longer
- * change). A form field does not show the error of a disabled control, so
- * those go above the form too, and no message is ever lost.
+ * Returns distinct messages above the form in first-occurrence order:
+ * the Problem title first, then errors for unmatched or disabled controls
+ * in backend order. Disabled controls cannot show their own errors.
  */
 export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): string[] {
-  const unmatched: string[] = [];
+  const messages = new Set([problem.message]);
   // Collected first, so a field with several errors keeps them all, and a
   // second failed save replaces the first one's messages instead of adding.
   const messagesByControl = new Map<AbstractControl, string[]>();
@@ -63,7 +61,7 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
     if (control?.enabled) {
       messagesByControl.set(control, [...(messagesByControl.get(control) ?? []), message]);
     } else {
-      unmatched.push(message);
+      messages.add(message);
     }
   }
   for (const [control, messages] of messagesByControl) {
@@ -72,7 +70,7 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
     control.markAsTouched();
     control.setErrors({ ...control.errors, server: messages });
   }
-  return [problem.message, ...unmatched];
+  return [...messages];
 }
 
 /**

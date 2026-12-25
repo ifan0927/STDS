@@ -3,9 +3,12 @@
  * Change the contract and run `make generate` instead.
  */
 
+export * from './blockedAction';
 export * from './changedFacilityResponse';
+export * from './changedPropertyResponse';
 export * from './createFacilityHeaders';
 export * from './createPartyHeaders';
+export * from './createPropertyHeaders';
 export * from './createUserHeaders';
 export * from './facility';
 export * from './facilityCategory';
@@ -26,6 +29,7 @@ export * from './listUsersSort';
 export * from './me';
 export * from './newFacility';
 export * from './newParty';
+export * from './newProperty';
 export * from './pageParameter';
 export * from './pageSizeParameter';
 export * from './party';
@@ -33,8 +37,12 @@ export * from './partyCategory';
 export * from './partyList';
 export * from './problem';
 export * from './problemResponse';
+export * from './property';
+export * from './propertyFacility';
 export * from './propertyList';
 export * from './propertyListItem';
+export * from './propertyNote';
+export * from './propertyParty';
 export * from './propertyStatus';
 export * from './queryParameter';
 export * from './role';

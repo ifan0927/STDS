@@ -1,5 +1,7 @@
 -- name: ListParties :many
 SELECT p.id, p.category, p.name,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -38,8 +40,15 @@ VALUES (@party_id, @position, @number);
 -- name: LockParty :one
 SELECT id FROM leasing_party WHERE id = @id FOR UPDATE;
 
+-- name: LockPropertyParties :many
+SELECT id FROM leasing_party
+WHERE id = ANY(@ids::uuid[])
+ORDER BY id FOR UPDATE;
+
 -- name: PartyByID :one
 SELECT p.id, p.category, p.name,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p

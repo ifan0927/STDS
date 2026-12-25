@@ -11,8 +11,10 @@ import type { Observable } from 'rxjs';
 
 import type {
   ChangedFacilityResponse,
+  ChangedPropertyResponse,
   CreateFacilityHeaders,
   CreatePartyHeaders,
+  CreatePropertyHeaders,
   Facility,
   FacilityList,
   FacilityRename,
@@ -21,8 +23,10 @@ import type {
   ListPropertiesParams,
   NewFacility,
   NewParty,
+  NewProperty,
   Party,
   PartyList,
+  Property,
   PropertyList,
 } from '../model';
 
@@ -194,6 +198,316 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
       params: filteredParams,
+    });
+  }
+  /**
+   * @summary 新增租賃物業
+   */
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  createProperty<TData = Property>(
+    newProperty: NewProperty,
+    headers: CreatePropertyHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/properties`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/properties`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/properties`, newProperty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      headers:
+        options?.headers instanceof HttpHeaders
+          ? Object.entries(
+              Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+            ).reduce(
+              (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+              options.headers,
+            )
+          : {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+              ...options?.headers,
+            },
+    });
+  }
+  /**
+   * @summary 查看單筆租賃物業
+   */
+  getProperty<TData = Property>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  getProperty<TData = Property>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getProperty<TData = Property>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getProperty<TData = Property>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/properties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * 省略的選填欄位會清空。已結束代管的物業也能修改，代管狀態不變。
+   * @summary 整筆取代租賃物業可編輯的欄位
+   */
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  updateProperty<TData = Property>(
+    id: string,
+    newProperty: NewProperty,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * 僅管理員可刪除，其他角色回傳 403。物業不存在或已刪除時回傳 404（leasing.property_not_found）。客戶與設施項目不受影響。
+   * @summary 刪除租賃物業與設施勾選
+   */
+  deleteProperty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  deleteProperty<TData = void>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deleteProperty<TData = void>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deleteProperty<TData = void>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.delete<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.delete<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.delete<TData>(`/api/v1/properties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 結束物業代管
+   */
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/end`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/end`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/properties/${id}/end`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 恢復物業代管
+   */
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
     });
   }
   /**
@@ -440,7 +754,7 @@ export class LeasingService {
     });
   }
   /**
-   * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+   * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
    * @summary 刪除租賃客戶與全部電話
    */
   deleteParty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -762,6 +1076,12 @@ export class LeasingService {
 }
 
 export type ListPropertiesClientResult = NonNullable<PropertyList>;
+export type CreatePropertyClientResult = NonNullable<Property>;
+export type GetPropertyClientResult = NonNullable<Property>;
+export type UpdatePropertyClientResult = NonNullable<Property>;
+export type DeletePropertyClientResult = NonNullable<void>;
+export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
+export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

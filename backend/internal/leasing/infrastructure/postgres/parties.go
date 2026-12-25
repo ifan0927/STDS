@@ -38,7 +38,7 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 		if !category.Known() {
 			return application.PartyPage{}, errors.New("postgres: unknown party category")
 		}
-		page.Items[i] = application.Party{ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones}
+		page.Items[i] = application.Party{ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse}
 	}
 	return page, nil
 }
@@ -80,7 +80,7 @@ func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party
 	if !category.Known() {
 		return application.Party{}, errors.New("postgres: unknown party category")
 	}
-	return application.Party{ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones}, nil
+	return application.Party{ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse}, nil
 }
 
 func (s PartyStore) LockPartyByID(ctx context.Context, id string) (application.Party, error) {
@@ -91,8 +91,26 @@ func (s PartyStore) LockPartyByID(ctx context.Context, id string) (application.P
 		}
 		return application.Party{}, fmt.Errorf("postgres: lock party: %w", err)
 	}
-	// Read the phones in a fresh snapshot after any preceding writer commits.
+	// Read phones and property references in a fresh snapshot after any preceding writer commits.
 	return s.PartyByID(ctx, id)
+}
+
+func (s PartyStore) LockPropertyParties(ctx context.Context, ids []string) (map[string]application.Party, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	locked, err := q.LockPropertyParties(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: lock property parties: %w", err)
+	}
+	// Read only locked rows, in fresh snapshots after acquiring all locks.
+	parties := make(map[string]application.Party, len(locked))
+	for _, id := range locked {
+		party, err := s.PartyByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		parties[id] = party
+	}
+	return parties, nil
 }
 
 func (s PartyStore) UpdateParty(ctx context.Context, item application.Party) error {

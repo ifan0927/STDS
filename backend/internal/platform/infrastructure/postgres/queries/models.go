@@ -80,6 +80,18 @@ type LeasingProperty struct {
 	LegacyID *string
 }
 
+// 物業勾選的公共設施
+type LeasingPropertyFacility struct {
+	// 物業識別碼
+	PropertyID string
+	// 公共設施識別碼
+	FacilityID string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 對照資料在舊系統的編號
+	LegacyID *string
+}
+
 // 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除
 type PlatformAdminBootstrap struct {
 	// 固定為 true，讓這張表最多只有一列

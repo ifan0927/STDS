@@ -1,5 +1,11 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-POST /users the `displayName` request property's minLength was set to `1`
-POST /users the `email` request property's minLength was set to `1`
-PUT /users/{id} the `displayName` request property's minLength was set to `1`
-PUT /users/{id} the `email` request property's minLength was set to `1`
+GET /parties added the required property `items/items/blockedActions` to the response with the `200` status
+POST /parties added the required property `blockedActions` to the response with the `201` status
+GET /parties/{id} added the required property `blockedActions` to the response with the `200` status
+PUT /parties/{id} added the required property `blockedActions` to the response with the `200` status
+GET /properties added the required property `items/items/blockedActions` to the response with the `200` status
+POST /properties added the required property `blockedActions` to the response with the `201` status
+GET /properties/{id} added the required property `blockedActions` to the response with the `200` status
+PUT /properties/{id} added the required property `blockedActions` to the response with the `200` status
+POST /properties/{id}/end added the required property `blockedActions` to the response with the `200` status
+POST /properties/{id}/restore added the required property `blockedActions` to the response with the `200` status

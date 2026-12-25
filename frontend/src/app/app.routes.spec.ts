@@ -8,6 +8,15 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import {
+  HomeOutline,
+  LogoutOutline,
+  MenuFoldOutline,
+  TeamOutline,
+  UserOutline,
+} from '@ant-design/icons-angular/icons';
+import { provideNzIcons } from 'ng-zorro-antd/icon';
+
 import type { Me } from './api/generated/client/model';
 import { routes } from './app.routes';
 
@@ -112,6 +121,29 @@ describe('the routing table', () => {
     'leasing staff': leasingStaff,
     'admin with both lists': adminWithBothLists,
   };
+
+  it('denies property creation in place with both list grants', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideNzIcons([HomeOutline, LogoutOutline, MenuFoldOutline, TeamOutline, UserOutline]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const url = '/properties/new';
+    const navigation = harness.navigateByUrl(url);
+    const http = TestBed.inject(HttpTestingController);
+    const me = await vi.waitFor(() => http.expectOne('/api/v1/me'));
+    me.flush({
+      ...leasingStaff,
+      allowedActions: ['leasing.party.list', 'leasing.property.list'],
+    });
+    await navigation;
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(url);
+    const root = harness.routeNativeElement!;
+    expect(root.querySelector('.ant-result-403')?.textContent).toContain('您沒有檢視此頁的權限');
+    expect(root.querySelector('app-property-form')).toBeNull();
+  });
 
   it('opens facilities with just the facility list action', async () => {
     const harness = await RouterTestingHarness.create();

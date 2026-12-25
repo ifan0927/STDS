@@ -44,7 +44,13 @@ type FacilityStore interface {
 }
 
 type Service struct {
-	ListProperties usecase.UseCase[PropertyFilter, PropertyPage]
+	ListProperties  usecase.UseCase[PropertyFilter, PropertyPage]
+	ViewProperty    usecase.UseCase[string, Property]
+	CreateProperty  usecase.UseCase[NewProperty, Property]
+	UpdateProperty  usecase.UseCase[PropertyUpdate, Property]
+	EndProperty     usecase.UseCase[string, Property]
+	RestoreProperty usecase.UseCase[string, Property]
+	DeleteProperty  usecase.UseCase[string, struct{}]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
@@ -81,7 +87,19 @@ func describeFacility(actor usecase.Actor, item Facility) Facility {
 }
 
 func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, properties PropertyStore) *Service {
-	property := propertyCases{store: properties}
+	property := propertyCases{store: properties, parties: parties}
+	auditProperty := usecase.AuditTarget(func(_ NewProperty, out Property) (string, string) {
+		return "property", out.ID
+	})
+	auditPropertyUpdate := usecase.AuditTarget(func(_ PropertyUpdate, out Property) (string, string) {
+		return "property", out.ID
+	})
+	auditPropertyStatus := usecase.AuditTarget(func(_ string, out Property) (string, string) {
+		return "property", out.ID
+	})
+	auditPropertyDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
+		return "property", id
+	})
 	p := partyCases{store: parties}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
 		return "party", out.ID
@@ -160,7 +178,13 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		return "facility", out.ID
 	})
 	return &Service{
-		ListProperties: usecase.New(deps, usecase.ActionPropertyList, usecase.NoAudit[PropertyFilter, PropertyPage](), property.listProperties),
+		ListProperties:  usecase.New(deps, usecase.ActionPropertyList, usecase.NoAudit[PropertyFilter, PropertyPage](), property.listProperties),
+		ViewProperty:    usecase.New(deps, usecase.ActionPropertyView, usecase.NoAudit[string, Property](), property.viewProperty),
+		CreateProperty:  usecase.New(deps, usecase.ActionPropertyCreate, auditProperty, property.createProperty),
+		UpdateProperty:  usecase.New(deps, usecase.ActionPropertyUpdate, auditPropertyUpdate, property.updateProperty),
+		EndProperty:     usecase.New(deps, propertyStatusActions[domain.Ended], auditPropertyStatus, property.endProperty),
+		RestoreProperty: usecase.New(deps, propertyStatusActions[domain.Managed], auditPropertyStatus, property.restoreProperty),
+		DeleteProperty:  usecase.New(deps, usecase.ActionPropertyDelete, auditPropertyDelete, property.deleteProperty),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),

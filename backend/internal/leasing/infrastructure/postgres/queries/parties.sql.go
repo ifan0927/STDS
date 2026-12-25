@@ -90,6 +90,8 @@ func (q *Queries) DeletePartyPhones(ctx context.Context, partyID string) error {
 
 const listParties = `-- name: ListParties :many
 SELECT p.id, p.category, p.name,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -118,6 +120,7 @@ type ListPartiesRow struct {
 	ID       string
 	Category string
 	Name     string
+	InUse    bool
 	Phones   []string
 }
 
@@ -140,6 +143,7 @@ func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]Lis
 			&i.ID,
 			&i.Category,
 			&i.Name,
+			&i.InUse,
 			&i.Phones,
 		); err != nil {
 			return nil, err
@@ -163,8 +167,36 @@ func (q *Queries) LockParty(ctx context.Context, id string) (string, error) {
 	return id_2, err
 }
 
+const lockPropertyParties = `-- name: LockPropertyParties :many
+SELECT id FROM leasing_party
+WHERE id = ANY($1::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockPropertyParties(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockPropertyParties, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const partyByID = `-- name: PartyByID :one
 SELECT p.id, p.category, p.name,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -175,6 +207,7 @@ type PartyByIDRow struct {
 	ID       string
 	Category string
 	Name     string
+	InUse    bool
 	Phones   []string
 }
 
@@ -185,6 +218,7 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 		&i.ID,
 		&i.Category,
 		&i.Name,
+		&i.InUse,
 		&i.Phones,
 	)
 	return i, err

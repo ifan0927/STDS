@@ -71,6 +71,162 @@ export const PropertyStatus = zod.enum(['managed', 'ended']).describe('代管中
 export type PropertyStatus = zod.input<typeof PropertyStatus>;
 export type PropertyStatusOutput = zod.output<typeof PropertyStatus>;
 
+export const PropertyNoteMax = 4000;
+
+export const PropertyNote = zod
+  .string()
+  .max(PropertyNoteMax)
+  .describe(
+    '純文字，可換行，只有空白視為未填。其餘內容原樣保留。\n一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，由 domain 檢查最多 2,000 字。\n',
+  );
+
+export type PropertyNote = zod.input<typeof PropertyNote>;
+export type PropertyNoteOutput = zod.output<typeof PropertyNote>;
+
+export const newPropertyNameMin = 1;
+
+export const newPropertyNameRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
+);
+export const newPropertyShortNameRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,9}[ \\u3000]*)?$',
+);
+export const newPropertyAddressMin = 1;
+
+export const newPropertyAddressRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
+);
+export const newPropertyLandlordIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newPropertyContactIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newPropertyFacilityIdsItemRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+
+export const NewProperty = zod.object({
+  name: zod
+    .string()
+    .min(newPropertyNameMin)
+    .regex(newPropertyNameRegExp)
+    .describe('去掉首尾的一般空格與全形空格後必填且最多 50 字'),
+  shortName: zod
+    .string()
+    .regex(newPropertyShortNameRegExp)
+    .optional()
+    .describe('去掉首尾的一般空格與全形空格後最多 10 字，未填時以名稱顯示'),
+  address: zod
+    .string()
+    .min(newPropertyAddressMin)
+    .regex(newPropertyAddressRegExp)
+    .describe('去掉首尾的一般空格與全形空格後必填且最多 100 字'),
+  landlordId: zod.uuid().regex(newPropertyLandlordIdRegExp),
+  contactId: zod
+    .uuid()
+    .regex(newPropertyContactIdRegExp)
+    .optional()
+    .describe('未指定或與房東相同時，由房東擔任聯絡人'),
+  facilityIds: zod
+    .array(zod.uuid().regex(newPropertyFacilityIdsItemRegExp))
+    .optional()
+    .describe(
+      '物業的全部公共設施識別碼。省略或空清單表示沒有設施，重複項目只計一次。已停用項目只能保留原有的勾選。',
+    ),
+  facilityNote: PropertyNote.optional(),
+  note: PropertyNote.optional(),
+});
+
+export type NewProperty = zod.input<typeof NewProperty>;
+export type NewPropertyOutput = zod.output<typeof NewProperty>;
+
+export const PartyCategory = zod.enum(['person', 'company']).describe('個人、公司');
+
+export type PartyCategory = zod.input<typeof PartyCategory>;
+export type PartyCategoryOutput = zod.output<typeof PartyCategory>;
+
+export const propertyPartyNameMin = 1;
+export const propertyPartyNameMax = 50;
+
+export const propertyPartyPhonesItemMax = 20;
+
+export const propertyPartyPhonesItemRegExp = new RegExp('^[0-9#-]{1,20}$');
+export const propertyPartyPhonesMax = 5;
+
+export const PropertyParty = zod.object({
+  id: zod.uuid(),
+  name: zod.string().min(propertyPartyNameMin).max(propertyPartyNameMax),
+  category: PartyCategory,
+  phones: zod
+    .array(zod.string().max(propertyPartyPhonesItemMax).regex(propertyPartyPhonesItemRegExp))
+    .max(propertyPartyPhonesMax)
+    .describe('依輸入順序排列的全部電話'),
+});
+
+export type PropertyParty = zod.input<typeof PropertyParty>;
+export type PropertyPartyOutput = zod.output<typeof PropertyParty>;
+
+export const FacilityStatus = zod.enum(['active', 'inactive']).describe('使用中、已停用');
+
+export type FacilityStatus = zod.input<typeof FacilityStatus>;
+export type FacilityStatusOutput = zod.output<typeof FacilityStatus>;
+
+export const PropertyFacility = zod.object({
+  id: zod.uuid(),
+  name: zod.string(),
+  status: FacilityStatus,
+});
+
+export type PropertyFacility = zod.input<typeof PropertyFacility>;
+export type PropertyFacilityOutput = zod.output<typeof PropertyFacility>;
+
+export const BlockedAction = zod.object({
+  action: zod.string().describe('操作名稱'),
+  reason: zod.string().describe('與執行操作時的拒絕訊息相同'),
+});
+
+export type BlockedAction = zod.input<typeof BlockedAction>;
+export type BlockedActionOutput = zod.output<typeof BlockedAction>;
+
+export const propertyNameMin = 1;
+export const propertyNameMax = 50;
+
+export const propertyShortNameRegExp = new RegExp(
+  '^([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,10}$',
+);
+export const propertyDisplayNameMin = 1;
+export const propertyDisplayNameMax = 50;
+
+export const propertyAddressMin = 1;
+export const propertyAddressMax = 100;
+
+export const Property = zod.object({
+  id: zod.uuid(),
+  name: zod.string().min(propertyNameMin).max(propertyNameMax),
+  shortName: zod
+    .string()
+    .regex(propertyShortNameRegExp)
+    .describe('去掉首尾空格的簡稱，未填時為空字串'),
+  displayName: zod.string().min(propertyDisplayNameMin).max(propertyDisplayNameMax),
+  address: zod.string().min(propertyAddressMin).max(propertyAddressMax),
+  landlord: PropertyParty,
+  contact: PropertyParty.optional(),
+  facilities: zod.array(PropertyFacility).describe('依設施名稱排序的公共設施，包含已停用的項目'),
+  facilityNote: PropertyNote,
+  note: PropertyNote,
+  status: PropertyStatus,
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
+});
+
+export type Property = zod.input<typeof Property>;
+export type PropertyOutput = zod.output<typeof Property>;
+
 export const propertyListItemDisplayNameMin = 1;
 export const propertyListItemDisplayNameMax = 50;
 
@@ -94,7 +250,12 @@ export const PropertyListItem = zod.object({
     .min(propertyListItemLandlordNameMin)
     .max(propertyListItemLandlordNameMax),
   status: PropertyStatus,
-  allowedActions: zod.array(zod.string()),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
 });
 
 export type PropertyListItem = zod.input<typeof PropertyListItem>;
@@ -109,11 +270,6 @@ export const PropertyList = zod.object({
 
 export type PropertyList = zod.input<typeof PropertyList>;
 export type PropertyListOutput = zod.output<typeof PropertyList>;
-
-export const PartyCategory = zod.enum(['person', 'company']).describe('個人、公司');
-
-export type PartyCategory = zod.input<typeof PartyCategory>;
-export type PartyCategoryOutput = zod.output<typeof PartyCategory>;
 
 export const newPartyNameMin = 1;
 
@@ -164,7 +320,12 @@ export const Party = zod.object({
     .array(zod.string().max(partyPhonesItemMax).regex(partyPhonesItemRegExp))
     .max(partyPhonesMax)
     .describe('依輸入順序排列的全部電話'),
-  allowedActions: zod.array(zod.string()),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
 });
 
 export type Party = zod.input<typeof Party>;
@@ -184,11 +345,6 @@ export const FacilityCategory = zod.enum(['room', 'public']).describe('房間設
 
 export type FacilityCategory = zod.input<typeof FacilityCategory>;
 export type FacilityCategoryOutput = zod.output<typeof FacilityCategory>;
-
-export const FacilityStatus = zod.enum(['active', 'inactive']).describe('使用中、已停用');
-
-export type FacilityStatus = zod.input<typeof FacilityStatus>;
-export type FacilityStatusOutput = zod.output<typeof FacilityStatus>;
 
 export const FacilityNameMin = 1;
 
