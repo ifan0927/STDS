@@ -36,6 +36,7 @@ export * from './partyList';
 export * from './problem';
 export * from './problemResponse';
 export * from './property';
+export * from './propertyFacility';
 export * from './propertyList';
 export * from './propertyListItem';
 export * from './propertyNote';

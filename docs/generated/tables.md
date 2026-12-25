@@ -103,6 +103,27 @@
 - `CREATE UNIQUE INDEX leasing_property_lower_name_key ON public.leasing_property USING btree (lower(name))`
 - `CREATE UNIQUE INDEX leasing_property_lower_short_name_key ON public.leasing_property USING btree (lower(short_name))`
 
+## leasing_property_facility
+
+物業勾選的公共設施
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `property_id` | `uuid` | 否 |  | 物業識別碼 |
+| `facility_id` | `uuid` | 否 |  | 公共設施識別碼 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 對照資料在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_property_facility_pkey` | 主鍵 | `PRIMARY KEY (property_id, facility_id)` |
+| `leasing_property_facility_facility_id_fkey` | 外鍵 | `FOREIGN KEY (facility_id) REFERENCES leasing_facility(id)` |
+| `leasing_property_facility_property_id_fkey` | 外鍵 | `FOREIGN KEY (property_id) REFERENCES leasing_property(id) ON DELETE CASCADE` |
+
+索引：
+
+- `CREATE INDEX leasing_property_facility_facility_id_idx ON public.leasing_property_facility USING btree (facility_id)`
+
 ## platform_admin_bootstrap
 
 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除

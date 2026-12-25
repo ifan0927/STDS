@@ -73,7 +73,12 @@ describe('PropertyFormPage', () => {
     form.patchValue({ ...required, ...notes });
     save();
     const post = create();
-    expect(post.request.body).toStrictEqual({ ...required, shortName: '', ...notes });
+    expect(post.request.body).toStrictEqual({
+      ...required,
+      shortName: '',
+      ...notes,
+      facilityIds: [],
+    });
     expect(post.request.headers.get('Idempotency-Key')).toBeTruthy();
     expect(Object.values(form.controls).every((control) => control.disabled)).toBe(true);
     save();
@@ -81,6 +86,15 @@ describe('PropertyFormPage', () => {
     post.flush({}, { status: 201, statusText: 'Created' });
     await vi.waitFor(() => expect(success).toHaveBeenCalledWith('已儲存'));
     expect(navigate).toHaveBeenCalledWith(['/properties'], { queryParamsHandling: 'preserve' });
+  });
+
+  it('LEASE-003 creates with an empty hidden facility selection', async () => {
+    const { root, form, save, create } = await open();
+    expect(form.controls.facilityIds.value).toStrictEqual([]);
+    expect(root.querySelector('#facilityIds, [formControlName="facilityIds"]')).toBeNull();
+    form.patchValue(required);
+    save();
+    expect(create().request.body.facilityIds).toStrictEqual([]);
   });
 
   it('allows the landlord as contact and follows a change of landlord', async () => {

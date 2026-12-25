@@ -29,6 +29,11 @@ export interface NewProperty {
    * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
    */
   contactId?: string;
+  /**
+   * 物業的全部公共設施識別碼。省略或空清單表示沒有設施，重複項目只計一次。已停用項目只能保留原有的勾選。
+   * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+   */
+  facilityIds?: string[];
   facilityNote?: PropertyNote;
   note?: PropertyNote;
 }

@@ -21,6 +21,7 @@
 | `leasing.property_address_invalid` | 輸入不符規則 | 物業地址含有無法使用的字元 |
 | `leasing.property_address_required` | 輸入不符規則 | 請輸入物業地址 |
 | `leasing.property_address_too_long` | 輸入不符規則 | 物業地址最多 100 個字 |
+| `leasing.property_facility_unavailable` | 輸入不符規則 | 這個設施不能選用，請重新選擇 |
 | `leasing.property_name_invalid` | 輸入不符規則 | 物業名稱含有無法使用的字元 |
 | `leasing.property_name_required` | 輸入不符規則 | 請輸入物業名稱 |
 | `leasing.property_name_taken` | 目前狀態不允許 | 已有其他物業使用這個名稱或簡稱 |

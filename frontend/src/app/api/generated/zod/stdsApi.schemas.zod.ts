@@ -102,6 +102,9 @@ export const newPropertyLandlordIdRegExp = new RegExp(
 export const newPropertyContactIdRegExp = new RegExp(
   '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
+export const newPropertyFacilityIdsItemRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
 
 export const NewProperty = zod.object({
   name: zod
@@ -125,6 +128,12 @@ export const NewProperty = zod.object({
     .regex(newPropertyContactIdRegExp)
     .optional()
     .describe('未指定或與房東相同時，由房東擔任聯絡人'),
+  facilityIds: zod
+    .array(zod.uuid().regex(newPropertyFacilityIdsItemRegExp))
+    .optional()
+    .describe(
+      '物業的全部公共設施識別碼。省略或空清單表示沒有設施，重複項目只計一次。已停用項目只能保留原有的勾選。',
+    ),
   facilityNote: PropertyNote.optional(),
   note: PropertyNote.optional(),
 });
@@ -158,6 +167,20 @@ export const PropertyParty = zod.object({
 export type PropertyParty = zod.input<typeof PropertyParty>;
 export type PropertyPartyOutput = zod.output<typeof PropertyParty>;
 
+export const FacilityStatus = zod.enum(['active', 'inactive']).describe('使用中、已停用');
+
+export type FacilityStatus = zod.input<typeof FacilityStatus>;
+export type FacilityStatusOutput = zod.output<typeof FacilityStatus>;
+
+export const PropertyFacility = zod.object({
+  id: zod.uuid(),
+  name: zod.string(),
+  status: FacilityStatus,
+});
+
+export type PropertyFacility = zod.input<typeof PropertyFacility>;
+export type PropertyFacilityOutput = zod.output<typeof PropertyFacility>;
+
 export const propertyNameMin = 1;
 export const propertyNameMax = 50;
 
@@ -181,6 +204,7 @@ export const Property = zod.object({
   address: zod.string().min(propertyAddressMin).max(propertyAddressMax),
   landlord: PropertyParty,
   contact: PropertyParty.optional(),
+  facilities: zod.array(PropertyFacility).describe('依設施名稱排序的公共設施，包含已停用的項目'),
   facilityNote: PropertyNote,
   note: PropertyNote,
   status: PropertyStatus,
@@ -298,11 +322,6 @@ export const FacilityCategory = zod.enum(['room', 'public']).describe('房間設
 
 export type FacilityCategory = zod.input<typeof FacilityCategory>;
 export type FacilityCategoryOutput = zod.output<typeof FacilityCategory>;
-
-export const FacilityStatus = zod.enum(['active', 'inactive']).describe('使用中、已停用');
-
-export type FacilityStatus = zod.input<typeof FacilityStatus>;
-export type FacilityStatusOutput = zod.output<typeof FacilityStatus>;
 
 export const FacilityNameMin = 1;
 
