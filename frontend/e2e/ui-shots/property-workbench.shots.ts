@@ -108,12 +108,16 @@ for (const width of [1280, 1440, 1920]) {
           const selected = box('[aria-selected=true]');
           return {
             overflow: root.scrollHeight - root.clientHeight,
+            overflowX: root.scrollWidth - root.clientWidth,
+            selectedText: document.querySelector('[aria-selected=true]')!.textContent.trim(),
             selectedInList: selected.top >= list.top && selected.bottom <= list.bottom,
             listScrolled: document.querySelector('[role=listbox]')!.scrollTop > 0,
           };
         });
         // The page itself never scrolls; only the list of rooms does.
         if (width === 1280) expect(layout.overflow).toBeLessThanOrEqual(0);
+        expect(layout.overflowX).toBeLessThanOrEqual(0);
+        expect(layout.selectedText).toBe('505');
         expect(layout.selectedInList).toBe(true);
         expect(layout.listScrolled).toBe(true);
       }
