@@ -76,6 +76,24 @@ describe('PageFrame', () => {
     return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   }
 
+  it.each([
+    [undefined, '1200px'],
+    ['list', '1200px'],
+    ['form', '690px'],
+    ['workbench', '1440px'],
+  ] as const)('limits the whole frame for width %s', async (width, expected) => {
+    const page = TestBed.createComponent(PageFrame);
+    page.componentRef.setInput('title', '人員管理');
+    page.componentRef.setInput('state', { kind: 'loading' });
+    if (width) page.componentRef.setInput('width', width);
+    await page.whenStable();
+
+    const frame = page.nativeElement as HTMLElement;
+    expect(frame.style.maxWidth).toBe(expected);
+    expect(frame.querySelector('h1')).not.toBeNull();
+    expect(frame.querySelector('app-panel app-view-state')).not.toBeNull();
+  });
+
   it('shows the title as the page’s only h1, holding exactly the title', async () => {
     const frame = await render();
     const headings = frame.querySelectorAll('h1');

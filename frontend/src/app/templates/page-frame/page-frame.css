@@ -1,3 +1,8 @@
+:host {
+  display: block;
+  margin-inline: auto;
+}
+
 /* 16px between the header and the body. */
 .header {
   margin-bottom: 16px;

@@ -34,6 +34,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 </app-page-frame>
 ```
 
+- The frame centres the header, body and state panels together. Set `width="form"` for a standalone one-column form (690px) or `width="workbench"` for a workbench (1440px). The default is `width="list"` (1200px). Each limit applies only when enough space is available.
 - `title` is the page's only `<h1>`. `subtitle` is a count or scope. Build a sentence that includes a count in a named function at the top of the page file.
 - `state` comes from `viewStateFor(...)` in `core/view-state.ts`; while it is not `ready` the frame shows it in a panel and the body does not exist.
 - Two or more actions: wrap them in one element so they project together: `<div pageActions nz-flex nzGap="small">…</div>`.
@@ -52,7 +53,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 <app-panel title="繳款紀錄">…</app-panel>
 ```
 
-- Inputs: `title?: string`, `width: 'full' | 'form' | 'form-wide'` (default `full`). `form` and `form-wide` narrow the panel itself.
+- Inputs: `title?: string`, `width: 'full' | 'form' | 'form-wide'` (default `full`). `form` and `form-wide` limit the panel itself to 690px and 1010px respectively. The page frame handles centring.
 - Panels are spaced by what holds them (the page frame's body, or a grid); a page adds nothing between them.
 - Actions of one panel, right of its title:
 
@@ -238,7 +239,7 @@ Reuse `ListColumns`, `ListColumn`, `ListTable`, `RowActions` and `NzTableModule`
 
 ## Forms
 
-Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. The template ignores siblings without `formActions`. Include the following in the page component's `imports`.
+For a one-column form, set `width="form"` on the outer `app-page-frame`. Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. The template ignores siblings without `formActions`. Include the following in the page component's `imports`.
 
 - Import `PageFrame` and `PageBody` for the frame, `FormPage` and `FormFields` for the form, and `FormSection` for section headings.
 - Import `ReactiveFormsModule` on the page too. Since `[formGroup]` is in the template, the page compiles without this import, but `formControlName` is then just an attribute and the values typed never reach the form.

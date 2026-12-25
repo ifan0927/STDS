@@ -15,8 +15,9 @@ export type PanelWidth = 'full' | 'form' | 'form-wide';
  * - `*appPanelActions` (PanelActions): the block's own actions, right of
  *   the title.
  * - `width`: `full` (tables, descriptions), `form` (one column of fields,
- *   640px) or `form-wide` (two columns, 960px). The panel itself always
- *   spans the page; only its content is limited, from the left.
+ *   640px) or `form-wide` (two columns, 960px). These limits include room
+ *   for padding and borders around the fields. The page frame centres
+ *   the page as a whole.
  *
  * Blocks directly inside a panel (alerts, a form, descriptions) are spaced
  * 16px apart by the panel. Panels are spaced 24px apart by what holds them:

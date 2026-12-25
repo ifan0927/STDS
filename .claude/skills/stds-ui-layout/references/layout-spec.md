@@ -23,6 +23,10 @@ The frame is light: sider and top bar in the surface colour, content on the page
 - Do not set `nzTheme="dark"` on the sider or the menu, and do not use `nz-header`.
 - Icons in the menu come from `app.config.ts`; register an icon there before using it.
 
+## Page width
+
+The page frame centres the header and body together within the shell's content padding. Use the full available width up to 690px for standalone one-column forms, 1200px for lists and other pages by default, or 1440px for workbenches. Keep the same width while loading and when showing errors or permission messages.
+
 ## Page header (`templates/page-frame/`)
 
 | Part | Value |
@@ -58,7 +62,7 @@ If two neighbouring gaps differ, the bigger one separates less related things. E
 - One panel per block of a page. Several panels on a page each get a `title` (16px/500, ng-zorro card head). A page with one panel gives it no title: the page header already says what it is.
 - A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two.
 - Never a panel in a panel. Group inside a panel with a `nz-divider` or a `nz-descriptions` title instead.
-- `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding), at the left edge. The space to its right stays empty; do not fill it and do not centre the panel. Inside a grid item, leave `width` at `full`: the item sets the width.
+- `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding and borders). The page frame handles centring. Inside a grid item, leave `width` at `full`: the item sets the width.
 - Panels do not space themselves. What holds them does: the page frame's body stacks blocks 24px apart, and `app-grid` keeps 24px between its items.
 
 ## Grid (`templates/grid/`)

@@ -73,7 +73,7 @@ If you changed a template, tell the reviewer that the Docker baselines (`make e2
 
 ### When reading a screenshot
 
-- Go through the rubric item by item. For each item, say where on the picture you looked and what you saw ("title baseline and 新增人員 centre both at y=104"). "Aligned" without a location does not count.
+- Go through the rubric item by item. For each item, say where on the picture you looked and what you saw ("title baseline and `新增人員` centre both at y=104"). "Aligned" without a location does not count.
 - When an item is about a few pixels (alignment, gaps, widths), measure it in a shot test instead of estimating (`references/screenshot-loop.md`, "Measuring").
 - Compare with the previous picture of the same screen if one exists: anything that moved without being asked to is a finding.
 - Report what is wrong first, then what you fixed, then what you left and why.
@@ -119,12 +119,13 @@ find frontend/src/app -name '*.ts' -not -path '*/generated/*' -not -name '*.spec
 - List tables: `nz-table` size `middle`, fixed layout; use `appListColumns` and `appColumn` so free text or the last visible column takes the remaining width; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
 - The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
 - Filters: one row that wraps; fixed widths (160/240/320); never a full-width search box.
-- Standalone form pages: labels above fields; the panel is only as wide as the form (640px of fields in one column, 960px in two) and sits at the left. On the left, place the primary button `儲存` first, followed by the default button `返回清單`. Place optional `formActions` such as `刪除` on the right. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.
+- The page frame centres the header and body together. Use `width="form"` (690px) for standalone one-column forms and `width="workbench"` (1440px) for workbenches. The default is `list` (1200px). Narrower pages fill the available width.
+- Standalone form pages: place labels above fields. On the left, place the primary button `儲存` first, followed by the default button `返回清單`. Place optional `formActions` such as `刪除` on the right. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.
 - One accent (indigo `#3461c9`) for primary buttons, links, the selected menu entry and focus; everything else neutral. Surfaces are a soft white on a slightly darker page, each outlined by one hairline; no shadows.
 - The frame is light: sider and top bar in the surface colour; no dark surfaces.
 - One mechanism per message: success as a short message, field errors under the field, request errors in an alert above the form, confirmation in a dialog.
 - Creation may use an in-panel form or a drawer for up to four fields the user must fill in, excluding prefilled and optional fields. Use a standalone page above that limit. Form dialogs are only for edits of up to four fields. See `references/feedback.md` (ADR 0033).
 - Corners: 6px on controls and panels, 8px on dialogs, from the theme.
 - Blocks stack 24px apart. Side by side only through `app-grid`, in halves, thirds or quarters; narrow windows fall back to one column by themselves.
-- Left-align everything except `nz-result`, `nz-empty`, spinners and the right-hand `formActions` area.
+- Within the centred page frame, left-align content except `nz-result`, `nz-empty`, spinners and the right-hand `formActions` area.
 - No emoji, gradients, decorative icons, statistic cards nobody asked for, eyebrow labels, or adjectives in place of facts.
