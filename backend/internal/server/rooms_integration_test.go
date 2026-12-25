@@ -247,14 +247,18 @@ func TestLEASE_023_RoomNumbersInNumericOrder(t *testing.T) {
 	if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(samples))) {
 		t.Fatalf("got %v, want every sample", got)
 	}
-	// Only the orders that comparing numbers decides; where digits, Latin
-	// letters and Chinese fall relative to one another is left to ICU.
+	// Within each chain, comparing numbers decides the order.
 	for _, chain := range [][]string{{"2F-2", "2F-10", "99", "101"}, {"A2", "A10"}, {"車位2", "車位10"}} {
 		for i := 1; i < len(chain); i++ {
 			if slices.Index(got, chain[i-1]) > slices.Index(got, chain[i]) {
 				t.Errorf("got %v, want %s before %s", got, chain[i-1], chain[i])
 			}
 		}
+	}
+	// The owner chose und-u-kn: numbers starting with a digit come first,
+	// then those starting with a Latin letter, then those starting with Chinese.
+	if want := []string{"2F-2", "2F-10", "99", "101", "A2", "A10", "車位2", "車位10"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
