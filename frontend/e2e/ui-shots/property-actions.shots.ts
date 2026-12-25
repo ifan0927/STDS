@@ -1,23 +1,70 @@
-import { adminMe, loggedIn } from './fixtures';
+import { adminMe, loggedIn, problem } from './fixtures';
 import { expect, test } from './harness';
 
-const url = '/properties?walkthrough=1';
+import type {
+  Property,
+  PropertyList,
+  PropertyListItem,
+} from '../../src/app/api/generated/client/model';
+import { properties } from './property-list-data';
+
+const url = '/properties';
+const collection = 'GET /api/v1/properties';
+const remove = 'leasing.property.delete';
+const end = 'leasing.property.end';
+const restore = 'leasing.property.restore';
+const deleted = { status: 204, json: undefined };
 const reason = '此物業仍有房間，無法刪除。';
 const admin = {
   ...loggedIn,
   'GET /api/v1/me': {
     json: {
       ...adminMe,
-      allowedActions: [...adminMe.allowedActions, 'leasing.property.list', 'leasing.party.delete'],
+      allowedActions: [...adminMe.allowedActions, 'leasing.property.list', remove],
     },
   },
 };
+
+const staff = properties
+  .filter((item) => item.status === 'managed')
+  .slice(8, 18)
+  .map((item, index): PropertyListItem => ({
+    ...item,
+    displayName: ['山景大樓', '光明透天', '幸福大樓', '和平公寓'][index] ?? item.displayName,
+    address: index === 2 ? '臺北市中正區中庭路三段 126 巷 18 號 3 樓' : item.address,
+    status: index === 3 ? 'ended' : 'managed',
+    allowedActions: ['leasing.property.update', index === 3 ? restore : end],
+  }));
+const items = staff.map((item, index): PropertyListItem =>
+  index === 1
+    ? { ...item, blockedActions: [{ action: remove, reason }] }
+    : { ...item, allowedActions: [...item.allowedActions, remove] },
+);
+const targetItem = items[2];
+const path = '/api/v1/properties/' + targetItem.id;
+
+function list(rows: PropertyListItem[], page = 1, total = rows.length) {
+  return { json: { items: rows, page, pageSize: 20, total } satisfies PropertyList };
+}
+
+function changed(item: PropertyListItem): Property {
+  return {
+    ...item,
+    name: item.displayName,
+    shortName: '',
+    landlord: { id: item.landlordId, name: item.landlordName, category: 'person', phones: [] },
+    facilities: [],
+    facilityNote: '',
+    note: '',
+  };
+}
 
 for (const width of [1280, 1440]) {
   test(`leasing staff at ${width}`, async ({ page, api, shot }) => {
     await page.setViewportSize({ width, height: 720 });
     api({
       ...loggedIn,
+      [collection]: list(staff),
       'GET /api/v1/me': {
         json: {
           ...adminMe,
@@ -37,9 +84,9 @@ for (const width of [1280, 1440]) {
     await shot(`property-staff-${width}`);
   });
 
-  test(`property walkthrough at ${width}`, async ({ page, api, shot }) => {
+  test(`property actions at ${width}`, async ({ page, api, shot }) => {
     await page.setViewportSize({ width, height: 720 });
-    api(admin);
+    api({ ...admin, [collection]: list(items) });
     await page.goto(url);
     const row = (name: string) => page.locator('tbody tr').filter({ hasText: name });
     const target = row('幸福大樓');
@@ -78,6 +125,29 @@ for (const width of [1280, 1440]) {
       await expect(dialog).toHaveAccessibleName(`確定要${verb} 幸福大樓 嗎？`);
       await expect(dialog.getByText(consequence)).toBeVisible();
       await shot(`property-confirm-${state}-${width}`);
+      const updated: PropertyListItem =
+        state === 'end'
+          ? {
+              ...targetItem,
+              status: 'ended',
+              allowedActions: ['leasing.property.update', restore, remove],
+            }
+          : targetItem;
+      const next =
+        state === 'delete'
+          ? items.filter((item) => item !== targetItem)
+          : items.map((item) => (item === targetItem ? updated : item));
+      api({
+        ...admin,
+        [collection]: list(next),
+        ...(state === 'delete'
+          ? { ['DELETE ' + path]: deleted }
+          : {
+              ['POST ' + path + (state === 'end' ? '/end' : '/restore')]: {
+                json: changed(updated),
+              },
+            }),
+      });
       await dialog.getByText(verb, { exact: true }).click();
       await expect(dialog).toBeHidden();
       await expect(page.getByText(`已${verb} 幸福大樓`, { exact: true })).toBeVisible();
@@ -109,6 +179,15 @@ for (const width of [1280, 1440]) {
     await expect(tip).toHaveText(reason);
     await page.keyboard.press('Escape');
     await expect(tip).toBeHidden();
+    api({
+      ...admin,
+      [collection]: list(items),
+      ['POST /api/v1/properties/' + items[0].id + '/end']: problem(
+        409,
+        '無法結束代管，請稍後再試。',
+        'conflict',
+      ),
+    });
     await page.reload();
     await expect(target).toBeVisible();
     const before = await page.locator('tbody').innerText();
@@ -122,13 +201,23 @@ for (const width of [1280, 1440]) {
 }
 
 test('keeps filter and sort when deleting the last row on page two', async ({ page, api }) => {
-  api(admin);
-  await page.goto(url + '&status=managed&page=2');
+  const managed = properties.filter((item) => item.status === 'managed');
+  const last = { ...managed[20], allowedActions: [remove] };
+  api({ ...admin, [collection]: list([last], 2, 21) });
+  await page.goto(url + '?status=managed&page=2');
   const rows = page.locator('tbody tr');
   await expect(rows).toHaveCount(1);
   await rows.getByText('刪除').click();
+  let reloads = 0;
+  api({
+    ...admin,
+    ['DELETE /api/v1/properties/' + last.id]: deleted,
+    get [collection]() {
+      return ++reloads === 1 ? list([], 2, 20) : list(managed.slice(0, 20));
+    },
+  });
   await page.getByRole('dialog').getByText('刪除', { exact: true }).click();
-  await expect(page).toHaveURL(url + '&status=managed');
+  await expect(page).toHaveURL(url + '?status=managed');
   await expect(rows).toHaveCount(20);
   await expect(page.locator('tbody nz-tag')).toHaveText(Array(20).fill('代管中'));
 });

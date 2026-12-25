@@ -10,7 +10,11 @@ import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 
 import { LeasingService } from '../../../api/generated/client';
-import { ListPropertiesSort, PropertyStatus } from '../../../api/generated/client/model';
+import {
+  ListPropertiesSort,
+  PropertyListItem,
+  PropertyStatus,
+} from '../../../api/generated/client/model';
 import * as contract from '../../../api/generated/zod/leasing/leasing.zod';
 import { pageNames, common } from '../../../core/shared-text';
 import {
@@ -31,11 +35,15 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
-import { Walkthrough, Row, Operation, end, resume, remove } from './walkthrough';
+
+const end = 'leasing.property.end';
+const restore = 'leasing.property.restore';
+const remove = 'leasing.property.delete';
+type Operation = typeof end | typeof restore | typeof remove;
 
 const operations = {
   [end]: { verb: '結束代管', consequence: '結束後不能再新增房間，之後可以恢復代管。' },
-  [resume]: { verb: '恢復代管', consequence: '恢復後可以再新增房間。' },
+  [restore]: { verb: '恢復代管', consequence: '恢復後可以再新增房間。' },
   [remove]: { verb: '刪除', consequence: '刪除後無法復原。' },
 } as const;
 
@@ -49,19 +57,18 @@ function confirmation(action: Operation, name: string) {
   } as const;
 }
 
-function rowActions(item: Row) {
+function rowActions(item: PropertyListItem) {
   const allowed = item.allowedActions;
   const management: Operation | null = allowed.includes(end)
     ? end
-    : allowed.includes(resume)
-      ? resume
+    : allowed.includes(restore)
+      ? restore
       : null;
-  const reason = item.blockedActions?.find((entry) => entry.action === remove)?.reason;
+  const reason = item.blockedActions.find((entry) => entry.action === remove)?.reason;
   return { ...item, management, reason, deletable: allowed.includes(remove) };
 }
 
 interface PropertyQuery {
-  walkthrough: string | null;
   page: number;
   pageSize: number;
   status: PropertyStatus | null;
@@ -73,7 +80,6 @@ const statuses: Record<PropertyStatus, { label: string; color: string }> = {
   ended: { label: '已結束代管', color: 'default' },
 };
 const defaults: PropertyQuery = {
-  walkthrough: null,
   page: contract.listPropertiesQueryPageDefault,
   pageSize: contract.listPropertiesQueryPageSizeDefault,
   status: null,
@@ -113,10 +119,8 @@ export class PropertyListPage {
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
 
   private readonly dialog = inject(ConfirmDialog);
-  private readonly demo = inject(Walkthrough);
   protected readonly operations = operations;
   protected readonly remove = remove;
-  readonly walkthrough = input<UrlValue>();
   readonly page = input<UrlValue>();
   readonly status = input<UrlValue>();
   readonly sort = input<UrlValue>();
@@ -130,7 +134,6 @@ export class PropertyListPage {
 
   protected readonly query = computed<PropertyQuery>(() => {
     return {
-      walkthrough: this.walkthrough() === '1' ? '1' : null,
       page:
         wholeNumber(
           this.page(),
@@ -145,10 +148,8 @@ export class PropertyListPage {
 
   protected readonly result = rxResource({
     params: () => (this.forbidden ? undefined : this.query()),
-    stream: ({ params: { page, pageSize, status, sort, walkthrough } }) =>
-      walkthrough
-        ? this.demo.list(page, pageSize, status, sort, this.currentUser.can('leasing.party.delete'))
-        : this.api.listProperties({ page, pageSize, sort, ...(status ? { status } : {}) }),
+    stream: ({ params: { page, pageSize, status, sort } }) =>
+      this.api.listProperties({ page, pageSize, sort, ...(status ? { status } : {}) }),
   });
   protected readonly editAction = 'leasing.property.update';
   protected readonly extended = computed(() =>
@@ -181,11 +182,20 @@ export class PropertyListPage {
     return sort === 'name' ? 'ascend' : 'descend';
   });
 
-  protected confirm(item: Row, operation: Operation) {
+  protected confirm(item: PropertyListItem, operation: Operation) {
     this.dialog.open({
       ...confirmation(operation, item.displayName),
       destructive: operation === remove,
-      request: () => this.demo.run(item.id, operation),
+      request: () => {
+        switch (operation) {
+          case end:
+            return this.api.endProperty(item.id);
+          case restore:
+            return this.api.restoreProperty(item.id);
+          case remove:
+            return this.api.deleteProperty(item.id);
+        }
+      },
       done: () => this.result.reload(),
     });
   }

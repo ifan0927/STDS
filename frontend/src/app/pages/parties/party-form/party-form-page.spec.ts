@@ -192,6 +192,22 @@ describe('PartyFormPage', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('disables referenced party deletion with the returned reason and leaves editing enabled', async () => {
+    const reason = '此客戶仍是幸福大樓的房東，無法刪除。';
+    const { root, button, name } = await open({
+      ...party,
+      allowedActions: ['leasing.party.update'],
+      blockedActions: [{ action: 'leasing.party.delete', reason }],
+    });
+    const control = root.querySelector('[aria-disabled=true][aria-label="刪除"]')!;
+    expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toBe(
+      reason,
+    );
+    expect(button('刪除')?.disabled).toBe(true);
+    expect(button('儲存')?.disabled).toBe(false);
+    expect(name.disabled).toBe(false);
+  });
+
   it('locks the form during deletion and restores unsaved values on refusal', async () => {
     const { root, fill, name, button, click, phones, navigate } = await open(party);
     fill(name, '未儲存名稱');
@@ -234,6 +250,7 @@ describe('PartyFormPage', () => {
     await click('儲存');
     save().error(new ProgressEvent('error'));
     expect(page['submission'].outcomeUnknown()).toBe(true);
+    expect(root.querySelector('app-action-button')).toBeNull();
     expectLocked(root);
     expect(navigate).not.toHaveBeenCalled();
   });

@@ -109,11 +109,9 @@ export class PartyFormPage {
   protected readonly deleting = signal(false);
   protected readonly reason = computed(() => {
     if (!this.party.hasValue()) return undefined;
-    const item: {
-      allowedActions: string[];
-      blockedActions?: { action: string; reason: string }[];
-    } = this.party.value();
-    return item.blockedActions?.find((entry) => entry.action === 'leasing.party.delete')?.reason;
+    return this.party
+      .value()
+      .blockedActions.find((entry) => entry.action === 'leasing.party.delete')?.reason;
   });
   protected readonly canDelete = computed(
     () => this.actions().includes('leasing.party.delete') && !this.submission.outcomeUnknown(),
