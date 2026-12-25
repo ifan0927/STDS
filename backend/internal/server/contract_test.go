@@ -172,6 +172,19 @@ func contractCases() []contractCase {
 		{name: "LEASE-015 delete property scrivener", req: deleteProperty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
+		// listRooms
+		{name: "rooms admin", req: contractRequest{method: "GET", path: "/rooms", actor: asAdmin}, status: 200},
+		{name: "rooms leasing", req: contractRequest{method: "GET", path: "/rooms?propertyId=" + activeID, actor: asStaff}, status: 200},
+		{name: "rooms scrivener", req: contractRequest{method: "GET", path: "/rooms", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
+		{name: "rooms no role", req: contractRequest{method: "GET", path: "/rooms", actor: pendingID + ":"}, status: 403, code: "platform.forbidden"},
+		{name: "rooms page", req: contractRequest{method: "GET", path: "/rooms?page=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "rooms large page", req: contractRequest{method: "GET", path: "/rooms?page=100001", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "rooms malformed page", req: contractRequest{method: "GET", path: "/rooms?page=abc", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "page"},
+		{name: "rooms page size", req: contractRequest{method: "GET", path: "/rooms?pageSize=101", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "rooms zero page size", req: contractRequest{method: "GET", path: "/rooms?pageSize=0", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "pageSize"},
+		{name: "rooms malformed propertyId", req: contractRequest{method: "GET", path: "/rooms?propertyId=bad", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "propertyId"},
+		{name: "rooms empty propertyId", req: contractRequest{method: "GET", path: "/rooms?propertyId=", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "propertyId"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},
@@ -414,6 +427,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Facilities:     sampleFacilities{},
 		Parties:        sampleParties{},
 		Properties:     sampleProperties{},
+		Rooms:          sampleRooms{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 	})

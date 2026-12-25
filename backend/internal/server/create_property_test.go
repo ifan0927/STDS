@@ -55,6 +55,7 @@ func TestCreatePropertyValidationBeforeLookups(t *testing.T) {
 		Deps:  usecase.NewDeps(passTx{}, nopAudit{}, newMemKeys(), time.Now),
 		Users: newMemUsers(), Facilities: sampleFacilities{},
 		Parties: struct{ leasing.PartyStore }{}, Properties: struct{ leasing.PropertyStore }{},
+		Rooms: sampleRooms{},
 	})
 	if err != nil {
 		t.Fatal(err)

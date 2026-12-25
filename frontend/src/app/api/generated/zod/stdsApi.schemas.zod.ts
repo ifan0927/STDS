@@ -271,6 +271,66 @@ export const PropertyList = zod.object({
 export type PropertyList = zod.input<typeof PropertyList>;
 export type PropertyListOutput = zod.output<typeof PropertyList>;
 
+export const RoomType = zod
+  .enum(['suite', 'shared', 'apartment', 'house', 'parking'])
+  .describe('套房、雅房、公寓、透天、車位');
+
+export type RoomType = zod.input<typeof RoomType>;
+export type RoomTypeOutput = zod.output<typeof RoomType>;
+
+export const RoomStatus = zod.enum(['rentable', 'inactive']).describe('可出租、已停用');
+
+export type RoomStatus = zod.input<typeof RoomStatus>;
+export type RoomStatusOutput = zod.output<typeof RoomStatus>;
+
+export const roomListItemPropertyDisplayNameMin = 1;
+export const roomListItemPropertyDisplayNameMax = 50;
+
+export const roomListItemNumberMin = 1;
+export const roomListItemNumberMax = 20;
+
+export const roomListItemFloorMax = 10;
+
+export const roomListItemAreaHundredthsMin = 1;
+
+export const RoomListItem = zod.object({
+  id: zod.uuid(),
+  propertyId: zod.uuid(),
+  propertyDisplayName: zod
+    .string()
+    .min(roomListItemPropertyDisplayNameMin)
+    .max(roomListItemPropertyDisplayNameMax)
+    .describe('物業有簡稱時顯示簡稱，否則顯示名稱'),
+  number: zod.string().min(roomListItemNumberMin).max(roomListItemNumberMax).describe('房號'),
+  type: RoomType,
+  floor: zod.string().max(roomListItemFloorMax).describe('樓層，沒填時是空字串'),
+  areaHundredths: zod
+    .int()
+    .min(roomListItemAreaHundredthsMin)
+    .optional()
+    .describe('坪數，單位 0.01 坪；沒填時不帶這個欄位'),
+  status: RoomStatus,
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
+});
+
+export type RoomListItem = zod.input<typeof RoomListItem>;
+export type RoomListItemOutput = zod.output<typeof RoomListItem>;
+
+export const RoomList = zod.object({
+  items: zod.array(RoomListItem),
+  page: zod.int(),
+  pageSize: zod.int(),
+  total: zod.int(),
+});
+
+export type RoomList = zod.input<typeof RoomList>;
+export type RoomListOutput = zod.output<typeof RoomList>;
+
 export const newPartyNameMin = 1;
 
 export const newPartyNameRegExp = new RegExp(
