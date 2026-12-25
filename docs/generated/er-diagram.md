@@ -12,6 +12,8 @@ erDiagram
     leasing_property
     leasing_property_facility
     leasing_room
+    leasing_room_facility
+    leasing_room_rent
     platform_admin_bootstrap
     platform_audit_log
     platform_email_outbox
@@ -26,6 +28,9 @@ erDiagram
     leasing_facility ||--o{ leasing_property_facility : "facility_id"
     leasing_property ||--o{ leasing_property_facility : "property_id"
     leasing_property ||--o{ leasing_room : "property_id"
+    leasing_facility ||--o{ leasing_room_facility : "facility_id"
+    leasing_room ||--o{ leasing_room_facility : "room_id"
+    leasing_room ||--o{ leasing_room_rent : "room_id"
     platform_user ||--o{ platform_admin_bootstrap : "user_id"
     platform_user ||--o{ platform_email_outbox : "user_id"
     platform_user ||--o| platform_google_token : "user_id"

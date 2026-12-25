@@ -139,6 +139,7 @@
 | `status` | `text` | 否 | `'rentable'::text` | 房間狀態，rentable 為可出租，inactive 為已停用 |
 | `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
 | `legacy_id` | `text` | 是 |  | 房間在舊系統的編號 |
+| `notes` | `text` | 是 |  | 房間備註，未填為 NULL |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
@@ -146,6 +147,7 @@
 | `leasing_room_property_id_fkey` | 外鍵 | `FOREIGN KEY (property_id) REFERENCES leasing_property(id) ON DELETE RESTRICT` |
 | `leasing_room_area_hundredths_check` | CHECK | `CHECK ((area_hundredths > 0))` |
 | `leasing_room_floor_check` | CHECK | `CHECK (((floor = btrim(floor, ' 　'::text)) AND ((char_length(floor) >= 1) AND (char_length(floor) <= 10))))` |
+| `leasing_room_notes_check` | CHECK | `CHECK (((char_length(notes) >= 1) AND (char_length(notes) <= 2000)))` |
 | `leasing_room_number_check` | CHECK | `CHECK (((number = btrim(number, ' 　'::text)) AND ((char_length(number) >= 1) AND (char_length(number) <= 20))))` |
 | `leasing_room_status_check` | CHECK | `CHECK ((status = ANY (ARRAY['rentable'::text, 'inactive'::text])))` |
 | `leasing_room_type_check` | CHECK | `CHECK ((type = ANY (ARRAY['suite'::text, 'shared'::text, 'apartment'::text, 'house'::text, 'parking'::text])))` |
@@ -153,6 +155,49 @@
 索引：
 
 - `CREATE UNIQUE INDEX leasing_room_property_id_lower_number_key ON public.leasing_room USING btree (property_id, lower(number))`
+
+## leasing_room_facility
+
+房間勾選的設備
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `room_id` | `uuid` | 否 |  | 房間識別碼 |
+| `facility_id` | `uuid` | 否 |  | 設備識別碼 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 對照資料在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_room_facility_pkey` | 主鍵 | `PRIMARY KEY (room_id, facility_id)` |
+| `leasing_room_facility_facility_id_fkey` | 外鍵 | `FOREIGN KEY (facility_id) REFERENCES leasing_facility(id)` |
+| `leasing_room_facility_room_id_fkey` | 外鍵 | `FOREIGN KEY (room_id) REFERENCES leasing_room(id) ON DELETE CASCADE` |
+
+索引：
+
+- `CREATE INDEX leasing_room_facility_facility_id_idx ON public.leasing_room_facility USING btree (facility_id)`
+
+## leasing_room_rent
+
+房間的繳法，一個房間每種繳法最多一列
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `room_id` | `uuid` | 否 |  | 房間識別碼 |
+| `cycle` | `text` | 否 |  | 繳法，annual 為年繳、semiannual 為半年繳、quarterly 為季繳、monthly 為月繳 |
+| `monthly_rent` | `integer` | 否 |  | 月租金，整數元 |
+| `billing_half_months` | `integer` | 否 |  | 計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 對照資料在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_room_rent_pkey` | 主鍵 | `PRIMARY KEY (room_id, cycle)` |
+| `leasing_room_rent_room_id_fkey` | 外鍵 | `FOREIGN KEY (room_id) REFERENCES leasing_room(id) ON DELETE CASCADE` |
+| `leasing_room_rent_billing_half_months_check` | CHECK | `CHECK (((billing_half_months >= 1) AND (billing_half_months <= CASE cycle     WHEN 'annual'::text THEN 24     WHEN 'semiannual'::text THEN 12     WHEN 'quarterly'::text THEN 6     WHEN 'monthly'::text THEN 2     ELSE NULL::integer END)))` |
+| `leasing_room_rent_cycle_check` | CHECK | `CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text])))` |
+| `leasing_room_rent_monthly_rent_check` | CHECK | `CHECK ((monthly_rent > 0))` |
+| `leasing_room_rent_whole_yuan_check` | CHECK | `CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))` |
 
 ## platform_admin_bootstrap
 

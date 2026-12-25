@@ -112,6 +112,36 @@ type LeasingRoom struct {
 	SourceSystem *string
 	// 房間在舊系統的編號
 	LegacyID *string
+	// 房間備註，未填為 NULL
+	Notes *string
+}
+
+// 房間勾選的設備
+type LeasingRoomFacility struct {
+	// 房間識別碼
+	RoomID string
+	// 設備識別碼
+	FacilityID string
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 對照資料在舊系統的編號
+	LegacyID *string
+}
+
+// 房間的繳法，一個房間每種繳法最多一列
+type LeasingRoomRent struct {
+	// 房間識別碼
+	RoomID string
+	// 繳法，annual 為年繳、semiannual 為半年繳、quarterly 為季繳、monthly 為月繳
+	Cycle string
+	// 月租金，整數元
+	MonthlyRent int32
+	// 計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月
+	BillingHalfMonths int32
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 對照資料在舊系統的編號
+	LegacyID *string
 }
 
 // 初始管理員機制的完成紀錄，最多一列。有這一列之後，BOOTSTRAP_ADMIN_EMAILS 不再授予任何角色，即使所有管理員都已停用或移除

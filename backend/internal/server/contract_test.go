@@ -189,6 +189,13 @@ func contractCases() []contractCase {
 		{name: "rooms long query", req: contractRequest{method: "GET", path: "/rooms?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "rooms NUL", req: contractRequest{method: "GET", path: "/rooms?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
+		// getRoom
+		{name: "view room leasing", req: viewRoom(asStaff, activeID), status: 200},
+		{name: "view room admin", req: viewRoom(asAdmin, activeID), status: 200},
+		{name: "view room scrivener", req: viewRoom(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},
