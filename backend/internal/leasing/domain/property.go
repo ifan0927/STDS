@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,6 +17,7 @@ const (
 
 var (
 	ErrPropertyNotFound         = platform.Define("leasing.property_not_found", platform.KindNotFound, "找不到此物業")
+	ErrPropertyState            = platform.Define("leasing.property_state", platform.KindConflict, "物業目前的狀態不允許此操作")
 	ErrPropertyNameRequired     = platform.Define("leasing.property_name_required", platform.KindInvalid, "請輸入物業名稱")
 	ErrPropertyNameInvalid      = platform.Define("leasing.property_name_invalid", platform.KindInvalid, "物業名稱含有無法使用的字元")
 	ErrPropertyNameTooLong      = platform.Define("leasing.property_name_too_long", platform.KindInvalid, "物業名稱最多 50 個字")
@@ -37,8 +39,18 @@ const (
 	Ended   PropertyStatus = "ended"
 )
 
+var propertyTransitions = map[PropertyStatus][]PropertyStatus{
+	Managed: {Ended},
+	Ended:   {Managed},
+}
+
 func (s PropertyStatus) Known() bool {
-	return s == Managed || s == Ended
+	_, ok := propertyTransitions[s]
+	return ok
+}
+
+func (s PropertyStatus) CanTransitionTo(next PropertyStatus) bool {
+	return slices.Contains(propertyTransitions[s], next)
 }
 
 func ValidateNewProperty(name, address string) (string, string, error) {

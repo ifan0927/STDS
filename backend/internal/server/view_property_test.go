@@ -8,14 +8,23 @@ import (
 
 	"stds/backend/internal/apigen"
 	leasing "stds/backend/internal/leasing/application"
+	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/platform/application/usecase"
 )
 
 func (sampleProperties) PropertyByID(_ context.Context, id string) (leasing.Property, error) {
+	status := domain.Managed
+	if id == inactiveID {
+		status = domain.Ended
+	}
 	return leasing.Property{
-		ID: id, Name: "三和", Address: "三和路一號", Status: "managed",
+		ID: id, Name: "三和", Address: "三和路一號", Status: status,
 		Landlord: leasing.Party{ID: pendingID, Name: "王明", Category: "person", Phones: []string{"9"}},
 	}, nil
+}
+
+func (sampleProperties) UpdatePropertyStatus(context.Context, string, domain.PropertyStatus) error {
+	return nil
 }
 
 func viewProperty(actor, id string) contractRequest {

@@ -11,6 +11,7 @@ import type { Observable } from 'rxjs';
 
 import type {
   ChangedFacilityResponse,
+  ChangedPropertyResponse,
   CreateFacilityHeaders,
   CreatePartyHeaders,
   CreatePropertyHeaders,
@@ -393,6 +394,82 @@ export class LeasingService {
     }
 
     return this.http.put<TData>(`/api/v1/properties/${id}`, newProperty, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 結束物業代管
+   */
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  endProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/end`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/end`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/properties/${id}/end`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 恢復物業代管
+   */
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  restoreProperty<TData = ChangedPropertyResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
     });
@@ -966,6 +1043,8 @@ export type ListPropertiesClientResult = NonNullable<PropertyList>;
 export type CreatePropertyClientResult = NonNullable<Property>;
 export type GetPropertyClientResult = NonNullable<Property>;
 export type UpdatePropertyClientResult = NonNullable<Property>;
+export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
+export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

@@ -7,6 +7,7 @@ import (
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/api"
+	"stds/backend/internal/platform/application/usecase"
 )
 
 func (h LeasingHandlers) ListProperties(ctx context.Context, req apigen.ListPropertiesRequestObject) (apigen.ListPropertiesResponseObject, error) {
@@ -91,6 +92,29 @@ func (h LeasingHandlers) UpdateProperty(ctx context.Context, req apigen.UpdatePr
 		return nil, err
 	}
 	return apigen.UpdateProperty200JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) EndProperty(ctx context.Context, req apigen.EndPropertyRequestObject) (apigen.EndPropertyResponseObject, error) {
+	item, err := changePropertyStatus(ctx, h.App.EndProperty, req.Id.String())
+	return apigen.EndProperty200JSONResponse{ChangedPropertyJSONResponse: item}, err
+}
+
+func (h LeasingHandlers) RestoreProperty(ctx context.Context, req apigen.RestorePropertyRequestObject) (apigen.RestorePropertyResponseObject, error) {
+	item, err := changePropertyStatus(ctx, h.App.RestoreProperty, req.Id.String())
+	return apigen.RestoreProperty200JSONResponse{ChangedPropertyJSONResponse: item}, err
+}
+
+func changePropertyStatus(ctx context.Context, op usecase.UseCase[string, application.Property], id string) (apigen.ChangedPropertyJSONResponse, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return apigen.ChangedPropertyJSONResponse{}, err
+	}
+	row, err := op.Execute(ctx, actor, id)
+	if err != nil {
+		return apigen.ChangedPropertyJSONResponse{}, err
+	}
+	item, err := toProperty(row)
+	return apigen.ChangedPropertyJSONResponse(item), err
 }
 
 func propertyInput(body apigen.NewProperty) application.NewProperty {

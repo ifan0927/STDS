@@ -160,6 +160,12 @@ func contractCases() []contractCase {
 		{name: "update property rejects status", req: contractRequest{method: "PUT", path: "/properties/" + activeID, actor: asStaff,
 			body: `{"name":"河岸","address":"一號","landlordId":"` + adminID + `","status":"ended"}`}, status: 422, code: "platform.invalid_request"},
 
+		// endProperty and restoreProperty
+		{name: "LEASE-013 end managed property", req: propertyCommand(asStaff, activeID, "end"), status: 200},
+		{name: "LEASE-013 end ended property", req: propertyCommand(asStaff, inactiveID, "end"), status: 409, code: "leasing.property_state"},
+		{name: "LEASE-013 restore ended property", req: propertyCommand(asAdmin, inactiveID, "restore"), status: 200},
+		{name: "LEASE-013 restore managed property", req: propertyCommand(asAdmin, activeID, "restore"), status: 409, code: "leasing.property_state"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},

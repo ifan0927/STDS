@@ -115,7 +115,14 @@ func propertyList(t *testing.T, s contractServer, query string, total int, names
 		t.Fatalf("%s: got %s, want total %d and names %v", query, rec.Body, total, names)
 	}
 	for i, item := range page.Items {
-		if item.DisplayName != names[i] || item.AllowedActions == nil || !slices.Equal(item.AllowedActions, []string{"leasing.property.update"}) {
+		want := []string{"leasing.property.update"}
+		switch item.Status {
+		case apigen.Managed:
+			want = append(want, "leasing.property.end")
+		case apigen.Ended:
+			want = append(want, "leasing.property.restore")
+		}
+		if item.DisplayName != names[i] || item.AllowedActions == nil || !slices.Equal(item.AllowedActions, want) {
 			t.Fatalf("%s: item %d = %s, want %s with leasing.property.update", query, i, rec.Body, names[i])
 		}
 	}

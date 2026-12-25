@@ -54,6 +54,7 @@ type PropertyStore interface {
 	LockPropertyByID(context.Context, string) (Property, error)
 	LockPropertyFacilities(context.Context, []string) ([]Facility, error)
 	UpdateProperty(context.Context, Property) error
+	UpdatePropertyStatus(context.Context, string, domain.PropertyStatus) error
 	InsertProperty(context.Context, NewProperty) (string, error)
 	ListProperties(context.Context, PropertyFilter) (PropertyPage, error)
 }
@@ -63,16 +64,28 @@ type propertyCases struct {
 	parties PartyStore
 }
 
-func propertyActions(actor usecase.Actor) []string {
+var propertyStatusActions = map[domain.PropertyStatus]usecase.Action{
+	domain.Ended:   usecase.ActionPropertyEnd,
+	domain.Managed: usecase.ActionPropertyRestore,
+}
+
+func propertyActions(actor usecase.Actor, status domain.PropertyStatus) []string {
+	actions := []string{}
 	if usecase.Allowed(actor, usecase.ActionPropertyUpdate) {
-		return []string{string(usecase.ActionPropertyUpdate)}
+		actions = append(actions, string(usecase.ActionPropertyUpdate))
 	}
-	return []string{}
+	for _, next := range []domain.PropertyStatus{domain.Ended, domain.Managed} {
+		action := propertyStatusActions[next]
+		if status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
+			actions = append(actions, string(action))
+		}
+	}
+	return actions
 }
 
 func describeProperty(actor usecase.Actor, item Property) Property {
 	item.DisplayName = cmp.Or(item.ShortName, item.Name)
-	item.AllowedActions = propertyActions(actor)
+	item.AllowedActions = propertyActions(actor, item.Status)
 	return item
 }
 
@@ -82,7 +95,7 @@ func (p propertyCases) listProperties(ctx context.Context, c usecase.Call, f Pro
 		return PropertyPage{}, err
 	}
 	for i := range page.Items {
-		page.Items[i].AllowedActions = propertyActions(c.Actor)
+		page.Items[i].AllowedActions = propertyActions(c.Actor, page.Items[i].Status)
 	}
 	return page, nil
 }
@@ -121,6 +134,29 @@ func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in Pr
 	if err := p.store.UpdateProperty(ctx, item); err != nil {
 		return Property{}, err
 	}
+	return describeProperty(c.Actor, item), nil
+}
+
+func (p propertyCases) endProperty(ctx context.Context, c usecase.Call, id string) (Property, error) {
+	return p.changePropertyStatus(ctx, c, id, domain.Ended)
+}
+
+func (p propertyCases) restoreProperty(ctx context.Context, c usecase.Call, id string) (Property, error) {
+	return p.changePropertyStatus(ctx, c, id, domain.Managed)
+}
+
+func (p propertyCases) changePropertyStatus(ctx context.Context, c usecase.Call, id string, next domain.PropertyStatus) (Property, error) {
+	item, err := p.store.LockPropertyByID(ctx, id)
+	if err != nil {
+		return Property{}, err
+	}
+	if !item.Status.CanTransitionTo(next) {
+		return Property{}, platform.New(domain.ErrPropertyState)
+	}
+	if err := p.store.UpdatePropertyStatus(ctx, item.ID, next); err != nil {
+		return Property{}, err
+	}
+	item.Status = next
 	return describeProperty(c.Actor, item), nil
 }
 

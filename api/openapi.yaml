@@ -250,6 +250,30 @@ paths:
                 $ref: "#/components/schemas/Property"
         default:
           $ref: "#/components/responses/Problem"
+  /properties/{id}/end:
+    parameters:
+      - $ref: "#/components/parameters/PropertyId"
+    post:
+      operationId: endProperty
+      tags: [leasing]
+      summary: 結束物業代管
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedProperty"
+        default:
+          $ref: "#/components/responses/Problem"
+  /properties/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/PropertyId"
+    post:
+      operationId: restoreProperty
+      tags: [leasing]
+      summary: 恢復物業代管
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedProperty"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -521,6 +545,12 @@ components:
         type: string
         format: uuid
   responses:
+    ChangedProperty:
+      description: 異動代管狀態後的租賃物業
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Property"
     ChangedFacility:
       description: 異動後的設施項目
       content:

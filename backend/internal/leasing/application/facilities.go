@@ -44,10 +44,12 @@ type FacilityStore interface {
 }
 
 type Service struct {
-	ListProperties usecase.UseCase[PropertyFilter, PropertyPage]
-	ViewProperty   usecase.UseCase[string, Property]
-	CreateProperty usecase.UseCase[NewProperty, Property]
-	UpdateProperty usecase.UseCase[PropertyUpdate, Property]
+	ListProperties  usecase.UseCase[PropertyFilter, PropertyPage]
+	ViewProperty    usecase.UseCase[string, Property]
+	CreateProperty  usecase.UseCase[NewProperty, Property]
+	UpdateProperty  usecase.UseCase[PropertyUpdate, Property]
+	EndProperty     usecase.UseCase[string, Property]
+	RestoreProperty usecase.UseCase[string, Property]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
@@ -89,6 +91,9 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		return "property", out.ID
 	})
 	auditPropertyUpdate := usecase.AuditTarget(func(_ PropertyUpdate, out Property) (string, string) {
+		return "property", out.ID
+	})
+	auditPropertyStatus := usecase.AuditTarget(func(_ string, out Property) (string, string) {
 		return "property", out.ID
 	})
 	p := partyCases{store: parties}
@@ -169,10 +174,12 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		return "facility", out.ID
 	})
 	return &Service{
-		ListProperties: usecase.New(deps, usecase.ActionPropertyList, usecase.NoAudit[PropertyFilter, PropertyPage](), property.listProperties),
-		ViewProperty:   usecase.New(deps, usecase.ActionPropertyView, usecase.NoAudit[string, Property](), property.viewProperty),
-		CreateProperty: usecase.New(deps, usecase.ActionPropertyCreate, auditProperty, property.createProperty),
-		UpdateProperty: usecase.New(deps, usecase.ActionPropertyUpdate, auditPropertyUpdate, property.updateProperty),
+		ListProperties:  usecase.New(deps, usecase.ActionPropertyList, usecase.NoAudit[PropertyFilter, PropertyPage](), property.listProperties),
+		ViewProperty:    usecase.New(deps, usecase.ActionPropertyView, usecase.NoAudit[string, Property](), property.viewProperty),
+		CreateProperty:  usecase.New(deps, usecase.ActionPropertyCreate, auditProperty, property.createProperty),
+		UpdateProperty:  usecase.New(deps, usecase.ActionPropertyUpdate, auditPropertyUpdate, property.updateProperty),
+		EndProperty:     usecase.New(deps, propertyStatusActions[domain.Ended], auditPropertyStatus, property.endProperty),
+		RestoreProperty: usecase.New(deps, propertyStatusActions[domain.Managed], auditPropertyStatus, property.restoreProperty),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),
