@@ -44,7 +44,7 @@ func TestNewPropertyIsManagedWithLandlordAndReplay(t *testing.T) {
 	loadContract(t).validate(t, req, rec)
 	propertyDetails{}.checkResponse(t, rec)
 	if item.ID == "" || item.Name != name || item.DisplayName != name || item.Address != address ||
-		item.Status != "managed" || item.AllowedActions == nil || !slices.Equal(item.AllowedActions, []string{"leasing.property.update"}) {
+		item.Status != "managed" || item.AllowedActions == nil || !slices.Equal(item.AllowedActions, []string{"leasing.property.update", "leasing.property.end"}) {
 		t.Errorf("unexpected new property: %s", rec.Body)
 	}
 	if item.Landlord.ID != adminID || item.Landlord.Name != "三和置業" || item.Landlord.Category != "company" ||
