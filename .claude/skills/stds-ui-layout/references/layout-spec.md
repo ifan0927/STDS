@@ -25,7 +25,7 @@ The frame is light: sider and top bar in the surface colour, content on the page
 
 ## Page width
 
-The page frame centres the header and body together within the shell's content padding. Use the full available width up to 690px for standalone one-column forms, 1200px for lists and other pages by default, or 1440px for workbenches. Keep the same width while loading and when showing errors or permission messages.
+The page frame centres the header and body together within the shell's content padding. Use the full available width up to 690px for standalone one-column forms, 1200px for lists and other pages by default, or 1440px for workbenches. Keep the same width while loading and when showing errors or permission messages. There is currently no page width for two-column form pages, so ask the owner before building one.
 
 ## Page header (`templates/page-frame/`)
 
