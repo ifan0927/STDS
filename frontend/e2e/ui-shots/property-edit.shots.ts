@@ -123,8 +123,12 @@ test('inactive selection disappears after save and reopening', async ({ page, ap
   await expect(washer).toBeChecked();
   await shot('property-edit-inactive-facility', { fullPage: true });
   await washer.uncheck();
+  const put = page.waitForRequest(
+    (request) => request.method() === 'PUT' && new URL(request.url()).pathname === endpoint,
+  );
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page).toHaveURL('/properties');
+  expect((await put).postDataJSON().facilityIds).toEqual([choices[2].id]);
   api(saved);
   await page.goto(url);
   await expect(page.getByRole('checkbox', { name: '電梯' })).toBeChecked();
@@ -132,18 +136,19 @@ test('inactive selection disappears after save and reopening', async ({ page, ap
 });
 
 test('facility rejection above the form retains edits', async ({ page, api }) => {
+  const code = 'leasing.property_facility_unavailable';
   const message = '這個設施不能選用，請重新選擇';
   api({
     ...session,
-    ['GET ' + endpoint]: { json: property },
-    ['PUT ' + endpoint]: problem(422, message, 'leasing.property_facility_unavailable'),
+    ['GET ' + endpoint]: { json: { ...property, facilities: [] } },
+    ['PUT ' + endpoint]: problem(422, message, code, [{ field: 'facilityIds[0]', code, message }]),
   });
   await page.goto(url);
   const gate = page.getByRole('checkbox', { name: '門禁設備' });
   await gate.check();
   await page.locator('#note').fill('保留備註');
   await page.getByRole('button', { name: '儲存' }).click();
-  await expect(page.locator('nz-alert:has(~ form)')).toContainText(message);
+  await expect(page.locator('nz-alert:has(~ form)')).toHaveText([message]);
   await expect(gate).toBeChecked();
   await expect(page.locator('#note')).toHaveValue('保留備註');
 });

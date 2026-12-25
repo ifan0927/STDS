@@ -181,6 +181,52 @@ describe('editing a property', () => {
     expect(save().request.body.facilityIds).toEqual([]);
   });
 
+  const hall = {
+    id: '0193f0a0-0000-7000-8000-000000000004',
+    name: '大廳',
+    status: 'active' as const,
+  };
+  const pool = {
+    id: '0193f0a0-0000-7000-8000-000000000003',
+    name: '泳池',
+    status: 'inactive' as const,
+  };
+
+  it('submits only the remaining active facility after unchecking the inactive one', async () => {
+    const { root, save } = await open({ ...property, facilities: [pool, hall] });
+    const boxes = root.querySelectorAll<HTMLInputElement>('nz-checkbox-group input:checked');
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].closest('label')?.textContent).toContain('泳池（已停用）');
+    boxes[0].click();
+    expect(save().request.body.facilityIds).toStrictEqual([hall.id]);
+  });
+
+  it.each([1, 2])(
+    'shows one alert for %i rejected facility IDs without losing edits',
+    async (count) => {
+      const facilities = [hall, pool].slice(0, count);
+      const { root, form, save } = await open({ ...property, facilities });
+      form.controls.note.setValue('保留備註');
+      const before = form.getRawValue();
+      const code = 'leasing.property_facility_unavailable';
+      const message = '這個設施不能選用，請重新選擇';
+      const errors = facilities.map((_, i) => ({ field: `facilityIds[${i}]`, code, message }));
+      save().flush(
+        { type: 'about:blank', status: 422, title: message, code, errors },
+        {
+          status: 422,
+          statusText: 'Invalid',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await vi.waitFor(() => expect(root.querySelector('nz-alert + form')).toBeTruthy());
+      expect(
+        Array.from(root.querySelectorAll('nz-alert'), (alert) => alert.textContent?.trim()),
+      ).toEqual([message]);
+      expect(form.getRawValue()).toStrictEqual(before);
+    },
+  );
+
   it('updates an ended property without sending a status change', async () => {
     const { form, root, save } = await open({ ...property, status: 'ended' });
     expect(form.enabled).toBe(true);

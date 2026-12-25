@@ -129,13 +129,20 @@ export class PropertyForm implements OnInit {
   private readonly creation = new IdempotentSubmission((body: NewProperty, key: string) =>
     this.api.createProperty(body, { 'Idempotency-Key': key }),
   );
-  protected readonly submission = new FormSubmission({
+  private readonly request = new FormSubmission({
     record: this.id,
     form: this.form,
     canSave: this.canSave,
     idempotent: this.creation,
     applyEditable: (editable) => setEditable(this.form, editable),
   });
+  protected readonly submission = {
+    saving: this.request.saving,
+    outcomeUnknown: this.request.outcomeUnknown,
+    resend: this.request.resend.bind(this.request),
+    // Indexed facility errors can repeat the problem title above the form.
+    formErrors: computed(() => [...new Set(this.request.formErrors())]),
+  };
   protected readonly recovery = { description: recoveryText, saved: () => this.saved.emit() };
 
   constructor() {
@@ -169,7 +176,7 @@ export class PropertyForm implements OnInit {
       if (landlordId === null) return;
       const body = { ...details, landlordId, ...(contactId === null ? {} : { contactId }) };
       const id = this.id();
-      this.submission.send(
+      this.request.send(
         () => (id === undefined ? this.creation.submit(body) : this.api.updateProperty(id, body)),
         () => this.saved.emit(),
       );
