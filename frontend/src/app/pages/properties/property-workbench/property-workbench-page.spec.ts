@@ -31,6 +31,7 @@ import type {
   RoomListItem,
   RoomType,
 } from '../../../api/generated/client/model';
+import { httpInterceptors } from '../../../app.config';
 import { routes } from '../../../app.routes';
 
 const list = 'leasing.room.list';
@@ -85,6 +86,7 @@ describe('PropertyWorkbenchPage', () => {
   let root: HTMLElement;
   let http: HttpTestingController;
   let roomRequests: Record<string, string | null>[];
+  let roomUrls: string[];
   let roomReply: ((request: HttpRequest<unknown>) => Observable<HttpEvent<unknown>>) | undefined;
   const rooms: Record<string, RoomListItem[]> = {
     [hill.id]: [a2, a10, space],
@@ -101,6 +103,7 @@ describe('PropertyWorkbenchPage', () => {
     if (request.url !== '/api/v1/rooms') return next(request);
     const params = request.params;
     roomRequests.push(Object.fromEntries(params.keys().map((key) => [key, params.get(key)])));
+    roomUrls.push(request.urlWithParams);
     if (roomReply) return roomReply(request);
     const [page, pageSize] = [Number(params.get('page')), Number(params.get('pageSize'))];
     const propertyId = params.get('propertyId');
@@ -125,12 +128,13 @@ describe('PropertyWorkbenchPage', () => {
       });
     }
     roomRequests = [];
+    roomUrls = [];
     roomReply = undefined;
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
         provideLocationMocks(),
-        provideHttpClient(withInterceptors([backend])),
+        provideHttpClient(withInterceptors([...httpInterceptors, backend])),
         provideHttpClientTesting(),
         provideNzIcons([HomeOutline, LogoutOutline, MenuFoldOutline, TeamOutline, UserOutline]),
       ],
@@ -200,10 +204,15 @@ describe('PropertyWorkbenchPage', () => {
     root.querySelector('nz-select .ant-select-selection-item')?.textContent.trim();
 
   // Types like a person: the list waits for a pause, then asks the backend.
+  // Clearing the text asks nothing: the whole scope is already loaded.
   async function type(text: string) {
     searchBox().value = text;
     searchBox().dispatchEvent(new InputEvent('input'));
-    await vi.waitFor(() => expect(roomRequests.at(-1)?.['q'] ?? '').toBe(text.trim()));
+    if (text.trim()) {
+      await vi.waitFor(() => expect(roomRequests.at(-1)?.['q']).toBe(text.trim()));
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
     await stable();
   }
 
@@ -422,6 +431,59 @@ describe('PropertyWorkbenchPage', () => {
     await type('');
     expect(left()).toContain('尚無房間');
     expect(left()).not.toContain('沒有符合條件的房間');
+  });
+
+  it('keeps the room from the address when a search starts before every room has loaded', async () => {
+    const answers: { q: string | null; reply: Subject<HttpEvent<unknown>> }[] = [];
+    roomReply = (request) => {
+      answers.push({ q: request.params.get('q'), reply: new Subject() });
+      return answers.at(-1)!.reply;
+    };
+    const answer = (items: RoomListItem[]) =>
+      new HttpResponse({
+        status: 200,
+        body: { items, page: 1, pageSize: 100, total: items.length },
+      });
+    // Nothing waits for stability while rooms are loading: it would wait for them.
+    await open(`/workbench?room=${skyRoom.id}`, [list], false);
+    await properties([hill, park, sky, tower]);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    searchBox().value = '120';
+    searchBox().dispatchEvent(new InputEvent('input'));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    const [whole, search] = answers;
+    expect([whole.q, search.q]).toEqual([null, '120']);
+    expect(whole.reply.observed).toBe(true);
+    search.reply.next(answer([towerRooms[119]]));
+    search.reply.complete();
+    await vi.waitFor(() => {
+      harness.fixture.detectChanges();
+      expect(options()).toEqual(['120']);
+    });
+    expect(right()).not.toContain('找不到此房間');
+    whole.reply.next(answer([a2, a10, space, skyRoom, bayA2]));
+    whole.reply.complete();
+    await stable();
+    expect(options()).toEqual(['120']);
+    expect(right()).toContain('天晴大廈 301');
+  });
+
+  it('encodes a semicolon in the search, which the backend would otherwise drop', async () => {
+    await open('/workbench');
+    await type('A;2');
+    expect(roomRequests.at(-1)).toEqual({ q: 'A;2', page: '1', pageSize: '100' });
+    expect(roomUrls.at(-1)).toBe('/api/v1/rooms?q=A%3B2&page=1&pageSize=100');
+  });
+
+  it('cuts search text to the 100 characters the backend accepts', async () => {
+    await open('/workbench');
+    // Characters outside the BMP take two UTF-16 units; the cut counts characters.
+    searchBox().value = '𠀀'.repeat(101);
+    searchBox().dispatchEvent(new InputEvent('input'));
+    await vi.waitFor(() => expect(roomRequests.at(-1)?.['q']).toBe('𠀀'.repeat(100)));
+    await stable();
+    expect(roomUrls.at(-1)).toContain(`q=${encodeURIComponent('𠀀'.repeat(100))}&`);
+    expect(left()).toContain('沒有符合條件的房間');
   });
 
   it('shows only the answer to the last search typed', async () => {

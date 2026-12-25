@@ -1,12 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  linkedSignal,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -30,6 +22,7 @@ import { formatArea, missing } from '../../../core/format';
 import { UrlValue } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
 import { readProblem } from '../../../core/problem';
+import { strictQuery } from '../../../core/strict-query';
 import { pageNames } from '../../../core/shared-text';
 import { ViewState } from '../../../core/view-state';
 import { Grid } from '../../../templates/grid/grid';
@@ -73,11 +66,6 @@ function roomItem(room: RoomListItem, grouped: boolean): SelectableItem {
       ? { status: { text: roomStatuses.inactive.label, color: 'default' as const } }
       : {}),
   };
-}
-
-interface RoomQuery {
-  propertyId?: string;
-  q: string;
 }
 
 // UUIDs ignore case (the contract accepts both); only the list's own ID is used.
@@ -157,36 +145,33 @@ export class PropertyWorkbenchPage {
   protected readonly allShown = computed(() => this.property() === undefined);
   /** The trimmed search text; it stays when the property changes. */
   protected readonly search = signal('');
-  private readonly roomQuery = computed<RoomQuery | undefined>(
-    () => {
-      // Longer text cannot match a room number; cut it to what the contract accepts.
-      const q = Array.from(this.search()).slice(0, listRoomsQueryQMax).join('');
-      if (this.forbidden) return undefined;
-      if (this.allShown()) return { q };
-      const propertyId = this.propertyId();
-      return propertyId === null ? undefined : { propertyId, q };
-    },
-    { equal: (a, b) => a?.propertyId === b?.propertyId && a?.q === b?.q },
+  // Longer text cannot match a room number; cut it to what the contract accepts.
+  private readonly q = computed(() =>
+    Array.from(this.search()).slice(0, listRoomsQueryQMax).join(''),
   );
-  // New choices or search text cancel the rooms still loading for the previous ones.
-  private readonly rooms = rxResource({
-    params: () => this.roomQuery(),
-    stream: ({ params: { propertyId, q } }) =>
-      loadAllPages((page) =>
-        this.api.listRooms({
-          ...(propertyId ? { propertyId } : {}),
-          ...(q ? { q } : {}),
-          page,
-          pageSize: listRoomsQueryPageSizeMax,
-        }),
-      ),
+  // '' for every property, an ID for one, undefined when there is nothing to list.
+  private readonly scope = computed(() => {
+    if (this.forbidden) return undefined;
+    return this.allShown() ? '' : (this.propertyId() ?? undefined);
   });
-  private readonly roomList = computed(() => (this.rooms.hasValue() ? this.rooms.value() : []));
-  // Every room loaded so far, so the chosen one stays when a search leaves it out.
-  private readonly knownRooms = linkedSignal<RoomListItem[], ReadonlyMap<string, RoomListItem>>({
-    source: this.roomList,
-    computation: (list, previous) =>
-      new Map([...(previous?.value ?? []), ...list.map((room) => [room.id, room] as const)]),
+  // Every room in scope, apart from the search, so a search never cancels it:
+  // it decides whether the room in the address exists.
+  private readonly scopeRooms = rxResource({
+    params: () => this.scope(),
+    stream: ({ params: propertyId }) => this.loadRooms(propertyId, ''),
+  });
+  // A new scope or search text cancels the search still loading.
+  private readonly searchRooms = rxResource({
+    params: () => {
+      const [propertyId, q] = [this.scope(), this.q()];
+      return propertyId === undefined || !q ? undefined : { propertyId, q };
+    },
+    stream: ({ params: { propertyId, q } }) => this.loadRooms(propertyId, q),
+  });
+  private readonly shown = computed(() => (this.q() ? this.searchRooms : this.scopeRooms));
+  private readonly roomList = computed(() => {
+    const rooms = this.shown();
+    return rooms.hasValue() ? rooms.value() : [];
   });
 
   protected readonly left = computed<LeftState>(() => {
@@ -197,30 +182,48 @@ export class PropertyWorkbenchPage {
       if (this.properties.isLoading()) return { ...none, loading: loadingProperties };
       if (this.propertyId() === null) return { ...none, emptyText: propertyNotFound };
     }
-    if (this.rooms.isLoading()) return { ...none, loading: loadingRooms };
-    if (this.rooms.error()) return { ...none, error: readProblem(this.rooms.error()).message };
+    const rooms = this.shown();
+    if (rooms.isLoading()) return { ...none, loading: loadingRooms };
+    if (rooms.error()) return { ...none, error: readProblem(rooms.error()).message };
     return {
       items: this.roomList().map((room) => roomItem(room, this.allShown())),
-      emptyText: this.search() ? noMatch : noRooms,
+      emptyText: this.q() ? noMatch : noRooms,
     };
   });
 
   protected readonly selected = computed(() => {
-    const known = this.knownRooms();
-    const room = known.get(listedId(this.room(), [...known.keys()]) ?? '');
-    return room && (this.allShown() || room.propertyId === this.propertyId()) ? room : null;
+    const rooms = this.scopeRooms.hasValue() ? this.scopeRooms.value() : [];
+    const id = listedId(
+      this.room(),
+      rooms.map(({ id }) => id),
+    );
+    return rooms.find((room) => room.id === id) ?? null;
   });
 
   protected readonly right = computed<ViewState>(() => {
     if (this.room() === undefined) return noRoom;
     if (this.selected()) return { kind: 'ready' };
-    if (this.properties.isLoading() || this.rooms.isLoading()) return { kind: 'loading' };
-    if (this.properties.error() || this.rooms.error()) return noRoom;
+    if (this.properties.isLoading() || this.scopeRooms.isLoading()) return { kind: 'loading' };
+    if (this.properties.error() || this.scopeRooms.error()) return noRoom;
     return roomNotFound;
   });
 
   protected selectProperty(property: string): void {
     void this.router.navigate([], { queryParams: { property: property || null } });
+  }
+
+  private loadRooms(propertyId: string, q: string) {
+    return loadAllPages((page) =>
+      this.api.listRooms(
+        {
+          ...(propertyId ? { propertyId } : {}),
+          ...(q ? { q } : {}),
+          page,
+          pageSize: listRoomsQueryPageSizeMax,
+        },
+        { context: strictQuery() },
+      ),
+    );
   }
 
   protected selectRoom(room: string): void {
