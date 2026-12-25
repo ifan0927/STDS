@@ -13,11 +13,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map, pairwise } from 'rxjs';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NgTemplateOutlet } from '@angular/common';
 import { LeasingService } from '../../../api/generated/client';
-import type { Property, PropertyParty } from '../../../api/generated/client/model';
+import type { Facility, Property, PropertyParty } from '../../../api/generated/client/model';
 import { NewProperty } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import { CurrentUser } from '../../../core/current-user';
@@ -32,6 +33,10 @@ function partyOption({ id, name, category, phones }: PropertyParty) {
   const type = category === 'person' ? '個人' : '公司';
   const count = phones.length > 1 ? `（共 ${phones.length} 筆）` : '';
   return { id, primary: name, secondary: `${type}，${phones[0] ?? '沒有電話'}${count}` };
+}
+
+function facilityOption({ id, name, status }: Facility) {
+  return { value: id, label: status === 'inactive' ? name + '（已停用）' : name };
 }
 
 const labels = {
@@ -51,6 +56,7 @@ const recoveryText = '物業可能已新增。請以相同內容重新送出，�
   imports: [
     ReactiveFormsModule,
     RouterLink,
+    NzCheckboxModule,
     NzFormModule,
     NzInputModule,
     FormFields,
@@ -64,6 +70,15 @@ const recoveryText = '物業可能已新增。請以相同內容重新送出，�
 })
 export class PropertyForm implements OnInit {
   readonly property = input<Property>();
+  readonly facilities = input.required<Facility[]>();
+  protected readonly options = computed(() => {
+    const original = new Set(this.property()?.facilities.map(({ id }) => id));
+    return this.facilities()
+      .filter(
+        (item) => item.category === 'public' && (item.status === 'active' || original.has(item.id)),
+      )
+      .map(facilityOption);
+  });
   private readonly id = computed(() => this.property()?.id);
   protected readonly currentLandlord = computed(() => {
     const landlord = this.property()?.landlord;

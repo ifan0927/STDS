@@ -5,6 +5,7 @@
   <ng-container *appPageBody>
     <app-property-form
       listLink="/properties"
+      [facilities]="facilities.value() ?? []"
       [property]="property.value()"
       [canSave]="canSave()"
       (saved)="saved()"

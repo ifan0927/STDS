@@ -15,6 +15,13 @@ const collection = '/api/v1/properties';
 const landlordId = '0193f0a0-0000-7000-8000-000000000000';
 const otherId = '0193f0a0-0000-7000-8000-000000000001';
 const noPhone = '0193f0a0-0000-7000-8000-000000000002';
+const lift = {
+  id: otherId,
+  name: '電梯',
+  category: 'public',
+  status: 'active',
+  allowedActions: [],
+};
 const required = { name: '安和大樓', address: '安和路一段 12 號', landlordId };
 
 describe('PropertyFormPage', () => {
@@ -31,6 +38,10 @@ describe('PropertyFormPage', () => {
     });
     const harness = await RouterTestingHarness.create('/properties/new?status=ended&page=2');
     const root = harness.routeNativeElement!;
+    TestBed.inject(HttpTestingController)
+      .expectOne((req) => req.url === '/api/v1/facilities')
+      .flush({ items: [lift], total: 1, page: 1, pageSize: 100 });
+    await harness.fixture.whenStable();
     const component = harness.routeDebugElement!.query(By.directive(PropertyForm))
       .componentInstance as PropertyForm;
     const form = component['form'];
@@ -88,13 +99,31 @@ describe('PropertyFormPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/properties'], { queryParamsHandling: 'preserve' });
   });
 
-  it('LEASE-003 creates with an empty hidden facility selection', async () => {
+  it('LEASE-003 creates with an empty visible facility selection', async () => {
     const { root, form, save, create } = await open();
     expect(form.controls.facilityIds.value).toStrictEqual([]);
-    expect(root.querySelector('#facilityIds, [formControlName="facilityIds"]')).toBeNull();
+    const groups = root.querySelectorAll('nz-checkbox-group[formControlName="facilityIds"]');
+    expect(groups).toHaveLength(1);
+    expect(groups[0].textContent?.trim()).toBe('電梯');
+    expect(groups[0].querySelector('input:not(:checked)')).toBeTruthy();
     form.patchValue(required);
     save();
     expect(create().request.body.facilityIds).toStrictEqual([]);
+  });
+
+  it('submits the checked facility and locks it while saving and after an unknown outcome', async () => {
+    const { form, root, save, create, stable } = await open();
+    form.patchValue(required);
+    const box = root.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    box.click();
+    save();
+    const post = create();
+    expect(post.request.body.facilityIds).toEqual([lift.id]);
+    await stable();
+    expect(box.checked && box.disabled).toBe(true);
+    post.flush({}, { status: 503, statusText: 'Unavailable' });
+    await vi.waitFor(() => expect(root.textContent).toContain('無法確認是否已新增'));
+    expect(box.checked && box.disabled).toBe(true);
   });
 
   it('allows the landlord as contact and follows a change of landlord', async () => {

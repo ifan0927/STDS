@@ -50,6 +50,14 @@ describe('editing a property', () => {
     const root = harness.routeNativeElement!;
     expect(root.querySelector('h1')?.textContent).toBe('編輯物業');
     http.expectOne({ method: 'GET', url: endpoint }).flush(record);
+    const items = record.facilities.map((item) => ({
+      ...item,
+      category: 'public',
+      allowedActions: [],
+    }));
+    http
+      .expectOne((req) => req.url === '/api/v1/facilities')
+      .flush({ items, total: items.length, page: 1, pageSize: 100 });
     await harness.fixture.whenStable();
     const component = harness.routeDebugElement!.query(By.directive(PropertyForm))
       .componentInstance as PropertyForm;
@@ -63,6 +71,58 @@ describe('editing a property', () => {
     }
     return { root, form, field, save };
   }
+
+  async function loadSecondPage() {
+    const harness = await RouterTestingHarness.create('/properties/' + id + '/edit');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(endpoint).flush(property);
+    const page = (number: number) =>
+      http.expectOne(
+        (req) =>
+          req.method === 'GET' &&
+          req.url === '/api/v1/facilities' &&
+          req.params.get('category') === 'public' &&
+          req.params.get('page') === String(number),
+      );
+    const lift = { id, name: '電梯', category: 'public', status: 'active', allowedActions: [] };
+    page(1).flush({
+      page: 1,
+      pageSize: 2,
+      total: 4,
+      items: [{ ...lift, id: landlordId, name: '床組', category: 'room' }, lift],
+    });
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('form')).toBeNull();
+    return { harness, second: page(2), lift };
+  }
+
+  it('keeps public options in server order across pages and omits room and inactive items', async () => {
+    const { harness, second, lift } = await loadSecondPage();
+    second.flush({
+      page: 2,
+      pageSize: 2,
+      total: 4,
+      items: [
+        { ...lift, id: contactId, name: '泳池', status: 'inactive' },
+        { ...lift, id: '0193f0a0-0000-7000-8000-000000000003', name: '大廳' },
+      ],
+    });
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement!;
+    expect(
+      Array.from(root.querySelectorAll('nz-checkbox-group label'), (el) => el.textContent?.trim()),
+    ).toEqual(['電梯', '大廳']);
+    expect(root.querySelector('input:checked')).toBeNull();
+  });
+
+  it('replaces the entire form on a later facility page failure', async () => {
+    const { harness, second } = await loadSecondPage();
+    second.flush({}, { status: 500, statusText: 'Unavailable' });
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement!;
+    expect(root.querySelector('app-view-state nz-alert')).toBeTruthy();
+    expect(root.querySelector('form, button[type=submit]')).toBeNull();
+  });
 
   it('rejects an invalid path without a request', async () => {
     const harness = await RouterTestingHarness.create('/properties/x%2F..%2F' + id + '/edit');
@@ -89,9 +149,12 @@ describe('editing a property', () => {
     const { root, form, save } = await open({ ...property, facilities });
     const facilityIds = facilities.map(({ id }) => id);
     expect(form.controls.facilityIds.value).toStrictEqual(facilityIds);
-    expect(root.querySelector('#facilityIds, [formControlName="facilityIds"]')).toBeNull();
-    expect(root.textContent).not.toContain('大廳');
-    expect(root.textContent).not.toContain('泳池');
+    const groups = root.querySelectorAll('nz-checkbox-group[formControlName="facilityIds"]');
+    expect(groups).toHaveLength(1);
+    const checked = groups[0].querySelectorAll('input:checked');
+    expect(checked).toHaveLength(2);
+    expect(checked[0].closest('label')?.textContent?.trim()).toBe('大廳');
+    expect(checked[1].closest('label')?.textContent?.trim()).toBe('泳池（已停用）');
     form.controls.name.setValue('晴天大廈');
     expect(save().request.body).toStrictEqual({
       ...details,
@@ -100,6 +163,22 @@ describe('editing a property', () => {
       contactId,
       facilityIds,
     });
+  });
+
+  it('allows rechecking an inactive facility until removal is saved', async () => {
+    const pool = {
+      id: '0193f0a0-0000-7000-8000-000000000003',
+      name: '泳池',
+      status: 'inactive' as const,
+    };
+    const { root, save, form } = await open({ ...property, facilities: [pool] });
+    const box = root.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    box.click();
+    expect(form.controls.facilityIds.value).toEqual([]);
+    box.click();
+    expect(form.controls.facilityIds.value).toEqual([pool.id]);
+    box.click();
+    expect(save().request.body.facilityIds).toEqual([]);
   });
 
   it('updates an ended property without sending a status change', async () => {

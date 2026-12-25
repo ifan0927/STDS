@@ -3,7 +3,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { LeasingService } from '../../../api/generated/client';
-import { GetPropertyParams } from '../../../api/generated/zod/leasing/leasing.zod';
+import { EMPTY, expand, reduce } from 'rxjs';
+import type { Facility } from '../../../api/generated/client/model';
+import {
+  GetPropertyParams,
+  listFacilitiesQueryPageSizeMax,
+} from '../../../api/generated/zod/leasing/leasing.zod';
 import { checkedPathParam } from '../../../core/path-param';
 import { viewStateFor, ViewState } from '../../../core/view-state';
 import { CurrentUser } from '../../../core/current-user';
@@ -39,12 +44,28 @@ export class PropertyFormPage {
     params: () => (this.forbidden ? undefined : this.id()),
     stream: ({ params }) => this.api.getProperty(params),
   });
+  protected readonly facilities = rxResource({
+    params: () =>
+      this.forbidden || this.param().status === 'invalid' ? undefined : (this.id() ?? 'new'),
+    stream: () => {
+      const load = (page: number) =>
+        this.api.listFacilities({
+          category: 'public',
+          page,
+          pageSize: listFacilitiesQueryPageSizeMax,
+        });
+      return load(1).pipe(
+        expand(({ page, pageSize, total }) => (page * pageSize < total ? load(page + 1) : EMPTY)),
+        reduce((all: Facility[], { items }) => all.concat(items), []),
+      );
+    },
+  });
   protected readonly state = computed<ViewState>(() =>
     this.forbidden
       ? { kind: 'forbidden' }
       : viewStateFor({
           invalidAddress: this.param().status === 'invalid' ? invalidAddress : undefined,
-          resources: [this.property],
+          resources: [this.property, this.facilities],
         }),
   );
   private readonly actions = computed(() =>
