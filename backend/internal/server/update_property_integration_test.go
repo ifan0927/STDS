@@ -165,6 +165,9 @@ func TestUpdatePropertyStatusAndActions(t *testing.T) {
 			case "ended":
 				want = append(want, "leasing.property.restore")
 			}
+			if actor == asAdmin {
+				want = append(want, "leasing.property.delete")
+			}
 			t.Run(actor+"/"+status, func(t *testing.T) {
 				tx, s := propertyTestServer(t)
 				addPropertyPhone(t, tx, adminID)

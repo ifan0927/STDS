@@ -67,6 +67,9 @@ func TestLEASE_013_PropertyChangesOnlyStatusAndAudit(t *testing.T) {
 				want := propertyResponse(t, s, viewProperty(actor.header, pendingID), 200)
 				want.Status = tc.after
 				want.AllowedActions = []string{"leasing.property.update", tc.next}
+				if actor.header == asAdmin {
+					want.AllowedActions = append(want.AllowedActions, "leasing.property.delete")
+				}
 				var before int64
 				if err := tx.QueryRow(ctx, "SELECT coalesce(max(id), 0) FROM platform_audit_log").Scan(&before); err != nil {
 					t.Fatal(err)
@@ -103,6 +106,9 @@ func TestLEASE_013_UpdateAfterEnd(t *testing.T) {
 			addPropertyPhone(t, tx, adminID)
 			created := propertyResponse(t, s, createProperty(actor, "manage", "河岸", "一號", adminID), 201)
 			managed := []string{"leasing.property.update", "leasing.property.end"}
+			if actor == asAdmin {
+				managed = append(managed, "leasing.property.delete")
+			}
 			if created.Status != "managed" || !slices.Equal(created.AllowedActions, managed) {
 				t.Errorf("create = %+v, want managed with %v", created, managed)
 			}
@@ -118,6 +124,9 @@ func TestLEASE_013_UpdateAfterEnd(t *testing.T) {
 			}
 			got := savedProperty(t, s, updateProperty(actor, id, "公園", "三號", adminID))
 			want := []string{"leasing.property.update", "leasing.property.restore"}
+			if actor == asAdmin {
+				want = append(want, "leasing.property.delete")
+			}
 			if got.Id != created.Id || got.Name != "公園" || got.Address != "三號" || got.Status != "ended" ||
 				!slices.Equal(got.AllowedActions, want) {
 				t.Errorf("update after end = %+v, want changed data, ended with %v", got, want)

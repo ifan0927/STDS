@@ -166,6 +166,12 @@ func contractCases() []contractCase {
 		{name: "LEASE-013 restore ended property", req: propertyCommand(asAdmin, inactiveID, "restore"), status: 200},
 		{name: "LEASE-013 restore managed property", req: propertyCommand(asAdmin, activeID, "restore"), status: 409, code: "leasing.property_state"},
 
+		// deleteProperty
+		{name: "LEASE-015 delete property admin", req: deleteProperty(asAdmin, activeID), status: 204, check: wantEmptyDelete},
+		{name: "LEASE-015 delete property leasing", req: deleteProperty(asStaff, activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-015 delete property scrivener", req: deleteProperty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+
 		// listParties
 		{name: "parties admin", req: contractRequest{method: "GET", path: "/parties", actor: asAdmin}, status: 200},
 		{name: "parties leasing", req: contractRequest{method: "GET", path: "/parties", actor: asStaff}, status: 200},
