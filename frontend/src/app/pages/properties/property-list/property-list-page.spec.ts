@@ -239,6 +239,7 @@ describe('PropertyListPage', () => {
     const group = root.querySelector('nav a[href="/properties"]')?.closest('[nz-submenu]');
     expect(group?.textContent).toContain('租賃');
     expect(Array.from(group!.querySelectorAll('a'), (a) => a.textContent.trim())).toEqual([
+      '物業工作台',
       '物業',
       '設施清單',
     ]);

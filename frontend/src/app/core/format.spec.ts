@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime, formatMoney } from './format';
+import { formatArea, formatDate, formatDateTime, formatMoney } from './format';
 
 describe('formatDateTime', () => {
   it('shows a timestamp in Taiwan time, to the minute', () => {
@@ -84,5 +84,29 @@ describe('formatMoney', () => {
   it('shows a missing amount as —', () => {
     expect(formatMoney(null)).toBe('—');
     expect(formatMoney(undefined)).toBe('—');
+  });
+});
+
+describe('formatArea', () => {
+  it('shows 0.01 坪 units as 坪 with up to two decimals', () => {
+    expect(formatArea(825)).toBe('8.25 坪');
+    expect(formatArea(805)).toBe('8.05 坪');
+    expect(formatArea(1)).toBe('0.01 坪');
+  });
+
+  it('drops trailing zeros', () => {
+    expect(formatArea(750)).toBe('7.5 坪');
+    expect(formatArea(1200)).toBe('12 坪');
+  });
+
+  it('shows a number that is not a positive whole count as it is', () => {
+    expect(formatArea(0)).toBe('0');
+    expect(formatArea(-50)).toBe('-50');
+    expect(formatArea(8.5)).toBe('8.5');
+  });
+
+  it('shows a missing area as —', () => {
+    expect(formatArea(undefined)).toBe('—');
+    expect(formatArea(null)).toBe('—');
   });
 });

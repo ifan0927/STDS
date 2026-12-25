@@ -20,6 +20,7 @@ import { shotRoutes } from './shot-routes';
 //   /properties/:id/edit leasing.property.view /login   403
 //   /properties/new   leasing.property.create /login    403
 //   /properties       leasing.property.list  /login      403
+//   /workbench        leasing.property.list  /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -81,6 +82,12 @@ const home = () => {
   );
 };
 
+// Until the rooms list exists, the workbench needs the property list's action.
+const workbench = () =>
+  import('./pages/properties/property-workbench/property-workbench-page').then(
+    (m) => m.PropertyWorkbenchPage,
+  );
+
 // 新增人員 and 編輯人員 are one page.
 const userForm = () => import('./pages/users/user-form/user-form-page').then((m) => m.UserFormPage);
 
@@ -140,6 +147,18 @@ export const routes: Routes = [
           import('./pages/properties/property-list/property-list-page').then(
             (m) => m.PropertyListPage,
           ),
+        data: { forbidden: true },
+      },
+      {
+        path: 'workbench',
+        title: `${pageNames.workbench} | STDS`,
+        canMatch: [requireAction(propertyList, 'tryNextRoute')],
+        loadComponent: workbench,
+      },
+      {
+        path: 'workbench',
+        title: `${pageNames.workbench} | STDS`,
+        loadComponent: workbench,
         data: { forbidden: true },
       },
       {
