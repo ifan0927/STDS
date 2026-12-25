@@ -65,6 +65,7 @@ describe('PartyFormPage', () => {
       field.dispatchEvent(new Event('input'));
     }
     return {
+      harness,
       root,
       page: harness.routeDebugElement!.componentInstance as PartyFormPage,
       save,
@@ -250,6 +251,34 @@ describe('PartyFormPage', () => {
     for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(true);
     expect(button('儲存')?.disabled).toBe(true);
     expect(button('刪除')?.disabled).toBe(true);
+  });
+
+  it('resets the delete lock when the same page opens another party', async () => {
+    const { harness, page, root, click, navigate, button } = await open(party);
+    const http = TestBed.inject(HttpTestingController);
+    navigate.mockReturnValue(new Promise<boolean>(() => undefined));
+    await click('刪除');
+    document.querySelector<HTMLButtonElement>('[role=dialog] button.ant-btn-primary')!.click();
+    TestBed.tick();
+    http
+      .expectOne({ method: 'DELETE', url: record })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledWith(['/parties'], { queryParamsHandling: 'preserve' });
+    expect(button('刪除')?.disabled).toBe(true);
+
+    const next = { ...party, id: '0193f0a0-0000-7000-8000-000000000004', name: '林小華' };
+    const navigation = harness.navigateByUrl('/parties/' + next.id + '/edit', PartyFormPage);
+    const request = await vi.waitFor(() =>
+      http.expectOne({ method: 'GET', url: collection + '/' + next.id }),
+    );
+    request.flush(next);
+    expect(await navigation).toBe(page);
+    await harness.fixture.whenStable();
+    expect(root.querySelector<HTMLInputElement>('#name')?.value).toBe(next.name);
+    for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(false);
+    expect(button('儲存')?.disabled).toBe(false);
+    expect(button('刪除')?.disabled).toBe(false);
   });
 
   it('locks all loaded rows during save', async () => {

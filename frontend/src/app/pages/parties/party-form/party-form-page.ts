@@ -4,7 +4,7 @@ import {
   computed,
   ElementRef,
   inject,
-  signal,
+  linkedSignal,
   viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -106,7 +106,7 @@ export class PartyFormPage {
       ? this.user.can('leasing.party.create')
       : this.actions().includes('leasing.party.update'),
   );
-  protected readonly deleting = signal(false);
+  protected readonly deleting = linkedSignal({ source: this.id, computation: () => false });
   protected readonly reason = computed(() => {
     if (!this.party.hasValue()) return undefined;
     return this.party
