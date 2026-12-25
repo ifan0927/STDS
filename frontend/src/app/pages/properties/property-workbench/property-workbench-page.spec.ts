@@ -291,6 +291,14 @@ describe('PropertyWorkbenchPage', () => {
     expect(root.querySelector('nz-select')?.textContent).toContain('山景大樓');
   });
 
+  it('matches IDs in upper case and sends only the listed ID', async () => {
+    await open(`/workbench?property=${hill.id.toUpperCase()}&room=${a10.id.toUpperCase()}`);
+    expect(roomRequests).toEqual([{ propertyId: hill.id, page: '1', pageSize: '100' }]);
+    expect(right()).toContain('山景大樓 A10');
+    await pickRoom('A2');
+    expect(url()).toBe(at(hill, a2));
+  });
+
   it.each([
     ['a malformed', 'x%2F..%2F1'],
     ['an unknown', '0193f0a0-0000-7000-8000-00000000ffff'],

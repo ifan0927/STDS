@@ -18,7 +18,7 @@ import {
   listRoomsQueryPageSizeMax,
 } from '../../../api/generated/zod/leasing/leasing.zod';
 import { formatArea, missing } from '../../../core/format';
-import { oneOf, UrlValue } from '../../../core/list-query';
+import { UrlValue } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
 import { readProblem } from '../../../core/problem';
 import { pageNames } from '../../../core/shared-text';
@@ -58,6 +58,12 @@ function roomItem({ id, number, status }: RoomListItem): SelectableItem {
   return status === 'inactive'
     ? { id, text: number, status: { text: roomStatuses.inactive.label, color: 'default' } }
     : { id, text: number };
+}
+
+// UUIDs ignore case (the contract accepts both); only the list's own ID is used.
+function listedId(value: UrlValue, ids: string[]): string | null {
+  const text = typeof value === 'string' ? value.toLowerCase() : undefined;
+  return ids.find((id) => id.toLowerCase() === text) ?? null;
 }
 
 function roomTitle({ propertyDisplayName, number }: RoomListItem) {
@@ -119,7 +125,7 @@ export class PropertyWorkbenchPage {
     this.properties.hasValue() ? this.properties.value().map(propertyOption) : [],
   );
   protected readonly propertyId = computed(() =>
-    oneOf(
+    listedId(
       this.property(),
       this.options().map(({ value }) => value),
     ),
@@ -147,7 +153,7 @@ export class PropertyWorkbenchPage {
   });
 
   protected readonly selected = computed(() => {
-    const id = oneOf(
+    const id = listedId(
       this.room(),
       this.roomList().map(({ id }) => id),
     );
