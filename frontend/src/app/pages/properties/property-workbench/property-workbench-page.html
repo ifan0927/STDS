@@ -1,0 +1,59 @@
+<app-page-frame
+  width="workbench"
+  [title]="pageNames.workbench"
+  [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
+>
+  <ng-container *appPageBody>
+    <app-grid>
+      <app-grid-item [span]="6">
+        <app-panel>
+          <app-selectable-list
+            label="房間清單"
+            [items]="left().items"
+            [selectedId]="selected()?.id ?? null"
+            [loading]="left().loading !== undefined"
+            [loadingText]="left().loading ?? ''"
+            [emptyText]="left().emptyText"
+            [error]="left().error"
+            (selectedIdChange)="selectRoom($event)"
+          >
+            <nz-select
+              listFilters
+              nzShowSearch
+              nzPlaceHolder="選擇物業"
+              [attr.aria-label]="pageNames.properties"
+              [nzLoading]="properties.isLoading()"
+              [nzOptions]="options()"
+              [ngModel]="propertyId()"
+              (ngModelChange)="selectProperty($event)"
+            />
+          </app-selectable-list>
+        </app-panel>
+      </app-grid-item>
+      <app-grid-item [span]="18">
+        @if (selected(); as room) {
+          <app-panel [title]="roomTitle(room)">
+            <nz-descriptions [nzColumn]="2">
+              <nz-descriptions-item nzTitle="狀態">
+                <nz-tag [nzColor]="roomStatuses[room.status].color">
+                  {{ roomStatuses[room.status].label }}
+                </nz-tag>
+              </nz-descriptions-item>
+              <nz-descriptions-item nzTitle="房型">{{ roomTypes[room.type] }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="樓層">{{
+                room.floor || missing
+              }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="坪數">
+                {{ formatArea(room.areaHundredths) }}
+              </nz-descriptions-item>
+            </nz-descriptions>
+          </app-panel>
+        } @else {
+          <app-panel>
+            <app-view-state [state]="right()" />
+          </app-panel>
+        }
+      </app-grid-item>
+    </app-grid>
+  </ng-container>
+</app-page-frame>

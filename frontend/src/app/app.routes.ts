@@ -20,6 +20,7 @@ import { shotRoutes } from './shot-routes';
 //   /properties/:id/edit leasing.property.view /login   403
 //   /properties/new   leasing.property.create /login    403
 //   /properties       leasing.property.list  /login      403
+//   /workbench        leasing.room.list      /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -40,6 +41,7 @@ const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
 const propertyList = 'leasing.property.list';
+const roomList = 'leasing.room.list';
 const partyList = 'leasing.party.list';
 function partyForm(path: string, name: string, action: string): Routes {
   const route = {
@@ -80,6 +82,13 @@ const home = () => {
     catchError(() => of('/login')),
   );
 };
+
+// The workbench also lists properties; the permission matrix gives both list
+// actions to the same roles.
+const workbench = () =>
+  import('./pages/properties/property-workbench/property-workbench-page').then(
+    (m) => m.PropertyWorkbenchPage,
+  );
 
 // 新增人員 and 編輯人員 are one page.
 const userForm = () => import('./pages/users/user-form/user-form-page').then((m) => m.UserFormPage);
@@ -140,6 +149,18 @@ export const routes: Routes = [
           import('./pages/properties/property-list/property-list-page').then(
             (m) => m.PropertyListPage,
           ),
+        data: { forbidden: true },
+      },
+      {
+        path: 'workbench',
+        title: `${pageNames.workbench} | STDS`,
+        canMatch: [requireAction(roomList, 'tryNextRoute')],
+        loadComponent: workbench,
+      },
+      {
+        path: 'workbench',
+        title: `${pageNames.workbench} | STDS`,
+        loadComponent: workbench,
         data: { forbidden: true },
       },
       {
