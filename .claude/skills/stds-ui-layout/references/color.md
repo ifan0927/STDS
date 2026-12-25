@@ -8,7 +8,7 @@ All colours, and the few shape values listed below, come from one file, `fronten
 |---|---|---|
 | 1. Primitives | `@stds-primary-50…950` (indigo, OKLCH hue 264) and `@stds-neutral-0…950` (13 steps, faintly cool) | only layer 2 |
 | 2. Semantic | ng-zorro's own theme variables (`@primary-color`, `@text-color`, `@component-background`, `@border-color-base`…) set from primitives | ng-zorro's components, automatically |
-| 3. For templates | CSS custom properties in `:root`: `--stds-surface`, `--stds-line`, `--stds-radius` | template CSS, through `var(...)` |
+| 3. For templates | CSS custom properties in `:root`: `--stds-surface`, `--stds-selected`, `--stds-line`, `--stds-radius` | template CSS, through `var(...)` |
 
 ng-zorro already has a component layer below its theme variables, so there is no fourth file, no Style Dictionary and no Tailwind.
 

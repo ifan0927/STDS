@@ -148,6 +148,32 @@ describe('SelectableList', () => {
     expect(options()).toHaveLength(3);
   });
 
+  it('skips an initial search for whitespace or text cleared before the delay', () => {
+    vi.useFakeTimers();
+    const { host, type } = setup();
+    type('   ');
+    vi.advanceTimersByTime(300);
+    expect(host.search).not.toHaveBeenCalled();
+    type('甲');
+    vi.advanceTimersByTime(200);
+    type('');
+    vi.advanceTimersByTime(300);
+    expect(host.search).not.toHaveBeenCalled();
+  });
+
+  it('ignores Safari IME Enter with keyCode 229 after compositionend', () => {
+    vi.useFakeTimers();
+    const { host, input } = setup();
+    input.value = '甲';
+    input.dispatchEvent(new CompositionEvent('compositionend'));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: false }),
+    );
+    expect(host.search).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(host.search.mock.calls).toEqual([['甲']]);
+  });
+
   it('submits trimmed text immediately on Enter and cancels the timer', () => {
     vi.useFakeTimers();
     const { host, input, type, key } = setup();
@@ -231,9 +257,18 @@ describe('SelectableList', () => {
     const { host, options, stops, render } = setup('c');
     const old = options()[1];
     old.focus();
+    // Chromium fires blur before Angular removes the section. jsdom does not.
+    const blurred = vi.fn();
+    old.addEventListener('blur', blurred);
+    const remove = Element.prototype.remove;
+    vi.spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) {
+      if (document.activeElement === old && this.contains(old)) old.blur();
+      remove.call(this);
+    });
     host.rows.set([{ id: 'new', text: '新', group: west }, ...items]);
     render();
     TestBed.tick();
+    expect(blurred).toHaveBeenCalledTimes(1);
     expect(old.isConnected).toBe(false);
     expect(document.activeElement).toBe(options()[2]);
     expect(stops()).toEqual([options()[2]]);

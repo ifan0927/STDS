@@ -91,7 +91,7 @@ export class SelectableList {
   });
   protected pressed: HTMLElement | null = null;
   private renderedItems?: readonly SelectableItem[];
-  private lastSearch?: string;
+  private lastSearch = '';
   protected readonly tabStop = computed(() => this.focused() ?? Math.max(0, this.selected()));
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -126,7 +126,7 @@ export class SelectableList {
   }
 
   protected submit(event: KeyboardEvent, value: string): void {
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     clearTimeout(this.timer);
     this.emitSearch(value.trim());

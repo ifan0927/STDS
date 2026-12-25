@@ -240,7 +240,7 @@ readonly items: SelectableItem[] = [
 
 - Give each item a unique string ID and text. Group and status are optional. Adjacent items with the same group ID share a heading. Supply items in display order, keeping each group together for a single heading.
 - Omit `searchLabel` to hide search. The list waits 300 ms after typing or IME composition ends and emits trimmed text only if it differs from the last search. Enter always submits immediately outside composition. The page supplies matching items. Put optional filters below search with `listFilters`.
-- Pass a message for `error` or `undefined` on success. Loading, error and empty states replace only the rows, keeping the controls and unfinished input. If a row has focus when the list enters one of these states, focus leaves the list.
+- Pass a message for `error` or `undefined` on success. Loading, error and empty states replace only the rows, keeping the controls and unfinished input. If a row has focus when the list enters one of these states, focus leaves the list. Focus also leaves the list if a refresh keeps the list visible but removes the focused ID.
 - Tab enters at the selected row or the first available row. Arrow keys, Home and End move focus. Enter, Space and clicks emit the ID. A missing ID leaves all rows unselected without emitting.
 
 ## Panel table
