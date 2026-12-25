@@ -1,0 +1,258 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { NzTagComponent } from 'ng-zorro-antd/tag';
+import { afterEach, vi } from 'vitest';
+
+import { SelectableItem, SelectableList } from './selectable-list';
+
+const west = { id: 'w', name: '西區' };
+const east = { id: 'e', name: '東區' };
+const items: SelectableItem[] = [
+  { id: 'c', text: '丙', group: west },
+  { id: 'a', text: '甲', group: west, status: { text: '已停用', color: 'warning' } },
+  { id: 'b', text: '乙', group: east },
+];
+
+@Component({
+  imports: [SelectableList],
+  template: `
+    <app-selectable-list
+      label="地點"
+      [items]="rows()"
+      [selectedId]="selected()"
+      [searchLabel]="label()"
+      [loading]="loading()"
+      loadingText="讀取地點中"
+      emptyText="沒有符合條件的地點"
+      [error]="error()"
+      (searchChange)="search($event)"
+      (selectedIdChange)="select($event)"
+    >
+      <button type="button" listFilters (click)="filter()">篩選</button>
+    </app-selectable-list>
+  `,
+})
+class Host {
+  readonly rows = signal(items);
+  readonly selected = signal<string | null>(null);
+  readonly label = signal<string | undefined>('搜尋地點');
+  readonly loading = signal(false);
+  readonly error = signal<string | undefined>(undefined);
+  readonly select = vi.fn((id: string) => this.selected.set(id));
+  readonly search = vi.fn();
+  readonly filter = vi.fn();
+}
+
+function setup(selected: string | null = null) {
+  const fixture = TestBed.createComponent(Host);
+  const host = fixture.componentInstance;
+  host.selected.set(selected);
+  const root: HTMLElement = fixture.nativeElement;
+  const render = () => fixture.detectChanges();
+  render();
+  const options = () => Array.from(root.querySelectorAll<HTMLElement>('[role="option"]'));
+  const stops = () => options().filter((row) => row.tabIndex === 0);
+  const input = root.querySelector('input')!;
+  function type(value: string) {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    render();
+  }
+  function key(key: string, target = document.activeElement!) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    render();
+    return event;
+  }
+  return { fixture, host, root, render, options, stops, input, type, key };
+}
+
+describe('SelectableList', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('reveals the initial selection and reserves the sticky heading when moving back up', () => {
+    // jsdom has no layout. Model two groups in a three-row viewport.
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(108);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(36);
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.querySelector('span')?.title === '乙' ? 144 : 72;
+    });
+    const { root, options, key } = setup('b');
+    TestBed.tick();
+    const list = root.querySelector('[role="listbox"]')!;
+    expect(list.scrollTop).toBe(72);
+    options()[2].focus();
+    key('ArrowUp');
+    expect(list.scrollTop).toBe(36);
+  });
+
+  it('names the list and groups, preserving row order, full text, status and selection', () => {
+    const { root, options, fixture } = setup('a');
+    const list = root.querySelector('[role="listbox"]')!;
+    expect(list.getAttribute('aria-label')).toBe('地點');
+    const groups = Array.from(list.querySelectorAll('[role="group"]'));
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['西區', '東區']);
+    expect(groups.map((group) => group.querySelectorAll('[role="option"]').length)).toEqual([2, 1]);
+    expect(options().map((row) => row.querySelector('span')!.title)).toEqual(['丙', '甲', '乙']);
+    expect(options()[1].textContent).toContain('甲');
+    expect(options()[1].querySelector('nz-tag')!.textContent).toContain('已停用');
+    const tag: NzTagComponent = fixture.debugElement.query(
+      By.directive(NzTagComponent),
+    ).componentInstance;
+    expect(tag.nzColor).toBe('warning');
+    expect(options().map((row) => row.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
+  });
+
+  it('separates equal names by ID and keeps interleaved groups in page order', () => {
+    const { host, root, render } = setup();
+    host.rows.set([items[0], { ...items[2], group: { id: 'e', name: west.name } }, items[1]]);
+    render();
+    const groups = Array.from(root.querySelectorAll('[role="group"]'));
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+      '西區',
+      '西區',
+      '西區',
+    ]);
+    expect(groups.map((group) => group.querySelector('span')!.title)).toEqual(['丙', '乙', '甲']);
+  });
+
+  it('omits headings and search when neither groups nor a search label are supplied', () => {
+    const { host, root, render, options } = setup();
+    host.rows.set(items.map(({ id, text }) => ({ id, text })));
+    host.label.set(undefined);
+    render();
+    expect(root.querySelector('[role="group"], .heading, input')).toBeNull();
+    expect(options().map((row) => row.textContent?.trim())).toEqual(['丙', '甲', '乙']);
+  });
+
+  it('debounces from the last input and trims without filtering', () => {
+    vi.useFakeTimers();
+    const { host, type, options } = setup();
+    type('甲');
+    vi.advanceTimersByTime(200);
+    type('  甲 乙  ');
+    vi.advanceTimersByTime(299);
+    expect(host.search).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(host.search.mock.calls).toEqual([['甲 乙']]);
+    expect(options()).toHaveLength(3);
+  });
+
+  it('submits trimmed text immediately on Enter and cancels the timer', () => {
+    vi.useFakeTimers();
+    const { host, input, type, key } = setup();
+    type('  甲  ');
+    key('Enter', input);
+    expect(host.search.mock.calls).toEqual([['甲']]);
+    vi.advanceTimersByTime(300);
+    expect(host.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects the clicked row by ID', () => {
+    const { host, options, render } = setup();
+    options()[1].click();
+    render();
+    expect(host.select.mock.calls).toEqual([['a']]);
+    expect(options()[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it.each([
+    [null, 0],
+    ['a', 1],
+  ] as const)('has one Tab stop on entry and return for %s', (id, index) => {
+    const { options, stops, key, input, render } = setup(id);
+    const rows = options();
+    expect(stops()).toEqual([rows[index]]);
+    rows[index].focus();
+    key('ArrowDown');
+    expect(stops()).toEqual([rows[index + 1]]);
+    expect(key('Tab').defaultPrevented).toBe(false);
+    input.focus();
+    render();
+    expect(stops()).toEqual([rows[index]]);
+  });
+
+  it('moves focus alone with ArrowDown, ArrowUp, End and Home across group boundaries', () => {
+    const { host, options, key } = setup('a');
+    const rows = options();
+    rows[1].focus();
+    for (const [name, index] of [
+      ['ArrowDown', 2],
+      ['ArrowDown', 2],
+      ['ArrowUp', 1],
+      ['End', 2],
+      ['Home', 0],
+      ['ArrowUp', 0],
+    ] as const) {
+      expect(key(name).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(rows[index]);
+      expect(rows[1].getAttribute('aria-selected')).toBe('true');
+      expect(host.select).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(['Enter', ' '])('selects the focused row with "%s"', (name) => {
+    const { host, options, key } = setup();
+    options()[0].focus();
+    key('End');
+    expect(key(name).defaultPrevented).toBe(true);
+    expect(host.select.mock.calls).toEqual([['b']]);
+    expect(options()[2].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps a missing selection without selecting or notifying, then restores it', () => {
+    const { host, render, options, stops } = setup('a');
+    options()[1].focus();
+    host.rows.set([items[2], items[0]]);
+    render();
+    expect(options().map((row) => row.getAttribute('aria-selected'))).toEqual(['false', 'false']);
+    expect(stops()).toEqual([options()[0]]);
+    host.rows.set(items);
+    render();
+    expect(options()[1].getAttribute('aria-selected')).toBe('true');
+    expect(host.select).not.toHaveBeenCalled();
+  });
+
+  it('keeps unfinished search text and usable filters through loading, empty and error', () => {
+    vi.useFakeTimers();
+    const { root, host, input, type, render } = setup();
+    const button = root.querySelector('button')!;
+    expect(input.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    type('  甲');
+    function check(text: string, suffix: string) {
+      render();
+      expect(root.querySelector('app-view-state')!.textContent).toContain(text);
+      expect(root.querySelector('[role="listbox"]')).toBeNull();
+      expect(root.querySelector('input')).toBe(input);
+      expect(input.value).toBe('  甲' + suffix);
+      expect(input.disabled).toBe(false);
+      type(input.value + '乙');
+      expect(root.querySelector('button')).toBe(button);
+      button.click();
+    }
+    host.loading.set(true);
+    check('讀取地點中', '');
+    host.loading.set(false);
+    host.rows.set([]);
+    check('沒有符合條件的地點', '乙');
+    host.error.set('無法讀取地點');
+    check('無法讀取地點', '乙乙');
+    vi.advanceTimersByTime(300);
+    expect(host.search.mock.calls).toEqual([['甲乙乙乙']]);
+    expect(host.filter).toHaveBeenCalledTimes(3);
+    host.error.set(undefined);
+    host.rows.set(items);
+    render();
+    expect(root.querySelector('input')!.value).toBe('  甲乙乙乙');
+  });
+});

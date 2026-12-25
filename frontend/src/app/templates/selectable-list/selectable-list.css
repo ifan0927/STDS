@@ -1,0 +1,60 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* Shell and padding (96), page header and gap (48), titled panel (108). */
+  max-height: calc(100dvh - 252px);
+}
+
+.controls {
+  display: grid;
+  gap: 8px;
+  flex: none;
+}
+
+.controls:empty {
+  display: none;
+}
+
+[role='listbox'] {
+  position: relative;
+  overflow-y: auto;
+}
+
+.heading,
+[role='option'] {
+  height: 36px;
+  padding: 0 8px;
+}
+
+.heading {
+  position: sticky;
+  top: 0;
+  background: var(--stds-surface);
+  font-weight: 600;
+  line-height: 36px;
+}
+
+[role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+
+[aria-selected='true'] {
+  background: var(--stds-selected);
+}
+
+.heading,
+span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+nz-tag {
+  flex: none;
+  margin-left: auto;
+}

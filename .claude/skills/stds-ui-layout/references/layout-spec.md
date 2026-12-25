@@ -18,7 +18,7 @@ The frame is light: sider and top bar in the surface colour, content on the page
 | Top bar right | person icon + display name as plain text, then the logout button with `nzType="text"`; 16px apart (`nzGap="middle"`) |
 | Content | padding 24px (template), page background (theme) |
 
-- The top bar is the one place a template sets a background, and it takes it from the theme's custom properties. Do not add others, and do not restyle the bar: no accent colour, no shadow, no gradient.
+- Only the top bar and the selectable list below use theme backgrounds in templates. Keep the top bar plain: no accent colour, no shadow, no gradient.
 - Nothing in the top bar is a filled or outlined box: name as text, logout as a text button. Reserve filled buttons for primary actions.
 - Do not set `nzTheme="dark"` on the sider or the menu, and do not use `nz-header`.
 - Icons in the menu come from `app.config.ts`; register an icon there before using it.
@@ -115,7 +115,12 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 
 A column squeezed until Chinese text stands one character per line means the column types and available space need checking.
 
-The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
+## Selectable list (`templates/selectable-list/`)
+
+- The template fixes each row at 36px, pending owner confirmation during the walkthrough. Pages cannot set the height. Keep text on one line with an ellipsis and show the full text on hover.
+- Keep the optional `nz-tag` at the right without shrinking it. Use a short status word and one of the five status colours in `color.md`.
+- Only the rows scroll. Keep search and filters above them. At 1280×720, 50 rows must fit without page scrolling in the first titled panel of the grid.
+- Pin each group heading to the top of the list on `--stds-surface`. Use `--stds-selected` for the selected row. On opening, reveal that row below the heading without moving the page.
 
 ## Descriptions (detail screens)
 
