@@ -65,6 +65,7 @@ describe('PartyFormPage', () => {
       field.dispatchEvent(new Event('input'));
     }
     return {
+      harness,
       root,
       page: harness.routeDebugElement!.componentInstance as PartyFormPage,
       save,
@@ -192,6 +193,94 @@ describe('PartyFormPage', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('disables referenced party deletion with the returned reason and leaves editing enabled', async () => {
+    const reason = '此客戶仍是幸福大樓的房東，無法刪除。';
+    const { root, button, name } = await open({
+      ...party,
+      allowedActions: ['leasing.party.update'],
+      blockedActions: [{ action: 'leasing.party.delete', reason }],
+    });
+    const control = root.querySelector('[aria-disabled=true][aria-label="刪除"]')!;
+    expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toBe(
+      reason,
+    );
+    expect(button('刪除')?.disabled).toBe(true);
+    expect(button('儲存')?.disabled).toBe(false);
+    expect(name.disabled).toBe(false);
+  });
+
+  it('locks the form during deletion and restores unsaved values on refusal', async () => {
+    const { root, fill, name, button, click, phones, navigate } = await open(party);
+    fill(name, '未儲存名稱');
+    fill(phones()[0], '035221688');
+    await click('刪除');
+    const ok = document.querySelector<HTMLButtonElement>('[role=dialog] button.ant-btn-primary')!;
+    ok.click();
+    TestBed.tick();
+    const request = TestBed.inject(HttpTestingController).expectOne({
+      method: 'DELETE',
+      url: record,
+    });
+    function locked(expected: boolean) {
+      for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(expected);
+      for (const label of ['儲存', '刪除', '新增電話', '移除'])
+        expect(button(label)!.disabled).toBe(expected);
+    }
+    locked(true);
+    request.flush({ title: '無法刪除' }, invalid);
+    TestBed.tick();
+    locked(false);
+    expect(name.value).toBe('未儲存名稱');
+    expect(phones().map((field) => field.value)).toEqual(['035221688', party.phones[1]]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the form locked after deletion while returning to the list', async () => {
+    const { root, button, click, navigate, name } = await open(party);
+    navigate.mockReturnValue(new Promise<boolean>(() => undefined));
+    await click('刪除');
+    document.querySelector<HTMLButtonElement>('[role=dialog] button.ant-btn-primary')!.click();
+    TestBed.tick();
+    TestBed.inject(HttpTestingController)
+      .expectOne({ method: 'DELETE', url: record })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledWith(['/parties'], { queryParamsHandling: 'preserve' });
+    expectLocked(root);
+    expect(name.disabled).toBe(true);
+    for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(true);
+    expect(button('儲存')?.disabled).toBe(true);
+    expect(button('刪除')?.disabled).toBe(true);
+  });
+
+  it('resets the delete lock when the same page opens another party', async () => {
+    const { harness, page, root, click, navigate, button } = await open(party);
+    const http = TestBed.inject(HttpTestingController);
+    navigate.mockReturnValue(new Promise<boolean>(() => undefined));
+    await click('刪除');
+    document.querySelector<HTMLButtonElement>('[role=dialog] button.ant-btn-primary')!.click();
+    TestBed.tick();
+    http
+      .expectOne({ method: 'DELETE', url: record })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledWith(['/parties'], { queryParamsHandling: 'preserve' });
+    expect(button('刪除')?.disabled).toBe(true);
+
+    const next = { ...party, id: '0193f0a0-0000-7000-8000-000000000004', name: '林小華' };
+    const navigation = harness.navigateByUrl('/parties/' + next.id + '/edit', PartyFormPage);
+    const request = await vi.waitFor(() =>
+      http.expectOne({ method: 'GET', url: collection + '/' + next.id }),
+    );
+    request.flush(next);
+    expect(await navigation).toBe(page);
+    await harness.fixture.whenStable();
+    expect(root.querySelector<HTMLInputElement>('#name')?.value).toBe(next.name);
+    for (const input of root.querySelectorAll('input')) expect(input.disabled).toBe(false);
+    expect(button('儲存')?.disabled).toBe(false);
+    expect(button('刪除')?.disabled).toBe(false);
+  });
+
   it('locks all loaded rows during save', async () => {
     const { root, save, click, button } = await open(party);
     await click('儲存');
@@ -208,6 +297,7 @@ describe('PartyFormPage', () => {
     await click('儲存');
     save().error(new ProgressEvent('error'));
     expect(page['submission'].outcomeUnknown()).toBe(true);
+    expect(root.querySelector('app-action-button')).toBeNull();
     expectLocked(root);
     expect(navigate).not.toHaveBeenCalled();
   });

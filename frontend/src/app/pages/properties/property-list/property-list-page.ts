@@ -10,7 +10,11 @@ import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 
 import { LeasingService } from '../../../api/generated/client';
-import { ListPropertiesSort, PropertyStatus } from '../../../api/generated/client/model';
+import {
+  ListPropertiesSort,
+  PropertyListItem,
+  PropertyStatus,
+} from '../../../api/generated/client/model';
 import * as contract from '../../../api/generated/zod/leasing/leasing.zod';
 import { pageNames, common } from '../../../core/shared-text';
 import {
@@ -27,6 +31,42 @@ import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { ActionButton } from '../../../templates/action-button/action-button';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+
+const end = 'leasing.property.end';
+const restore = 'leasing.property.restore';
+const remove = 'leasing.property.delete';
+type Operation = typeof end | typeof restore | typeof remove;
+
+const operations = {
+  [end]: { verb: '結束代管', consequence: '結束後不能再新增房間，之後可以恢復代管。' },
+  [restore]: { verb: '恢復代管', consequence: '恢復後可以再新增房間。' },
+  [remove]: { verb: '刪除', consequence: '刪除後無法復原。' },
+} as const;
+
+function confirmation(action: Operation, name: string) {
+  const { verb, consequence } = operations[action];
+  return {
+    verb,
+    consequence,
+    question: `確定要${verb} ${name} 嗎？`,
+    success: `已${verb} ${name}`,
+  } as const;
+}
+
+function rowActions(item: PropertyListItem) {
+  const allowed = item.allowedActions;
+  const management: Operation | null = allowed.includes(end)
+    ? end
+    : allowed.includes(restore)
+      ? restore
+      : null;
+  const reason = item.blockedActions.find((entry) => entry.action === remove)?.reason;
+  return { ...item, management, reason, deletable: allowed.includes(remove) };
+}
 
 interface PropertyQuery {
   page: number;
@@ -48,7 +88,10 @@ const defaults: PropertyQuery = {
 
 @Component({
   selector: 'app-property-list-page',
+  providers: [ConfirmDialog],
   imports: [
+    ActionButton,
+    NzModalModule,
     FormsModule,
     NzIconModule,
     RowActions,
@@ -75,6 +118,9 @@ export class PropertyListPage {
   protected readonly currentUser = inject(CurrentUser);
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
 
+  private readonly dialog = inject(ConfirmDialog);
+  protected readonly operations = operations;
+  protected readonly remove = remove;
   readonly page = input<UrlValue>();
   readonly status = input<UrlValue>();
   readonly sort = input<UrlValue>();
@@ -106,11 +152,15 @@ export class PropertyListPage {
       this.api.listProperties({ page, pageSize, sort, ...(status ? { status } : {}) }),
   });
   protected readonly editAction = 'leasing.property.update';
-  protected readonly hasActions = computed(() =>
-    this.rows().some((item) => item.allowedActions.includes(this.editAction)),
+  protected readonly extended = computed(() =>
+    this.rows().some((item) => item.management || item.reason || item.deletable),
+  );
+  protected readonly hasActions = computed(
+    () =>
+      this.extended() || this.rows().some((item) => item.allowedActions.includes(this.editAction)),
   );
   protected readonly rows = computed(() =>
-    this.result.hasValue() ? this.result.value().items : [],
+    this.result.hasValue() ? this.result.value().items.map(rowActions) : [],
   );
   protected readonly total = computed(() =>
     this.result.hasValue() ? this.result.value().total : 0,
@@ -131,6 +181,24 @@ export class PropertyListPage {
     const sort = this.query().sort;
     return sort === 'name' ? 'ascend' : 'descend';
   });
+
+  protected confirm(item: PropertyListItem, operation: Operation) {
+    this.dialog.open({
+      ...confirmation(operation, item.displayName),
+      destructive: operation === remove,
+      request: () => {
+        switch (operation) {
+          case end:
+            return this.api.endProperty(item.id);
+          case restore:
+            return this.api.restoreProperty(item.id);
+          case remove:
+            return this.api.deleteProperty(item.id);
+        }
+      },
+      done: () => this.result.reload(),
+    });
+  }
 
   protected open(...segments: string[]): void {
     void this.router.navigate(['/properties', ...segments], { queryParamsHandling: 'preserve' });

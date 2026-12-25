@@ -104,6 +104,110 @@ describe('PropertyListPage', () => {
     target!.click();
   }
 
+  const remove = 'leasing.property.delete';
+  const item = {
+    ...managed[0],
+    displayName: '幸福大樓',
+    allowedActions: ['leasing.property.update', 'leasing.property.end', remove],
+  };
+  const path = '/api/v1/properties/' + item.id;
+
+  async function confirm(verb: string) {
+    await click('tbody button', verb);
+    await harness.fixture.whenStable();
+    const dialog = document.querySelector('[role=dialog]')!;
+    expect(dialog.textContent).toContain(`確定要${verb} 幸福大樓 嗎？`);
+    const ok = dialog.querySelector<HTMLButtonElement>('button.ant-btn-primary')!;
+    expect(ok.textContent.trim()).toBe(verb);
+    ok.click();
+  }
+
+  it('shows the blocking reason only on the affected row and hides staff deletion', async () => {
+    const reason = '此物業仍有房間，無法刪除。';
+    const staff = { ...item, allowedActions: ['leasing.property.update', 'leasing.property.end'] };
+    const blocked = {
+      ...managed[1],
+      allowedActions: [],
+      blockedActions: [{ action: remove, reason }],
+    };
+    await open([list], '/properties', [staff, blocked], {}, 2);
+    const [first, second] = root.querySelectorAll('tbody tr');
+    expect(Array.from(first.querySelectorAll('button'), (b) => b.textContent.trim())).toEqual([
+      '編輯',
+      '結束代管',
+    ]);
+    expect(first.textContent).not.toContain(reason);
+    const button = second.querySelector('[aria-disabled=true]')!;
+    expect(button.getAttribute('aria-label')).toBe('刪除');
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe(
+      reason,
+    );
+    expect(second.querySelector('button')?.disabled).toBe(true);
+  });
+
+  it.each([
+    ['結束代管', 'end', 'managed'],
+    ['恢復代管', 'restore', 'ended'],
+    ['刪除', 'delete', 'managed'],
+  ] as const)('confirms %s and reloads the same filtered page', async (verb, action, status) => {
+    const query = { page: '2', status, sort: '-name' };
+    const url = '/properties?page=2&status=' + status + '&sort=-name';
+    const row = { ...item, status, allowedActions: ['leasing.property.' + action] };
+    const other = { ...managed[1], status };
+    await open([list], url, [row, other], query, 22);
+    await confirm(verb);
+    const request = http.expectOne(
+      action === 'delete'
+        ? { method: 'DELETE', url: path }
+        : { method: 'POST', url: path + '/' + action },
+    );
+    request.flush(null, { status: action === 'delete' ? 204 : 200, statusText: 'OK' });
+    await answer([other], query, 21);
+    expect(TestBed.inject(Router).url).toBe(url);
+    expect(document.body.textContent).toContain(`已${verb} 幸福大樓`);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0][0]).toBe(other.displayName);
+  });
+
+  it('returns to the previous filtered page after deleting its only remaining successor', async () => {
+    const query = { status: 'managed', page: '2', sort: '-name' };
+    await open([list], '/properties?page=2&status=managed&sort=-name', [item], query, 21);
+    await confirm('刪除');
+    http
+      .expectOne({ method: 'DELETE', url: path })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    // The fixture only stabilizes after the follow-up request for page one.
+    const emptyPage = await vi.waitFor(() =>
+      http.expectOne((r) => r.method === 'GET' && r.url === '/api/v1/properties'),
+    );
+    expect(emptyPage.request.params.get('page')).toBe('2');
+    expect(emptyPage.request.params.get('status')).toBe('managed');
+    expect(emptyPage.request.params.get('sort')).toBe('-name');
+    expect(emptyPage.request.params.get('pageSize')).toBe('20');
+    emptyPage.flush({ items: [], total: 20, page: 2, pageSize: 20 } satisfies PropertyList);
+    await answer(managed.slice(1, 21).reverse(), { status: 'managed', sort: '-name' }, 20);
+    expect(TestBed.inject(Router).url).toBe('/properties?status=managed&sort=-name');
+    expect(rows()).toHaveLength(20);
+  });
+
+  it('keeps the list unchanged and shows the backend refusal', async () => {
+    await open([list], '/properties', [item], {}, 1);
+    const before = rows();
+    await confirm('結束代管');
+    const title = '無法結束代管，請稍後再試。';
+    http.expectOne({ method: 'POST', url: path + '/end' }).flush(
+      { type: 'about:blank', title, status: 409, code: 'conflict' },
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+    await harness.fixture.whenStable();
+    expect(document.body.textContent).toContain(title);
+    expect(rows()).toEqual(before);
+  });
+
   it('opens the property list from home with only list permission', async () => {
     await open([list], '/');
     expect(TestBed.inject(Router).url).toBe('/properties');

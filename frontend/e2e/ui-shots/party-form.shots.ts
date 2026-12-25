@@ -29,7 +29,7 @@ const session = {
 const loaded = { ...session, ['GET ' + path]: { json: party } };
 const cases: readonly { state: string; selector: string; reply?: ApiReply }[] = [
   { state: 'new', selector: '#name' },
-  { state: 'edit', selector: 'button[nzDanger]', reply: { json: party } },
+  { state: 'edit', selector: 'app-action-button button.ant-btn-dangerous', reply: { json: party } },
   {
     state: 'readonly',
     selector: '#name:disabled',
@@ -222,7 +222,11 @@ test('create, find, edit and delete a company', async ({ page, api }) => {
   await edit.click();
   await page.getByLabel('移除第 1 筆').click();
   api({ ...responses(updated), ['PUT ' + path]: { json: updated } });
+  const update = page.waitForRequest(
+    (request) => request.method() === 'PUT' && new URL(request.url()).pathname === path,
+  );
   await save.click();
+  expect((await update).postDataJSON().phones).toEqual(['0912-345-678']);
   await expect(page.getByText('0912-345-678', { exact: true })).toBeVisible();
   await edit.click();
   await page.getByText('返回清單').click();
@@ -237,3 +241,22 @@ test('create, find, edit and delete a company', async ({ page, api }) => {
   await page.getByRole('dialog').getByText('刪除', { exact: true }).click();
   await expect(page.getByText('沒有符合條件的客戶')).toBeVisible();
 });
+
+for (const width of [1280, 1440]) {
+  test(`party delete blocked at ${width}`, async ({ page, api, shot }) => {
+    await page.setViewportSize({ width, height: 720 });
+    const reason = '此客戶仍是幸福大樓的房東，無法刪除。';
+    const blocked = {
+      ...party,
+      allowedActions: ['leasing.party.update'],
+      blockedActions: [{ action: 'leasing.party.delete', reason }],
+    };
+    api({ ...session, ['GET ' + path]: { json: blocked } });
+    await page.goto(editPath);
+    const button = page.getByRole('button', { name: '刪除' });
+    await expect(button).toBeDisabled();
+    await button.hover();
+    await expect(page.locator('.ant-tooltip-inner')).toHaveText(reason);
+    await shot(`party-form-blocked-${width}`);
+  });
+}
