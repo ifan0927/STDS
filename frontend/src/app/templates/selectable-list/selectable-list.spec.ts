@@ -158,6 +158,75 @@ describe('SelectableList', () => {
     expect(host.search).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for compositionend before starting the search delay', () => {
+    vi.useFakeTimers();
+    const { host, input, type } = setup();
+    type('甲');
+    input.dispatchEvent(new CompositionEvent('compositionstart'));
+    input.value = '甲ㄧ';
+    input.dispatchEvent(new InputEvent('input', { isComposing: true }));
+    vi.advanceTimersByTime(500);
+    expect(host.search).not.toHaveBeenCalled();
+    input.value = '甲乙';
+    input.dispatchEvent(new CompositionEvent('compositionend'));
+    vi.advanceTimersByTime(299);
+    expect(host.search).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(host.search.mock.calls).toEqual([['甲乙']]);
+  });
+
+  it('skips duplicate trimmed searches after debounce but always submits on Enter', () => {
+    vi.useFakeTimers();
+    const { host, input, type, key } = setup();
+    type('甲');
+    vi.advanceTimersByTime(300);
+    type('  甲 ');
+    vi.advanceTimersByTime(300);
+    expect(host.search.mock.calls).toEqual([['甲']]);
+    key('Enter', input);
+    expect(host.search.mock.calls).toEqual([['甲'], ['甲']]);
+    type('乙');
+    key('Enter', input);
+    type('乙 ');
+    vi.advanceTimersByTime(300);
+    expect(host.search.mock.calls).toEqual([['甲'], ['甲'], ['乙']]);
+  });
+
+  it('keeps a partially visible row still between pointerdown and click', () => {
+    const { root, host, options, render } = setup();
+    const list = root.querySelector('[role="listbox"]')!;
+    const row = options()[1];
+    vi.spyOn(list, 'clientHeight', 'get').mockReturnValue(90);
+    vi.spyOn(row, 'offsetTop', 'get').mockReturnValue(72);
+    vi.spyOn(row, 'offsetHeight', 'get').mockReturnValue(36);
+    row.dispatchEvent(new PointerEvent('pointerdown'));
+    row.focus();
+    render();
+    expect(list.scrollTop).toBe(0);
+    row.dispatchEvent(new PointerEvent('pointerup'));
+    row.click();
+    expect(host.select.mock.calls).toEqual([['a']]);
+    row.blur();
+    row.focus();
+    expect(list.scrollTop).toBe(18);
+  });
+
+  it('keeps the focused ID as the only Tab stop when refreshed items move it', () => {
+    const { host, options, stops, key, render } = setup('c');
+    options()[0].focus();
+    key('ArrowDown');
+    host.rows.set(items.map((item) => ({ ...item })));
+    render();
+    expect(stops()).toEqual([options()[1]]);
+    expect(document.activeElement).toBe(options()[1]);
+    host.rows.set([items[2], items[0], items[1]]);
+    render();
+    TestBed.tick();
+    expect(stops()).toEqual([options()[2]]);
+    expect(document.activeElement).toBe(options()[2]);
+    expect(host.select).not.toHaveBeenCalled();
+  });
+
   it('selects the clicked row by ID', () => {
     const { host, options, render } = setup();
     options()[1].click();

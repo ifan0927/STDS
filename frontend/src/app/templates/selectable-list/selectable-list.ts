@@ -7,8 +7,9 @@ import {
   ElementRef,
   inject,
   input,
-  output,
   linkedSignal,
+  output,
+  untracked,
   viewChild,
   viewChildren,
 } from '@angular/core';
@@ -79,36 +80,59 @@ export class SelectableList {
   private readonly selected = computed(() =>
     this.items().findIndex((item) => item.id === this.selectedId()),
   );
-  protected readonly focused = linkedSignal<ViewState, number | null>({
-    source: this.state,
-    computation: () => null,
+  protected readonly focused = linkedSignal<readonly SelectableItem[], number | null>({
+    source: () => (this.state().kind === 'ready' ? this.items() : []),
+    computation: (items, previous) => {
+      if (previous?.value == null) return null;
+      const id = previous.source[previous.value].id;
+      const index = items.findIndex((item) => item.id === id);
+      return index < 0 ? null : index;
+    },
   });
+  protected pressed: HTMLElement | null = null;
+  private lastSearch?: string;
   protected readonly tabStop = computed(() => this.focused() ?? Math.max(0, this.selected()));
   private timer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     afterRenderEffect(() => {
-      const row = this.rows()[this.selected()];
+      const rows = this.rows();
+      // Regrouping may replace the focused DOM node even when its ID survives.
+      const index = untracked(this.focused);
+      const row = rows[this.selected()];
+      if (index !== null && rows[index]) {
+        rows[index].nativeElement.focus({ preventScroll: true });
+        return;
+      }
       if (row) this.reveal(row.nativeElement);
     });
   }
 
-  protected type(value: string): void {
+  protected type(value: string, event?: Event): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.searchChange.emit(value.trim()), 300);
+    if (event instanceof InputEvent && event.isComposing) return;
+    const query = value.trim();
+    if (query !== this.lastSearch) {
+      this.timer = setTimeout(() => this.emitSearch(query), 300);
+    }
+  }
+
+  private emitSearch(query: string): void {
+    this.lastSearch = query;
+    this.searchChange.emit(query);
   }
 
   protected submit(event: KeyboardEvent, value: string): void {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     clearTimeout(this.timer);
-    this.searchChange.emit(value.trim());
+    this.emitSearch(value.trim());
   }
 
   protected focus(index: number, row: HTMLElement): void {
     this.focused.set(index);
-    this.reveal(row);
+    if (this.pressed !== row) this.reveal(row);
   }
 
   protected move(event: KeyboardEvent, index: number): void {

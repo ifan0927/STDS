@@ -7,7 +7,8 @@
       appFilterWidth="md"
       [attr.aria-label]="label"
       [placeholder]="label"
-      (input)="type(query.value)"
+      (input)="type(query.value, $event)"
+      (compositionend)="type(query.value)"
       (keydown)="submit($event, query.value)"
     />
   }
@@ -33,6 +34,10 @@
             role="option"
             [attr.aria-selected]="item.id === selectedId()"
             [tabindex]="tabStop() === index ? 0 : -1"
+            (pointerdown)="pressed = row"
+            (pointerup)="pressed = null"
+            (pointercancel)="pressed = null"
+            (pointerleave)="pressed = null"
             (focus)="focus(index, row)"
             (blur)="focused.set(null)"
             (keydown)="move($event, index)"
