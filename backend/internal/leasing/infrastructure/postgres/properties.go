@@ -230,3 +230,15 @@ func propertyWriteError(err error) error {
 	}
 	return fmt.Errorf("postgres: write property: %w", err)
 }
+
+func (s PropertyStore) DeleteProperty(ctx context.Context, id string) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	n, err := q.DeleteProperty(ctx, id)
+	if err != nil {
+		return fmt.Errorf("postgres: delete property: %w", err)
+	}
+	if n == 0 {
+		return platform.New(domain.ErrPropertyNotFound)
+	}
+	return nil
+}

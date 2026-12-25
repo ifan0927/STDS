@@ -101,6 +101,16 @@ export const UpdatePropertyBody = NewProperty;
 export const UpdatePropertyResponse = Property;
 
 /**
+ * 僅管理員可刪除，其他角色回傳 403。物業不存在或已刪除時回傳 404（leasing.property_not_found）。客戶與設施項目不受影響。
+ * @summary 刪除租賃物業與設施勾選
+ */
+export const DeletePropertyParams = zod.object({
+  id: zod.uuid().describe('租賃物業識別碼'),
+});
+
+export const DeletePropertyResponse = zod.void();
+
+/**
  * @summary 結束物業代管
  */
 export const EndPropertyParams = zod.object({
@@ -205,7 +215,7 @@ export const UpdatePartyBody = NewParty;
 export const UpdatePartyResponse = Party;
 
 /**
- * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+ * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
  * @summary 刪除租賃客戶與全部電話
  */
 export const DeletePartyParams = zod.object({

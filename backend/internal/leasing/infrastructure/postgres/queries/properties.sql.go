@@ -53,6 +53,18 @@ func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) 
 	return id, err
 }
 
+const deleteProperty = `-- name: DeleteProperty :execrows
+DELETE FROM leasing_property WHERE id = $1
+`
+
+func (q *Queries) DeleteProperty(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProperty, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listProperties = `-- name: ListProperties :many
 SELECT p.id, coalesce(p.short_name, p.name)::text AS display_name, p.address,
        p.landlord_id, landlord.name AS landlord_name, p.status

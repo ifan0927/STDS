@@ -91,3 +91,6 @@ WITH removed AS (
 INSERT INTO leasing_property_facility (property_id, facility_id)
 SELECT @property_id, unnest(@ids::uuid[])
 ON CONFLICT (property_id, facility_id) DO NOTHING;
+
+-- name: DeleteProperty :execrows
+DELETE FROM leasing_property WHERE id = @id;

@@ -24,6 +24,7 @@ function property(
     landlordName,
     status,
     allowedActions: editable ? ['leasing.property.update'] : [],
+    blockedActions: [],
   };
 }
 

@@ -14,11 +14,17 @@ type PartyFilter struct {
 	Category       string
 }
 
+type BlockedAction struct {
+	Action, Reason string
+}
+
 type Party struct {
 	ID, Name       string
 	Category       domain.PartyCategory
 	Phones         []string
+	InUse          bool
 	AllowedActions []string
+	BlockedActions []BlockedAction
 }
 
 type PartyPage struct {
@@ -40,7 +46,6 @@ type PartyStore interface {
 	PartyByID(context.Context, string) (Party, error)
 	LockPartyByID(context.Context, string) (Party, error)
 	LockPropertyParties(context.Context, []string) (map[string]Party, error)
-	PartyAssigned(context.Context, string) (bool, error)
 	UpdateParty(context.Context, Party) error
 	DeleteParty(context.Context, string) error
 	CreateParty(context.Context, domain.PartyCategory, string, []string) (string, error)
@@ -53,11 +58,17 @@ type partyCases struct {
 
 func describeParty(actor usecase.Actor, item Party) Party {
 	item.AllowedActions = []string{}
+	item.BlockedActions = []BlockedAction{}
 	if usecase.Allowed(actor, usecase.ActionPartyUpdate) {
 		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionPartyUpdate))
 	}
 	if usecase.Allowed(actor, usecase.ActionPartyDelete) {
-		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionPartyDelete))
+		action := string(usecase.ActionPartyDelete)
+		if item.InUse {
+			item.BlockedActions = append(item.BlockedActions, BlockedAction{Action: action, Reason: domain.ErrPartyInUse.Message()})
+		} else {
+			item.AllowedActions = append(item.AllowedActions, action)
+		}
 	}
 	return item
 }
@@ -107,14 +118,8 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 	if err != nil {
 		return Party{}, err
 	}
-	if len(item.Phones) == 0 {
-		assigned, err := p.store.PartyAssigned(ctx, item.ID)
-		if err != nil {
-			return Party{}, err
-		}
-		if assigned {
-			return Party{}, platform.AtField(domain.ErrPartyPhoneRequired, "phones")
-		}
+	if len(item.Phones) == 0 && item.InUse {
+		return Party{}, platform.AtField(domain.ErrPartyPhoneRequired, "phones")
 	}
 	if err := p.store.UpdateParty(ctx, item); err != nil {
 		return Party{}, err
@@ -123,5 +128,12 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 }
 
 func (p partyCases) deleteParty(ctx context.Context, _ usecase.Call, id string) (struct{}, error) {
+	item, err := p.store.LockPartyByID(ctx, id)
+	if err != nil {
+		return struct{}{}, err
+	}
+	if item.InUse {
+		return struct{}{}, platform.New(domain.ErrPartyInUse)
+	}
 	return struct{}{}, p.store.DeleteParty(ctx, id)
 }

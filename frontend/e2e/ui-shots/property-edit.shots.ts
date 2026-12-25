@@ -14,6 +14,7 @@ const property: Property = {
   status: row.status,
   address: row.address,
   allowedActions: row.allowedActions,
+  blockedActions: [],
   landlord: {
     id: row.landlordId,
     name: row.landlordName,

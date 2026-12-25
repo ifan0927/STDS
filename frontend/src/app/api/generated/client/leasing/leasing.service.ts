@@ -399,6 +399,42 @@ export class LeasingService {
     });
   }
   /**
+   * 僅管理員可刪除，其他角色回傳 403。物業不存在或已刪除時回傳 404（leasing.property_not_found）。客戶與設施項目不受影響。
+   * @summary 刪除租賃物業與設施勾選
+   */
+  deleteProperty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  deleteProperty<TData = void>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deleteProperty<TData = void>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deleteProperty<TData = void>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.delete<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.delete<TData>(`/api/v1/properties/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.delete<TData>(`/api/v1/properties/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 結束物業代管
    */
   endProperty<TData = ChangedPropertyResponse>(
@@ -718,7 +754,7 @@ export class LeasingService {
     });
   }
   /**
-   * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。
+   * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
    * @summary 刪除租賃客戶與全部電話
    */
   deleteParty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -1043,6 +1079,7 @@ export type ListPropertiesClientResult = NonNullable<PropertyList>;
 export type CreatePropertyClientResult = NonNullable<Property>;
 export type GetPropertyClientResult = NonNullable<Property>;
 export type UpdatePropertyClientResult = NonNullable<Property>;
+export type DeletePropertyClientResult = NonNullable<void>;
 export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
