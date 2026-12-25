@@ -24,7 +24,7 @@ import { ViewState } from '../../core/view-state';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ViewStateDisplay {
-  protected readonly common = common;
+  readonly loadingText = input<string>(common.loading);
 
   readonly state = input.required<ViewState>();
 }

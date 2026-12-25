@@ -1,0 +1,54 @@
+<div class="controls">
+  @if (searchLabel(); as label) {
+    <input
+      #query
+      nz-input
+      type="search"
+      [attr.aria-label]="label"
+      [placeholder]="label"
+      (input)="type(query.value, $event)"
+      (compositionend)="type(query.value)"
+      (keydown)="submit($event, query.value)"
+    />
+  }
+  <ng-content select="[listFilters]" />
+</div>
+
+@if (state().kind !== 'ready') {
+  <app-view-state [state]="state()" [loadingText]="loadingText()" />
+} @else {
+  <div #list role="listbox" [attr.aria-label]="label()">
+    @for (section of sections(); track section.items[0].id) {
+      <div
+        [attr.role]="section.group ? 'group' : 'presentation'"
+        [attr.aria-label]="section.group?.name"
+      >
+        @if (section.group; as group) {
+          <div class="heading" aria-hidden="true" [title]="group.name">{{ group.name }}</div>
+        }
+        @for (item of section.items; track item.id) {
+          @let index = section.start + $index;
+          <div
+            #row
+            role="option"
+            [attr.aria-selected]="item.id === selectedId()"
+            [tabindex]="tabStop() === index ? 0 : -1"
+            (pointerdown)="pressed = row"
+            (pointerup)="pressed = null"
+            (pointercancel)="pressed = null"
+            (pointerleave)="pressed = null"
+            (focus)="focus(index, row)"
+            (blur)="blur()"
+            (keydown)="move($event, index)"
+            (click)="selectedIdChange.emit(item.id)"
+          >
+            <span [title]="item.text">{{ item.text }}</span>
+            @if (item.status; as status) {
+              <nz-tag [nzColor]="status.color">{{ status.text }}</nz-tag>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+}

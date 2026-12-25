@@ -18,7 +18,7 @@ The frame is light: sider and top bar in the surface colour, content on the page
 | Top bar right | person icon + display name as plain text, then the logout button with `nzType="text"`; 16px apart (`nzGap="middle"`) |
 | Content | padding 24px (template), page background (theme) |
 
-- The top bar is the one place a template sets a background, and it takes it from the theme's custom properties. Do not add others, and do not restyle the bar: no accent colour, no shadow, no gradient.
+- Only the top bar and the selectable list below use theme backgrounds in templates. Keep the top bar plain: no accent colour, no shadow, no gradient.
 - Nothing in the top bar is a filled or outlined box: name as text, logout as a text button. Reserve filled buttons for primary actions.
 - Do not set `nzTheme="dark"` on the sider or the menu, and do not use `nz-header`.
 - Icons in the menu come from `app.config.ts`; register an icon there before using it.
@@ -72,9 +72,9 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Split | Spans | Typical use |
 |---|---|---|
 | Halves | 12 + 12 | two related summaries |
-| One third, two thirds | 8 + 16 | a list to pick from on the left, the picked record on the right |
+| One third, two thirds | 8 + 16 | a summary beside a wider detail panel |
 | Thirds | 8 + 8 + 8 | three parties or three related records |
-| One quarter, three quarters | 6 + 18 | a short navigation list beside a wide table |
+| One quarter, three quarters | 6 + 18 | a selectable list on the left and the selected record on the right |
 | Quarters | 6 + 6 + 6 + 6 | four short summaries |
 | Whole row | 24 | rarely needed: a block outside the grid already takes the whole width |
 
@@ -89,7 +89,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 ## Filters (the `listFilters` slot of `templates/list/`)
 
 - One row: `nz-flex nzGap="small" nzWrap="wrap" nzAlign="center"`. It wraps by itself when the window is narrow; never force a second row.
-- Widths through `appFilterWidth`: `sm` 160 (select, single date), `md` 240 (search box), `lg` 320 (search box with a button, date range). No control spans the row.
+- Widths through `appFilterWidth`: `sm` 160 (select, single date), `md` 240 (search box), `lg` 320 (search box with a button, date range). The selectable list below is the exception to fixed filter widths.
 - Order: free-text search first, then selects and dates, then status. The 搜尋/篩選 button follows the last condition directly; a 清除 button (default type) follows it when there are three or more conditions.
 - Up to about five status values: `nz-segmented`. More: `nz-select` with `nzAllowClear` and a placeholder naming the field.
 - Every control has an accessible name (`aria-label` or a label), since the row has no visible labels.
@@ -115,7 +115,13 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 
 A column squeezed until Chinese text stands one character per line means the column types and available space need checking.
 
-The selectable list on the left may be denser than a `small` table. Its template sets the row height, which the owner confirms during the walkthrough.
+## Selectable list (`templates/selectable-list/`)
+
+- Search and projected filters each fill the list width without `appFilterWidth`. At a 1280px window width the 6-column panel has 190px inside its padding and borders.
+- The template fixes each row at 36px, pending owner confirmation during the walkthrough. Pages cannot set the height. Keep text on one line with an ellipsis and show the full text on hover.
+- Keep the optional `nz-tag` at the right without shrinking it. Use a short status word and one of the five status colours in `color.md`.
+- Only the rows scroll. Keep search and filters above them. At 1280×720, 50 rows must fit without page scrolling in the first titled panel of the grid.
+- Pin each group heading to the top of the list on `--stds-surface`. Use `--stds-selected` (primary-100) for the selected row. On opening, reveal that row below the heading without moving the page.
 
 ## Descriptions (detail screens)
 
@@ -198,7 +204,7 @@ Every screen is shot in each state it can be in. A state that looks broken (text
 
 Special layouts are built from the grid, panels and ng-zorro parts inside panels; ask before inventing a new template for a one-off.
 
-- List on the left, record on the right: `app-grid` with spans 8 and 16, one panel in each. Store the selected property, room and tab in the URL so reload and Back restore the corresponding selection.
+- List on the left, record on the right: `app-grid` with spans 6 and 18, one panel in each. Store the selected property, room and tab in the URL so reload and Back restore the corresponding selection.
 - Sections of one read-only record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
 - Totals of a ledger: a summary row at the end of the table, right-aligned like the column, not statistic cards above it.
 - For the detail rows of one record, put `app-panel-table` inside a titled `app-panel`. Use the column rules above and supply `emptyText`. The panel may have one small link button in `*appPanelActions`. The table has no pagination or URL state.

@@ -12,6 +12,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
+| `templates/selectable-list/` | `app-selectable-list` | pick one record in a left-hand panel |
 | `templates/panel-table/` | `app-panel-table`, `*appListTable` | all detail rows of one record inside a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
 | `templates/action-button/` | `app-action-button` | action with an optional blocking reason |
@@ -72,10 +73,10 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 ```html
 <ng-container *appPageBody>
   <app-grid>
-    <app-grid-item [span]="8">
+    <app-grid-item [span]="6">
       <app-panel title="房間">…</app-panel>
     </app-grid-item>
-    <app-grid-item [span]="16">
+    <app-grid-item [span]="18">
       <app-panel title="租約 A-1024">…</app-panel>
     </app-grid-item>
 
@@ -198,6 +199,56 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
   </ul>
 </nz-dropdown-menu>
 ```
+
+## Selectable list
+
+Place `SelectableList` inside the left `Panel` of a 6/18 grid. Keep the
+selected ID in the URL. The page handles searches, filters and selection.
+
+```ts
+readonly items: SelectableItem[] = [
+  { id: 'a', text: '101', group: { id: 'west', name: '西區' } },
+  {
+    id: 'b',
+    text: '102',
+    group: { id: 'west', name: '西區' },
+    status: { text: '已停用', color: 'default' },
+  },
+];
+```
+
+```html
+<app-grid>
+  <app-grid-item [span]="6">
+    <app-panel title="房間">
+      <app-selectable-list
+        label="房間清單"
+        searchLabel="搜尋房間"
+        [items]="items"
+        [selectedId]="selectedId()"
+        [loading]="loading()"
+        loadingText="正在讀取房間"
+        emptyText="沒有符合條件的房間"
+        [error]="errorMessage()"
+        (searchChange)="search($event)"
+        (selectedIdChange)="selectRoom($event)"
+      >
+        <label listFilters nz-checkbox [ngModel]="includeInactive()" (ngModelChange)="filter($event)">
+          包含已停用
+        </label>
+      </app-selectable-list>
+    </app-panel>
+  </app-grid-item>
+  <app-grid-item [span]="18">
+    <app-panel title="房間資料">…</app-panel>
+  </app-grid-item>
+</app-grid>
+```
+
+- Give each item a unique string ID and text. Group and status are optional. Adjacent items with the same group ID share a heading. Supply items in display order, keeping each group together for a single heading.
+- Omit `searchLabel` to hide search. The list waits 300 ms after typing or IME composition ends and emits trimmed text only if it differs from the last search. Enter always submits immediately outside composition. The page supplies matching items. Put optional filters below search with `listFilters`. Both fill the list width, so omit `appFilterWidth`.
+- Pass a message for `error` or `undefined` on success. Loading, error and empty states replace only the rows, keeping the controls and unfinished input. If a row has focus when the list enters one of these states, focus leaves the list. Focus also leaves the list if a refresh keeps the list visible but removes the focused ID.
+- Tab enters at the selected row or the first available row. Arrow keys, Home and End move focus. Enter, Space and clicks emit the ID. A missing ID leaves all rows unselected without emitting.
 
 ## Panel table
 
