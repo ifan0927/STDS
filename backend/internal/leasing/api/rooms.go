@@ -47,3 +47,44 @@ func (h LeasingHandlers) ListRooms(ctx context.Context, req apigen.ListRoomsRequ
 	}
 	return out, nil
 }
+
+func (h LeasingHandlers) GetRoom(ctx context.Context, req apigen.GetRoomRequestObject) (apigen.GetRoomResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := h.App.ViewRoom.Execute(ctx, actor, req.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.GetRoom200JSONResponse{
+		PropertyDisplayName: row.PropertyDisplayName, Number: row.Number, Type: apigen.RoomType(row.Type),
+		Floor: row.Floor, Status: apigen.RoomStatus(row.Status), Note: row.Note,
+		Rents:          make([]apigen.RoomRent, len(row.Rents)),
+		Facilities:     make([]apigen.PropertyFacility, len(row.Facilities)),
+		AllowedActions: row.AllowedActions, BlockedActions: []apigen.BlockedAction{},
+	}
+	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
+		return nil, fmt.Errorf("api: invalid room ID: %w", err)
+	}
+	if err := out.PropertyId.UnmarshalText([]byte(row.PropertyID)); err != nil {
+		return nil, fmt.Errorf("api: invalid property ID: %w", err)
+	}
+	if row.AreaHundredths > 0 {
+		out.AreaHundredths = &row.AreaHundredths
+	}
+	for i, rent := range row.Rents {
+		out.Rents[i] = apigen.RoomRent{
+			Cycle: apigen.RentCycle(rent.Cycle), MonthlyRent: rent.MonthlyRent,
+			BillingHalfMonths: rent.BillingHalfMonths, AmountDue: rent.AmountDue,
+		}
+	}
+	for i, f := range row.Facilities {
+		item := &out.Facilities[i]
+		if err := item.Id.UnmarshalText([]byte(f.ID)); err != nil {
+			return nil, fmt.Errorf("api: invalid room facility ID: %w", err)
+		}
+		item.Name, item.Status = f.Name, apigen.FacilityStatus(f.Status)
+	}
+	return out, nil
+}

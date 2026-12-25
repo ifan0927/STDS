@@ -331,6 +331,92 @@ export const RoomList = zod.object({
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
 
+export const RentCycle = zod
+  .enum(['annual', 'semiannual', 'quarterly', 'monthly'])
+  .describe('年繳、半年繳、季繳、月繳');
+
+export type RentCycle = zod.input<typeof RentCycle>;
+export type RentCycleOutput = zod.output<typeof RentCycle>;
+
+export const roomRentMonthlyRentMin = 1;
+
+export const roomRentBillingHalfMonthsMin = 1;
+export const roomRentBillingHalfMonthsMax = 24;
+
+export const roomRentAmountDueMin = 1;
+
+export const RoomRent = zod.object({
+  cycle: RentCycle,
+  monthlyRent: zod.int().min(roomRentMonthlyRentMin).describe('月租金，整數元'),
+  billingHalfMonths: zod
+    .int()
+    .min(roomRentBillingHalfMonthsMin)
+    .max(roomRentBillingHalfMonthsMax)
+    .describe('計費月數，單位半個月，例如 23 是 11.5 個月；不超過該繳法的 12、6、3、1 個月'),
+  amountDue: zod
+    .int()
+    .min(roomRentAmountDueMin)
+    .describe('每期應繳，整數元，等於月租金乘計費月數，由後端計算'),
+});
+
+export type RoomRent = zod.input<typeof RoomRent>;
+export type RoomRentOutput = zod.output<typeof RoomRent>;
+
+export const roomPropertyDisplayNameMin = 1;
+export const roomPropertyDisplayNameMax = 50;
+
+export const roomNumberMin = 1;
+export const roomNumberMax = 20;
+
+export const roomFloorMax = 10;
+
+export const roomAreaHundredthsMin = 1;
+
+export const roomRentsMax = 4;
+
+export const roomNoteMax = 4000;
+
+export const Room = zod.object({
+  id: zod.uuid(),
+  propertyId: zod.uuid(),
+  propertyDisplayName: zod
+    .string()
+    .min(roomPropertyDisplayNameMin)
+    .max(roomPropertyDisplayNameMax)
+    .describe('物業有簡稱時顯示簡稱，否則顯示名稱'),
+  number: zod.string().min(roomNumberMin).max(roomNumberMax).describe('房號'),
+  type: RoomType,
+  floor: zod.string().max(roomFloorMax).describe('樓層，沒填時是空字串'),
+  areaHundredths: zod
+    .int()
+    .min(roomAreaHundredthsMin)
+    .optional()
+    .describe('坪數，單位 0.01 坪；沒填時不帶這個欄位'),
+  status: RoomStatus,
+  rents: zod
+    .array(RoomRent)
+    .max(roomRentsMax)
+    .describe('有填的繳法，依年繳、半年繳、季繳、月繳排列；沒有時是空陣列'),
+  facilities: zod
+    .array(PropertyFacility)
+    .describe('勾選的房間設備，格式與排序和物業的 facilities 相同，包含已停用的項目'),
+  note: zod
+    .string()
+    .max(roomNoteMax)
+    .describe(
+      '房間備註，純文字，沒填時是空字串。\n一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，資料庫限制最多 2,000 字。\n',
+    ),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。'),
+});
+
+export type Room = zod.input<typeof Room>;
+export type RoomOutput = zod.output<typeof Room>;
+
 export const newPartyNameMin = 1;
 
 export const newPartyNameRegExp = new RegExp(

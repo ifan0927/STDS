@@ -94,3 +94,62 @@ func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoo
 	}
 	return items, nil
 }
+
+const roomByID = `-- name: RoomByID :one
+SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
+       r.number, r.type, coalesce(r.floor, '')::text AS floor,
+       coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
+       coalesce(r.notes, '')::text AS note,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object('cycle', rr.cycle, 'monthlyRent', rr.monthly_rent,
+                                               'billingHalfMonths', rr.billing_half_months)
+                            ORDER BY array_position(ARRAY['annual', 'semiannual', 'quarterly', 'monthly'], rr.cycle))
+           FROM leasing_room_rent rr
+           WHERE rr.room_id = r.id
+       ), '[]'::jsonb)::jsonb AS rents,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'category', f.category, 'status', f.status)
+                            ORDER BY f.name, f.id)
+           FROM leasing_room_facility rf
+           JOIN leasing_facility f ON f.id = rf.facility_id
+           WHERE rf.room_id = r.id
+       ), '[]'::jsonb)::jsonb AS facilities
+FROM leasing_room r
+JOIN leasing_property p ON p.id = r.property_id
+WHERE r.id = $1
+`
+
+type RoomByIDRow struct {
+	ID                  string
+	PropertyID          string
+	PropertyDisplayName string
+	Number              string
+	Type                string
+	Floor               string
+	AreaHundredths      int32
+	Status              string
+	Note                string
+	Rents               []byte
+	Facilities          []byte
+}
+
+// Rents in the order annual, semiannual, quarterly, monthly; facilities by
+// name as on a property, inactive ones included.
+func (q *Queries) RoomByID(ctx context.Context, id string) (RoomByIDRow, error) {
+	row := q.db.QueryRow(ctx, roomByID, id)
+	var i RoomByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.PropertyID,
+		&i.PropertyDisplayName,
+		&i.Number,
+		&i.Type,
+		&i.Floor,
+		&i.AreaHundredths,
+		&i.Status,
+		&i.Note,
+		&i.Rents,
+		&i.Facilities,
+	)
+	return i, err
+}

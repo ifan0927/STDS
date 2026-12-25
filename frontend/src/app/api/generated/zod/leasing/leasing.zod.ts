@@ -19,6 +19,7 @@ import {
   Property,
   PropertyList,
   PropertyStatus,
+  Room,
   RoomList,
 } from '../stdsApi.schemas.zod';
 
@@ -172,6 +173,15 @@ export const ListRoomsQueryParams = zod.object({
 });
 
 export const ListRoomsResponse = RoomList;
+
+/**
+ * @summary 查看單筆房間
+ */
+export const GetRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const GetRoomResponse = Room;
 
 /**
  * @summary 租賃客戶清單

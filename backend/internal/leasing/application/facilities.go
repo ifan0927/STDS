@@ -53,6 +53,7 @@ type Service struct {
 	DeleteProperty  usecase.UseCase[string, struct{}]
 
 	ListRooms usecase.UseCase[RoomFilter, RoomPage]
+	ViewRoom  usecase.UseCase[string, Room]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
@@ -189,6 +190,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		DeleteProperty:  usecase.New(deps, usecase.ActionPropertyDelete, auditPropertyDelete, property.deleteProperty),
 
 		ListRooms: usecase.New(deps, usecase.ActionRoomList, usecase.NoAudit[RoomFilter, RoomPage](), roomCases{store: rooms}.listRooms),
+		ViewRoom:  usecase.New(deps, usecase.ActionRoomView, usecase.NoAudit[string, Room](), roomCases{store: rooms}.viewRoom),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),
