@@ -39,7 +39,7 @@
             (pointercancel)="pressed = null"
             (pointerleave)="pressed = null"
             (focus)="focus(index, row)"
-            (blur)="focused.set(null)"
+            (blur)="blur()"
             (keydown)="move($event, index)"
             (click)="selectedIdChange.emit(item.id)"
           >

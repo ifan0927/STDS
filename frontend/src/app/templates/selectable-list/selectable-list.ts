@@ -90,6 +90,7 @@ export class SelectableList {
     },
   });
   protected pressed: HTMLElement | null = null;
+  private renderedItems?: readonly SelectableItem[];
   private lastSearch?: string;
   protected readonly tabStop = computed(() => this.focused() ?? Math.max(0, this.selected()));
   private timer?: ReturnType<typeof setTimeout>;
@@ -97,6 +98,7 @@ export class SelectableList {
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     afterRenderEffect(() => {
+      this.renderedItems = this.items();
       const rows = this.rows();
       // Regrouping may replace the focused DOM node even when its ID survives.
       const index = untracked(this.focused);
@@ -133,6 +135,12 @@ export class SelectableList {
   protected focus(index: number, row: HTMLElement): void {
     this.focused.set(index);
     if (this.pressed !== row) this.reveal(row);
+  }
+
+  protected blur(): void {
+    // Chromium blurs a row synchronously when Angular removes it during a refresh.
+    // In that case the ID lookup above decides whether focus survives.
+    if (this.renderedItems === this.items()) this.focused.set(null);
   }
 
   protected move(event: KeyboardEvent, index: number): void {

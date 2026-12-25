@@ -227,6 +227,18 @@ describe('SelectableList', () => {
     expect(host.select).not.toHaveBeenCalled();
   });
 
+  it('restores focus when prepending an item replaces the section DOM', () => {
+    const { host, options, stops, render } = setup('c');
+    const old = options()[1];
+    old.focus();
+    host.rows.set([{ id: 'new', text: '新', group: west }, ...items]);
+    render();
+    TestBed.tick();
+    expect(old.isConnected).toBe(false);
+    expect(document.activeElement).toBe(options()[2]);
+    expect(stops()).toEqual([options()[2]]);
+  });
+
   it('selects the clicked row by ID', () => {
     const { host, options, render } = setup();
     options()[1].click();
