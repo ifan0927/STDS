@@ -303,6 +303,7 @@ paths:
           schema:
             type: string
             format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
       responses:
         "200":
           description: 一頁房間，含已停用的房間

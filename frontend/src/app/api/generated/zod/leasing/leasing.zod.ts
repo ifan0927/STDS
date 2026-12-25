@@ -141,6 +141,10 @@ export const listRoomsQueryPageSizeDefault = 20;
 export const listRoomsQueryPageSizeMin = 1;
 export const listRoomsQueryPageSizeMax = 100;
 
+export const listRoomsQueryPropertyIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+
 export const ListRoomsQueryParams = zod.object({
   page: zod
     .int()
@@ -156,6 +160,7 @@ export const ListRoomsQueryParams = zod.object({
     .describe('每頁筆數'),
   propertyId: zod
     .uuid()
+    .regex(listRoomsQueryPropertyIdRegExp)
     .optional()
     .describe('只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間'),
 });

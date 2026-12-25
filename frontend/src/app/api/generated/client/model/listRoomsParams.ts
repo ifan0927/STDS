@@ -18,6 +18,9 @@ export type ListRoomsParams = {
    * @maximum 100
    */
   pageSize?: PageSizeParameter;
-  /** 只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間 */
+  /**
+   * 只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間
+   * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+   */
   propertyId?: string;
 };
