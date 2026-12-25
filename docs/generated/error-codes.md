@@ -35,6 +35,7 @@
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
+| `leasing.room_not_found` | 找不到 | 找不到此房間 |
 | `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
 | `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
 | `platform.idempotency_key_reused` | 輸入不符規則 | 此 Idempotency-Key 已用於另一個不同的請求 |

@@ -319,6 +319,22 @@ paths:
                 $ref: "#/components/schemas/RoomList"
         default:
           $ref: "#/components/responses/Problem"
+  /rooms/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      operationId: getRoom
+      tags: [leasing]
+      summary: 查看單筆房間
+      responses:
+        "200":
+          description: 房間（含已停用的房間與已結束代管物業的房間），附繳法、勾選的設備與備註
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -588,6 +604,14 @@ components:
       in: path
       required: true
       description: 設施項目識別碼
+      schema:
+        type: string
+        format: uuid
+    RoomId:
+      name: id
+      in: path
+      required: true
+      description: 房間識別碼
       schema:
         type: string
         format: uuid
@@ -964,6 +988,90 @@ components:
           type: integer
         total:
           type: integer
+    RentCycle:
+      type: string
+      enum: [annual, semiannual, quarterly, monthly]
+      description: 年繳、半年繳、季繳、月繳
+    RoomRent:
+      type: object
+      additionalProperties: false
+      required: [cycle, monthlyRent, billingHalfMonths, amountDue]
+      properties:
+        cycle:
+          $ref: "#/components/schemas/RentCycle"
+        monthlyRent:
+          type: integer
+          description: 月租金，整數元
+          minimum: 1
+        billingHalfMonths:
+          type: integer
+          description: 計費月數，單位半個月，例如 23 是 11.5 個月；不超過該繳法的 12、6、3、1 個月
+          minimum: 1
+          maximum: 24
+        amountDue:
+          type: integer
+          description: 每期應繳，整數元，等於月租金乘計費月數，由後端計算
+          minimum: 1
+    Room:
+      type: object
+      additionalProperties: false
+      required: [id, propertyId, propertyDisplayName, number, type, floor, status, rents, facilities, note, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        propertyId:
+          type: string
+          format: uuid
+        propertyDisplayName:
+          type: string
+          description: 物業有簡稱時顯示簡稱，否則顯示名稱
+          minLength: 1
+          maxLength: 50
+        number:
+          type: string
+          description: 房號
+          minLength: 1
+          maxLength: 20
+        type:
+          $ref: "#/components/schemas/RoomType"
+        floor:
+          type: string
+          description: 樓層，沒填時是空字串
+          maxLength: 10
+        areaHundredths:
+          type: integer
+          description: 坪數，單位 0.01 坪；沒填時不帶這個欄位
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/RoomStatus"
+        rents:
+          type: array
+          description: 有填的繳法，依年繳、半年繳、季繳、月繳排列；沒有時是空陣列
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/RoomRent"
+        facilities:
+          type: array
+          description: 勾選的房間設備，格式與排序和物業的 facilities 相同，包含已停用的項目
+          items:
+            $ref: "#/components/schemas/PropertyFacility"
+        note:
+          type: string
+          description: |
+            房間備註，純文字，沒填時是空字串。
+            一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，資料庫限制最多 2,000 字。
+          maxLength: 4000
+        allowedActions:
+          type: array
+          description: 只列出目前有權限且可執行的操作，不含 blockedActions 中的操作。
+          items:
+            type: string
+        blockedActions:
+          type: array
+          description: 只列出有權限但受其他資料阻擋的操作與原因。沒有阻擋時為空陣列。
+          items:
+            $ref: "#/components/schemas/BlockedAction"
     PartyCategory:
       type: string
       enum: [person, company]

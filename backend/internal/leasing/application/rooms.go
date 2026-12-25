@@ -31,8 +31,28 @@ type RoomPage struct {
 	Total int
 }
 
+type RoomRent struct {
+	Cycle                          domain.RentCycle
+	MonthlyRent, BillingHalfMonths int
+	AmountDue                      int // computed per period, not stored
+}
+
+type Room struct {
+	ID, PropertyID, PropertyDisplayName string
+	Number                              string
+	Type                                domain.RoomType
+	Floor                               string // empty when not filled in
+	AreaHundredths                      int    // 0.01 ping; 0 when not filled in
+	Status                              domain.RoomStatus
+	Rents                               []RoomRent // annual, semiannual, quarterly, then monthly
+	Facilities                          []Facility // by name, inactive ones included
+	Note                                string     // empty when not filled in
+	AllowedActions                      []string
+}
+
 type RoomStore interface {
 	ListRooms(context.Context, RoomFilter) (RoomPage, error)
+	RoomByID(context.Context, string) (Room, error)
 }
 
 type roomCases struct {
@@ -51,4 +71,19 @@ func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) 
 		page.Items[i].AllowedActions = []string{}
 	}
 	return page, nil
+}
+
+func (r roomCases) viewRoom(ctx context.Context, _ usecase.Call, id string) (Room, error) {
+	room, err := r.store.RoomByID(ctx, id)
+	if err != nil {
+		return Room{}, err
+	}
+	for i := range room.Rents {
+		rent := &room.Rents[i]
+		if rent.AmountDue, err = domain.AmountDue(rent.MonthlyRent, rent.BillingHalfMonths); err != nil {
+			return Room{}, err
+		}
+	}
+	room.AllowedActions = []string{}
+	return room, nil
 }

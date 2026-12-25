@@ -408,8 +408,10 @@ CREATE TABLE public.leasing_room (
     status text DEFAULT 'rentable'::text NOT NULL,
     source_system text,
     legacy_id text,
+    notes text,
     CONSTRAINT leasing_room_area_hundredths_check CHECK ((area_hundredths > 0)),
     CONSTRAINT leasing_room_floor_check CHECK (((floor = btrim(floor, ' 　'::text)) AND ((char_length(floor) >= 1) AND (char_length(floor) <= 10)))),
+    CONSTRAINT leasing_room_notes_check CHECK (((char_length(notes) >= 1) AND (char_length(notes) <= 2000))),
     CONSTRAINT leasing_room_number_check CHECK (((number = btrim(number, ' 　'::text)) AND ((char_length(number) >= 1) AND (char_length(number) <= 20)))),
     CONSTRAINT leasing_room_status_check CHECK ((status = ANY (ARRAY['rentable'::text, 'inactive'::text]))),
     CONSTRAINT leasing_room_type_check CHECK ((type = ANY (ARRAY['suite'::text, 'shared'::text, 'apartment'::text, 'house'::text, 'parking'::text])))
@@ -484,6 +486,134 @@ COMMENT ON COLUMN public.leasing_room.source_system IS '搬遷資料的來源系
 --
 
 COMMENT ON COLUMN public.leasing_room.legacy_id IS '房間在舊系統的編號';
+
+
+--
+-- Name: COLUMN leasing_room.notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.notes IS '房間備註，未填為 NULL';
+
+
+--
+-- Name: leasing_room_facility; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_room_facility (
+    room_id uuid NOT NULL,
+    facility_id uuid NOT NULL,
+    source_system text,
+    legacy_id text
+);
+
+
+--
+-- Name: TABLE leasing_room_facility; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_room_facility IS '房間勾選的設備';
+
+
+--
+-- Name: COLUMN leasing_room_facility.room_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_facility.room_id IS '房間識別碼';
+
+
+--
+-- Name: COLUMN leasing_room_facility.facility_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_facility.facility_id IS '設備識別碼';
+
+
+--
+-- Name: COLUMN leasing_room_facility.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_facility.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_room_facility.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_facility.legacy_id IS '對照資料在舊系統的編號';
+
+
+--
+-- Name: leasing_room_rent; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_room_rent (
+    room_id uuid NOT NULL,
+    cycle text NOT NULL,
+    monthly_rent integer NOT NULL,
+    billing_half_months integer NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_room_rent_billing_half_months_check CHECK (((billing_half_months >= 1) AND (billing_half_months <=
+CASE cycle
+    WHEN 'annual'::text THEN 24
+    WHEN 'semiannual'::text THEN 12
+    WHEN 'quarterly'::text THEN 6
+    WHEN 'monthly'::text THEN 2
+    ELSE NULL::integer
+END))),
+    CONSTRAINT leasing_room_rent_cycle_check CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text]))),
+    CONSTRAINT leasing_room_rent_monthly_rent_check CHECK ((monthly_rent > 0)),
+    CONSTRAINT leasing_room_rent_whole_yuan_check CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))
+);
+
+
+--
+-- Name: TABLE leasing_room_rent; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_room_rent IS '房間的繳法，一個房間每種繳法最多一列';
+
+
+--
+-- Name: COLUMN leasing_room_rent.room_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_rent.room_id IS '房間識別碼';
+
+
+--
+-- Name: COLUMN leasing_room_rent.cycle; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_rent.cycle IS '繳法，annual 為年繳、semiannual 為半年繳、quarterly 為季繳、monthly 為月繳';
+
+
+--
+-- Name: COLUMN leasing_room_rent.monthly_rent; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_rent.monthly_rent IS '月租金，整數元';
+
+
+--
+-- Name: COLUMN leasing_room_rent.billing_half_months; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_rent.billing_half_months IS '計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月';
+
+
+--
+-- Name: COLUMN leasing_room_rent.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_rent.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_room_rent.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room_rent.legacy_id IS '對照資料在舊系統的編號';
 
 
 --
@@ -1042,11 +1172,27 @@ ALTER TABLE ONLY public.leasing_property
 
 
 --
+-- Name: leasing_room_facility leasing_room_facility_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room_facility
+    ADD CONSTRAINT leasing_room_facility_pkey PRIMARY KEY (room_id, facility_id);
+
+
+--
 -- Name: leasing_room leasing_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.leasing_room
     ADD CONSTRAINT leasing_room_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_room_rent leasing_room_rent_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room_rent
+    ADD CONSTRAINT leasing_room_rent_pkey PRIMARY KEY (room_id, cycle);
 
 
 --
@@ -1188,6 +1334,13 @@ CREATE UNIQUE INDEX leasing_property_lower_short_name_key ON public.leasing_prop
 
 
 --
+-- Name: leasing_room_facility_facility_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_room_facility_facility_id_idx ON public.leasing_room_facility USING btree (facility_id);
+
+
+--
 -- Name: leasing_room_property_id_lower_number_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1270,11 +1423,35 @@ ALTER TABLE ONLY public.leasing_property
 
 
 --
+-- Name: leasing_room_facility leasing_room_facility_facility_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room_facility
+    ADD CONSTRAINT leasing_room_facility_facility_id_fkey FOREIGN KEY (facility_id) REFERENCES public.leasing_facility(id);
+
+
+--
+-- Name: leasing_room_facility leasing_room_facility_room_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room_facility
+    ADD CONSTRAINT leasing_room_facility_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.leasing_room(id) ON DELETE CASCADE;
+
+
+--
 -- Name: leasing_room leasing_room_property_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.leasing_room
     ADD CONSTRAINT leasing_room_property_id_fkey FOREIGN KEY (property_id) REFERENCES public.leasing_property(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: leasing_room_rent leasing_room_rent_room_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_room_rent
+    ADD CONSTRAINT leasing_room_rent_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.leasing_room(id) ON DELETE CASCADE;
 
 
 --
