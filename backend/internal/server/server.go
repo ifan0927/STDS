@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,9 @@ func CheckTestLogin(appEnv string, enabled bool) error {
 	}
 	return nil
 }
+
+// apiBase is where the generated API routes are mounted.
+const apiBase = "/api/v1"
 
 // handlers combines every module's handlers into apigen.StrictServerInterface.
 type handlers struct {
@@ -195,13 +199,40 @@ func New(cfg Config) (http.Handler, error) {
 		middlewares = append(middlewares, authenticate)
 	}
 	apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
-		BaseURL:          "/api/v1",
+		BaseURL:          apiBase,
 		BaseRouter:       mux,
 		Middlewares:      middlewares,
 		ErrorHandlerFunc: invalidRequest,
 	})
 
-	return platformapi.AccessLog(cfg.Logger, mux), nil
+	return platformapi.AccessLog(cfg.Logger, apiQuery(mux)), nil
+}
+
+// apiQuery prepares the query string of API requests. It wraps the router
+// because the generated handler binds query parameters before any generated
+// middleware runs. Go reads an unencoded ";" as an error and drops the
+// whole pair, so it is escaped here and becomes ordinary text, the same as
+// %3B. A query string that still cannot be decoded is refused instead of
+// being read as if those parameters were absent.
+func apiQuery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != apiBase && !strings.HasPrefix(r.URL.Path, apiBase+"/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		query := strings.ReplaceAll(r.URL.RawQuery, ";", "%3B")
+		if _, err := url.ParseQuery(query); err != nil {
+			platformapi.WriteProblem(w, r, domain.New(domain.ErrInvalidRequest))
+			return
+		}
+		if query != r.URL.RawQuery {
+			u := *r.URL
+			u.RawQuery = query
+			r = r.WithContext(r.Context())
+			r.URL = &u
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // noProvider stands in for Google when the server runs with only the test
