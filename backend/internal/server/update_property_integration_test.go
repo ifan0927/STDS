@@ -159,8 +159,11 @@ func TestUpdatePropertyStatusAndActions(t *testing.T) {
 	for _, actor := range []string{asStaff, asAdmin} {
 		for _, status := range []string{"managed", "ended"} {
 			want := []string{"leasing.property.update"}
-			if status == "managed" {
+			switch status {
+			case "managed":
 				want = append(want, "leasing.property.end")
+			case "ended":
+				want = append(want, "leasing.property.restore")
 			}
 			t.Run(actor+"/"+status, func(t *testing.T) {
 				tx, s := propertyTestServer(t)
