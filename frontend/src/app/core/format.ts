@@ -8,7 +8,8 @@
  * so a bad value is visible instead of breaking the page.
  */
 
-const missing = '—';
+/** What a screen shows for a value that was not filled in. */
+export const missing = '—';
 
 const taiwanTime = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei',
@@ -71,4 +72,23 @@ export function formatMoney(amount: number | null | undefined): string {
   // shows as `$0`.
   const sign = amount < 0 ? '-' : '';
   return `${sign}$${wholeDollars.format(Math.abs(amount))}`;
+}
+
+/**
+ * An area from the API (an integer in 0.01 坪, e.g. `825`) as `8.25 坪`,
+ * without trailing zeros (`750` is `7.5 坪`, `1200` is `12 坪`). A number
+ * that is not a positive whole count is shown as it is.
+ */
+export function formatArea(hundredths: number | null | undefined): string {
+  if (hundredths == null) {
+    return missing;
+  }
+  if (!Number.isInteger(hundredths) || hundredths <= 0) {
+    return String(hundredths);
+  }
+  const whole = Math.floor(hundredths / 100);
+  const fraction = String(hundredths % 100)
+    .padStart(2, '0')
+    .replace(/0+$/, '');
+  return `${whole}${fraction ? '.' + fraction : ''} 坪`;
 }
