@@ -74,6 +74,12 @@ export function formatMoney(amount: number | null | undefined): string {
   return `${sign}$${wholeDollars.format(Math.abs(amount))}`;
 }
 
+// Preserve the half dollar even when the product exceeds safe integer precision.
+export function formatRentPreview(halfDollars: bigint): string {
+  const whole = wholeDollars.format(halfDollars / 2n);
+  return `$${whole}${halfDollars % 2n ? '.5' : ''}`;
+}
+
 /**
  * An area from the API (an integer in 0.01 坪, e.g. `825`) as `8.25 坪`,
  * without trailing zeros (`750` is `7.5 坪`, `1200` is `12 坪`). A number

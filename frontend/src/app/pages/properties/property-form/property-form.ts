@@ -28,6 +28,7 @@ import { serverErrors } from '../../../core/problem';
 import { pageNames } from '../../../core/shared-text';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
 import { RecordSelect, RecordSearch } from '../../../templates/record-select/record-select';
+import { inactiveFacility } from '../room-labels';
 
 function partyOption({ id, name, category, phones }: PropertyParty) {
   const type = category === 'person' ? '個人' : '公司';
@@ -36,7 +37,7 @@ function partyOption({ id, name, category, phones }: PropertyParty) {
 }
 
 function facilityOption({ id, name, status }: Facility) {
-  return { value: id, label: status === 'inactive' ? name + '（已停用）' : name };
+  return { value: id, label: status === 'inactive' ? name + inactiveFacility : name };
 }
 
 const labels = {

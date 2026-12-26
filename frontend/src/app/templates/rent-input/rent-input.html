@@ -1,0 +1,53 @@
+<p>不提供的繳法，月租金留空。每期應繳＝月租金 × 計費月數。</p>
+@for (row of rows(); track row.cycle; let first = $first, i = $index) {
+  <div nz-row [nzGutter]="24">
+    <div nz-col [nzSpan]="4">
+      <nz-form-item>
+        @if (first) {
+          <nz-form-label>繳法</nz-form-label>
+        }
+        <nz-form-control>{{ row.label }}</nz-form-control>
+      </nz-form-item>
+    </div>
+    @for (field of row.fields; track field.key) {
+      @let index = i * 2 + $index;
+      @let message =
+        blocked() ? field.required || field.error : visited().has(index) ? field.error : '';
+      <div nz-col [nzSpan]="field.span">
+        <nz-form-item>
+          @if (first) {
+            <nz-form-label>{{ field.header }}</nz-form-label>
+          }
+          <nz-form-control
+            [nzValidateStatus]="message ? 'error' : ''"
+            [nzHasFeedback]="!!message"
+            [nzErrorTip]="message"
+          >
+            <input
+              nz-input
+              #fieldInput
+              [attr.aria-label]="row.label + field.label"
+              [attr.aria-invalid]="!!message"
+              [value]="field.text"
+              [disabled]="disabled()"
+              (input)="edit(i, field.key, fieldInput.value)"
+              (blur)="blur(index)"
+            />
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    }
+    <div nz-col [nzSpan]="6">
+      <nz-form-item>
+        @if (first) {
+          <nz-form-label>每期應繳</nz-form-label>
+        }
+        <nz-form-control>
+          <span nz-typography [nzType]="row.fractional ? 'danger' : undefined">{{
+            row.amount
+          }}</span>
+        </nz-form-control>
+      </nz-form-item>
+    </div>
+  </div>
+}
