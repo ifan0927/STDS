@@ -79,6 +79,19 @@ func (q *Queries) CreateRoomRent(ctx context.Context, arg CreateRoomRentParams) 
 	return err
 }
 
+const deleteRoom = `-- name: DeleteRoom :execrows
+DELETE FROM leasing_room WHERE id = $1
+`
+
+// DELETE locks the room and cascades to its rents and facility selections.
+func (q *Queries) DeleteRoom(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRoom, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listRooms = `-- name: ListRooms :many
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,

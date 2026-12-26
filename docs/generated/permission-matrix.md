@@ -25,6 +25,7 @@
 | `leasing.property.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.room.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.deactivate` | `admin`、`leasing_staff` | 是 |
+| `leasing.room.delete` | `admin` | 是 |
 | `leasing.room.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.room.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.update` | `admin`、`leasing_staff` | 是 |

@@ -78,6 +78,10 @@ UPDATE leasing_room
 SET status = @status
 WHERE id = @id;
 
+-- name: DeleteRoom :execrows
+-- DELETE locks the room and cascades to its rents and facility selections.
+DELETE FROM leasing_room WHERE id = @id;
+
 -- name: ReplaceRoomRents :exec
 -- Retained cycles keep both source columns. Leave unchanged rows untouched.
 WITH removed AS (

@@ -47,6 +47,8 @@ func TestLEASE_024_ConcurrentRoomUpdateAndDeactivation(t *testing.T) {
 	for _, tc := range []struct{ first, second string }{{"deactivate", "update"}, {"update", "deactivate"}} {
 		t.Run(tc.first+" first", func(t *testing.T) {
 			rec, stored := concurrentRoomCommands(t, tc.first, tc.second)
+			// The second request is by the admin, the stored room was read as staff.
+			stored["allowedActions"] = append(stored["allowedActions"].([]any), "leasing.room.delete")
 			var got map[string]any
 			if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || !reflect.DeepEqual(got, stored) ||
 				stored["number"] != "102" || stored["floor"] != "2F" || stored["note"] != "朝南" ||

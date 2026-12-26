@@ -108,7 +108,7 @@ func TestViewRoomDefaults(t *testing.T) {
 	want := map[string]any{
 		"id": id, "propertyId": inactiveID, "propertyDisplayName": "大明", "number": "1", "type": "suite",
 		"floor": "", "status": "rentable", "rents": []any{}, "facilities": []any{}, "note": "",
-		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate"}, "blockedActions": []any{},
+		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate", "leasing.room.delete"}, "blockedActions": []any{},
 	}
 	if got := roomView(t, s, asAdmin, id); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
