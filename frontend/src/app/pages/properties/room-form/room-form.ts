@@ -19,7 +19,6 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
-import { RoomWalkthrough } from '../room-walkthrough';
 import { LeasingService } from '../../../api/generated/client';
 import type { Room } from '../../../api/generated/client/model';
 import { NewRoom } from '../../../api/generated/zod/stdsApi.schemas.zod';
@@ -100,7 +99,6 @@ export class RoomForm implements OnInit {
   protected readonly labels = labels;
   protected readonly types = Object.entries(roomTypes).map(([value, label]) => ({ value, label }));
   protected readonly serverErrors = serverErrors;
-  private readonly walkthrough = inject(RoomWalkthrough);
   private readonly api = inject(LeasingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly rent = viewChild.required(RentInput);
@@ -171,9 +169,7 @@ export class RoomForm implements OnInit {
       request: () => {
         this.deleting.set(true);
         setEditable(this.form, false);
-        return this.walkthrough
-          .act(room, remove)
-          .pipe(tap({ error: () => this.deleting.set(false) }));
+        return this.api.deleteRoom(room.id).pipe(tap({ error: () => this.deleting.set(false) }));
       },
       done: () => this.deleted.emit(),
     });
@@ -207,7 +203,7 @@ export class RoomForm implements OnInit {
         () =>
           id === undefined
             ? this.creation.submit({ propertyId, ...body })
-            : this.walkthrough.save(id, body, this.facilities()),
+            : this.api.updateRoom(id, body),
         this.recovery.saved,
       );
     });

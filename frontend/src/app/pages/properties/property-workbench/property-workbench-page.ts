@@ -20,7 +20,6 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
-import { RoomWalkthrough } from '../room-walkthrough';
 import { LeasingService } from '../../../api/generated/client';
 import type { RoomListItem } from '../../../api/generated/client/model';
 import {
@@ -44,8 +43,7 @@ import { SelectableItem, SelectableList } from '../../../templates/selectable-li
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomStatuses, roomTypes } from '../room-labels';
 import { propertyOption, roomItem, roomTitle } from './workbench-items';
-import { map } from 'rxjs';
-import { roomAction } from './room-actions';
+import { roomAction, roomListResource } from './room-actions';
 import { roomDetailImports, roomDetails } from './room-details';
 
 const loadingProperties = '正在讀取物業';
@@ -117,7 +115,6 @@ export class PropertyWorkbenchPage {
   protected readonly missing = missing;
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
   protected readonly user = inject(CurrentUser);
-  private readonly walkthrough = inject(RoomWalkthrough);
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
 
@@ -126,7 +123,7 @@ export class PropertyWorkbenchPage {
     stream: () =>
       loadAllPages((page) =>
         this.api.listProperties({ page, pageSize: listPropertiesQueryPageSizeMax }),
-      ).pipe(map((items) => this.walkthrough.properties(items))),
+      ),
   });
   protected readonly creation = computed(() => {
     const action = 'leasing.room.create';
@@ -163,19 +160,18 @@ export class PropertyWorkbenchPage {
   });
   // Every room in scope, apart from the search, so a search never cancels it:
   // it decides whether the room in the address exists.
-  private readonly scopeRooms = rxResource({
-    params: () => this.scope(),
-    stream: ({ params: propertyId }) => this.loadRooms(propertyId, ''),
-  });
+  private readonly scopeRooms = roomListResource(this.scope, (propertyId) =>
+    this.loadRooms(propertyId, ''),
+  );
   // A new scope or search text cancels the search still loading.
-  private readonly searchRooms = rxResource({
-    params: () => {
+  private readonly searchRooms = roomListResource(
+    () => {
       const [propertyId, q] = [this.scope(), this.q()];
       return propertyId === undefined || !q ? undefined : { propertyId, q };
     },
-    stream: ({ params: { propertyId, q } }) => this.loadRooms(propertyId, q),
-  });
-  private readonly shown = computed(() => (this.q() ? this.searchRooms : this.scopeRooms));
+    ({ propertyId, q }) => this.loadRooms(propertyId, q),
+  );
+  private readonly shown = computed(() => (this.q() ? this.searchRooms : this.scopeRooms).list);
   private readonly roomList = computed(() => {
     const rooms = this.shown();
     return rooms.hasValue() ? rooms.value() : [];
@@ -206,7 +202,7 @@ export class PropertyWorkbenchPage {
   });
 
   protected readonly selected = computed(() => {
-    const rooms = this.scopeRooms.hasValue() ? this.scopeRooms.value() : [];
+    const rooms = this.scopeRooms.list.hasValue() ? this.scopeRooms.list.value() : [];
     const picked = this.picked();
     const candidates = picked ? [...rooms, picked] : rooms;
     const id = listedId(
@@ -217,12 +213,12 @@ export class PropertyWorkbenchPage {
   });
   protected readonly details = roomDetails(() => this.selected()?.id);
 
-  protected readonly change = roomAction(this.details.room);
+  protected readonly change = roomAction(this.details, [this.scopeRooms, this.searchRooms]);
   protected readonly right = computed<ViewState>(() => {
     if (this.room() === undefined) return noRoom;
     if (this.selected()) return { kind: 'ready' };
-    if (this.properties.isLoading() || this.scopeRooms.isLoading()) return { kind: 'loading' };
-    if (this.properties.error() || this.scopeRooms.error()) return noRoom;
+    if (this.properties.isLoading() || this.scopeRooms.list.isLoading()) return { kind: 'loading' };
+    if (this.properties.error() || this.scopeRooms.list.error()) return noRoom;
     return roomNotFound;
   });
 
@@ -231,15 +227,13 @@ export class PropertyWorkbenchPage {
   }
 
   private loadRooms(propertyId: string, q: string) {
-    return this.walkthrough.list(propertyId, q, () =>
-      loadAllPages((page) =>
-        this.api.listRooms({
-          ...(propertyId ? { propertyId } : {}),
-          ...(q ? { q } : {}),
-          page,
-          pageSize: listRoomsQueryPageSizeMax,
-        }),
-      ),
+    return loadAllPages((page) =>
+      this.api.listRooms({
+        ...(propertyId ? { propertyId } : {}),
+        ...(q ? { q } : {}),
+        page,
+        pageSize: listRoomsQueryPageSizeMax,
+      }),
     );
   }
 

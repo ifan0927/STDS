@@ -2,7 +2,7 @@ import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
-import { RoomWalkthrough } from '../room-walkthrough';
+import { LeasingService } from '../../../api/generated/client';
 import type { PropertyFacility, Room } from '../../../api/generated/client/model';
 import { formatMoney, missing } from '../../../core/format';
 import { errorState, ViewState } from '../../../core/view-state';
@@ -39,7 +39,7 @@ function noteLines(note: string): string[] {
  * an injection context.
  */
 export function roomDetails(id: () => string | undefined) {
-  const api = inject(RoomWalkthrough);
+  const api = inject(LeasingService);
   const detail = rxResource({
     params: () => id(),
     stream: ({ params: room }) => api.getRoom(room),
@@ -50,5 +50,8 @@ export function roomDetails(id: () => string | undefined) {
     const error = detail.error();
     return error === undefined ? { kind: 'loading' } : errorState(error);
   });
-  return { room, state, cycles, money: formatMoney, months, facilityText, noteLines };
+  function accept(updated: Room) {
+    if (updated.id === id()) detail.set(updated);
+  }
+  return { room, accept, state, cycles, money: formatMoney, months, facilityText, noteLines };
 }

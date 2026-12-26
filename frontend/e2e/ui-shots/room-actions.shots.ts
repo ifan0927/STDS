@@ -1,4 +1,5 @@
-import { adminMe, facilityPage, loggedIn } from './fixtures';
+import type { Room, PropertyListItem } from '../../src/app/api/generated/client/model';
+import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test } from './harness';
 import { properties } from './property-list-data';
 
@@ -6,7 +7,43 @@ const property = '0193f111-0000-7000-8000-000000000001';
 const room = (number: string) => '0193f111-0000-7000-8000-000000000' + number;
 const at = (number: string) => `/workbench?property=${property}&room=${room(number)}`;
 const edit = (number: string) => `/workbench/rooms/${room(number)}/edit`;
+const ended: PropertyListItem = {
+  ...properties[0],
+  id: property,
+  displayName: '山景大樓',
+  status: 'ended',
+  allowedActions: [],
+  blockedActions: [{ action: 'leasing.room.create', reason: '此物業已結束代管，不能新增房間' }],
+};
+const roomsUrl = '/api/v1/rooms/';
 function session(staff = false) {
+  const update = 'leasing.room.update';
+  const remove = 'leasing.room.delete';
+  const deactivate = 'leasing.room.deactivate';
+  const rooms = ['203', '204', '205'].map((number): Room => ({
+    id: room(number),
+    number,
+    propertyId: property,
+    propertyDisplayName: ended.displayName,
+    floor: '2 樓',
+    areaHundredths: 825,
+    status: 'rentable',
+    type: 'suite',
+    note: '',
+    facilities: [],
+    rents: [{ cycle: 'monthly', monthlyRent: 8500, billingHalfMonths: 2, amountDue: 8500 }],
+    allowedActions: staff || number === '204' ? [update, deactivate] : [update, deactivate, remove],
+    blockedActions:
+      !staff && number === '204'
+        ? [{ action: remove, reason: '已有租約或抄表紀錄，不能刪除' }]
+        : [],
+  }));
+  const inactive: Room = {
+    ...rooms[0],
+    status: 'inactive',
+    allowedActions: [update, 'leasing.room.restore', remove],
+  };
+
   const me = {
     ...adminMe,
     roles: staff ? ['leasing_staff'] : ['admin'],
@@ -23,8 +60,17 @@ function session(staff = false) {
     ...loggedIn,
     'GET /api/v1/me': { json: me },
     'GET /api/v1/properties': {
-      json: { items: [properties[0]], page: 1, pageSize: 100, total: 1 },
+      json: { items: [ended], page: 1, pageSize: 100, total: 1 },
     },
+    'GET /api/v1/rooms': { json: { items: rooms, page: 1, pageSize: 100, total: rooms.length } },
+    ...Object.fromEntries(rooms.map((item) => ['GET ' + roomsUrl + item.id, { json: item }])),
+    ['POST ' + roomsUrl + room('203') + '/deactivate']: { json: inactive },
+    ['POST ' + roomsUrl + room('203') + '/restore']: { json: rooms[0] },
+    ['POST ' + roomsUrl + room('205') + '/deactivate']: problem(
+      500,
+      '暫時無法操作房間，請稍後再試。',
+      'internal',
+    ),
     'GET /api/v1/facilities': { json: facilityPage },
   };
 }

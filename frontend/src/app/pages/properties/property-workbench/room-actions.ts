@@ -1,8 +1,11 @@
-import { computed, inject } from '@angular/core';
-import type { Room } from '../../../api/generated/client/model';
+import { computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { tap, type Observable } from 'rxjs';
+import { LeasingService } from '../../../api/generated/client';
+import type { RoomListItem } from '../../../api/generated/client/model';
 import { common } from '../../../core/shared-text';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
-import { RoomWalkthrough } from '../room-walkthrough';
+import type { roomDetails } from './room-details';
 import { roomTitle } from './workbench-items';
 
 const changes = [
@@ -18,11 +21,37 @@ const changes = [
   },
 ] as const;
 
-export function roomAction(selected: () => Room | null) {
+// Update a loaded list in place. Restart an outstanding query so its older
+// response cannot undo a status change made while searching.
+export function roomListResource<T>(
+  query: () => T | undefined,
+  load: (params: T) => Observable<RoomListItem[]>,
+) {
+  const revision = signal(0);
+  const list = rxResource({
+    params: () => {
+      const criteria = query();
+      return criteria === undefined ? undefined : { criteria, revision: revision() };
+    },
+    stream: ({ params }) => load(params.criteria),
+  });
+  function accept(updated: RoomListItem) {
+    if (list.isLoading()) revision.update((value) => value + 1);
+    else if (list.hasValue()) {
+      list.set(list.value().map((item) => (item.id === updated.id ? updated : item)));
+    }
+  }
+  return { list, accept };
+}
+
+export function roomAction(
+  details: ReturnType<typeof roomDetails>,
+  lists: ReturnType<typeof roomListResource>[],
+) {
   const dialog = inject(ConfirmDialog);
-  const api = inject(RoomWalkthrough);
+  const api = inject(LeasingService);
   return computed(() => {
-    const room = selected();
+    const room = details.room();
     if (!room) return null;
     const change = changes.find(({ action }) => room.allowedActions.includes(action));
     if (!change) return null;
@@ -36,9 +65,19 @@ export function roomAction(selected: () => Room | null) {
           consequence,
           verb,
           destructive: false,
-          request: () => api.act(room, action),
+          request: () => {
+            const request =
+              action === 'leasing.room.deactivate'
+                ? api.deactivateRoom(room.id)
+                : api.restoreRoom(room.id);
+            return request.pipe(
+              tap((updated) => {
+                details.accept(updated);
+                for (const list of lists) list.accept(updated);
+              }),
+            );
+          },
           success: `已${verb} ${name}`,
-          // Both list streams and the detail already observe the changed record.
           done: () => undefined,
         }),
     };

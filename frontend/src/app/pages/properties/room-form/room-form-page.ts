@@ -21,7 +21,6 @@ import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { propertyOption } from '../property-workbench/workbench-items';
 import { inactiveFacility } from '../room-labels';
-import { RoomWalkthrough } from '../room-walkthrough';
 import { RoomForm } from './room-form';
 
 const invalidAddress = { title: '找不到此房間', description: '網址中的房間識別碼不正確。' };
@@ -42,13 +41,12 @@ export class RoomFormPage {
   private readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
   private readonly param = checkedPathParam('id', GetRoomParams.shape.id);
   protected readonly isNew = computed(() => this.param().status === 'absent');
-  private readonly walkthrough = inject(RoomWalkthrough);
   protected readonly room = rxResource({
     params: () => {
       const param = this.param();
       return !this.forbidden && param.status === 'valid' ? param.value : undefined;
     },
-    stream: ({ params }) => this.walkthrough.getRoom(params),
+    stream: ({ params }) => this.api.getRoom(params),
   });
   protected readonly canSave = computed(() =>
     this.isNew()
