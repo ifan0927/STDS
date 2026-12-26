@@ -17,6 +17,7 @@ const (
 
 var (
 	ErrPropertyNotFound         = platform.Define("leasing.property_not_found", platform.KindNotFound, "找不到此物業")
+	ErrPropertyInUse            = platform.Define("leasing.property_in_use", platform.KindConflict, "這個物業還有房間，不能刪除")
 	ErrPropertyState            = platform.Define("leasing.property_state", platform.KindConflict, "物業目前的狀態不允許此操作")
 	ErrPropertyNameRequired     = platform.Define("leasing.property_name_required", platform.KindInvalid, "請輸入物業名稱")
 	ErrPropertyNameInvalid      = platform.Define("leasing.property_name_invalid", platform.KindInvalid, "物業名稱含有無法使用的字元")
