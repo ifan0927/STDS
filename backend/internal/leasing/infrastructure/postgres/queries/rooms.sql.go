@@ -27,6 +27,25 @@ func (q *Queries) CountRooms(ctx context.Context, arg CountRoomsParams) (int64, 
 	return count, err
 }
 
+const createRoom = `-- name: CreateRoom :one
+INSERT INTO leasing_room (property_id, number, type)
+VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type CreateRoomParams struct {
+	PropertyID string
+	Number     string
+	Type       string
+}
+
+func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (string, error) {
+	row := q.db.QueryRow(ctx, createRoom, arg.PropertyID, arg.Number, arg.Type)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listRooms = `-- name: ListRooms :many
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
@@ -152,4 +171,24 @@ func (q *Queries) RoomByID(ctx context.Context, id string) (RoomByIDRow, error) 
 		&i.Facilities,
 	)
 	return i, err
+}
+
+const roomNumberTaken = `-- name: RoomNumberTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM leasing_room
+    WHERE property_id = $1 AND lower(number) = lower($2::text)
+) AS taken
+`
+
+type RoomNumberTakenParams struct {
+	PropertyID string
+	Number     string
+}
+
+// Run after locking the property, including inactive rooms in the check.
+func (q *Queries) RoomNumberTaken(ctx context.Context, arg RoomNumberTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, roomNumberTaken, arg.PropertyID, arg.Number)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
 }

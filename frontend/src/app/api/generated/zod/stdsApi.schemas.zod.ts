@@ -278,6 +278,28 @@ export const RoomType = zod
 export type RoomType = zod.input<typeof RoomType>;
 export type RoomTypeOutput = zod.output<typeof RoomType>;
 
+export const newRoomPropertyIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newRoomNumberMin = 1;
+
+export const newRoomNumberRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,19}[ \\u3000]*)?$',
+);
+
+export const NewRoom = zod.object({
+  propertyId: zod.uuid().regex(newRoomPropertyIdRegExp),
+  number: zod
+    .string()
+    .min(newRoomNumberMin)
+    .regex(newRoomNumberRegExp)
+    .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字'),
+  type: RoomType,
+});
+
+export type NewRoom = zod.input<typeof NewRoom>;
+export type NewRoomOutput = zod.output<typeof NewRoom>;
+
 export const RoomStatus = zod.enum(['rentable', 'inactive']).describe('可出租、已停用');
 
 export type RoomStatus = zod.input<typeof RoomStatus>;

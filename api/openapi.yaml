@@ -319,6 +319,27 @@ paths:
                 $ref: "#/components/schemas/RoomList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createRoom
+      tags: [leasing]
+      summary: 新增房間
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRoom"
+      responses:
+        "201":
+          description: 新增的房間，以相同冪等鍵重送時回傳同一筆
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        default:
+          $ref: "#/components/responses/Problem"
   /rooms/{id}:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -922,6 +943,22 @@ components:
           type: integer
         total:
           type: integer
+    NewRoom:
+      type: object
+      additionalProperties: false
+      required: [propertyId, number, type]
+      properties:
+        propertyId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        number:
+          type: string
+          minLength: 1
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,19}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 20 字
+        type:
+          $ref: "#/components/schemas/RoomType"
     RoomType:
       type: string
       enum: [suite, shared, apartment, house, parking]
