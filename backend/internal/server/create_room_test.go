@@ -19,8 +19,12 @@ func (*recordingRooms) InsertRoom(ctx context.Context, in leasing.NewRoom) (stri
 	return sampleRooms{}.InsertRoom(ctx, in)
 }
 
+const oneRoomRent = `[{"cycle":"monthly","monthlyRent":8000,"billingHalfMonths":2}]`
+
 func createRoom(actor, key, propertyID, number, kind string) contractRequest {
-	body, _ := json.Marshal(map[string]string{"propertyId": propertyID, "number": number, "type": kind})
+	body, _ := json.Marshal(map[string]any{
+		"propertyId": propertyID, "number": number, "type": kind, "rents": json.RawMessage(oneRoomRent),
+	})
 	return contractRequest{method: "POST", path: "/rooms", actor: actor, idempotencyKey: key, body: string(body)}
 }
 
