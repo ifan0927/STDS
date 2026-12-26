@@ -17,6 +17,10 @@ import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { ActionButton } from '../../../templates/action-button/action-button';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { RoomWalkthrough } from '../room-walkthrough';
 import { LeasingService } from '../../../api/generated/client';
 import type { RoomListItem } from '../../../api/generated/client/model';
 import {
@@ -40,6 +44,8 @@ import { SelectableItem, SelectableList } from '../../../templates/selectable-li
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomStatuses, roomTypes } from '../room-labels';
 import { propertyOption, roomItem, roomTitle } from './workbench-items';
+import { map } from 'rxjs';
+import { roomAction } from './room-actions';
 import { roomDetailImports, roomDetails } from './room-details';
 
 const loadingProperties = '正在讀取物業';
@@ -74,7 +80,10 @@ interface LeftState {
  */
 @Component({
   selector: 'app-property-workbench-page',
+  providers: [ConfirmDialog],
   imports: [
+    ActionButton,
+    NzModalModule,
     RouterLink,
     NzButtonModule,
     NzIconModule,
@@ -108,6 +117,7 @@ export class PropertyWorkbenchPage {
   protected readonly missing = missing;
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
   protected readonly user = inject(CurrentUser);
+  private readonly walkthrough = inject(RoomWalkthrough);
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
 
@@ -116,7 +126,18 @@ export class PropertyWorkbenchPage {
     stream: () =>
       loadAllPages((page) =>
         this.api.listProperties({ page, pageSize: listPropertiesQueryPageSizeMax }),
-      ),
+      ).pipe(map((items) => this.walkthrough.properties(items))),
+  });
+  protected readonly creation = computed(() => {
+    const action = 'leasing.room.create';
+    if (this.allShown()) return { allowed: this.user.can(action) };
+    const property = this.properties.hasValue()
+      ? this.properties.value().find((item) => item.id === this.propertyId())
+      : undefined;
+    return {
+      allowed: property?.allowedActions?.includes(action),
+      reason: property?.blockedActions?.find((item) => item.action === action)?.reason,
+    };
   });
   protected readonly options = computed(() => [
     allProperties,
@@ -196,6 +217,7 @@ export class PropertyWorkbenchPage {
   });
   protected readonly details = roomDetails(() => this.selected()?.id);
 
+  protected readonly change = roomAction(this.details.room);
   protected readonly right = computed<ViewState>(() => {
     if (this.room() === undefined) return noRoom;
     if (this.selected()) return { kind: 'ready' };
@@ -209,13 +231,15 @@ export class PropertyWorkbenchPage {
   }
 
   private loadRooms(propertyId: string, q: string) {
-    return loadAllPages((page) =>
-      this.api.listRooms({
-        ...(propertyId ? { propertyId } : {}),
-        ...(q ? { q } : {}),
-        page,
-        pageSize: listRoomsQueryPageSizeMax,
-      }),
+    return this.walkthrough.list(propertyId, q, () =>
+      loadAllPages((page) =>
+        this.api.listRooms({
+          ...(propertyId ? { propertyId } : {}),
+          ...(q ? { q } : {}),
+          page,
+          pageSize: listRoomsQueryPageSizeMax,
+        }),
+      ),
     );
   }
 

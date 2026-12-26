@@ -115,6 +115,7 @@ describe('RoomFormPage', () => {
 
   it('LEASE-003 offers active room facilities unchecked and sends an empty list on create', async () => {
     const { form, root, save, create } = await open('?property=' + hill);
+    expect(root.textContent).not.toContain('刪除');
     expect(form.get('facilityIds')?.value).toStrictEqual([]);
     const group = root.querySelector('nz-checkbox-group[formControlName="facilityIds"]')!;
     expect(group).not.toBeNull();

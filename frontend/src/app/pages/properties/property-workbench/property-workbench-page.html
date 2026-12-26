@@ -3,7 +3,9 @@
   [title]="pageNames.workbench"
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
-  @if (!forbidden && user.can('leasing.room.create')) {
+  @if (!forbidden && creation().reason) {
+    <app-action-button pageActions [text]="pageNames.createRoom" [reason]="creation().reason" />
+  } @else if (!forbidden && creation().allowed) {
     <a
       pageActions
       nz-button
@@ -56,6 +58,11 @@
                   queryParamsHandling="preserve"
                   >{{ common.edit }}</a
                 >
+              }
+              @if (change(); as action) {
+                <button nz-button nzType="link" nzSize="small" (click)="action.confirm()">
+                  {{ action.verb }}
+                </button>
               }
             </ng-container>
             @if (details.room(); as detail) {
