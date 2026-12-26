@@ -43,8 +43,16 @@
         </nz-form-item>
       </div>
     </div>
-    <app-form-section>繳法與租金</app-form-section>
+    <app-form-section>{{ labels.rents }}</app-form-section>
     <app-rent-input formControlName="rents" />
+    @if (form.controls.rents.getError('contract'); as hint) {
+      <nz-form-item><nz-form-control nzValidateStatus="error" [nzErrorTip]="hint" /></nz-form-item>
+    }
+    @for (message of serverErrors(form.controls.rents); track $index) {
+      <nz-form-item
+        ><nz-form-control nzValidateStatus="error" [nzErrorTip]="message"
+      /></nz-form-item>
+    }
   </ng-container>
 </app-form-page>
 <ng-template #tip let-control>

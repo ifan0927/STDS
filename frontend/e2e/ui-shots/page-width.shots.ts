@@ -121,7 +121,6 @@ test('the workbench centres its header and panel together', async ({ page, api }
     'GET /api/v1/rooms': { json: { items: [room], page: 1, pageSize: 100, total: 1 } },
     [`GET /api/v1/rooms/${room.id}`]: { json: room },
   });
-  await page.addInitScript(() => Object.assign(window, { useRoomApiFixtures: true }));
   await page.goto(`/workbench?property=${property.id}&room=${room.id}`);
   await expect(page.locator('.ant-descriptions').first()).toBeVisible();
   await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);

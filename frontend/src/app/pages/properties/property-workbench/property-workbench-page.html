@@ -3,7 +3,7 @@
   [title]="pageNames.workbench"
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
-  @if (!forbidden && user.can('leasing.room.list')) {
+  @if (!forbidden && user.can('leasing.room.create')) {
     <a
       pageActions
       nz-button

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { map, tap } from 'rxjs';
+import { map } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import type { Room } from '../../../api/generated/client/model';
 import { listPropertiesQueryPageSizeMax } from '../../../api/generated/zod/leasing/leasing.zod';
@@ -15,7 +15,6 @@ import { ViewState, viewStateFor } from '../../../core/view-state';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { propertyOption } from '../property-workbench/workbench-items';
-import { WalkthroughRooms } from '../walkthrough-rooms';
 import { RoomForm } from './room-form';
 
 @Component({
@@ -31,17 +30,17 @@ export class RoomFormPage {
   private readonly router = inject(Router);
   private readonly message = inject(NzMessageService);
   private readonly api = inject(LeasingService);
-  private readonly rooms = inject(WalkthroughRooms);
   private readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
   protected readonly options = rxResource({
     params: () => (this.forbidden ? undefined : {}),
     stream: () =>
       loadAllPages((page) =>
-        this.api.listProperties({ page, pageSize: listPropertiesQueryPageSizeMax }),
-      ).pipe(
-        tap((items) => this.rooms.seed(items[0])),
-        map((items) => items.filter((item) => item.status === 'managed').map(propertyOption)),
-      ),
+        this.api.listProperties({
+          page,
+          pageSize: listPropertiesQueryPageSizeMax,
+          status: 'managed',
+        }),
+      ).pipe(map((items) => items.filter((item) => item.status === 'managed').map(propertyOption))),
   });
   protected readonly state = computed<ViewState>(() =>
     this.forbidden ? { kind: 'forbidden' } : viewStateFor({ resources: [this.options] }),

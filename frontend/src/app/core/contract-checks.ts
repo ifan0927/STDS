@@ -96,6 +96,15 @@ function messageFor(
         }
         break;
       case 'invalid_format':
+        // NewRoom encodes the trimmed code-point limit as a pattern. Only
+        // explain a length failure after the generated pattern has rejected it.
+        if (
+          schema === models.NewRoom.shape.number &&
+          typeof value === 'string' &&
+          Array.from(value).length > models.roomNumberMax
+        ) {
+          return `${label}最多 ${models.roomNumberMax} 字`;
+        }
         if (issue.format === 'email') {
           break;
         }

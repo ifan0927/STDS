@@ -1,15 +1,12 @@
-import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
+import { HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { Subject, throwError } from 'rxjs';
-import type { Room } from '../../../api/generated/client/model';
 import { CurrentUser } from '../../../core/current-user';
 import { RentInput } from '../../../templates/rent-input/rent-input';
-import { WalkthroughRooms } from '../walkthrough-rooms';
 import { RoomForm } from './room-form';
 import { RoomFormPage } from './room-form-page';
 
@@ -23,6 +20,10 @@ const valid = {
   rents: [{ cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23 }],
 } as const;
 
+const saved = { ...valid, id: '0193f0b0-0000-7000-8000-000000000004' };
+const headers = new HttpHeaders({ 'Content-Type': 'application/problem+json' });
+const collection = '/api/v1/rooms';
+
 describe('RoomFormPage', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
@@ -31,14 +32,13 @@ describe('RoomFormPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        WalkthroughRooms,
         provideRouter(
           [{ path: 'workbench/rooms/new', component: RoomFormPage }],
           withComponentInputBinding(),
         ),
         {
           provide: CurrentUser,
-          useValue: { can: (action: string) => allowed && action === 'leasing.room.list' },
+          useValue: { can: (action: string) => allowed && action === 'leasing.room.create' },
         },
       ],
     });
@@ -69,7 +69,7 @@ describe('RoomFormPage', () => {
     const component = harness.routeDebugElement!.query(By.directive(RoomForm))
       .componentInstance as RoomForm;
     const form = component['form'];
-    const create = vi.spyOn(TestBed.inject(WalkthroughRooms), 'create');
+    const create = () => http.expectOne({ method: 'POST', url: collection });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
     const save = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
@@ -103,14 +103,23 @@ describe('RoomFormPage', () => {
   });
 
   it('uses the room number limit on blur and blocks saving', async () => {
-    const { fill, form, save, stable, field, create, root } = await open();
+    const { fill, form, save, stable, field, root } = await open();
     fill();
     form.controls.number.setValue('1'.repeat(21));
     root.querySelector('#number')!.dispatchEvent(new Event('focusout', { bubbles: true }));
     await stable();
     expect(field('number').textContent).toContain('房號最多 20 字');
     save();
-    expect(create).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone(collection);
+  });
+
+  it('accepts twenty code points surrounded by spaces and omits hidden fields', async () => {
+    const { fill, form, save, create } = await open();
+    fill();
+    const number = '　' + '𠮷'.repeat(20) + ' ';
+    form.patchValue({ number, floor: '3', areaHundredths: 123, note: '備註' });
+    save();
+    expect(create().request.body).toStrictEqual({ ...valid, number });
   });
 
   it('loads all pages and only offers managed properties', async () => {
@@ -133,7 +142,7 @@ describe('RoomFormPage', () => {
 
   it('calls checkForSave and stops on missing or fractional rents', async () => {
     const check = vi.spyOn(RentInput.prototype, 'checkForSave');
-    const { fill, form, save, stable, create, root } = await open();
+    const { fill, form, save, stable, root } = await open();
     fill();
     form.controls.rents.setValue([]);
     save();
@@ -145,7 +154,7 @@ describe('RoomFormPage', () => {
     save();
     await stable();
     expect(root.textContent).toContain('每期應繳要是整數元');
-    expect(create).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone(collection);
     check.mockRestore();
   });
 
@@ -157,10 +166,13 @@ describe('RoomFormPage', () => {
     const { fill, save, success, navigate, create } = await open(query!);
     fill();
     save();
-    expect(create).toHaveBeenCalledWith(valid, expect.any(String), '山景大樓');
+    const post = create();
+    expect(post.request.body).toStrictEqual(valid);
+    expect(post.request.headers.get('Idempotency-Key')).toBeTruthy();
+    post.flush(saved, { status: 201, statusText: 'Created' });
     expect(success).toHaveBeenCalledWith('已儲存');
     expect(navigate).toHaveBeenCalledWith(['/workbench'], {
-      queryParams: { property, room: expect.any(String) },
+      queryParams: { property, room: saved.id },
     });
   });
 
@@ -179,58 +191,83 @@ describe('RoomFormPage', () => {
 
   it('locks while saving and resends the same body and key after losing the reply', async () => {
     const { fill, save, stable, create, root, form, success } = await open();
-    const pending = new Subject<Room>();
-    create.mockReturnValueOnce(pending);
     fill();
     save();
     save();
+    const pending = create();
     await stable();
     expect(form.disabled).toBe(true);
-    expect(create).toHaveBeenCalledTimes(1);
-    pending.error(new HttpErrorResponse({ status: 0 }));
+    TestBed.inject(HttpTestingController).expectNone(collection);
+    pending.error(new ProgressEvent('error'));
     await stable();
     expect(root.querySelectorAll('form input:enabled')).toHaveLength(0);
     root.querySelector<HTMLButtonElement>('.ant-alert button')!.click();
-    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+    const retry = create();
+    expect(retry.request.body).toStrictEqual(pending.request.body);
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(
+      pending.request.headers.get('Idempotency-Key'),
+    );
+    retry.flush(saved);
     expect(success).toHaveBeenCalledWith('已儲存');
   });
 
   it('unlocks after operationRefused on resend and uses a fresh key after correction', async () => {
     const { fill, save, stable, create, root, form, field } = await open();
-    create.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
     fill();
     form.controls.number.setValue('101');
     save();
+    const first = create();
+    first.error(new ProgressEvent('error'));
     await stable();
     root.querySelector<HTMLButtonElement>('.ant-alert button')!.click();
+    const code = 'leasing.room_number_taken';
+    create().flush(
+      {
+        type: 'about:blank',
+        title: '無法新增房間',
+        code,
+        status: 409,
+        operationRefused: true,
+        errors: [{ field: 'number', code, message: '這個物業已有相同的房號' }],
+      },
+      { headers, status: 409, statusText: 'Conflict' },
+    );
     await stable();
-    expect(field('number').textContent).toContain('這個物業已有相同房號');
+    expect(field('number').textContent).toContain('這個物業已有相同的房號');
     expect(form.enabled).toBe(true);
     form.controls.number.setValue('602');
     save();
-    expect(create.mock.calls[2][1]).not.toBe(create.mock.calls[0][1]);
+    const corrected = create();
+    expect(corrected.request.body.number).toBe('602');
+    expect(corrected.request.headers.get('Idempotency-Key')).not.toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('shows the generated rent limit and blocks the request', async () => {
+    const { fill, form, save, stable, root } = await open();
+    fill();
+    form.controls.rents.setValue([{ ...valid.rents[0], monthlyRent: 2147483648 }]);
+    save();
+    await stable();
+    expect(root.textContent).toContain('不可大於 2147483647');
+    TestBed.inject(HttpTestingController).expectNone(collection);
   });
 
   it('shows indexed rent errors above the form', async () => {
     const { fill, save, stable, create, root } = await open();
-    create.mockReturnValueOnce(
-      throwError(
-        () =>
-          new HttpErrorResponse({
-            status: 422,
-            headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
-            error: {
-              status: 422,
-              type: 'about:blank',
-              title: '無法新增房間',
-              code: 'invalid',
-              errors: [{ field: 'rents[0].monthlyRent', code: 'invalid', message: '租金有誤' }],
-            },
-          }),
-      ),
-    );
     fill();
     save();
+    create().flush(
+      {
+        status: 422,
+        type: 'about:blank',
+        title: '無法新增房間',
+        code: 'invalid',
+        errors: [{ field: 'rents[0].monthlyRent', code: 'invalid', message: '租金有誤' }],
+      },
+      { headers, status: 422, statusText: 'Invalid' },
+    );
     await stable();
     expect(root.querySelector('app-form-page')?.textContent).toContain('租金有誤');
     expect(root.querySelector('form')?.textContent).not.toContain('租金有誤');

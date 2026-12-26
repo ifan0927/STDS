@@ -7,7 +7,6 @@ import type { PropertyFacility, Room } from '../../../api/generated/client/model
 import { formatMoney, missing } from '../../../core/format';
 import { errorState, ViewState } from '../../../core/view-state';
 import { cycles } from '../../../core/room-rent';
-import { WalkthroughRooms } from '../walkthrough-rooms';
 import { inactiveFacility } from '../room-labels';
 
 const separator = '、';
@@ -40,11 +39,10 @@ function noteLines(note: string): string[] {
  * an injection context.
  */
 export function roomDetails(id: () => string | undefined) {
-  const walkthrough = inject(WalkthroughRooms, { optional: true });
   const api = inject(LeasingService);
   const detail = rxResource({
     params: () => id(),
-    stream: ({ params: room }) => walkthrough?.get(room) ?? api.getRoom(room),
+    stream: ({ params: room }) => api.getRoom(room),
   });
   // A new ID drops the previous record, so it never shows for the next room.
   const room = computed((): Room | null => (detail.hasValue() ? detail.value() : null));

@@ -14,15 +14,12 @@ import {
 import { provideNzI18n, zh_TW } from 'ng-zorro-antd/i18n';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 
-import { WalkthroughRooms } from './pages/properties/walkthrough-rooms';
 import { routes } from './app.routes';
 import { unauthorizedInterceptor } from './core/unauthorized-interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    // Existing workbench shots exercise the generated client's loading and error states.
-    ...('useRoomApiFixtures' in globalThis ? [] : [WalkthroughRooms]),
     // Component input binding hands query parameters to page inputs. Pages
     // read path parameters with pathParam instead; core/path-param.ts says why.
     provideRouter(routes, withComponentInputBinding()),

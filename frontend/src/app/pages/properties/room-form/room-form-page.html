@@ -4,7 +4,7 @@
       listLink="/workbench"
       [properties]="options.value() ?? []"
       [initial]="initial()"
-      [canSave]="user.can('leasing.room.list')"
+      [canSave]="user.can('leasing.room.create')"
       (saved)="saved($event)"
     />
   </ng-container>

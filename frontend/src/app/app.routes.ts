@@ -21,6 +21,7 @@ import { shotRoutes } from './shot-routes';
 //   /properties/new   leasing.property.create /login    403
 //   /properties       leasing.property.list  /login      403
 //   /workbench        leasing.room.list      /login      403
+//   /workbench/rooms/new leasing.room.create /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
 //   /users            platform.user.list     /login      /
@@ -83,10 +84,10 @@ const home = () => {
   );
 };
 
-// The workbench also lists properties; the permission matrix gives both list
-// actions to the same roles.
 const roomForm = () =>
   import('./pages/properties/room-form/room-form-page').then((m) => m.RoomFormPage);
+// The workbench also lists properties; the permission matrix gives both list
+// actions to the same roles.
 const workbench = () =>
   import('./pages/properties/property-workbench/property-workbench-page').then(
     (m) => m.PropertyWorkbenchPage,
@@ -156,7 +157,7 @@ export const routes: Routes = [
       {
         path: 'workbench/rooms/new',
         title: `${pageNames.createRoom} | STDS`,
-        canMatch: [requireAction(roomList, 'tryNextRoute')],
+        canMatch: [requireAction('leasing.room.create', 'tryNextRoute')],
         loadComponent: roomForm,
       },
       {
