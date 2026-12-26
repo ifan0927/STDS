@@ -400,7 +400,7 @@ function noDuplicateText() {
 // Mainland term, then the Taiwanese wording to use instead.
 const taiwanTerms = (
   '默认:預設 默認:預設 保存:儲存 信息:資訊或訊息 用戶:使用者 加載:載入 刷新:重新整理 搜索:搜尋 ' +
-  '菜單:選單 賬號:帳號 登錄:登入 設置:設定 創建:建立或新增 字段:欄位 激活:啟用 獲取:取得'
+  '菜單:選單 賬號:帳號 登錄:登入 設置:設定 創建:建立或新增 字段:欄位 激活:啟用 獲取:取得 錶:表 你:您'
 )
   .split(' ')
   .map((pair) => pair.split(':'));

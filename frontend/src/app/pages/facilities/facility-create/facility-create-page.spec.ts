@@ -31,7 +31,7 @@ describe('FacilityCreatePage', () => {
     const { page, http, fixture } = await open();
     page['save']();
     const { category, name } = page['form'].controls;
-    expect(category.getError('contract')).toBe('請選擇清單');
+    expect(category.getError('contract')).toBe('請選擇類別');
     expect(name.getError('contract')).toBe('請填寫名稱');
     page['form'].setValue({ ...body, name: '字'.repeat(21) });
     page['save']();

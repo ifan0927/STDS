@@ -30,7 +30,7 @@ test('create and resend an unknown result once', async ({ page, shot, api }) => 
   await shot('facility-create');
   await save.click();
   await expect(page.locator('.ant-form-item-explain-error')).toHaveText([
-    '請選擇清單',
+    '請選擇類別',
     '請填寫名稱',
   ]);
   await shot('facility-field-errors');

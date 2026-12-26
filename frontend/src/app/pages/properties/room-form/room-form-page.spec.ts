@@ -221,7 +221,7 @@ describe('RoomFormPage', () => {
     form.controls.rents.setValue([{ ...valid.rents[0], monthlyRent: 8001 }]);
     save();
     await stable();
-    expect(root.textContent).toContain('每期應繳要是整數元');
+    expect(root.textContent).toContain('每期應繳須為整數元');
     TestBed.inject(HttpTestingController).expectNone(collection);
     check.mockRestore();
   });
@@ -390,7 +390,7 @@ describe('RoomFormPage', () => {
     save();
     await stable();
     expect(document.activeElement?.id).toBe('floor');
-    expect(field('areaHundredths').textContent).toContain('請填大於 0 的數字，最多兩位小數');
+    expect(field('areaHundredths').textContent).toContain('坪數須為大於 0 的數字，最多兩位小數');
     form.controls.floor.setValue('　' + '𠮷'.repeat(10) + ' ');
     save();
     await stable();
@@ -408,7 +408,7 @@ describe('RoomFormPage', () => {
     fill();
     const input = root.querySelector<HTMLInputElement>('#areaHundredths')!;
     const item = field('areaHundredths');
-    const message = '請填大於 0 的數字，最多兩位小數';
+    const message = '坪數須為大於 0 的數字，最多兩位小數';
     input.focus();
     input.value = '0';
     input.dispatchEvent(new Event('input', { bubbles: true }));

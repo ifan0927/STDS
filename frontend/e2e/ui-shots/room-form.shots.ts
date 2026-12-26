@@ -166,11 +166,11 @@ for (const width of [1280, 1920]) {
     await page.locator('#note').fill('靠中庭，附陽台。\n冷氣遙控器放在書桌抽屜。');
     await save.click();
     await expect(area).toBeFocused();
-    await expect(page.getByText('請填大於 0 的數字，最多兩位小數')).toBeVisible();
+    await expect(page.getByText('坪數須為大於 0 的數字，最多兩位小數')).toBeVisible();
     await capture('area-error');
     await area.fill('8.25');
     await area.blur();
-    await expect(page.getByText('請填大於 0 的數字，最多兩位小數')).toHaveCount(0);
+    await expect(page.getByText('坪數須為大於 0 的數字，最多兩位小數')).toHaveCount(0);
     await capture('filled');
     respond([suite]);
     await save.click();
@@ -181,7 +181,7 @@ for (const width of [1280, 1920]) {
     await months.fill('11.5');
     await rent.fill('8001');
     await save.click();
-    await expect(page.getByText('每期應繳要是整數元')).toBeVisible();
+    await expect(page.getByText('每期應繳須為整數元')).toBeVisible();
     await capture('fractional');
     await rent.fill('8000');
     await expect(page.getByText('$92,000')).toBeVisible();

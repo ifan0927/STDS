@@ -36,8 +36,8 @@
         <nz-select
           appFilterWidth="sm"
           nzAllowClear
-          nzPlaceHolder="清單"
-          aria-label="清單"
+          nzPlaceHolder="類別"
+          aria-label="類別"
           [nzOptions]="categoryOptions"
           [ngModel]="query().category"
           (ngModelChange)="show({ category: $event ?? null })"
@@ -64,7 +64,7 @@
             >
               名稱
             </th>
-            <th appColumn="shortText">清單</th>
+            <th appColumn="shortText">類別</th>
             <th appColumn="status">狀態</th>
             @if (hasActions()) {
               <th appColumn="twoActions">操作</th>

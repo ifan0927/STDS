@@ -31,8 +31,7 @@ import { FormFields, FormPage } from '../../../templates/form-page/form-page-fra
 // An address whose id the contract does not accept: never sent (core/path-param.ts).
 const personNotFound = { title: '找不到此人員', description: '網址中的人員識別碼不正確。' };
 
-const creationRecoveryDescription =
-  '伺服器沒有明確回覆，這位人員可能已經新增。確認之前無法修改內容：請按「重新送出」以相同內容再送一次（已新增的不會重複新增），或回到清單確認。';
+const creationRecoveryDescription = '人員可能已新增。請以相同內容重新送出，或回到清單確認。';
 
 const fieldLabels = { email: 'Email', displayName: '顯示名稱' };
 

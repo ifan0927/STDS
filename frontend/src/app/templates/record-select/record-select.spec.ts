@@ -172,14 +172,14 @@ describe('RecordSelect', () => {
     expect(field.select.listOfContainerItem.map((item) => item.nzValue)).toEqual(
       items.slice(0, 20).map((item) => item.id),
     );
-    expect(field.dropdown()).toContain('只列出前 20 筆，請輸入更多字');
+    expect(field.dropdown()).toContain('僅顯示前 20 筆，請輸入更完整的關鍵字');
   });
 
   it('shows the hint for a server page with more matches', () => {
     const field = setup();
     field.search.mockReturnValue(of({ items: [first], hasMore: true }));
     field.open();
-    expect(field.dropdown()).toContain('只列出前 20 筆，請輸入更多字');
+    expect(field.dropdown()).toContain('僅顯示前 20 筆，請輸入更完整的關鍵字');
   });
 
   it('refreshes the open search immediately on return without changing the input or ID', async () => {
@@ -286,7 +286,7 @@ describe('RecordSelect', () => {
     field.tick();
     await vi.advanceTimersByTimeAsync(50);
     field.render();
-    expect(field.dropdown()).not.toContain('只列出前 20 筆');
+    expect(field.dropdown()).not.toContain('僅顯示前 20 筆');
     expect(field.dropdown()).toContain(first.primary);
     expect(field.dropdown()).toContain(first.secondary);
     expect(field.dropdown()).toContain(second.secondary);

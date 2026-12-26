@@ -10,9 +10,9 @@
     >
       <ng-container *appFormFields>
         <nz-form-item (focusout)="checks.blur('category')">
-          <nz-form-label nzFor="category">清單</nz-form-label>
+          <nz-form-label nzFor="category">類別</nz-form-label>
           <nz-form-control [nzErrorTip]="tip">
-            <nz-select nzId="category" formControlName="category" nzPlaceHolder="請選擇清單">
+            <nz-select nzId="category" formControlName="category" nzPlaceHolder="請選擇類別">
               <nz-option nzValue="room" [nzLabel]="categories.room" />
               <nz-option nzValue="public" [nzLabel]="categories.public" />
             </nz-select>
