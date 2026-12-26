@@ -19,6 +19,7 @@ const valid = {
   number: '601',
   type: 'suite',
   rents: [{ cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23 }],
+  facilityIds: [] as string[],
 } as const;
 
 const saved = { ...valid, id: '0193f0b0-0000-7000-8000-000000000004' };
@@ -84,6 +85,16 @@ describe('RoomFormPage', () => {
     const field = (id: string) => root.querySelector('#' + id)!.closest('nz-form-item')!;
     return { component, form, create, navigate, success, save, stable, fill, field, root };
   }
+
+  it('LEASE-003 keeps facilityIds hidden and sends an empty list on create', async () => {
+    const { form, root, save, create } = await open('?property=' + hill);
+    expect(form.get('facilityIds')?.value).toStrictEqual([]);
+    expect(root.querySelector('[formControlName="facilityIds"], #facilityIds')).toBeNull();
+    expect(root.textContent).not.toContain('設備');
+    form.patchValue({ number: valid.number, type: valid.type, rents: [...valid.rents] });
+    save();
+    expect(create().request.body.facilityIds).toStrictEqual([]);
+  });
 
   it('shows all required errors on the first empty save and focuses property', async () => {
     const { save, stable, field, root } = await open();
