@@ -55,3 +55,7 @@ INSERT INTO leasing_room (property_id, number, type, floor, area_hundredths, not
 VALUES (@property_id, @number, @type, nullif(@floor::text, ''),
         nullif(@area_hundredths::bigint, 0), nullif(@note::text, ''))
 RETURNING id;
+
+-- name: CreateRoomRent :exec
+INSERT INTO leasing_room_rent (room_id, cycle, monthly_rent, billing_half_months)
+VALUES (@room_id, @cycle, @monthly_rent::bigint, @billing_half_months::bigint);

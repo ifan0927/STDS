@@ -53,8 +53,14 @@ type Room struct {
 type NewRoom struct {
 	PropertyID, Number, Type string
 	// Preserve the idempotency hash of requests made before these fields existed.
-	Floor, Note    string `json:",omitempty"`
-	AreaHundredths *int   `json:",omitempty"`
+	Floor, Note    string        `json:",omitempty"`
+	AreaHundredths *int          `json:",omitempty"`
+	Rents          []NewRoomRent `json:",omitempty"`
+}
+
+type NewRoomRent struct {
+	Cycle                          string
+	MonthlyRent, BillingHalfMonths int
 }
 
 type RoomStore interface {
@@ -97,6 +103,13 @@ func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (
 			errs = append(errs, fieldErr)
 		}
 	}
+	rents := make([]domain.RoomRent, len(in.Rents))
+	for i, rent := range in.Rents {
+		rents[i] = domain.RoomRent{
+			Cycle: domain.RentCycle(rent.Cycle), MonthlyRent: rent.MonthlyRent, BillingHalfMonths: rent.BillingHalfMonths,
+		}
+	}
+	errs = append(errs, platform.AsErrors(domain.ValidateRoomRents(rents))...)
 	if len(errs) > 0 {
 		return Room{}, errs
 	}

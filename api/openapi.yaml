@@ -971,6 +971,12 @@ components:
           minimum: 1
           maximum: 2147483647
           description: 坪數，單位 0.01 坪，沒填時不帶這個欄位
+        rents:
+          type: array
+          description: 至少填一種繳法，每種只能填一次。未提供或傳入空陣列時由後端回報繳法必填。
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/NewRoomRent"
         note:
           type: string
           maxLength: 4000
@@ -1047,6 +1053,23 @@ components:
       type: string
       enum: [annual, semiannual, quarterly, monthly]
       description: 年繳、半年繳、季繳、月繳
+    NewRoomRent:
+      type: object
+      additionalProperties: false
+      required: [cycle, monthlyRent, billingHalfMonths]
+      properties:
+        cycle:
+          $ref: "#/components/schemas/RentCycle"
+        monthlyRent:
+          type: integer
+          description: 月租金，整數元
+          minimum: 1
+          maximum: 2147483647
+        billingHalfMonths:
+          type: integer
+          description: 計費月數，單位半個月，例如 23 是 11.5 個月。年繳、半年繳、季繳、月繳上限依序為 24、12、6、2。
+          minimum: 1
+          maximum: 24
     RoomRent:
       type: object
       additionalProperties: false
