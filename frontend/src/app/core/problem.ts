@@ -36,6 +36,16 @@ export function readProblem(error: unknown): ProblemMessage {
   return { message: problem.data.title, fieldErrors };
 }
 
+// FormSubmission passes the same array to the frame. Preserve the title's
+// second role when the set below merges it with a locked or unmatched error.
+const titlesWithFieldErrors = new WeakSet<string[]>();
+
+export function formAlerts(messages: string[], shown: ReadonlySet<string>): string[] {
+  return shown.has(messages[0]) && !titlesWithFieldErrors.has(messages)
+    ? messages.slice(1)
+    : messages;
+}
+
 /**
  * Puts the field errors on the matching form controls as the `server`
  * error: every backend message for that field, in order. Angular drops it
@@ -45,11 +55,13 @@ export function readProblem(error: unknown): ProblemMessage {
  * Returns distinct candidates for alerts above the form in first-occurrence order:
  * the Problem title first, then errors for unmatched or disabled controls
  * in backend order. Disabled controls cannot show their own errors.
- * The form frames omit messages already rendered under a field and move
+ * Only a title that is not also a locked or unmatched error can be omitted
+ * when shown under a field. The frames move
  * to the first field error, or to the alert when there are no field errors.
  */
 export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): string[] {
   const messages = new Set([problem.message]);
+  let titleIsFieldError = false;
   // Collected first, so a field with several errors keeps them all, and a
   // second failed save replaces the first one's messages instead of adding.
   const messagesByControl = new Map<AbstractControl, string[]>();
@@ -64,6 +76,7 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
       messagesByControl.set(control, [...(messagesByControl.get(control) ?? []), message]);
     } else {
       messages.add(message);
+      if (message === problem.message) titleIsFieldError = true;
     }
   }
   for (const [control, messages] of messagesByControl) {
@@ -72,7 +85,9 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
     control.markAsTouched();
     control.setErrors({ ...control.errors, server: messages });
   }
-  return [...messages];
+  const alerts = [...messages];
+  if (titleIsFieldError) titlesWithFieldErrors.add(alerts);
+  return alerts;
 }
 
 /**

@@ -8,6 +8,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { formAlerts } from './problem';
+
 /** Run in each form frame, once per failed submission, after its tips have rendered. */
 export function saveFeedback(submission: Signal<{ formErrors: Signal<string[]> }>) {
   const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -34,7 +36,7 @@ export function saveFeedback(submission: Signal<{ formErrors: Signal<string[]> }
         shown.add(tip.textContent);
       }
     }
-    alerts.set(messages.filter((message) => !shown.has(message)));
+    alerts.set(formAlerts(messages, shown));
     // Wait for the final alert layout before positioning the viewport.
     afterNextRender(
       () => {

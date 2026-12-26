@@ -58,6 +58,33 @@ describe('FacilityRenameDialog', () => {
     ).toBeTruthy();
   });
 
+  it('scrolls to the dialog alert when a save fails without field errors', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      save('床組');
+      const title = '無法改名';
+      http.expectOne('/api/v1/facilities/' + item.id + '/rename').flush(
+        { type: 'about:blank', title, status: 403, code: 'platform.forbidden' },
+        {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await vi.waitFor(() => {
+        const alert = field
+          .closest('app-dialog-form')!
+          .querySelector('nz-alert + form')?.previousElementSibling;
+        expect(alert?.textContent).toContain(title);
+        expect(scroll.mock.contexts).toEqual([alert]);
+      });
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('focuses the rejected dialog input without repeating the title', async () => {
     save('床組');
     const code = 'leasing.facility_name_taken';

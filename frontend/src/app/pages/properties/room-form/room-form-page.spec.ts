@@ -166,6 +166,9 @@ describe('RoomFormPage', () => {
         const target = root.querySelector(field === 'rents' ? 'form [role=alert]' : 'nz-alert');
         expect(target?.textContent).toContain('租金有誤');
         expect(scroll.mock.contexts).toEqual([target]);
+        if (field === 'rents') {
+          expect(root.querySelector('form :is(input, select, textarea):focus')).toBeNull();
+        }
         expect(root.textContent.split('租金有誤')).toHaveLength(2);
       } finally {
         Element.prototype.scrollIntoView = original;
