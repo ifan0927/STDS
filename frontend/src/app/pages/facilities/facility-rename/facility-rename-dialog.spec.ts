@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, inject } from '@angular/core';
+import { Component, getDebugNode, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzModalModule, NzModalRef } from 'ng-zorro-antd/modal';
+import { firstValueFrom } from 'rxjs';
 
 import type { Facility } from '../../../api/generated/client/model';
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
@@ -103,6 +104,9 @@ describe('FacilityRenameDialog', () => {
         headers: { 'Content-Type': 'application/problem+json' },
       },
     );
+    // The frame defers field focus until the modal has applied its initial focus.
+    const modal = getDebugNode(field)!.injector.get(NzModalRef);
+    await firstValueFrom(modal.afterOpen);
     await vi.waitFor(() => {
       expect(field.textContent).toContain(title);
       expect(document.activeElement).toBe(field.querySelector('input'));

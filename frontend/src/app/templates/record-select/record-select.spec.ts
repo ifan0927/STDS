@@ -41,7 +41,9 @@ class Host {
 }
 
 function setup(edit = false) {
-  vi.useFakeTimers();
+  // RxJS timer uses setInterval. Keep jsdom's frame scheduler on real time:
+  // discarding its pending timeout would stall later dialogs in this worker.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   const fixture = TestBed.createComponent(Host);
   const host = fixture.componentInstance;
   if (edit) {
@@ -67,7 +69,12 @@ function setup(edit = false) {
     input,
     render,
     key,
-    open: () => key('ArrowDown', 40),
+    open: () => {
+      key('ArrowDown', 40);
+      // ng-zorro scrolls the viewport on the next timeout. jsdom lacks scrollTo.
+      const viewport = document.querySelector<HTMLElement>('cdk-virtual-scroll-viewport');
+      if (viewport) viewport.scrollTo ??= vi.fn();
+    },
     placeholder: () => root.querySelector('.ant-select-selection-placeholder')?.textContent?.trim(),
     link: () => document.querySelector<HTMLAnchorElement>('.ant-select-dropdown a'),
     label: () => root.querySelector('.ant-select-selection-item')?.textContent?.trim(),
