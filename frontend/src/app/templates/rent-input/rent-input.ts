@@ -14,7 +14,11 @@ import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { checkRents, rentRows, RentValue } from '../../core/room-rent';
 
-/** Bind a RentValue[] control. Disable it while saving or viewing a read-only room. */
+/**
+ * Seed the RentValue[] control with rentPayload(room.rents). Only user edits
+ * normalize the control value, since writeValue must not emit changes.
+ * Disable the control while saving or viewing a read-only room.
+ */
 @Component({
   selector: 'app-rent-input',
   imports: [NzFormModule, NzGridModule, NzInputModule, NzTypographyModule],
@@ -76,7 +80,7 @@ export class RentInput implements ControlValueAccessor, Validator {
     return this.firstError() < 0 ? null : { rents: true };
   }
 
-  /** Call before sending to reveal missing values and focus the first invalid input. */
+  /** Reveal missing values and focus the first error. Disabled controls pass as in Angular. */
   checkForSave(): boolean {
     if (this.disabled()) return true;
     const index = this.firstError();

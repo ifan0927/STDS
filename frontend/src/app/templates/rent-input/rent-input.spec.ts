@@ -4,7 +4,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { RoomRent } from '../../api/generated/client/model';
-import type { RentValue } from '../../core/room-rent';
+import { rentPayload, type RentValue } from '../../core/room-rent';
 import { RentInput } from './rent-input';
 
 @Component({
@@ -75,6 +75,34 @@ describe('RentInput', () => {
     expect(amounts.map(text)).toEqual(['—', '—', '—', '—']);
   });
 
+  it('seeds a pristine control with an ordered payload for an unedited save', () => {
+    const rents: RoomRent[] = [
+      { cycle: 'monthly', monthlyRent: 8800, billingHalfMonths: 2, amountDue: 8800 },
+      { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23, amountDue: 92000 },
+    ];
+    const expected = [
+      { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23 },
+      { cycle: 'monthly', monthlyRent: 8800, billingHalfMonths: 2 },
+    ];
+    const { host, save } = setup();
+    const payload = rentPayload(rents);
+    expect(payload).toEqual(expected);
+    expect(rents[0].cycle).toBe('monthly');
+    host.control.setValue(payload);
+    save();
+    expect(host.control.pristine).toBe(true);
+    expect(host.send).toHaveBeenCalledWith(expected);
+  });
+
+  it('accepts a full-width decimal point in billing months', () => {
+    const { host, edit } = setup();
+    edit(0, '8000');
+    edit(1, '１１．５');
+    expect(host.control.value).toEqual([
+      { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23 },
+    ]);
+  });
+
   it('loads existing rents by cycle and resets errors with the record', () => {
     const { host, inputs, amounts, text, edit, save, fixture, error } = setup([
       { cycle: 'monthly', monthlyRent: 8800, billingHalfMonths: 2, amountDue: 8800 },
@@ -102,7 +130,7 @@ describe('RentInput', () => {
   });
 
   it('emits only offered cycles in order and preserves typed text on blur', () => {
-    const { host, inputs, edit, blur, save, text, amounts } = setup();
+    const { host, inputs, edit, blur, save, text, amounts, error } = setup();
     edit(6, '8800');
     edit(4, '8400');
     edit(2, '８２００');
@@ -126,7 +154,9 @@ describe('RentInput', () => {
     edit(2, ' ');
     edit(3, 'bad');
     blur(3);
+    expect(error(3)).toBe('');
     save();
+    expect(error(3)).toBe('');
     expect(host.control.valid).toBe(true);
     expect(host.send).toHaveBeenCalledWith([
       { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23 },
@@ -167,10 +197,18 @@ describe('RentInput', () => {
     expect(host.send).not.toHaveBeenCalled();
   });
 
-  it.each(['0', '-1', '1.2', 'abc', '1e4', '0x10'])('rejects rent %s on blur', (value) => {
+  it.each([
+    ['0', '$0'],
+    ['-1', '-$3'],
+    ['1.2', '$3.6'],
+    ['abc', '—'],
+    ['1e4', '—'],
+    ['0x10', '—'],
+  ])('rejects rent %s on blur', (value, amount) => {
     const { host, amounts, text, edit, blur, error, save } = setup();
     edit(4, value);
-    expect(text(amounts[2])).toBe('—');
+    expect(text(amounts[2])).toBe(amount);
+    expect(amounts[2].classList.contains('ant-typography-danger')).toBe(value === '1.2');
     expect(error(4)).toBe('');
     blur(4);
     expect(error(4)).toBe('請填大於 0 的整數');
@@ -182,20 +220,20 @@ describe('RentInput', () => {
   });
 
   it.each([
-    [0, '12.5', '最多 12 個月'],
-    [1, '6.5', '最多 6 個月'],
-    [2, '3.5', '最多 3 個月'],
-    [3, '1.5', '最多 1 個月'],
-    [2, '0', '以 0.5 個月為單位'],
-    [2, '-1', '以 0.5 個月為單位'],
-    [2, '1.25', '以 0.5 個月為單位'],
-    [2, 'abc', '以 0.5 個月為單位'],
-  ] as const)('checks row %i with %s months on blur', (row, value, message) => {
+    [0, '12.5', '最多 12 個月', '$100,000'],
+    [1, '6.5', '最多 6 個月', '$52,000'],
+    [2, '3.5', '最多 3 個月', '$28,000'],
+    [3, '1.5', '最多 1 個月', '$12,000'],
+    [2, '0', '以 0.5 個月為單位', '$0'],
+    [2, '-1', '以 0.5 個月為單位', '-$8,000'],
+    [2, '1.25', '以 0.5 個月為單位', '$10,000'],
+    [2, 'abc', '以 0.5 個月為單位', '—'],
+  ] as const)('checks row %i with %s months on blur', (row, value, message, amount) => {
     const { host, inputs, amounts, text, edit, blur, error, save } = setup();
     const index = row * 2 + 1;
     edit(index - 1, '8000');
     edit(index, value);
-    expect(text(amounts[row])).toBe('—');
+    expect(text(amounts[row])).toBe(amount);
     expect(error(index)).toBe('');
     blur(index);
     expect(error(index)).toBe(message);
@@ -205,6 +243,15 @@ describe('RentInput', () => {
     edit(index, '0.5');
     expect(error(index)).toBe('');
     expect(host.control.valid).toBe(true);
+  });
+
+  it('reports fractional dollars on months when rent loses focus first', () => {
+    const { edit, blur, error } = setup();
+    edit(1, '11.5');
+    edit(0, '8001');
+    expect(error(1)).toBe('');
+    blur(0);
+    expect(error(1)).toBe('每期應繳要是整數元');
   });
 
   it('shows fractional dollars exactly in danger colour and blocks save', () => {
@@ -235,6 +282,13 @@ describe('RentInput', () => {
     edit(1, '1.5');
     expect(text(amounts[0])).toBe('$13,510,798,882,111,486.5');
     expect(host.control.invalid).toBe(true);
+  });
+
+  it('passes the save check when an incomplete control is disabled', () => {
+    const { host } = setup();
+    expect(host.control.invalid).toBe(true);
+    host.control.disable();
+    expect(host.rents().checkForSave()).toBe(true);
   });
 
   it('locks all fields while saving or read-only without hiding content', () => {

@@ -11,8 +11,19 @@ export const cycles: Record<RentCycle, string> = {
 export type RentValue = Omit<RoomRent, 'amountDue'>;
 const limits: Record<RentCycle, number> = { annual: 12, semiannual: 6, quarterly: 3, monthly: 1 };
 
+const cycleOrder = Object.keys(cycles) as RentCycle[];
+
+export function rentPayload(rents: readonly RoomRent[]): RentValue[] {
+  return cycleOrder.flatMap((cycle) => {
+    const rent = rents.find((item) => item.cycle === cycle);
+    return rent
+      ? [{ cycle, monthlyRent: rent.monthlyRent, billingHalfMonths: rent.billingHalfMonths }]
+      : [];
+  });
+}
+
 export function rentRows(rents: readonly RentValue[]) {
-  return (Object.keys(cycles) as RentCycle[]).map((cycle) => {
+  return cycleOrder.map((cycle) => {
     const rent = rents.find((item) => item.cycle === cycle);
     return {
       cycle,
@@ -22,19 +33,29 @@ export function rentRows(rents: readonly RentValue[]) {
   });
 }
 
-function parse(text: string): number {
+// Keep decimal places for an exact preview even when the input breaks a rule.
+function parse(text: string) {
   const decimal = text
     .trim()
-    .replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
-  if (!/^(?:(?:\d+|\d{1,3}(?:[,，]\d{3})+)(?:\.\d*)?|\.\d+)$/.test(decimal)) return NaN;
-  // Reject extra precision before Number can round it to a valid half month.
-  if (/\.\d\d*[1-9]/.test(decimal)) return NaN;
-  return Number(decimal.replace(/[,，]/g, ''));
+    .replace(/[０-９．，]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
+  if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(decimal)) return null;
+  const normalized = decimal.replace(/,/g, '');
+  const value = Number(normalized);
+  if (!Number.isFinite(value)) return null;
+  const fraction = normalized.split('.')[1] ?? '';
+  return {
+    value,
+    units: BigInt(normalized.replace('.', '')),
+    places: fraction.length,
+    precision: fraction.replace(/0+$/, '').length,
+  };
 }
 
-function monthsError(cycle: RentCycle, months: number): string {
-  if (!Number.isInteger(months * 2) || months <= 0) return '以 0.5 個月為單位';
-  if (months > limits[cycle]) return `最多 ${limits[cycle]} 個月`;
+function monthsError(cycle: RentCycle, months: ReturnType<typeof parse>): string {
+  if (!months || months.precision > 1 || !Number.isInteger(months.value * 2) || months.value <= 0) {
+    return '以 0.5 個月為單位';
+  }
+  if (months.value > limits[cycle]) return `最多 ${limits[cycle]} 個月`;
   return '';
 }
 
@@ -42,18 +63,24 @@ export function checkRents(rows: ReturnType<typeof rentRows>) {
   const empty = rows.every((row) => !row.rent.trim());
   return rows.map(({ cycle, rent, months }) => {
     const offered = !!rent.trim();
-    const monthlyRent = parse(rent);
+    const price = parse(rent);
     const count = parse(months);
-    const validRent = Number.isSafeInteger(monthlyRent) && monthlyRent > 0;
+    const validRent =
+      price && price.precision === 0 && Number.isSafeInteger(price.value) && price.value > 0;
     const monthIssue = offered && months.trim() ? monthsError(cycle, count) : '';
-    const halfDollars =
-      validRent && !monthIssue && months.trim() ? BigInt(monthlyRent) * BigInt(count * 2) : null;
-    const fractional = halfDollars !== null && halfDollars % 2n !== 0n;
+    const preview =
+      price && count
+        ? formatRentPreview(price.units * count.units, price.places + count.places)
+        : null;
+    const fractional = preview?.fractional ?? false;
     return {
       cycle,
       label: cycles[cycle],
-      value: halfDollars === null ? null : { cycle, monthlyRent, billingHalfMonths: count * 2 },
-      amount: halfDollars === null ? missing : formatRentPreview(halfDollars),
+      value:
+        validRent && count && !monthIssue
+          ? { cycle, monthlyRent: price.value, billingHalfMonths: count.value * 2 }
+          : null,
+      amount: preview?.amount ?? missing,
       fractional,
       fields: [
         {
@@ -72,7 +99,7 @@ export function checkRents(rows: ReturnType<typeof rentRows>) {
           span: 6,
           text: months,
           required: offered && !months.trim() ? '請填寫計費月數' : '',
-          error: fractional ? '每期應繳要是整數元' : monthIssue,
+          error: monthIssue || (validRent && fractional ? '每期應繳要是整數元' : ''),
         },
       ] as const,
     };
