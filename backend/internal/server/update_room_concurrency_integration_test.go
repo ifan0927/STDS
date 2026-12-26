@@ -85,10 +85,13 @@ func TestLEASE_016_ConcurrentRoomUpdates(t *testing.T) {
 		"rents":          []any{roomRent("quarterly", 9200, 6, 27600), roomRent("monthly", 9500, 1, 4750)},
 		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate"}, "blockedActions": []any{},
 	}
+	staffActions := want["allowedActions"].([]any)
+	want["allowedActions"] = append(staffActions, "leasing.room.delete")
 	var got map[string]any
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("second PUT = %d %s, want %v", rec.Code, rec.Body, want)
 	}
+	want["allowedActions"] = staffActions
 	if stored := roomView(t, facilityServer(t, pool, pool), asStaff, id); !reflect.DeepEqual(stored, want) {
 		t.Errorf("stored = %v, want entire second update %v", stored, want)
 	}

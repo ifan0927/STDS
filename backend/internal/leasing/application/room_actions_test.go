@@ -34,7 +34,7 @@ func TestLEASE_016_RoomUpdateActions(t *testing.T) {
 			roles []usecase.Role
 			want  []string
 		}{
-			{[]usecase.Role{usecase.RoleAdmin}, []string{"leasing.room.update", next}},
+			{[]usecase.Role{usecase.RoleAdmin}, []string{"leasing.room.update", next, "leasing.room.delete"}},
 			{[]usecase.Role{usecase.RoleLeasingStaff}, []string{"leasing.room.update", next}},
 			{[]usecase.Role{usecase.RoleScrivenerStaff}, nil},
 			{nil, nil},

@@ -54,6 +54,7 @@ func TestLEASE_016_ReplaceRoomAndAudit(t *testing.T) {
 
 	want["number"], want["type"], want["floor"], want["note"] = "102", "suite", "", ""
 	delete(want, "areaHundredths")
+	want["allowedActions"] = append(want["allowedActions"].([]any), "leasing.room.delete")
 	if got := savedRoom(t, s, id, updateRoom(asAdmin, id, "102")); !reflect.DeepEqual(got, want) {
 		t.Errorf("omitted details = %v, want %v", got, want)
 	}

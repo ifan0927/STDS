@@ -79,6 +79,9 @@ func TestLEASE_024_RoomChangesOnlyStatusAndAudit(t *testing.T) {
 				}
 				want.Status = tc.after
 				want.AllowedActions = []string{"leasing.room.update", tc.next}
+				if actor.header == asAdmin {
+					want.AllowedActions = append(want.AllowedActions, "leasing.room.delete")
+				}
 				var before int64
 				if err := tx.QueryRow(ctx, "SELECT coalesce(max(id), 0) FROM platform_audit_log").Scan(&before); err != nil {
 					t.Fatal(err)
@@ -116,6 +119,9 @@ func TestLEASE_024_UpdateAfterRoomDeactivation(t *testing.T) {
 			_, s := roomTestServer(t)
 			created := roomResponse(t, s, createRoom(actor, "new-room", pendingID, "101", "suite"), 201)
 			rentable := []string{"leasing.room.update", "leasing.room.deactivate"}
+			if actor == asAdmin {
+				rentable = append(rentable, "leasing.room.delete")
+			}
 			if created.Status != "rentable" || !slices.Equal(created.AllowedActions, rentable) {
 				t.Errorf("create = %+v, want rentable with %v", created, rentable)
 			}
@@ -128,6 +134,9 @@ func TestLEASE_024_UpdateAfterRoomDeactivation(t *testing.T) {
 			checkRoomReads(t, s, actor, first)
 			disabled := roomResponse(t, s, roomCommand(actor, id, "deactivate"), 200)
 			inactive := []string{"leasing.room.update", "leasing.room.restore"}
+			if actor == asAdmin {
+				inactive = append(inactive, "leasing.room.delete")
+			}
 			if disabled.Id != created.Id || disabled.Status != "inactive" || !slices.Equal(disabled.AllowedActions, inactive) {
 				t.Fatalf("deactivate = %+v, want inactive with %v", disabled, inactive)
 			}

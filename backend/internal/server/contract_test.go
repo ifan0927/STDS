@@ -217,6 +217,12 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// deleteRoom
+		{name: "LEASE-025 delete room admin", req: deleteRoom(asAdmin, activeID), status: 204, check: wantEmptyDelete},
+		{name: "LEASE-025 delete room leasing", req: deleteRoom(asStaff, activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-025 delete room scrivener", req: deleteRoom(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-025 delete room no role", req: deleteRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
+
 		// deactivateRoom and restoreRoom
 		{name: "LEASE-024 deactivate available room", req: roomCommand(asStaff, activeID, "deactivate"), status: 200},
 		{name: "LEASE-024 deactivate inactive room", req: roomCommand(asStaff, inactiveID, "deactivate"), status: 409, code: "leasing.room_state"},
