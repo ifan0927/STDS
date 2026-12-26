@@ -11,7 +11,10 @@ import {
 import { formAlerts } from './problem';
 
 /** Run in each form frame, once per failed submission, after its tips have rendered. */
-export function saveFeedback(submission: Signal<{ formErrors: Signal<string[]> }>) {
+export function saveFeedback(
+  submission: Signal<{ formErrors: Signal<string[]> }>,
+  dialogOpened?: Signal<boolean>,
+) {
   const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   const injector = inject(Injector);
   const alerts = signal<string[]>([]);
@@ -37,6 +40,10 @@ export function saveFeedback(submission: Signal<{ formErrors: Signal<string[]> }
       }
     }
     alerts.set(formAlerts(messages, shown));
+    // The modal schedules initial focus at the end of its opening animation.
+    // Show errors immediately, but let that focus run before revealing a field.
+    if (tips.length && dialogOpened && !dialogOpened()) return;
+
     // Wait for the final alert layout before positioning the viewport.
     afterNextRender(
       () => {

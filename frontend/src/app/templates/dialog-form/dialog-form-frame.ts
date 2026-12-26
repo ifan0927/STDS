@@ -7,9 +7,11 @@ import {
   output,
   Signal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzModalModule, NzModalRef } from 'ng-zorro-antd/modal';
+import { map } from 'rxjs';
 
 import { saveFeedback } from '../../core/save-feedback';
 import { common } from '../../core/shared-text';
@@ -48,14 +50,16 @@ export class DialogFormFrame {
   protected readonly common = common;
 
   readonly submission = input.required<DialogFormSubmission>();
-  protected readonly alerts = saveFeedback(this.submission);
+  private readonly dialog = inject(NzModalRef);
+  private readonly opened = toSignal(this.dialog.afterOpen.pipe(map(() => true)), {
+    initialValue: false,
+  });
+  protected readonly alerts = saveFeedback(this.submission, this.opened);
   /** Whether the backend allows saving; without it the dialog only shows. */
   readonly canSave = input.required<boolean>();
   readonly state = input<ViewState>({ kind: 'ready' });
   /** 儲存 was pressed; the content sends through its FormSubmission. */
   readonly save = output();
-
-  private readonly dialog = inject(NzModalRef);
 
   protected readonly ready = computed(() => this.state().kind === 'ready');
 
