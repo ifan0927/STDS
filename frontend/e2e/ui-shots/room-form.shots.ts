@@ -4,7 +4,11 @@ import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
 const hill = properties[2];
-const list = { items: [hill, properties[3]], total: 2, page: 1, pageSize: 100 };
+const items = [hill, properties[3]].map((property) => ({
+  ...property,
+  allowedActions: [...property.allowedActions, 'leasing.room.create'],
+}));
+const list = { items, total: items.length, page: 1, pageSize: 100 };
 const reader = {
   ...adminMe,
   allowedActions: [...adminMe.allowedActions, 'leasing.room.list', 'leasing.property.list'],

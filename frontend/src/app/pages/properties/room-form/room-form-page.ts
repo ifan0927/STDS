@@ -40,7 +40,13 @@ export class RoomFormPage {
           pageSize: listPropertiesQueryPageSizeMax,
           status: 'managed',
         }),
-      ).pipe(map((items) => items.filter((item) => item.status === 'managed').map(propertyOption))),
+      ).pipe(
+        map((items) =>
+          items
+            .filter((item) => item.allowedActions.includes('leasing.room.create'))
+            .map(propertyOption),
+        ),
+      ),
   });
   protected readonly state = computed<ViewState>(() =>
     this.forbidden ? { kind: 'forbidden' } : viewStateFor({ resources: [this.options] }),

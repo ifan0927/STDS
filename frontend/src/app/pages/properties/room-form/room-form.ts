@@ -96,8 +96,10 @@ export class RoomForm implements OnInit {
   }
 
   protected save() {
+    // Check rents first so earlier fields can take focus on the same save.
+    const rentsValid = this.rent().checkForSave();
     this.checks.save(() => {
-      if (!this.rent().checkForSave()) return;
+      if (!rentsValid) return;
       const { propertyId, number, type, rents } = this.form.getRawValue();
       if (propertyId === null || type === null) return;
       this.submission.send(

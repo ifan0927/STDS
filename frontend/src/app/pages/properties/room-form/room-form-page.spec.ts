@@ -13,6 +13,7 @@ import { RoomFormPage } from './room-form-page';
 const hill = '0193f0a0-0000-7000-8000-000000000001';
 const park = '0193f0a0-0000-7000-8000-000000000002';
 const ended = '0193f0a0-0000-7000-8000-000000000003';
+const allowedActions = ['leasing.room.create'];
 const valid = {
   propertyId: hill,
   number: '601',
@@ -48,22 +49,28 @@ describe('RoomFormPage', () => {
     const http = TestBed.inject(HttpTestingController);
     const load = (page: number) =>
       http.expectOne(
-        (req) => req.url === '/api/v1/properties' && req.params.get('page') === String(page),
+        (req) =>
+          req.url === '/api/v1/properties' &&
+          req.params.get('status') === 'managed' &&
+          req.params.get('page') === String(page),
       );
     load(1).flush({
       items: [
-        { id: hill, displayName: '山景大樓', status: 'managed' },
-        { id: ended, displayName: '舊大樓', status: 'ended' },
+        { id: hill, displayName: '山景大樓', status: 'managed', allowedActions },
+        { id: ended, displayName: '舊大樓', status: 'ended', allowedActions: [] },
       ],
       page: 1,
       pageSize: 2,
-      total: 3,
+      total: 4,
     });
     load(2).flush({
-      items: [{ id: park, displayName: '大安花園', status: 'managed' }],
+      items: [
+        { id: park, displayName: '大安花園', status: 'managed', allowedActions },
+        { id: 'restricted', displayName: '河岸', status: 'managed', allowedActions: [] },
+      ],
       page: 2,
       pageSize: 2,
-      total: 3,
+      total: 4,
     });
     await stable();
     const component = harness.routeDebugElement!.query(By.directive(RoomForm))
@@ -77,6 +84,18 @@ describe('RoomFormPage', () => {
     const field = (id: string) => root.querySelector('#' + id)!.closest('nz-form-item')!;
     return { component, form, create, navigate, success, save, stable, fill, field, root };
   }
+
+  it('shows all required errors on the first empty save and focuses property', async () => {
+    const { save, stable, field, root } = await open();
+    save();
+    await stable();
+    expect(field('propertyId').textContent).toContain('請選擇物業');
+    expect(field('number').textContent).toContain('請填寫房號');
+    expect(field('type').textContent).toContain('請選擇房型');
+    expect(root.querySelector('app-rent-input')?.textContent).toContain('至少填一種繳法');
+    expect(document.activeElement?.id).toBe('propertyId');
+    TestBed.inject(HttpTestingController).expectNone(collection);
+  });
 
   it('starts with a null property and focuses it before number', async () => {
     const { form, save, stable, field } = await open();
