@@ -93,7 +93,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 - One panel (or one `app-list`) per item. The panel inside a grid item keeps `width="full"`.
 - The page imports `Grid`, `GridItem`, `Panel` (and `PanelActions` when used).
 - The grid collapses to one column by its own width (a container query at 880px), not the window's, so it behaves the same with the menu folded or unfolded. Do not add breakpoints in pages.
-- No page uses the grid yet, so no screenshot shows it. The first page that does adds shots at 1280 and at about 1000 wide, to show both arrangements.
+- A page that uses the grid has shots at 1280 and at about 1000 wide, to show both arrangements. Example: `frontend/e2e/ui-shots/property-workbench.shots.ts`.
 
 ## List
 

@@ -118,7 +118,7 @@ A column squeezed until Chinese text stands one character per line means the col
 ## Selectable list (`templates/selectable-list/`)
 
 - Search and projected filters each fill the list width without `appFilterWidth`. At a 1280px window width the 6-column panel has 190px inside its padding and borders.
-- The template fixes each row at 36px, pending owner confirmation during the walkthrough. Pages cannot set the height. Keep text on one line with an ellipsis and show the full text on hover.
+- The template fixes each row at 36px. Pages cannot set the height. Keep text on one line with an ellipsis and show the full text on hover.
 - Keep the optional `nz-tag` at the right without shrinking it. Use a short status word and one of the five status colours in `color.md`.
 - Only the rows scroll. Keep search and filters above them. At 1280×720, 50 rows must fit without page scrolling in the first titled panel of the grid.
 - Pin each group heading to the top of the list on `--stds-surface`. Use `--stds-selected` (primary-100) for the selected row. On opening, reveal that row below the heading without moving the page.
