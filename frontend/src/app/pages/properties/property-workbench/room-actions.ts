@@ -1,0 +1,91 @@
+import { computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { finalize, tap, type Observable } from 'rxjs';
+import { LeasingService } from '../../../api/generated/client';
+import type { RoomListItem } from '../../../api/generated/client/model';
+import { common } from '../../../core/shared-text';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import type { roomDetails } from './room-details';
+import { roomTitle } from './workbench-items';
+
+const changes = [
+  {
+    action: 'leasing.room.deactivate',
+    verb: common.deactivate,
+    consequence: '停用後不能再建立新租約，資料會保留，之後可以恢復。',
+  },
+  {
+    action: 'leasing.room.restore',
+    verb: common.restore,
+    consequence: '恢復後可以再出租。',
+  },
+] as const;
+
+// Update a loaded list in place. Restart an outstanding query so its older
+// response cannot undo a status change made while searching.
+export function roomListResource<T>(
+  query: () => T | undefined,
+  load: (params: T) => Observable<RoomListItem[]>,
+) {
+  const revision = signal(0);
+  const list = rxResource({
+    params: () => {
+      const criteria = query();
+      return criteria === undefined ? undefined : { criteria, revision: revision() };
+    },
+    stream: ({ params }) => load(params.criteria),
+  });
+  function accept(updated: RoomListItem) {
+    if (list.isLoading()) revision.update((value) => value + 1);
+    else if (list.hasValue()) {
+      list.set(list.value().map((item) => (item.id === updated.id ? updated : item)));
+    }
+  }
+  return { list, accept };
+}
+
+export function roomAction(
+  details: ReturnType<typeof roomDetails>,
+  lists: ReturnType<typeof roomListResource>[],
+) {
+  const busy = signal(false);
+  const dialog = inject(ConfirmDialog);
+  const api = inject(LeasingService);
+  return computed(() => {
+    const room = details.room();
+    if (!room) return null;
+    const change = changes.find(({ action }) => room.allowedActions.includes(action));
+    if (!change) return null;
+    const { verb, consequence, action } = change;
+    const name = roomTitle(room);
+    return {
+      verb,
+      busy,
+      confirm: () => {
+        if (busy()) return;
+        dialog.open({
+          question: `確定要${verb} ${name} 嗎？`,
+          consequence,
+          verb,
+          destructive: false,
+          request: () => {
+            busy.set(true);
+            const request =
+              action === 'leasing.room.deactivate'
+                ? api.deactivateRoom(room.id)
+                : api.restoreRoom(room.id);
+            return request.pipe(
+              tap((updated) => {
+                details.accept(updated);
+                for (const list of lists) list.accept(updated);
+              }),
+              finalize(() => busy.set(false)),
+            );
+          },
+          success: `已${verb} ${name}`,
+          done: () => undefined,
+        });
+      },
+    };
+  });
+}

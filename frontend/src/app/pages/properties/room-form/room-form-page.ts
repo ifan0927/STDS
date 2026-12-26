@@ -109,6 +109,10 @@ export class RoomFormPage {
       : null;
   });
 
+  protected deleted() {
+    void this.router.navigate(['/workbench'], { queryParams: { property: this.property() } });
+  }
+
   protected saved(room: Room) {
     this.message.success(savedMessage);
     void this.router.navigate(['/workbench'], {

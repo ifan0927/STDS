@@ -50,5 +50,8 @@ export function roomDetails(id: () => string | undefined) {
     const error = detail.error();
     return error === undefined ? { kind: 'loading' } : errorState(error);
   });
-  return { room, state, cycles, money: formatMoney, months, facilityText, noteLines };
+  function accept(updated: Room) {
+    if (updated.id === id()) detail.set(updated);
+  }
+  return { room, accept, state, cycles, money: formatMoney, months, facilityText, noteLines };
 }
