@@ -134,8 +134,8 @@ function messageFor(
 
 /**
  * Create in a field initializer with the generated request schema and labels in
- * screen order. Bind blur(name) to each field host's focusout event, display
- * control.getError('contract') in nzErrorTip and call save(() => ...)
+ * screen order. Bind blur(name) to each field host's focusout event, use
+ * <app-field-errors [control]="control" /> in nzErrorTip and call save(() => ...)
  * around the normal FormSubmission.send path. Keep the button bound to
  * submission.saving(). Values are in request format (e.g. ISO dates).
  * When switching records on the same page, call checks.reset() first, then
