@@ -18,27 +18,21 @@
       [emptyText]="query().q || query().category ? '沒有符合條件的客戶' : '尚無客戶'"
       (pageChange)="show({ page: $event })"
     >
-      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
-        <input
-          #search
-          nz-input
-          appFilterWidth="md"
-          type="search"
-          aria-label="搜尋名稱或電話"
-          placeholder="名稱或電話"
-          [value]="query().q"
-          [attr.maxlength]="searchMaxLength"
-          (keyup.enter)="show({ q: search.value.trim() })"
-        />
+      <app-list-search
+        listFilters
+        placeholder="名稱或電話"
+        [value]="query().q"
+        [searchMaxLength]="searchMaxLength"
+        (searched)="show({ q: $event })"
+        (cleared)="clear()"
+      >
         <nz-segmented
           aria-label="類別"
           [nzOptions]="categoryOptions"
           [ngModel]="query().category ?? ''"
           (ngModelChange)="show({ category: $event || null })"
         />
-        <button nz-button type="button" (click)="applySearch(search)">{{ common.search }}</button>
-        <button nz-button type="button" (click)="clear(search)">{{ common.clear }}</button>
-      </div>
+      </app-list-search>
       <ng-container *appListTable>
         <thead>
           <tr appListColumns>

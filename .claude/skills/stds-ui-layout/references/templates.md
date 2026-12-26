@@ -11,7 +11,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
-| `templates/list/` | `app-list`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
+| `templates/list/` | `app-list`, `app-list-search`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
 | `templates/selectable-list/` | `app-selectable-list` | pick one record in a left-hand panel |
 | `templates/panel-table/` | `app-panel-table`, `*appListTable` | all detail rows of one record inside a panel |
 | `templates/view-state/` | `app-view-state` | loading, not found, forbidden, error |
@@ -108,10 +108,9 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
   emptyText="沒有符合條件的租約"
   (pageChange)="goToPage($event)"
 >
-  <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
-    <nz-input-search appFilterWidth="lg" [nzEnterButton]="common.search" (nzSearch)="search($event.value)">
-      <input nz-input type="search" aria-label="搜尋承租人或門牌" placeholder="承租人或門牌" [value]="query().q" />
-    </nz-input-search>
+  <app-list-search listFilters placeholder="承租人或門牌"
+    [value]="query().q" [searchMaxLength]="searchMaxLength"
+    (searched)="search($event)" (cleared)="clear()">
     <nz-select
       appFilterWidth="sm"
       nzAllowClear
@@ -121,7 +120,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
       [ngModel]="query().status"
       (ngModelChange)="filterByStatus($event)"
     />
-  </div>
+  </app-list-search>
 
   <ng-container *appListTable>
     <thead>
@@ -166,11 +165,11 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 (The lease fields are an illustration; `pages/users/user-list/` is the real, working example.)
 
 - `app-list` brings its own panel: do not wrap it in `app-panel`.
-- The filters element keeps the `listFilters` attribute and the four `nz-flex` settings shown. `appFilterWidth` goes on the control itself.
+- Use `ListSearch` from `templates/list/list-search.ts` for lists with search. Project the filters inside it. Enter and `搜尋` emit trimmed text through `searched`. The `清除` button empties the field and emits `cleared` so the page can reset its query and URL. `appFilterWidth` goes on the control itself.
 - Import `ListColumns` and `ListColumn` from `templates/list/list-columns.ts`. Choose a data type first so the template supplies the width. Free text takes spare width, otherwise the last visible column does. Give the `name` type an ellipsis and the full value in `title`.
 - Both list and panel tables provide drag handles through `appColumn`. Pages must not implement dragging or save widths. Resizing takes space from the flexible column to the right, otherwise from the next column. The minimum is 72px, or the default width for actions. Changes last until the user leaves, reloads the page, changes the window width or gains or loses columns. For other changes in available width, the column that takes the remaining space absorbs the difference. Reset to defaults if that would take it below its minimum.
 - Override only when no default fits. Give a specific reason as static text on the same header, for example `<th appColumn="code" [appColumnWidth]="200" appColumnReason="Includes a site prefix">`. If no type describes the data, use `<th appColumn [appColumnWidth]="200" appColumnReason="Two references per cell">`. The spare width rule still applies. When a third page needs the same override, add a shared type instead.
-- The page imports `FilterWidth`, `RowActions`, `List`, `ListTable` and the ng-zorro modules it uses (`NzTagModule`, `NzSelectModule`…).
+- The page imports `ListSearch`, `FilterWidth`, `RowActions`, `List`, `ListTable` and the ng-zorro modules it uses (`NzTagModule`, `NzSelectModule`…).
 - Format functions are exposed as fields: `protected readonly formatMoney = formatMoney;`.
 - Status colours sit next to the labels, typed by the status:
 

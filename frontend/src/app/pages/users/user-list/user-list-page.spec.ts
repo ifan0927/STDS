@@ -205,6 +205,17 @@ describe('UserListPage', () => {
     expect(TestBed.inject(Router).url).toBe('/users?q=bob');
   });
 
+  it('clears search, status, pagination and sort and returns to /users', async () => {
+    await open('/users?page=2&pageSize=50&sort=-createdAt&q=amy&status=active');
+    await answerList([], 80);
+    expect(searchBox().value).toBe('amy');
+    searchBox().value = 'bob';
+    clickText(page(), 'button', '清除');
+    expect(await answerList()).toEqual({ page: '1', pageSize: '20', sort: 'email' });
+    expect(TestBed.inject(Router).url).toBe('/users');
+    expect(searchBox().value).toBe('');
+  });
+
   it('puts the status filter in the URL', async () => {
     await open('/users');
     await answerList();

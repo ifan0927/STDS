@@ -245,7 +245,7 @@ describe('FacilityListPage', () => {
     input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     expect(await answer([room])).toEqual({ ...filters, q: '冷氣' });
 
-    root.querySelector<HTMLButtonElement>('[listFilters] > button:last-child')!.click();
+    root.querySelector<HTMLButtonElement>('[listFilters] button:last-child')!.click();
     expect(await answer([room, shared])).toEqual(defaults);
     expect(input.value).toBe('');
     expect(TestBed.inject(Router).url).toBe('/facilities');

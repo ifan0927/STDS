@@ -3,9 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
-import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
-import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NzTableModule, NzTableSortOrder } from 'ng-zorro-antd/table';
 
@@ -22,9 +20,9 @@ import {
   wholeNumber,
 } from '../../../core/list-query';
 import { CurrentUser } from '../../../core/current-user';
-import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
+import { ListSearch } from '../../../templates/list/list-search';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
@@ -54,14 +52,12 @@ const defaults: PartyQuery = {
     NzIconModule,
     RowActions,
     NzButtonModule,
-    NzFlexModule,
-    NzInputModule,
     NzSegmentedModule,
     NzTableModule,
-    FilterWidth,
     List,
     ListColumn,
     ListColumns,
+    ListSearch,
     ListTable,
     PageBody,
     PageFrame,
@@ -156,12 +152,7 @@ export class PartyListPage {
     void this.router.navigate([], { queryParams: toUrlParams(query, defaults), replaceUrl });
   }
 
-  protected applySearch(search: HTMLInputElement): void {
-    this.show({ q: search.value.trim() });
-  }
-
-  protected clear(search: HTMLInputElement): void {
-    search.value = '';
+  protected clear(): void {
     this.show(defaults);
   }
 }
