@@ -67,6 +67,12 @@ func TestLEASE_013_PropertyChangesOnlyStatusAndAudit(t *testing.T) {
 				want := propertyResponse(t, s, viewProperty(actor.header, pendingID), 200)
 				want.Status = tc.after
 				want.AllowedActions = []string{"leasing.property.update", tc.next}
+				if tc.after == "managed" {
+					want.AllowedActions = append(want.AllowedActions, "leasing.room.create")
+					want.BlockedActions = []apigen.BlockedAction{}
+				} else {
+					want.BlockedActions = []apigen.BlockedAction{{Action: "leasing.room.create", Reason: propertyEnded.Message}}
+				}
 				if actor.header == asAdmin {
 					want.AllowedActions = append(want.AllowedActions, "leasing.property.delete")
 				}
@@ -105,7 +111,7 @@ func TestLEASE_013_UpdateAfterEnd(t *testing.T) {
 			tx, s := propertyTestServer(t)
 			addPropertyPhone(t, tx, adminID)
 			created := propertyResponse(t, s, createProperty(actor, "manage", "河岸", "一號", adminID), 201)
-			managed := []string{"leasing.property.update", "leasing.property.end"}
+			managed := []string{"leasing.property.update", "leasing.property.end", "leasing.room.create"}
 			if actor == asAdmin {
 				managed = append(managed, "leasing.property.delete")
 			}

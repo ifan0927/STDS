@@ -1,6 +1,7 @@
 -- name: ListProperties :many
 SELECT p.id, coalesce(p.short_name, p.name)::text AS display_name, p.address,
-       p.landlord_id, landlord.name AS landlord_name, p.status
+       p.landlord_id, landlord.name AS landlord_name, p.status,
+       EXISTS (SELECT 1 FROM leasing_room WHERE property_id = p.id) AS has_rooms
 FROM leasing_property p
 JOIN leasing_party landlord ON landlord.id = p.landlord_id
 WHERE (@status::text = '' OR p.status = @status)
@@ -16,8 +17,13 @@ WHERE (@status::text = '' OR p.status = @status);
 -- name: LockProperty :one
 SELECT id FROM leasing_property WHERE id = @id FOR UPDATE;
 
+-- name: PropertyStatusByID :one
+-- Room creation checks management status before reading any rooms.
+SELECT status FROM leasing_property WHERE id = @id;
+
 -- name: PropertyByID :one
 SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
+       EXISTS (SELECT 1 FROM leasing_room WHERE property_id = p.id) AS has_rooms,
        coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'category', f.category, 'status', f.status)

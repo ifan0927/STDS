@@ -85,15 +85,15 @@ func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (
 		return Room{}, err
 	}
 	in.Number = number
-	// Serialize creation with other creates and management changes.
-	property, err := r.properties.LockPropertyByID(ctx, in.PropertyID)
+	// Serialize creation with other creates, management changes and deletion.
+	status, err := r.properties.LockPropertyStatusByID(ctx, in.PropertyID)
 	if err != nil {
 		if errs := platform.AsErrors(err); len(errs) == 1 && errs[0].Code == domain.ErrPropertyNotFound {
 			return Room{}, platform.AtField(domain.ErrRoomPropertyUnknown, "propertyId")
 		}
 		return Room{}, err
 	}
-	if property.Status == domain.Ended {
+	if status == domain.Ended {
 		return Room{}, platform.AtField(domain.ErrRoomPropertyEnded, "propertyId")
 	}
 	id, err := r.store.InsertRoom(ctx, in)

@@ -67,7 +67,8 @@ func (q *Queries) DeleteProperty(ctx context.Context, id string) (int64, error) 
 
 const listProperties = `-- name: ListProperties :many
 SELECT p.id, coalesce(p.short_name, p.name)::text AS display_name, p.address,
-       p.landlord_id, landlord.name AS landlord_name, p.status
+       p.landlord_id, landlord.name AS landlord_name, p.status,
+       EXISTS (SELECT 1 FROM leasing_room WHERE property_id = p.id) AS has_rooms
 FROM leasing_property p
 JOIN leasing_party landlord ON landlord.id = p.landlord_id
 WHERE ($1::text = '' OR p.status = $1)
@@ -91,6 +92,7 @@ type ListPropertiesRow struct {
 	LandlordID   string
 	LandlordName string
 	Status       string
+	HasRooms     bool
 }
 
 func (q *Queries) ListProperties(ctx context.Context, arg ListPropertiesParams) ([]ListPropertiesRow, error) {
@@ -114,6 +116,7 @@ func (q *Queries) ListProperties(ctx context.Context, arg ListPropertiesParams) 
 			&i.LandlordID,
 			&i.LandlordName,
 			&i.Status,
+			&i.HasRooms,
 		); err != nil {
 			return nil, err
 		}
@@ -174,6 +177,7 @@ func (q *Queries) LockPropertyNames(ctx context.Context) error {
 
 const propertyByID = `-- name: PropertyByID :one
 SELECT p.id, p.name, coalesce(p.short_name, '')::text AS short_name, p.address, p.status,
+       EXISTS (SELECT 1 FROM leasing_room WHERE property_id = p.id) AS has_rooms,
        coalesce(p.facility_notes, '')::text AS facility_note, coalesce(p.notes, '')::text AS note,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'category', f.category, 'status', f.status)
@@ -201,6 +205,7 @@ type PropertyByIDRow struct {
 	ShortName        string
 	Address          string
 	Status           string
+	HasRooms         bool
 	FacilityNote     string
 	Note             string
 	Facilities       []byte
@@ -223,6 +228,7 @@ func (q *Queries) PropertyByID(ctx context.Context, id string) (PropertyByIDRow,
 		&i.ShortName,
 		&i.Address,
 		&i.Status,
+		&i.HasRooms,
 		&i.FacilityNote,
 		&i.Note,
 		&i.Facilities,
@@ -305,6 +311,18 @@ func (q *Queries) PropertyNameConflicts(ctx context.Context, arg PropertyNameCon
 	var i PropertyNameConflictsRow
 	err := row.Scan(&i.NameTaken, &i.ShortNameTaken)
 	return i, err
+}
+
+const propertyStatusByID = `-- name: PropertyStatusByID :one
+SELECT status FROM leasing_property WHERE id = $1
+`
+
+// Room creation checks management status before reading any rooms.
+func (q *Queries) PropertyStatusByID(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, propertyStatusByID, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const replacePropertyFacilities = `-- name: ReplacePropertyFacilities :exec

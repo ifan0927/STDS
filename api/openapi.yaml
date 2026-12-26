@@ -215,6 +215,7 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /properties/{id}:
+    description: 物業還有房間時，管理員可在 blockedActions 查看刪除受阻的原因。執行刪除會回傳 409（leasing.property_in_use），已停用的房間也算。
     parameters:
       - $ref: "#/components/parameters/PropertyId"
     get:
@@ -261,6 +262,8 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"

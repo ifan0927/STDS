@@ -18,7 +18,9 @@ type PropertyListItem struct {
 	ID, DisplayName, Address string
 	LandlordID, LandlordName string
 	Status                   domain.PropertyStatus
+	HasRooms                 bool
 	AllowedActions           []string
+	BlockedActions           []BlockedAction
 }
 
 type PropertyPage struct {
@@ -46,12 +48,15 @@ type Property struct {
 	Contact                        *Party
 	Facilities                     []Facility
 	Status                         domain.PropertyStatus
+	HasRooms                       bool
 	AllowedActions                 []string
+	BlockedActions                 []BlockedAction
 }
 
 type PropertyStore interface {
 	PropertyByID(context.Context, string) (Property, error)
 	LockPropertyByID(context.Context, string) (Property, error)
+	LockPropertyStatusByID(context.Context, string) (domain.PropertyStatus, error)
 	LockPropertyFacilities(context.Context, []string) ([]Facility, error)
 	UpdateProperty(context.Context, Property) error
 	DeleteProperty(context.Context, string) error
@@ -70,8 +75,9 @@ var propertyStatusActions = map[domain.PropertyStatus]usecase.Action{
 	domain.Managed: usecase.ActionPropertyRestore,
 }
 
-func propertyActions(actor usecase.Actor, status domain.PropertyStatus) []string {
+func propertyActions(actor usecase.Actor, status domain.PropertyStatus, hasRooms bool) ([]string, []BlockedAction) {
 	actions := []string{}
+	blocked := []BlockedAction{}
 	if usecase.Allowed(actor, usecase.ActionPropertyUpdate) {
 		actions = append(actions, string(usecase.ActionPropertyUpdate))
 	}
@@ -81,15 +87,28 @@ func propertyActions(actor usecase.Actor, status domain.PropertyStatus) []string
 			actions = append(actions, string(action))
 		}
 	}
-	if usecase.Allowed(actor, usecase.ActionPropertyDelete) {
-		actions = append(actions, string(usecase.ActionPropertyDelete))
+	if usecase.Allowed(actor, usecase.ActionRoomCreate) {
+		action := string(usecase.ActionRoomCreate)
+		if status == domain.Ended {
+			blocked = append(blocked, BlockedAction{Action: action, Reason: domain.ErrRoomPropertyEnded.Message()})
+		} else {
+			actions = append(actions, action)
+		}
 	}
-	return actions
+	if usecase.Allowed(actor, usecase.ActionPropertyDelete) {
+		action := string(usecase.ActionPropertyDelete)
+		if hasRooms {
+			blocked = append(blocked, BlockedAction{Action: action, Reason: domain.ErrPropertyInUse.Message()})
+		} else {
+			actions = append(actions, action)
+		}
+	}
+	return actions, blocked
 }
 
 func describeProperty(actor usecase.Actor, item Property) Property {
 	item.DisplayName = cmp.Or(item.ShortName, item.Name)
-	item.AllowedActions = propertyActions(actor, item.Status)
+	item.AllowedActions, item.BlockedActions = propertyActions(actor, item.Status, item.HasRooms)
 	return item
 }
 
@@ -99,7 +118,8 @@ func (p propertyCases) listProperties(ctx context.Context, c usecase.Call, f Pro
 		return PropertyPage{}, err
 	}
 	for i := range page.Items {
-		page.Items[i].AllowedActions = propertyActions(c.Actor, page.Items[i].Status)
+		item := &page.Items[i]
+		item.AllowedActions, item.BlockedActions = propertyActions(c.Actor, item.Status, item.HasRooms)
 	}
 	return page, nil
 }
@@ -134,7 +154,7 @@ func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in Pr
 	if err != nil {
 		return Property{}, err
 	}
-	item.ID, item.Status = current.ID, current.Status
+	item.ID, item.Status, item.HasRooms = current.ID, current.Status, current.HasRooms
 	if err := p.store.UpdateProperty(ctx, item); err != nil {
 		return Property{}, err
 	}
@@ -142,6 +162,13 @@ func (p propertyCases) updateProperty(ctx context.Context, c usecase.Call, in Pr
 }
 
 func (p propertyCases) deleteProperty(ctx context.Context, _ usecase.Call, id string) (struct{}, error) {
+	item, err := p.store.LockPropertyByID(ctx, id)
+	if err != nil {
+		return struct{}{}, err
+	}
+	if item.HasRooms {
+		return struct{}{}, platform.New(domain.ErrPropertyInUse)
+	}
 	return struct{}{}, p.store.DeleteProperty(ctx, id)
 }
 
