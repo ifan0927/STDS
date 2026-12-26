@@ -15,12 +15,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import { LeasingService } from '../../../api/generated/client';
-import type {
-  PropertyListItem,
-  RoomListItem,
-  RoomStatus,
-  RoomType,
-} from '../../../api/generated/client/model';
+import type { RoomListItem } from '../../../api/generated/client/model';
 import {
   listPropertiesQueryPageSizeMax,
   listRoomsQueryPageSizeMax,
@@ -39,19 +34,10 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
 import { SelectableItem, SelectableList } from '../../../templates/selectable-list/selectable-list';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
+import { roomStatuses, roomTypes } from '../room-labels';
+import { propertyOption, roomItem, roomTitle } from './workbench-items';
 import { roomDetailImports, roomDetails } from './room-details';
 
-const roomTypes: Record<RoomType, string> = {
-  suite: '套房',
-  shared: '雅房',
-  apartment: '公寓',
-  house: '透天',
-  parking: '車位',
-};
-const roomStatuses: Record<RoomStatus, { label: string; color: 'success' | 'default' }> = {
-  rentable: { label: '可出租', color: 'success' },
-  inactive: { label: '已停用', color: 'default' },
-};
 const loadingProperties = '正在讀取物業';
 const loadingRooms = '正在讀取房間';
 const allProperties = { value: '', label: '全部物業' };
@@ -61,29 +47,10 @@ const noMatch = '沒有符合條件的房間';
 const noRoom: ViewState = { kind: 'empty', title: '請從左側選擇房間' };
 const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' };
 
-function propertyOption({ id, displayName, status }: PropertyListItem) {
-  return { value: id, label: status === 'ended' ? `${displayName}（已結束代管）` : displayName };
-}
-
-function roomItem(room: RoomListItem, grouped: boolean): SelectableItem {
-  const { id, number, status, propertyId, propertyDisplayName } = room;
-  return {
-    ...{ id, text: number },
-    ...(grouped ? { group: { id: propertyId, name: propertyDisplayName } } : {}),
-    ...(status === 'inactive'
-      ? { status: { text: roomStatuses.inactive.label, color: 'default' as const } }
-      : {}),
-  };
-}
-
 // UUIDs ignore case (the contract accepts both); only the list's own ID is used.
 function listedId(value: UrlValue, ids: string[]): string | null {
   const text = typeof value === 'string' ? value.toLowerCase() : undefined;
   return ids.find((id) => id.toLowerCase() === text) ?? null;
-}
-
-function roomTitle({ propertyDisplayName, number }: RoomListItem) {
-  return `${propertyDisplayName} ${number}`;
 }
 
 interface LeftState {

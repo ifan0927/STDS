@@ -3,17 +3,12 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { LeasingService } from '../../../api/generated/client';
-import type { PropertyFacility, RentCycle, Room } from '../../../api/generated/client/model';
+import type { PropertyFacility, Room } from '../../../api/generated/client/model';
 import { formatMoney, missing } from '../../../core/format';
 import { errorState, ViewState } from '../../../core/view-state';
+import { cycles } from '../../../core/room-rent';
+import { inactiveFacility } from '../room-labels';
 
-const cycles: Record<RentCycle, string> = {
-  annual: '年繳',
-  semiannual: '半年繳',
-  quarterly: '季繳',
-  monthly: '月繳',
-};
-const inactiveFacility = '（已停用）';
 const separator = '、';
 
 /** What the page imports to show the room's rents. */

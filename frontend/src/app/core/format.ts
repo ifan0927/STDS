@@ -74,6 +74,19 @@ export function formatMoney(amount: number | null | undefined): string {
   return `${sign}$${wholeDollars.format(Math.abs(amount))}`;
 }
 
+// The product is an integer scaled by the combined decimal places of both inputs.
+export function formatRentPreview(product: bigint, places: number) {
+  const sign = product < 0n ? '-' : '';
+  const digits = (product < 0n ? -product : product).toString().padStart(places + 1, '0');
+  const point = digits.length - places;
+  const whole = wholeDollars.format(BigInt(digits.slice(0, point)));
+  const fraction = digits.slice(point).replace(/0+$/, '');
+  return {
+    amount: `${sign}$${whole}${fraction ? '.' + fraction : ''}`,
+    fractional: !!fraction,
+  };
+}
+
 /**
  * An area from the API (an integer in 0.01 坪, e.g. `825`) as `8.25 坪`,
  * without trailing zeros (`750` is `7.5 坪`, `1200` is `12 坪`). A number
