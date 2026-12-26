@@ -123,6 +123,24 @@ describe('the route guards', () => {
     });
   });
 
+  describe('room creation', () => {
+    const guard = requireAction('leasing.room.create');
+
+    it('allows creation when /me grants leasing.room.create', async () => {
+      const decision = await runGuard(guard, (me) =>
+        me.flush({ ...person, roles: ['leasing_staff'], allowedActions: ['leasing.room.create'] }),
+      );
+      expect(decision).toBe(true);
+    });
+
+    it('denies creation even for an admin when /me grants only room reads', async () => {
+      const decision = await runGuard(guard, (me) =>
+        me.flush({ ...person, allowedActions: ['leasing.room.list', 'leasing.room.view'] }),
+      );
+      expect(String(decision)).toBe('/');
+    });
+  });
+
   describe('requireLogin', () => {
     it('sends a person who is not logged in to /login', async () => {
       const decision = await runGuard(requireLogin, notLoggedIn);

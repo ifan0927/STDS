@@ -50,13 +50,19 @@ type Room struct {
 	AllowedActions                      []string
 }
 
+type NewRoom struct {
+	PropertyID, Number, Type string
+}
+
 type RoomStore interface {
+	InsertRoom(context.Context, NewRoom) (string, error)
 	ListRooms(context.Context, RoomFilter) (RoomPage, error)
 	RoomByID(context.Context, string) (Room, error)
 }
 
 type roomCases struct {
-	store RoomStore
+	store      RoomStore
+	properties PropertyStore
 }
 
 func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) (RoomPage, error) {
@@ -73,7 +79,35 @@ func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) 
 	return page, nil
 }
 
+func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (Room, error) {
+	number, err := domain.ValidateNewRoom(in.Number, domain.RoomType(in.Type))
+	if err != nil {
+		return Room{}, err
+	}
+	in.Number = number
+	// Serialize creation with other creates and management changes.
+	property, err := r.properties.LockPropertyByID(ctx, in.PropertyID)
+	if err != nil {
+		if errs := platform.AsErrors(err); len(errs) == 1 && errs[0].Code == domain.ErrPropertyNotFound {
+			return Room{}, platform.AtField(domain.ErrRoomPropertyUnknown, "propertyId")
+		}
+		return Room{}, err
+	}
+	if property.Status == domain.Ended {
+		return Room{}, platform.AtField(domain.ErrRoomPropertyEnded, "propertyId")
+	}
+	id, err := r.store.InsertRoom(ctx, in)
+	if err != nil {
+		return Room{}, err
+	}
+	return r.loadRoom(ctx, id)
+}
+
 func (r roomCases) viewRoom(ctx context.Context, _ usecase.Call, id string) (Room, error) {
+	return r.loadRoom(ctx, id)
+}
+
+func (r roomCases) loadRoom(ctx context.Context, id string) (Room, error) {
 	room, err := r.store.RoomByID(ctx, id)
 	if err != nil {
 		return Room{}, err

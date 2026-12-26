@@ -189,6 +189,21 @@ func contractCases() []contractCase {
 		{name: "rooms long query", req: contractRequest{method: "GET", path: "/rooms?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "rooms NUL", req: contractRequest{method: "GET", path: "/rooms?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
+		// createRoom
+		{name: "LEASE-017 create room leasing", req: createRoom(asStaff, "k", pendingID, "101", "suite"), status: 201, sendTwice: true},
+		{name: "LEASE-017 create room admin", req: createRoom(asAdmin, "k", pendingID, "101", "suite"), status: 201},
+		{name: "LEASE-017 create room scrivener", req: createRoom(activeID+":scrivener_staff", "k", pendingID, "101", "suite"), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-017 create room no role", req: createRoom(pendingID+":", "k", pendingID, "101", "suite"), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-017 room missing key", req: createRoom(asStaff, "", pendingID, "101", "suite"), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-017 room invalid key", req: createRoom(asStaff, "a b", pendingID, "101", "suite"), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-014 room missing property", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"number":"101","type":"suite"}`}, status: 422, code: "platform.invalid_request", field: "propertyId"},
+		{name: "LEASE-017 room missing number", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"propertyId":"` + pendingID + `","type":"suite"}`}, status: 422, code: "platform.invalid_request", field: "number"},
+		{name: "LEASE-018 room missing type", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"propertyId":"` + pendingID + `","number":"101"}`}, status: 422, code: "platform.invalid_request", field: "type"},
+		{name: "LEASE-014 room malformed property", req: createRoom(asStaff, "k", "bad-id", "101", "suite"), status: 422, code: "platform.invalid_request", field: "propertyId"},
+		{name: "LEASE-014 room noncanonical property", req: createRoom(asStaff, "k", "{"+pendingID+"}", "101", "suite"), status: 422, code: "platform.invalid_request", field: "propertyId"},
+		{name: "LEASE-017 room long number", req: createRoom(asStaff, "k", pendingID, " 　"+strings.Repeat("房", 21)+"　 ", "suite"), status: 422, code: "platform.invalid_request", field: "number"},
+		{name: "LEASE-018 room invalid type", req: createRoom(asStaff, "k", pendingID, "101", "studio"), status: 422, code: "platform.invalid_request", field: "type"},
+
 		// getRoom
 		{name: "view room leasing", req: viewRoom(asStaff, activeID), status: 200},
 		{name: "view room admin", req: viewRoom(asAdmin, activeID), status: 200},

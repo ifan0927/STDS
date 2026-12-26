@@ -52,8 +52,9 @@ type Service struct {
 	RestoreProperty usecase.UseCase[string, Property]
 	DeleteProperty  usecase.UseCase[string, struct{}]
 
-	ListRooms usecase.UseCase[RoomFilter, RoomPage]
-	ViewRoom  usecase.UseCase[string, Room]
+	ListRooms  usecase.UseCase[RoomFilter, RoomPage]
+	ViewRoom   usecase.UseCase[string, Room]
+	CreateRoom usecase.UseCase[NewRoom, Room]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
@@ -102,6 +103,10 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	})
 	auditPropertyDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
 		return "property", id
+	})
+	room := roomCases{store: rooms, properties: properties}
+	auditRoom := usecase.AuditTarget(func(_ NewRoom, out Room) (string, string) {
+		return "room", out.ID
 	})
 	p := partyCases{store: parties}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
@@ -189,8 +194,9 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		RestoreProperty: usecase.New(deps, propertyStatusActions[domain.Managed], auditPropertyStatus, property.restoreProperty),
 		DeleteProperty:  usecase.New(deps, usecase.ActionPropertyDelete, auditPropertyDelete, property.deleteProperty),
 
-		ListRooms: usecase.New(deps, usecase.ActionRoomList, usecase.NoAudit[RoomFilter, RoomPage](), roomCases{store: rooms}.listRooms),
-		ViewRoom:  usecase.New(deps, usecase.ActionRoomView, usecase.NoAudit[string, Room](), roomCases{store: rooms}.viewRoom),
+		ListRooms:  usecase.New(deps, usecase.ActionRoomList, usecase.NoAudit[RoomFilter, RoomPage](), room.listRooms),
+		ViewRoom:   usecase.New(deps, usecase.ActionRoomView, usecase.NoAudit[string, Room](), room.viewRoom),
+		CreateRoom: usecase.New(deps, usecase.ActionRoomCreate, auditRoom, room.createRoom),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),

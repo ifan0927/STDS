@@ -2,11 +2,23 @@ package domain
 
 import (
 	"errors"
+	"strings"
+	"unicode/utf8"
 
 	platform "stds/backend/internal/platform/domain"
 )
 
-var ErrRoomNotFound = platform.Define("leasing.room_not_found", platform.KindNotFound, "找不到此房間")
+const RoomNumberMaxLength = 20
+
+var (
+	ErrRoomNotFound        = platform.Define("leasing.room_not_found", platform.KindNotFound, "找不到此房間")
+	ErrRoomNumberRequired  = platform.Define("leasing.room_number_required", platform.KindInvalid, "請輸入房號")
+	ErrRoomNumberInvalid   = platform.Define("leasing.room_number_invalid", platform.KindInvalid, "房號含有無法使用的字元")
+	ErrRoomNumberTooLong   = platform.Define("leasing.room_number_too_long", platform.KindInvalid, "房號最多 20 個字")
+	ErrRoomNumberTaken     = platform.Define("leasing.room_number_taken", platform.KindConflict, "這個物業已有相同的房號")
+	ErrRoomPropertyUnknown = platform.Define("leasing.room_property_unknown", platform.KindInvalid, "找不到這個物業，請重新選擇")
+	ErrRoomPropertyEnded   = platform.Define("leasing.room_property_ended", platform.KindConflict, "此物業已結束代管，不能新增房間")
+)
 
 type RoomType string
 
@@ -24,6 +36,21 @@ func (t RoomType) Known() bool {
 		return true
 	}
 	return false
+}
+
+func ValidateNewRoom(number string, kind RoomType) (string, error) {
+	number = strings.Trim(number, " \u3000")
+	switch {
+	case number == "":
+		return "", platform.AtField(ErrRoomNumberRequired, "number")
+	case strings.ContainsRune(number, '\x00'):
+		return "", platform.AtField(ErrRoomNumberInvalid, "number")
+	case utf8.RuneCountInString(number) > RoomNumberMaxLength:
+		return "", platform.AtField(ErrRoomNumberTooLong, "number")
+	case !kind.Known():
+		return "", platform.AtField(platform.ErrInvalidRequest, "type")
+	}
+	return number, nil
 }
 
 type RoomStatus string
