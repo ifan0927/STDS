@@ -21,6 +21,11 @@ var propertyStatusNames = map[domain.PropertyStatus]string{
 	domain.Ended:   "已結束代管",
 }
 
+var roomStatusNames = map[domain.RoomStatus]string{
+	domain.Rentable:     "可出租",
+	domain.RoomInactive: "已停用",
+}
+
 // diagram is one transition table, ready to draw.
 type diagram struct {
 	pkg, table string
@@ -51,6 +56,8 @@ func diagrams(p *checkedPackage) []diagram {
 				d.labels = stateLabels(scope, states, facilityStatusNames)
 			case "propertyTransitions":
 				d.labels = stateLabels(scope, states, propertyStatusNames)
+			case "roomTransitions":
+				d.labels = stateLabels(scope, states, roomStatusNames)
 			}
 		}
 		out = append(out, d)

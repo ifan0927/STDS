@@ -379,6 +379,30 @@ paths:
                 $ref: "#/components/schemas/Room"
         default:
           $ref: "#/components/responses/Problem"
+  /rooms/{id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      operationId: deactivateRoom
+      tags: [leasing]
+      summary: 停用房間
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedRoom"
+        default:
+          $ref: "#/components/responses/Problem"
+  /rooms/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      operationId: restoreRoom
+      tags: [leasing]
+      summary: 恢復房間
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedRoom"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -666,6 +690,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Property"
+    ChangedRoom:
+      description: 異動狀態後的房間
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Room"
     ChangedFacility:
       description: 異動後的設施項目
       content:

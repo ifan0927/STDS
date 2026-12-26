@@ -40,6 +40,8 @@ const (
 	ActionRoomView        Action = "leasing.room.view"
 	ActionRoomCreate      Action = "leasing.room.create"
 	ActionRoomUpdate      Action = "leasing.room.update"
+	ActionRoomDeactivate  Action = "leasing.room.deactivate"
+	ActionRoomRestore     Action = "leasing.room.restore"
 	ActionPartyList       Action = "leasing.party.list"
 	ActionPartyCreate     Action = "leasing.party.create"
 	ActionPartyView       Action = "leasing.party.view"
@@ -110,6 +112,8 @@ var matrix = map[Action]Permission{
 	ActionRoomView:        {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionRoomCreate:      {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionRoomUpdate:      {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionRoomDeactivate:  {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionRoomRestore:     {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionPartyList:       {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionPartyCreate:     {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionPartyView:       {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},

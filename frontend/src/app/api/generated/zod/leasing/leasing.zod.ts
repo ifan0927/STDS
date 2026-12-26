@@ -221,6 +221,24 @@ export const UpdateRoomBody = RoomUpdate;
 export const UpdateRoomResponse = Room;
 
 /**
+ * @summary 停用房間
+ */
+export const DeactivateRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const DeactivateRoomResponse = Room;
+
+/**
+ * @summary 恢復房間
+ */
+export const RestoreRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const RestoreRoomResponse = Room;
+
+/**
  * @summary 租賃客戶清單
  */
 export const listPartiesQueryPageDefault = 1;

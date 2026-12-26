@@ -33,3 +33,13 @@ stateDiagram-v2
     s_Managed --> s_Ended
     s_Ended --> s_Managed
 ```
+
+## internal/leasing/domain.roomTransitions
+
+```mermaid
+stateDiagram-v2
+    state "可出租" as s_Rentable
+    state "已停用" as s_RoomInactive
+    s_Rentable --> s_RoomInactive
+    s_RoomInactive --> s_Rentable
+```

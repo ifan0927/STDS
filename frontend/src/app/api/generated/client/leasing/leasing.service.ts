@@ -12,6 +12,7 @@ import type { Observable } from 'rxjs';
 import type {
   ChangedFacilityResponse,
   ChangedPropertyResponse,
+  ChangedRoomResponse,
   CreateFacilityHeaders,
   CreatePartyHeaders,
   CreatePropertyHeaders,
@@ -759,6 +760,82 @@ export class LeasingService {
     });
   }
   /**
+   * @summary 停用房間
+   */
+  deactivateRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  deactivateRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deactivateRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deactivateRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/rooms/${id}/deactivate`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/rooms/${id}/deactivate`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/rooms/${id}/deactivate`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * @summary 恢復房間
+   */
+  restoreRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  restoreRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  restoreRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  restoreRoom<TData = ChangedRoomResponse>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/rooms/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/rooms/${id}/restore`, undefined, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/rooms/${id}/restore`, undefined, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 租賃客戶清單
    */
   listParties<TData = PartyList>(
@@ -1334,6 +1411,8 @@ export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;
 export type GetRoomClientResult = NonNullable<Room>;
 export type UpdateRoomClientResult = NonNullable<Room>;
+export type DeactivateRoomClientResult = NonNullable<ChangedRoomResponse>;
+export type RestoreRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

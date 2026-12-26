@@ -13,13 +13,25 @@ import (
 )
 
 func (sampleRooms) RoomByID(_ context.Context, id string) (leasing.Room, error) {
+	status := domain.Rentable
+	if id == inactiveID {
+		status = domain.RoomInactive
+	}
 	return leasing.Room{
-		ID: id, PropertyID: pendingID, PropertyDisplayName: "河岸", Number: "101", Type: domain.Suite, Status: domain.Rentable,
+		ID: id, PropertyID: pendingID, PropertyDisplayName: "河岸", Number: "101", Type: domain.Suite, Status: status,
 	}, nil
 }
 
 func (*recordingRooms) RoomByID(ctx context.Context, id string) (leasing.Room, error) {
 	return sampleRooms{}.RoomByID(ctx, id)
+}
+
+func (sampleRooms) UpdateRoomStatus(context.Context, string, domain.RoomStatus) error {
+	return nil
+}
+
+func (*recordingRooms) UpdateRoomStatus(ctx context.Context, id string, status domain.RoomStatus) error {
+	return sampleRooms{}.UpdateRoomStatus(ctx, id, status)
 }
 
 func viewRoom(actor, id string) contractRequest {
