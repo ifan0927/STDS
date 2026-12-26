@@ -52,10 +52,13 @@ type Service struct {
 	RestoreProperty usecase.UseCase[string, Property]
 	DeleteProperty  usecase.UseCase[string, struct{}]
 
-	ListRooms  usecase.UseCase[RoomFilter, RoomPage]
-	ViewRoom   usecase.UseCase[string, Room]
-	CreateRoom usecase.UseCase[NewRoom, Room]
-	UpdateRoom usecase.UseCase[RoomUpdate, Room]
+	ListRooms      usecase.UseCase[RoomFilter, RoomPage]
+	ViewRoom       usecase.UseCase[string, Room]
+	CreateRoom     usecase.UseCase[NewRoom, Room]
+	UpdateRoom     usecase.UseCase[RoomUpdate, Room]
+	DeactivateRoom usecase.UseCase[string, Room]
+	RestoreRoom    usecase.UseCase[string, Room]
+	DeleteRoom     usecase.UseCase[string, struct{}]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
@@ -111,6 +114,12 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	})
 	auditRoomUpdate := usecase.AuditTarget(func(_ RoomUpdate, out Room) (string, string) {
 		return "room", out.ID
+	})
+	auditRoomStatus := usecase.AuditTarget(func(_ string, out Room) (string, string) {
+		return "room", out.ID
+	})
+	auditRoomDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
+		return "room", id
 	})
 	p := partyCases{store: parties}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
@@ -198,10 +207,13 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		RestoreProperty: usecase.New(deps, propertyStatusActions[domain.Managed], auditPropertyStatus, property.restoreProperty),
 		DeleteProperty:  usecase.New(deps, usecase.ActionPropertyDelete, auditPropertyDelete, property.deleteProperty),
 
-		ListRooms:  usecase.New(deps, usecase.ActionRoomList, usecase.NoAudit[RoomFilter, RoomPage](), room.listRooms),
-		ViewRoom:   usecase.New(deps, usecase.ActionRoomView, usecase.NoAudit[string, Room](), room.viewRoom),
-		CreateRoom: usecase.New(deps, usecase.ActionRoomCreate, auditRoom, room.createRoom),
-		UpdateRoom: usecase.New(deps, usecase.ActionRoomUpdate, auditRoomUpdate, room.updateRoom),
+		ListRooms:      usecase.New(deps, usecase.ActionRoomList, usecase.NoAudit[RoomFilter, RoomPage](), room.listRooms),
+		ViewRoom:       usecase.New(deps, usecase.ActionRoomView, usecase.NoAudit[string, Room](), room.viewRoom),
+		CreateRoom:     usecase.New(deps, usecase.ActionRoomCreate, auditRoom, room.createRoom),
+		UpdateRoom:     usecase.New(deps, usecase.ActionRoomUpdate, auditRoomUpdate, room.updateRoom),
+		DeactivateRoom: usecase.New(deps, roomStatusActions[domain.RoomInactive], auditRoomStatus, room.deactivateRoom),
+		RestoreRoom:    usecase.New(deps, roomStatusActions[domain.Rentable], auditRoomStatus, room.restoreRoom),
+		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),

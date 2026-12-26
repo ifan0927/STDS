@@ -221,6 +221,34 @@ export const UpdateRoomBody = RoomUpdate;
 export const UpdateRoomResponse = Room;
 
 /**
+ * 僅管理員可刪除，其他角色回傳 403。房間不存在或已刪除時回傳 404（leasing.room_not_found）。物業與設施項目不受影響。
+ * @summary 刪除房間、繳法與設備勾選
+ */
+export const DeleteRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const DeleteRoomResponse = zod.void();
+
+/**
+ * @summary 停用房間
+ */
+export const DeactivateRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const DeactivateRoomResponse = Room;
+
+/**
+ * @summary 恢復房間
+ */
+export const RestoreRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const RestoreRoomResponse = Room;
+
+/**
  * @summary 租賃客戶清單
  */
 export const listPartiesQueryPageDefault = 1;

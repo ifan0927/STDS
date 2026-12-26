@@ -24,7 +24,10 @@
 | `leasing.property.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.room.create` | `admin`、`leasing_staff` | 是 |
+| `leasing.room.deactivate` | `admin`、`leasing_staff` | 是 |
+| `leasing.room.delete` | `admin` | 是 |
 | `leasing.room.list` | `admin`、`leasing_staff` | 否 |
+| `leasing.room.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.view` | `admin`、`leasing_staff` | 否 |
 | `platform.profile.view` | 所有登入者 | 否 |
