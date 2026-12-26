@@ -118,7 +118,7 @@ func propertyList(t *testing.T, s contractServer, query string, total int, names
 		want := []string{"leasing.property.update"}
 		switch item.Status {
 		case apigen.Managed:
-			want = append(want, "leasing.property.end")
+			want = append(want, "leasing.property.end", "leasing.room.create")
 		case apigen.Ended:
 			want = append(want, "leasing.property.restore")
 		}

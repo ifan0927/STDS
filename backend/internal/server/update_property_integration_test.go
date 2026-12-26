@@ -161,7 +161,7 @@ func TestUpdatePropertyStatusAndActions(t *testing.T) {
 			want := []string{"leasing.property.update"}
 			switch status {
 			case "managed":
-				want = append(want, "leasing.property.end")
+				want = append(want, "leasing.property.end", "leasing.room.create")
 			case "ended":
 				want = append(want, "leasing.property.restore")
 			}

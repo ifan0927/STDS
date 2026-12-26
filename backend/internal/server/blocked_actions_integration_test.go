@@ -93,10 +93,16 @@ func TestLEASE_015_PropertyBlockedActions(t *testing.T) {
 					next = "leasing.property.restore"
 				}
 				want := []string{"leasing.property.update", next}
+				var blocked []blockedAction
+				if item.ID == activeID {
+					blocked = append(blocked, blockedAction{"leasing.room.create", propertyEnded.Message})
+				} else {
+					want = append(want, "leasing.room.create")
+				}
 				if actor == asAdmin {
 					want = append(want, "leasing.property.delete")
 				}
-				item.check(t, want)
+				item.check(t, want, blocked...)
 			})
 		})
 	}
