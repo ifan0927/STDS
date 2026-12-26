@@ -39,7 +39,7 @@ func TestLEASE_016_ReplaceRoomAndAudit(t *testing.T) {
 		"id": id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "Ab2", "type": "apartment",
 		"floor": "2F", "areaHundredths": float64(1250), "note": " 朝南\n近電梯 ", "status": "rentable",
 		"rents": []any{roomRent("monthly", 8000, 2, 8000)}, "facilities": []any{},
-		"allowedActions": []any{"leasing.room.update"}, "blockedActions": []any{},
+		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate"}, "blockedActions": []any{},
 	}
 	if got := savedRoom(t, s, id, r); !reflect.DeepEqual(got, want) {
 		t.Errorf("updated room = %v, want %v", got, want)
@@ -142,8 +142,12 @@ func TestUpdateRoomPreservesStatuses(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := savedRoom(t, s, id, updateRoom(asStaff, id, "102"))
+			next := "leasing.room.deactivate"
+			if tc.roomStatus == "inactive" {
+				next = "leasing.room.restore"
+			}
 			if got["number"] != "102" || got["status"] != tc.roomStatus || got["propertyId"] != tc.propertyID ||
-				!reflect.DeepEqual(got["allowedActions"], []any{"leasing.room.update"}) {
+				!reflect.DeepEqual(got["allowedActions"], []any{"leasing.room.update", next}) {
 				t.Errorf("unexpected update: %v", got)
 			}
 			var property, room string

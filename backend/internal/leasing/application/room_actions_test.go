@@ -25,13 +25,17 @@ func (s roomActionStore) RoomByID(context.Context, string) (Room, error) {
 // Exercise the action filter directly even for actors denied at the HTTP boundary.
 func TestLEASE_016_RoomUpdateActions(t *testing.T) {
 	for _, status := range []domain.RoomStatus{domain.Rentable, domain.RoomInactive} {
+		next := "leasing.room.deactivate"
+		if status == domain.RoomInactive {
+			next = "leasing.room.restore"
+		}
 		r := roomCases{store: roomActionStore{status: status}}
 		for _, tc := range []struct {
 			roles []usecase.Role
 			want  []string
 		}{
-			{[]usecase.Role{usecase.RoleAdmin}, []string{"leasing.room.update"}},
-			{[]usecase.Role{usecase.RoleLeasingStaff}, []string{"leasing.room.update"}},
+			{[]usecase.Role{usecase.RoleAdmin}, []string{"leasing.room.update", next}},
+			{[]usecase.Role{usecase.RoleLeasingStaff}, []string{"leasing.room.update", next}},
 			{[]usecase.Role{usecase.RoleScrivenerStaff}, nil},
 			{nil, nil},
 		} {
