@@ -6,7 +6,7 @@ import {
   input,
   OnInit,
   output,
-  signal,
+  computed,
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -22,7 +22,7 @@ import { contractChecks } from '../../../core/contract-checks';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { serverErrors } from '../../../core/problem';
-import { RentValue } from '../../../core/room-rent';
+import { rentPayload, RentValue } from '../../../core/room-rent';
 import { pageNames } from '../../../core/shared-text';
 import { AreaInput } from '../../../templates/area-input/area-input';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
@@ -60,6 +60,8 @@ const description = '房間可能已新增。請以相同內容重新送出，�
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RoomForm implements OnInit {
+  readonly room = input<Room>();
+  private readonly id = computed(() => this.room()?.id);
   readonly facilities = input.required<{ value: string; label: string }[]>();
   protected readonly noteMax = 2000;
   readonly properties = input.required<{ value: string; label: string }[]>();
@@ -97,7 +99,7 @@ export class RoomForm implements OnInit {
     this.api.createRoom(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
-    record: signal(undefined),
+    record: this.id,
     form: this.form,
     canSave: this.canSave,
     idempotent: this.creation,
@@ -106,7 +108,22 @@ export class RoomForm implements OnInit {
   protected readonly recovery = { description, saved: (room: Room) => this.saved.emit(room) };
 
   ngOnInit() {
-    this.form.controls.propertyId.reset(this.initial());
+    const room = this.room();
+    if (!room) {
+      this.form.controls.propertyId.reset(this.initial());
+      return;
+    }
+    const { propertyId, number, type, floor, areaHundredths, note, rents, facilities } = room;
+    this.form.reset({
+      propertyId,
+      number,
+      type,
+      floor,
+      areaHundredths: areaHundredths ?? null,
+      note,
+      rents: rentPayload(rents),
+      facilityIds: facilities.map(({ id }) => id),
+    });
   }
 
   protected save() {
@@ -122,18 +139,21 @@ export class RoomForm implements OnInit {
       const { propertyId, number, type, rents, facilityIds, floor, areaHundredths, note } =
         this.form.getRawValue();
       if (propertyId === null || type === null) return;
+      const id = this.id();
+      const body = {
+        number,
+        type,
+        rents,
+        facilityIds,
+        ...(floor && { floor }),
+        ...(areaHundredths !== null && { areaHundredths }),
+        ...(note && { note }),
+      };
       this.submission.send(
         () =>
-          this.creation.submit({
-            propertyId,
-            number,
-            type,
-            rents,
-            facilityIds,
-            ...(floor && { floor }),
-            ...(areaHundredths !== null && { areaHundredths }),
-            ...(note && { note }),
-          }),
+          id === undefined
+            ? this.creation.submit({ propertyId, ...body })
+            : this.api.updateRoom(id, body),
         this.recovery.saved,
       );
     });

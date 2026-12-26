@@ -46,6 +46,18 @@
       <app-grid-item [span]="18">
         @if (selected(); as room) {
           <app-panel [title]="roomTitle(room)">
+            <ng-container *appPanelActions>
+              @if (details.room()?.allowedActions.includes('leasing.room.update')) {
+                <a
+                  nz-button
+                  nzType="link"
+                  nzSize="small"
+                  [routerLink]="['/workbench/rooms', room.id, 'edit']"
+                  queryParamsHandling="preserve"
+                  >{{ common.edit }}</a
+                >
+              }
+            </ng-container>
             @if (details.room(); as detail) {
               <nz-descriptions [nzColumn]="4">
                 <nz-descriptions-item nzTitle="狀態">

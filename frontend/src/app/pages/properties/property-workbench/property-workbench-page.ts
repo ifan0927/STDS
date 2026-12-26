@@ -28,12 +28,13 @@ import { formatArea, missing } from '../../../core/format';
 import { UrlValue } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
 import { readProblem } from '../../../core/problem';
-import { pageNames } from '../../../core/shared-text';
+import { common, pageNames } from '../../../core/shared-text';
 import { ViewState } from '../../../core/view-state';
 import { Grid } from '../../../templates/grid/grid';
 import { GridItem } from '../../../templates/grid/grid-item';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { PanelActions } from '../../../templates/panel/panel-actions';
 import { Panel } from '../../../templates/panel/panel';
 import { SelectableItem, SelectableList } from '../../../templates/selectable-list/selectable-list';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
@@ -86,6 +87,7 @@ interface LeftState {
     PageBody,
     PageFrame,
     Panel,
+    PanelActions,
     SelectableList,
     ViewStateDisplay,
     roomDetailImports,
@@ -97,6 +99,7 @@ export class PropertyWorkbenchPage {
   readonly property = input<UrlValue>();
   readonly room = input<UrlValue>();
 
+  protected readonly common = common;
   protected readonly pageNames = pageNames;
   protected readonly roomTypes = roomTypes;
   protected readonly roomStatuses = roomStatuses;
