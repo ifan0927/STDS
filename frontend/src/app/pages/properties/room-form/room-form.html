@@ -1,0 +1,65 @@
+<app-form-page
+  [form]="form"
+  [submission]="submission"
+  [canSave]="canSave()"
+  [listLink]="listLink()"
+  [recovery]="recovery"
+  (save)="save()"
+>
+  <ng-container *appFormFields>
+    <app-form-section>基本資料</app-form-section>
+    <nz-form-item (focusout)="checks.blur('propertyId')">
+      <nz-form-label nzRequired nzFor="propertyId">{{ labels.propertyId }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip">
+        <nz-select
+          nzId="propertyId"
+          nzShowSearch
+          formControlName="propertyId"
+          nzPlaceHolder="請選擇物業"
+          [nzOptions]="properties()"
+        />
+      </nz-form-control>
+    </nz-form-item>
+    <div nz-row [nzGutter]="24">
+      <div nz-col [nzSpan]="12">
+        <nz-form-item (focusout)="checks.blur('number')">
+          <nz-form-label nzRequired nzFor="number">{{ labels.number }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip"
+            ><input nz-input id="number" formControlName="number"
+          /></nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzSpan]="12">
+        <nz-form-item (focusout)="checks.blur('type')">
+          <nz-form-label nzRequired nzFor="type">{{ labels.type }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <nz-select
+              nzId="type"
+              formControlName="type"
+              nzPlaceHolder="請選擇房型"
+              [nzOptions]="types"
+            />
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    </div>
+    <app-form-section>{{ labels.rents }}</app-form-section>
+    <app-rent-input formControlName="rents" />
+    @if (form.controls.rents.getError('contract'); as hint) {
+      <nz-form-item><nz-form-control nzValidateStatus="error" [nzErrorTip]="hint" /></nz-form-item>
+    }
+    @for (message of serverErrors(form.controls.rents); track $index) {
+      <nz-form-item
+        ><nz-form-control nzValidateStatus="error" [nzErrorTip]="message"
+      /></nz-form-item>
+    }
+  </ng-container>
+</app-form-page>
+<ng-template #tip let-control>
+  @if (control.getError('contract'); as hint) {
+    <div>{{ hint }}</div>
+  }
+  @for (message of serverErrors(control); track $index) {
+    <div>{{ message }}</div>
+  }
+</ng-template>
