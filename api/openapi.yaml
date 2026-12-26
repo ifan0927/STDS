@@ -359,6 +359,26 @@ paths:
                 $ref: "#/components/schemas/Room"
         default:
           $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateRoom
+      tags: [leasing]
+      summary: 修改房間
+      description: 整筆取代房間資料及繳法，省略的選填欄位會清空。所屬物業與狀態不變。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomUpdate"
+      responses:
+        "200":
+          description: 修改後的房間
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties:
     get:
       operationId: listParties
@@ -955,6 +975,39 @@ components:
           type: string
           format: uuid
           pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        number:
+          type: string
+          minLength: 1
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,19}[ \u3000]*)?$'
+          description: 去掉首尾的一般空格與全形空格後必填且最多 20 字
+        type:
+          $ref: "#/components/schemas/RoomType"
+        floor:
+          type: string
+          pattern: '^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,9}[ \u3000]*)?$'
+          description: 樓層，去掉首尾的一般空格與全形空格後最多 10 字，只有空白視為沒填
+        areaHundredths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: 坪數，單位 0.01 坪，沒填時不帶這個欄位
+        rents:
+          type: array
+          description: 至少填一種繳法，每種只能填一次。未提供或傳入空陣列時由後端回報繳法必填。
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/NewRoomRent"
+        note:
+          type: string
+          maxLength: 4000
+          description: |
+            房間備註，純文字，可以換行，只有空白視為沒填，其餘內容原樣保留。
+            一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，由 domain 檢查最多 2,000 字。
+    RoomUpdate:
+      type: object
+      additionalProperties: false
+      required: [number, type]
+      properties:
         number:
           type: string
           minLength: 1

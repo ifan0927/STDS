@@ -51,7 +51,17 @@ type Room struct {
 }
 
 type NewRoom struct {
-	PropertyID, Number, Type string
+	PropertyID string
+	RoomFields
+}
+
+type RoomUpdate struct {
+	ID string
+	RoomFields
+}
+
+type RoomFields struct {
+	Number, Type string
 	// Preserve the idempotency hash of requests made before these fields existed.
 	Floor, Note    string        `json:",omitempty"`
 	AreaHundredths *int          `json:",omitempty"`
@@ -67,6 +77,9 @@ type RoomStore interface {
 	InsertRoom(context.Context, NewRoom) (string, error)
 	ListRooms(context.Context, RoomFilter) (RoomPage, error)
 	RoomByID(context.Context, string) (Room, error)
+	RoomPropertyID(context.Context, string) (string, error)
+	LockRoomByID(context.Context, string) (Room, error)
+	UpdateRoom(context.Context, Room) error
 }
 
 type roomCases struct {
@@ -74,7 +87,14 @@ type roomCases struct {
 	properties PropertyStore
 }
 
-func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) (RoomPage, error) {
+func roomActions(actor usecase.Actor) []string {
+	if usecase.Allowed(actor, usecase.ActionRoomUpdate) {
+		return []string{string(usecase.ActionRoomUpdate)}
+	}
+	return []string{}
+}
+
+func (r roomCases) listRooms(ctx context.Context, c usecase.Call, f RoomFilter) (RoomPage, error) {
 	if platform.HasControlCharacter(f.Query) {
 		return RoomPage{}, platform.AtField(platform.ErrInvalidRequest, "q")
 	}
@@ -83,12 +103,12 @@ func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) 
 		return RoomPage{}, err
 	}
 	for i := range page.Items {
-		page.Items[i].AllowedActions = []string{}
+		page.Items[i].AllowedActions = roomActions(c.Actor)
 	}
 	return page, nil
 }
 
-func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (Room, error) {
+func (in *RoomFields) validate() error {
 	var err error
 	in.Number, err = domain.ValidateNewRoom(in.Number, domain.RoomType(in.Type))
 	errs := platform.AsErrors(err)
@@ -110,8 +130,12 @@ func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (
 		}
 	}
 	errs = append(errs, platform.AsErrors(domain.ValidateRoomRents(rents))...)
-	if len(errs) > 0 {
-		return Room{}, errs
+	return errs.OrNil()
+}
+
+func (r roomCases) createRoom(ctx context.Context, c usecase.Call, in NewRoom) (Room, error) {
+	if err := in.validate(); err != nil {
+		return Room{}, err
 	}
 	// Serialize creation with other creates, management changes and deletion.
 	status, err := r.properties.LockPropertyStatusByID(ctx, in.PropertyID)
@@ -128,14 +152,50 @@ func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (
 	if err != nil {
 		return Room{}, err
 	}
-	return r.loadRoom(ctx, id)
+	return r.loadRoom(ctx, c.Actor, id)
 }
 
-func (r roomCases) viewRoom(ctx context.Context, _ usecase.Call, id string) (Room, error) {
-	return r.loadRoom(ctx, id)
+func (r roomCases) updateRoom(ctx context.Context, c usecase.Call, in RoomUpdate) (Room, error) {
+	if err := in.validate(); err != nil {
+		return Room{}, err
+	}
+	// Only the immutable property ID is safe to read before locking.
+	propertyID, err := r.store.RoomPropertyID(ctx, in.ID)
+	if err != nil {
+		return Room{}, err
+	}
+	if _, err := r.properties.LockPropertyStatusByID(ctx, propertyID); err != nil {
+		if errs := platform.AsErrors(err); len(errs) == 1 && errs[0].Code == domain.ErrPropertyNotFound {
+			return Room{}, platform.New(domain.ErrRoomNotFound)
+		}
+		return Room{}, err
+	}
+	room, err := r.store.LockRoomByID(ctx, in.ID)
+	if err != nil {
+		return Room{}, err
+	}
+	room.Number, room.Type = in.Number, domain.RoomType(in.Type)
+	room.Floor, room.Note, room.AreaHundredths = in.Floor, in.Note, 0
+	if in.AreaHundredths != nil {
+		room.AreaHundredths = *in.AreaHundredths
+	}
+	room.Rents = make([]RoomRent, len(in.Rents))
+	for i, rent := range in.Rents {
+		room.Rents[i] = RoomRent{
+			Cycle: domain.RentCycle(rent.Cycle), MonthlyRent: rent.MonthlyRent, BillingHalfMonths: rent.BillingHalfMonths,
+		}
+	}
+	if err := r.store.UpdateRoom(ctx, room); err != nil {
+		return Room{}, err
+	}
+	return r.loadRoom(ctx, c.Actor, room.ID)
 }
 
-func (r roomCases) loadRoom(ctx context.Context, id string) (Room, error) {
+func (r roomCases) viewRoom(ctx context.Context, c usecase.Call, id string) (Room, error) {
+	return r.loadRoom(ctx, c.Actor, id)
+}
+
+func (r roomCases) loadRoom(ctx context.Context, actor usecase.Actor, id string) (Room, error) {
 	room, err := r.store.RoomByID(ctx, id)
 	if err != nil {
 		return Room{}, err
@@ -146,6 +206,6 @@ func (r roomCases) loadRoom(ctx context.Context, id string) (Room, error) {
 			return Room{}, err
 		}
 	}
-	room.AllowedActions = []string{}
+	room.AllowedActions = roomActions(actor)
 	return room, nil
 }

@@ -68,7 +68,7 @@ func TestLEASE_021_ViewRoom(t *testing.T) {
 			map[string]any{"id": activeID, "name": "B衣櫥", "status": "active"},
 			map[string]any{"id": adminID, "name": "C書桌", "status": "active"},
 		},
-		"note": "朝南\n近電梯", "allowedActions": []any{}, "blockedActions": []any{},
+		"note": "朝南\n近電梯", "allowedActions": []any{"leasing.room.update"}, "blockedActions": []any{},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
@@ -108,7 +108,7 @@ func TestViewRoomDefaults(t *testing.T) {
 	want := map[string]any{
 		"id": id, "propertyId": inactiveID, "propertyDisplayName": "大明", "number": "1", "type": "suite",
 		"floor": "", "status": "rentable", "rents": []any{}, "facilities": []any{}, "note": "",
-		"allowedActions": []any{}, "blockedActions": []any{},
+		"allowedActions": []any{"leasing.room.update"}, "blockedActions": []any{},
 	}
 	if got := roomView(t, s, asAdmin, id); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)

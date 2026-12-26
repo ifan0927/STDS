@@ -204,6 +204,12 @@ func contractCases() []contractCase {
 		{name: "LEASE-017 room long number", req: createRoom(asStaff, "k", pendingID, " 　"+strings.Repeat("房", 21)+"　 ", "suite"), status: 422, code: "platform.invalid_request", field: "number"},
 		{name: "LEASE-018 room invalid type", req: createRoom(asStaff, "k", pendingID, "101", "studio"), status: 422, code: "platform.invalid_request", field: "type"},
 
+		// updateRoom
+		{name: "LEASE-016 update room leasing", req: updateRoom(asStaff, activeID, "101"), status: 200},
+		{name: "LEASE-016 update room admin", req: updateRoom(asAdmin, activeID, "101"), status: 200},
+		{name: "LEASE-016 update room scrivener", req: updateRoom(activeID+":scrivener_staff", activeID, "101"), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-016 update room no role", req: updateRoom(pendingID+":", activeID, "101"), status: 403, code: "platform.forbidden"},
+
 		// getRoom
 		{name: "view room leasing", req: viewRoom(asStaff, activeID), status: 200},
 		{name: "view room admin", req: viewRoom(asAdmin, activeID), status: 200},

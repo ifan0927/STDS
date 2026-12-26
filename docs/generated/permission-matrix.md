@@ -25,6 +25,7 @@
 | `leasing.property.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.room.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.list` | `admin`、`leasing_staff` | 否 |
+| `leasing.room.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.view` | `admin`、`leasing_staff` | 否 |
 | `platform.profile.view` | 所有登入者 | 否 |
 | `platform.role.list` | `admin` | 否 |

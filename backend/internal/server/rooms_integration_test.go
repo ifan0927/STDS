@@ -169,7 +169,7 @@ func TestRoomListFields(t *testing.T) {
 	room := func(id, number, kind, floor, status string) map[string]any {
 		return map[string]any{
 			"id": id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": number, "type": kind,
-			"floor": floor, "status": status, "allowedActions": []any{}, "blockedActions": []any{},
+			"floor": floor, "status": status, "allowedActions": []any{"leasing.room.update"}, "blockedActions": []any{},
 		}
 	}
 	want := []map[string]any{room(bare, "101", "suite", "", "rentable"), room(full, "102", "parking", "B1", "inactive")}

@@ -48,6 +48,7 @@ WHERE r.id = @id;
 SELECT EXISTS (
     SELECT 1 FROM leasing_room
     WHERE property_id = @property_id AND lower(number) = lower(@number::text)
+      AND id IS DISTINCT FROM nullif(@exclude_id::text, '')::uuid
 ) AS taken;
 
 -- name: CreateRoom :one
@@ -59,3 +60,28 @@ RETURNING id;
 -- name: CreateRoomRent :exec
 INSERT INTO leasing_room_rent (room_id, cycle, monthly_rent, billing_half_months)
 VALUES (@room_id, @cycle, @monthly_rent::bigint, @billing_half_months::bigint);
+
+-- name: RoomPropertyID :one
+SELECT property_id FROM leasing_room WHERE id = @id;
+
+-- name: LockRoom :one
+SELECT id FROM leasing_room WHERE id = @id FOR UPDATE;
+
+-- name: UpdateRoom :exec
+UPDATE leasing_room
+SET number = @number, type = @type, floor = nullif(@floor::text, ''),
+    area_hundredths = nullif(@area_hundredths::bigint, 0), notes = nullif(@note::text, '')
+WHERE id = @id;
+
+-- name: ReplaceRoomRents :exec
+-- Retained cycles keep both source columns. Leave unchanged rows untouched.
+WITH removed AS (
+    DELETE FROM leasing_room_rent
+    WHERE room_id = @room_id AND NOT (cycle = ANY(@cycles::text[]))
+)
+INSERT INTO leasing_room_rent AS rent (room_id, cycle, monthly_rent, billing_half_months)
+SELECT @room_id, unnest(@cycles::text[]), unnest(@amounts::bigint[]), unnest(@halves::bigint[])
+ON CONFLICT (room_id, cycle) DO UPDATE
+SET monthly_rent = excluded.monthly_rent, billing_half_months = excluded.billing_half_months
+WHERE (rent.monthly_rent, rent.billing_half_months) IS DISTINCT FROM
+      (excluded.monthly_rent, excluded.billing_half_months);
