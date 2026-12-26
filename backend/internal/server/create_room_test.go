@@ -7,16 +7,16 @@ import (
 	"testing"
 
 	"stds/backend/internal/apigen"
-	"stds/backend/internal/leasing/domain"
+	leasing "stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/application/usecase"
 )
 
-func (sampleRooms) InsertRoom(context.Context, string, string, domain.RoomType) (string, error) {
+func (sampleRooms) InsertRoom(context.Context, leasing.NewRoom) (string, error) {
 	return activeID, nil
 }
 
-func (*recordingRooms) InsertRoom(ctx context.Context, propertyID, number string, kind domain.RoomType) (string, error) {
-	return sampleRooms{}.InsertRoom(ctx, propertyID, number, kind)
+func (*recordingRooms) InsertRoom(ctx context.Context, in leasing.NewRoom) (string, error) {
+	return sampleRooms{}.InsertRoom(ctx, in)
 }
 
 func createRoom(actor, key, propertyID, number, kind string) contractRequest {
