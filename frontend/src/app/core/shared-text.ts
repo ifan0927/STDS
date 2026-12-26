@@ -3,6 +3,7 @@ export const pageNames = {
   pending: '帳號待開通',
   createFacility: '新增設施',
   facilities: '設施清單',
+  createRoom: '新增房間',
   workbench: '物業工作台',
   properties: '物業',
   createProperty: '新增物業',

@@ -1,0 +1,111 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { NzFormModule } from 'ng-zorro-antd/form';
+import { NzGridModule } from 'ng-zorro-antd/grid';
+import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzSelectModule } from 'ng-zorro-antd/select';
+import { LeasingService } from '../../../api/generated/client';
+import type { Room } from '../../../api/generated/client/model';
+import { NewRoom } from '../../../api/generated/zod/stdsApi.schemas.zod';
+import { contractChecks } from '../../../core/contract-checks';
+import { FormSubmission, setEditable } from '../../../core/form-submission';
+import { IdempotentSubmission } from '../../../core/idempotency-key';
+import { serverErrors } from '../../../core/problem';
+import { RentValue } from '../../../core/room-rent';
+import { pageNames } from '../../../core/shared-text';
+import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
+import { RentInput } from '../../../templates/rent-input/rent-input';
+import { roomTypes } from '../room-labels';
+
+const labels = {
+  propertyId: pageNames.properties,
+  number: '房號',
+  type: '房型',
+  floor: '樓層',
+  areaHundredths: '坪數',
+  rents: '繳法與租金',
+  note: '備註',
+};
+const description = '房間可能已新增。請以相同內容重新送出，或回到工作台確認。';
+
+@Component({
+  selector: 'app-room-form',
+  imports: [
+    ReactiveFormsModule,
+    NzFormModule,
+    NzGridModule,
+    NzInputModule,
+    NzSelectModule,
+    FormFields,
+    FormPage,
+    FormSection,
+    RentInput,
+  ],
+  templateUrl: './room-form.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class RoomForm implements OnInit {
+  readonly properties = input.required<{ value: string; label: string }[]>();
+  readonly initial = input.required<string | null>();
+  readonly canSave = input.required<boolean>();
+  readonly listLink = input.required<string>();
+  readonly saved = output<Room>();
+  protected readonly labels = labels;
+  protected readonly types = Object.entries(roomTypes).map(([value, label]) => ({ value, label }));
+  protected readonly serverErrors = serverErrors;
+  private readonly api = inject(LeasingService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly rent = viewChild.required(RentInput);
+  protected readonly form = new FormGroup({
+    propertyId: new FormControl<string | null>(null),
+    number: new FormControl('', { nonNullable: true }),
+    type: new FormControl<NewRoom['type'] | null>(null),
+    floor: new FormControl('', { nonNullable: true }),
+    areaHundredths: new FormControl<number | undefined>(undefined, { nonNullable: true }),
+    note: new FormControl('', { nonNullable: true }),
+    rents: new FormControl<RentValue[]>([], { nonNullable: true }),
+  });
+  protected readonly checks = contractChecks(NewRoom, this.form.controls, labels, (name) => {
+    const selector = name === 'rents' ? 'app-rent-input input' : '#' + name;
+    this.host.nativeElement.querySelector<HTMLInputElement>(selector)?.focus();
+  });
+  private readonly creation = new IdempotentSubmission((body: NewRoom, key: string) =>
+    this.api.createRoom(body, { 'Idempotency-Key': key }),
+  );
+  protected readonly submission = new FormSubmission({
+    record: signal(undefined),
+    form: this.form,
+    canSave: this.canSave,
+    idempotent: this.creation,
+    applyEditable: (editable) => setEditable(this.form, editable),
+  });
+  protected readonly recovery = { description, saved: (room: Room) => this.saved.emit(room) };
+
+  ngOnInit() {
+    this.form.controls.propertyId.reset(this.initial());
+  }
+
+  protected save() {
+    // Check rents first so earlier fields can take focus on the same save.
+    const rentsValid = this.rent().checkForSave();
+    this.checks.save(() => {
+      if (!rentsValid) return;
+      const { propertyId, number, type, rents } = this.form.getRawValue();
+      if (propertyId === null || type === null) return;
+      this.submission.send(
+        () => this.creation.submit({ propertyId, number, type, rents }),
+        this.recovery.saved,
+      );
+    });
+  }
+}

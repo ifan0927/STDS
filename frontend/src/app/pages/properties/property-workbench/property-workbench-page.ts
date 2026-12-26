@@ -9,7 +9,10 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { NzButtonModule } from 'ng-zorro-antd/button';
+import { NzIconModule } from 'ng-zorro-antd/icon';
+import { CurrentUser } from '../../../core/current-user';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTagModule } from 'ng-zorro-antd/tag';
@@ -71,6 +74,9 @@ interface LeftState {
 @Component({
   selector: 'app-property-workbench-page',
   imports: [
+    RouterLink,
+    NzButtonModule,
+    NzIconModule,
     FormsModule,
     NzDescriptionsModule,
     NzSelectModule,
@@ -98,6 +104,7 @@ export class PropertyWorkbenchPage {
   protected readonly formatArea = formatArea;
   protected readonly missing = missing;
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
+  protected readonly user = inject(CurrentUser);
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
 
