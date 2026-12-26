@@ -16,7 +16,12 @@ const [fifty, none, mixed, ended] = [0, 1, 2, 4].map((i) => properties[i]);
 const list: PropertyList = { items: [fifty, none, mixed, ended], page: 1, pageSize: 100, total: 4 };
 const me = {
   ...adminMe,
-  allowedActions: [...adminMe.allowedActions, 'leasing.property.list', 'leasing.room.list'],
+  allowedActions: [
+    ...adminMe.allowedActions,
+    'leasing.property.list',
+    'leasing.room.list',
+    'leasing.room.view',
+  ],
 };
 
 type Sample = [number: string, type: RoomType, floor: string, area?: number, inactive?: boolean];
@@ -33,7 +38,11 @@ function roomItems(property: PropertyListItem, samples: Sample[]): RoomListItem[
     propertyId: property.id,
     propertyDisplayName: property.displayName,
     ...{ number, type, floor, ...(area === undefined ? {} : { areaHundredths: area }) },
-    ...{ status: inactive ? 'inactive' : 'rentable', allowedActions: [], blockedActions: [] },
+    ...{
+      status: inactive ? 'inactive' : 'rentable',
+      allowedActions: number === 'A2' ? [] : ['leasing.room.update'],
+      blockedActions: [],
+    },
   }));
 }
 const room = (place: number, index: number) =>

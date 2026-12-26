@@ -21,6 +21,7 @@ import { shotRoutes } from './shot-routes';
 //   /properties/new   leasing.property.create /login    403
 //   /properties       leasing.property.list  /login      403
 //   /workbench        leasing.room.list      /login      403
+//   /workbench/rooms/:id/edit leasing.room.view /login     403
 //   /workbench/rooms/new leasing.room.create /login      403
 //   /facilities       leasing.facility.list  /login      /
 //   /facilities/new   leasing.facility.create /login     /
@@ -163,6 +164,18 @@ export const routes: Routes = [
       {
         path: 'workbench/rooms/new',
         title: `${pageNames.createRoom} | STDS`,
+        loadComponent: roomForm,
+        data: { forbidden: true },
+      },
+      {
+        path: 'workbench/rooms/:id/edit',
+        title: `${pageNames.editRoom} | STDS`,
+        canMatch: [requireAction('leasing.room.view', 'tryNextRoute')],
+        loadComponent: roomForm,
+      },
+      {
+        path: 'workbench/rooms/:id/edit',
+        title: `${pageNames.editRoom} | STDS`,
         loadComponent: roomForm,
         data: { forbidden: true },
       },
