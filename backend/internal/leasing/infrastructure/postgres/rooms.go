@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/leasing/application"
@@ -81,4 +82,48 @@ func (s RoomStore) RoomByID(ctx context.Context, id string) (application.Room, e
 		}
 	}
 	return room, nil
+}
+
+// InsertRoom runs after the caller has locked the property. A separate
+// statement sees rooms committed while the caller waited for that lock.
+func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: room insert outside a transaction")
+	}
+	q := queries.New(tx)
+	taken, err := q.RoomNumberTaken(ctx, queries.RoomNumberTakenParams{
+		PropertyID: in.PropertyID, Number: in.Number,
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: check room number: %w", err)
+	}
+	if taken {
+		return "", platform.AtField(domain.ErrRoomNumberTaken, "number")
+	}
+	var area int64
+	if in.AreaHundredths != nil {
+		area = int64(*in.AreaHundredths)
+	}
+	id, err := q.CreateRoom(ctx, queries.CreateRoomParams{
+		PropertyID: in.PropertyID, Number: in.Number, Type: in.Type,
+		Floor: in.Floor, AreaHundredths: area, Note: in.Note,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_room_property_id_lower_number_key" {
+			return "", platform.AtField(domain.ErrRoomNumberTaken, "number")
+		}
+		return "", fmt.Errorf("postgres: insert room: %w", err)
+	}
+	for _, rent := range in.Rents {
+		err := q.CreateRoomRent(ctx, queries.CreateRoomRentParams{
+			RoomID: id, Cycle: rent.Cycle,
+			MonthlyRent: int64(rent.MonthlyRent), BillingHalfMonths: int64(rent.BillingHalfMonths),
+		})
+		if err != nil {
+			return "", fmt.Errorf("postgres: insert room rent: %w", err)
+		}
+	}
+	return id, nil
 }

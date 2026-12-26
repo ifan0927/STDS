@@ -42,3 +42,20 @@ SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_dis
 FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE r.id = @id;
+
+-- name: RoomNumberTaken :one
+-- Run after locking the property, including inactive rooms in the check.
+SELECT EXISTS (
+    SELECT 1 FROM leasing_room
+    WHERE property_id = @property_id AND lower(number) = lower(@number::text)
+) AS taken;
+
+-- name: CreateRoom :one
+INSERT INTO leasing_room (property_id, number, type, floor, area_hundredths, notes)
+VALUES (@property_id, @number, @type, nullif(@floor::text, ''),
+        nullif(@area_hundredths::bigint, 0), nullif(@note::text, ''))
+RETURNING id;
+
+-- name: CreateRoomRent :exec
+INSERT INTO leasing_room_rent (room_id, cycle, monthly_rent, billing_half_months)
+VALUES (@room_id, @cycle, @monthly_rent::bigint, @billing_half_months::bigint);

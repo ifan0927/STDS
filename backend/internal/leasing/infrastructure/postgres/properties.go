@@ -42,7 +42,7 @@ func (s PropertyStore) ListProperties(ctx context.Context, f application.Propert
 		}
 		page.Items[i] = application.PropertyListItem{
 			ID: row.ID, DisplayName: row.DisplayName, Address: row.Address, Status: status,
-			LandlordID: row.LandlordID, LandlordName: row.LandlordName,
+			LandlordID: row.LandlordID, LandlordName: row.LandlordName, HasRooms: row.HasRooms,
 		}
 	}
 	return page, nil
@@ -59,7 +59,7 @@ func (s PropertyStore) PropertyByID(ctx context.Context, id string) (application
 	}
 	item := application.Property{
 		ID: row.ID, Name: row.Name, ShortName: row.ShortName, Address: row.Address,
-		FacilityNote: row.FacilityNote, Note: row.Note, Status: domain.PropertyStatus(row.Status),
+		FacilityNote: row.FacilityNote, Note: row.Note, Status: domain.PropertyStatus(row.Status), HasRooms: row.HasRooms,
 		Landlord: application.Party{
 			ID: row.LandlordID, Name: row.LandlordName,
 			Category: domain.PartyCategory(row.LandlordCategory), Phones: row.LandlordPhones,
@@ -88,15 +88,38 @@ func (s PropertyStore) PropertyByID(ctx context.Context, id string) (application
 	return item, nil
 }
 
-func (s PropertyStore) LockPropertyByID(ctx context.Context, id string) (application.Property, error) {
+func (s PropertyStore) lockProperty(ctx context.Context, id string) error {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
 	if _, err := q.LockProperty(ctx, id); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return application.Property{}, platform.New(domain.ErrPropertyNotFound)
+			return platform.New(domain.ErrPropertyNotFound)
 		}
-		return application.Property{}, fmt.Errorf("postgres: lock property: %w", err)
+		return fmt.Errorf("postgres: lock property: %w", err)
 	}
+	return nil
+}
+
+func (s PropertyStore) LockPropertyByID(ctx context.Context, id string) (application.Property, error) {
+	if err := s.lockProperty(ctx, id); err != nil {
+		return application.Property{}, err
+	}
+	// A separate statement sees rooms committed while waiting for the lock.
 	return s.PropertyByID(ctx, id)
+}
+
+func (s PropertyStore) LockPropertyStatusByID(ctx context.Context, id string) (domain.PropertyStatus, error) {
+	if err := s.lockProperty(ctx, id); err != nil {
+		return "", err
+	}
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	status, err := q.PropertyStatusByID(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("postgres: read property status: %w", err)
+	}
+	if !domain.PropertyStatus(status).Known() {
+		return "", errors.New("postgres: unknown property status")
+	}
+	return domain.PropertyStatus(status), nil
 }
 
 func (s PropertyStore) LockPropertyFacilities(ctx context.Context, ids []string) ([]application.Facility, error) {

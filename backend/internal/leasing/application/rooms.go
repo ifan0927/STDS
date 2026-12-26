@@ -50,13 +50,28 @@ type Room struct {
 	AllowedActions                      []string
 }
 
+type NewRoom struct {
+	PropertyID, Number, Type string
+	// Preserve the idempotency hash of requests made before these fields existed.
+	Floor, Note    string        `json:",omitempty"`
+	AreaHundredths *int          `json:",omitempty"`
+	Rents          []NewRoomRent `json:",omitempty"`
+}
+
+type NewRoomRent struct {
+	Cycle                          string
+	MonthlyRent, BillingHalfMonths int
+}
+
 type RoomStore interface {
+	InsertRoom(context.Context, NewRoom) (string, error)
 	ListRooms(context.Context, RoomFilter) (RoomPage, error)
 	RoomByID(context.Context, string) (Room, error)
 }
 
 type roomCases struct {
-	store RoomStore
+	store      RoomStore
+	properties PropertyStore
 }
 
 func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) (RoomPage, error) {
@@ -73,7 +88,54 @@ func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) 
 	return page, nil
 }
 
+func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (Room, error) {
+	var err error
+	in.Number, err = domain.ValidateNewRoom(in.Number, domain.RoomType(in.Type))
+	errs := platform.AsErrors(err)
+	var floorErr, areaErr, noteErr *platform.Error
+	in.Floor, floorErr = domain.ValidateRoomFloor(in.Floor)
+	if in.AreaHundredths != nil {
+		areaErr = domain.ValidateRoomAreaHundredths(*in.AreaHundredths)
+	}
+	in.Note, noteErr = domain.ValidateRoomNote(in.Note)
+	for _, fieldErr := range []*platform.Error{floorErr, areaErr, noteErr} {
+		if fieldErr != nil {
+			errs = append(errs, fieldErr)
+		}
+	}
+	rents := make([]domain.RoomRent, len(in.Rents))
+	for i, rent := range in.Rents {
+		rents[i] = domain.RoomRent{
+			Cycle: domain.RentCycle(rent.Cycle), MonthlyRent: rent.MonthlyRent, BillingHalfMonths: rent.BillingHalfMonths,
+		}
+	}
+	errs = append(errs, platform.AsErrors(domain.ValidateRoomRents(rents))...)
+	if len(errs) > 0 {
+		return Room{}, errs
+	}
+	// Serialize creation with other creates, management changes and deletion.
+	status, err := r.properties.LockPropertyStatusByID(ctx, in.PropertyID)
+	if err != nil {
+		if errs := platform.AsErrors(err); len(errs) == 1 && errs[0].Code == domain.ErrPropertyNotFound {
+			return Room{}, platform.AtField(domain.ErrRoomPropertyUnknown, "propertyId")
+		}
+		return Room{}, err
+	}
+	if status == domain.Ended {
+		return Room{}, platform.AtField(domain.ErrRoomPropertyEnded, "propertyId")
+	}
+	id, err := r.store.InsertRoom(ctx, in)
+	if err != nil {
+		return Room{}, err
+	}
+	return r.loadRoom(ctx, id)
+}
+
 func (r roomCases) viewRoom(ctx context.Context, _ usecase.Call, id string) (Room, error) {
+	return r.loadRoom(ctx, id)
+}
+
+func (r roomCases) loadRoom(ctx context.Context, id string) (Room, error) {
 	room, err := r.store.RoomByID(ctx, id)
 	if err != nil {
 		return Room{}, err

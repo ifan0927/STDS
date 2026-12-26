@@ -23,6 +23,7 @@
 | `leasing.property_address_required` | 輸入不符規則 | 請輸入物業地址 |
 | `leasing.property_address_too_long` | 輸入不符規則 | 物業地址最多 100 個字 |
 | `leasing.property_facility_unavailable` | 輸入不符規則 | 這個設施不能選用，請重新選擇 |
+| `leasing.property_in_use` | 目前狀態不允許 | 這個物業還有房間，不能刪除 |
 | `leasing.property_name_invalid` | 輸入不符規則 | 物業名稱含有無法使用的字元 |
 | `leasing.property_name_required` | 輸入不符規則 | 請輸入物業名稱 |
 | `leasing.property_name_taken` | 目前狀態不允許 | 已有其他物業使用這個名稱或簡稱 |
@@ -35,7 +36,23 @@
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
+| `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
+| `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |
+| `leasing.room_floor_too_long` | 輸入不符規則 | 樓層最多 10 個字 |
 | `leasing.room_not_found` | 找不到 | 找不到此房間 |
+| `leasing.room_note_invalid` | 輸入不符規則 | 備註含有無法使用的字元 |
+| `leasing.room_note_too_long` | 輸入不符規則 | 備註最多 2,000 個字 |
+| `leasing.room_number_invalid` | 輸入不符規則 | 房號含有無法使用的字元 |
+| `leasing.room_number_required` | 輸入不符規則 | 請輸入房號 |
+| `leasing.room_number_taken` | 目前狀態不允許 | 這個物業已有相同的房號 |
+| `leasing.room_number_too_long` | 輸入不符規則 | 房號最多 20 個字 |
+| `leasing.room_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增房間 |
+| `leasing.room_property_unknown` | 輸入不符規則 | 找不到這個物業，請重新選擇 |
+| `leasing.room_rent_amount_not_positive` | 輸入不符規則 | 月租金要大於 0 |
+| `leasing.room_rent_cycle_repeated` | 輸入不符規則 | 同一種繳法只能填一次 |
+| `leasing.room_rent_due_not_whole` | 輸入不符規則 | 每期應繳必須是整數元，請調整月租金或計費月數 |
+| `leasing.room_rent_months_out_of_range` | 輸入不符規則 | 計費月數不能超過這種繳法的月數 |
+| `leasing.room_rents_required` | 輸入不符規則 | 至少填一種繳法 |
 | `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
 | `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
 | `platform.idempotency_key_reused` | 輸入不符規則 | 此 Idempotency-Key 已用於另一個不同的請求 |

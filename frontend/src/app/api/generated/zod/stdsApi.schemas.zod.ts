@@ -278,6 +278,92 @@ export const RoomType = zod
 export type RoomType = zod.input<typeof RoomType>;
 export type RoomTypeOutput = zod.output<typeof RoomType>;
 
+export const RentCycle = zod
+  .enum(['annual', 'semiannual', 'quarterly', 'monthly'])
+  .describe('年繳、半年繳、季繳、月繳');
+
+export type RentCycle = zod.input<typeof RentCycle>;
+export type RentCycleOutput = zod.output<typeof RentCycle>;
+
+export const newRoomRentMonthlyRentMin = 1;
+export const newRoomRentMonthlyRentMax = 2147483647;
+
+export const newRoomRentBillingHalfMonthsMin = 1;
+export const newRoomRentBillingHalfMonthsMax = 24;
+
+export const NewRoomRent = zod.object({
+  cycle: RentCycle,
+  monthlyRent: zod
+    .int()
+    .min(newRoomRentMonthlyRentMin)
+    .max(newRoomRentMonthlyRentMax)
+    .describe('月租金，整數元'),
+  billingHalfMonths: zod
+    .int()
+    .min(newRoomRentBillingHalfMonthsMin)
+    .max(newRoomRentBillingHalfMonthsMax)
+    .describe(
+      '計費月數，單位半個月，例如 23 是 11.5 個月。年繳、半年繳、季繳、月繳上限依序為 24、12、6、2。',
+    ),
+});
+
+export type NewRoomRent = zod.input<typeof NewRoomRent>;
+export type NewRoomRentOutput = zod.output<typeof NewRoomRent>;
+
+export const newRoomPropertyIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newRoomNumberMin = 1;
+
+export const newRoomNumberRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,19}[ \\u3000]*)?$',
+);
+export const newRoomFloorRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,9}[ \\u3000]*)?$',
+);
+export const newRoomAreaHundredthsMin = 1;
+export const newRoomAreaHundredthsMax = 2147483647;
+
+export const newRoomRentsMax = 4;
+
+export const newRoomNoteMax = 4000;
+
+export const NewRoom = zod.object({
+  propertyId: zod.uuid().regex(newRoomPropertyIdRegExp),
+  number: zod
+    .string()
+    .min(newRoomNumberMin)
+    .regex(newRoomNumberRegExp)
+    .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字'),
+  type: RoomType,
+  floor: zod
+    .string()
+    .regex(newRoomFloorRegExp)
+    .optional()
+    .describe('樓層，去掉首尾的一般空格與全形空格後最多 10 字，只有空白視為沒填'),
+  areaHundredths: zod
+    .int()
+    .min(newRoomAreaHundredthsMin)
+    .max(newRoomAreaHundredthsMax)
+    .optional()
+    .describe('坪數，單位 0.01 坪，沒填時不帶這個欄位'),
+  rents: zod
+    .array(NewRoomRent)
+    .max(newRoomRentsMax)
+    .optional()
+    .describe('至少填一種繳法，每種只能填一次。未提供或傳入空陣列時由後端回報繳法必填。'),
+  note: zod
+    .string()
+    .max(newRoomNoteMax)
+    .optional()
+    .describe(
+      '房間備註，純文字，可以換行，只有空白視為沒填，其餘內容原樣保留。\n一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，由 domain 檢查最多 2,000 字。\n',
+    ),
+});
+
+export type NewRoom = zod.input<typeof NewRoom>;
+export type NewRoomOutput = zod.output<typeof NewRoom>;
+
 export const RoomStatus = zod.enum(['rentable', 'inactive']).describe('可出租、已停用');
 
 export type RoomStatus = zod.input<typeof RoomStatus>;
@@ -330,13 +416,6 @@ export const RoomList = zod.object({
 
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
-
-export const RentCycle = zod
-  .enum(['annual', 'semiannual', 'quarterly', 'monthly'])
-  .describe('年繳、半年繳、季繳、月繳');
-
-export type RentCycle = zod.input<typeof RentCycle>;
-export type RentCycleOutput = zod.output<typeof RentCycle>;
 
 export const roomRentMonthlyRentMin = 1;
 

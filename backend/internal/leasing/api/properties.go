@@ -40,7 +40,7 @@ func (h LeasingHandlers) ListProperties(ctx context.Context, req apigen.ListProp
 		item.LandlordName = row.LandlordName
 		item.Status = apigen.PropertyStatus(row.Status)
 		item.AllowedActions = row.AllowedActions
-		item.BlockedActions = []apigen.BlockedAction{}
+		item.BlockedActions = toBlockedActions(row.BlockedActions)
 	}
 	return out, nil
 }
@@ -145,12 +145,20 @@ func propertyInput(body apigen.NewProperty) application.NewProperty {
 	return in
 }
 
+func toBlockedActions(rows []application.BlockedAction) []apigen.BlockedAction {
+	out := make([]apigen.BlockedAction, len(rows))
+	for i, blocked := range rows {
+		out[i] = apigen.BlockedAction{Action: blocked.Action, Reason: blocked.Reason}
+	}
+	return out
+}
+
 func toProperty(row application.Property) (apigen.Property, error) {
 	out := apigen.Property{
 		Name: row.Name, DisplayName: row.DisplayName, Address: row.Address,
 		ShortName: row.ShortName, FacilityNote: row.FacilityNote, Note: row.Note,
 		Status: apigen.PropertyStatus(row.Status), AllowedActions: row.AllowedActions,
-		BlockedActions: []apigen.BlockedAction{},
+		BlockedActions: toBlockedActions(row.BlockedActions),
 	}
 	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
 		return out, fmt.Errorf("api: invalid property ID: %w", err)
