@@ -42,9 +42,11 @@ export function readProblem(error: unknown): ProblemMessage {
  * when the person edits the field, because editing re-runs the control's
  * own validators.
  *
- * Returns distinct messages above the form in first-occurrence order:
+ * Returns distinct candidates for alerts above the form in first-occurrence order:
  * the Problem title first, then errors for unmatched or disabled controls
  * in backend order. Disabled controls cannot show their own errors.
+ * The form frames omit messages already rendered under a field and move
+ * to the first field error, or to the alert when there are no field errors.
  */
 export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): string[] {
   const messages = new Set([problem.message]);

@@ -217,6 +217,21 @@ describe('FormPage create', () => {
     ]);
   });
 
+  it('scrolls to the unknown outcome warning after a lost reply', async () => {
+    const { page, loseReply } = await render();
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await loseReply();
+      const warning = page.querySelector('nz-alert');
+      expect(warning?.textContent).toContain('無法確認是否已新增');
+      expect(scroll.mock.contexts).toEqual([warning]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('explains the unknown outcome and leaves permission checks to the submission', async () => {
     const { fixture, page, host, loseReply } = await render();
     await loseReply();

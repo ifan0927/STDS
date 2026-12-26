@@ -220,3 +220,40 @@ for (const width of [1280, 1920]) {
     await expect(chosen).toHaveText('602');
   });
 }
+
+for (const state of ['field', 'form']) {
+  test(`room save from the bottom reveals the ${state} error at 1280x720`, async ({
+    page,
+    api,
+    shot,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const refusal = '您沒有新增房間的權限。';
+    api({
+      ...loggedIn,
+      'GET /api/v1/me': { json: me },
+      'GET /api/v1/properties': { json: list },
+      'GET /api/v1/facilities': facilities,
+      'POST /api/v1/rooms':
+        state === 'field'
+          ? problem(409, duplicate, code, [{ field: 'number', code, message: duplicate }])
+          : problem(403, refusal, 'platform.forbidden'),
+    });
+    await page.goto(path + selected);
+    const number = page.locator('#number');
+    await number.fill('101');
+    await page.locator('nz-select').last().click();
+    await page.locator('nz-option-item').getByText('套房', { exact: true }).click();
+    await page.getByLabel('年繳月租金', { exact: true }).fill('8000');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const save = page.getByRole('button', { name: '儲存' });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect(number).not.toBeInViewport();
+    await save.click();
+    await expect(save).toBeEnabled();
+    const message = page.getByText(state === 'field' ? duplicate : refusal, { exact: true });
+    await expect(message).toBeInViewport({ ratio: 1 });
+    if (state === 'field') await expect(number).toBeFocused();
+    await shot(`room-form-${state}-from-bottom-1280`);
+  });
+}

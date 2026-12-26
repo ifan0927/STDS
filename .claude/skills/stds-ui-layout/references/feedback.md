@@ -77,9 +77,9 @@ Who decides what is wrong: the backend, always. The frontend shows the backend's
 | 2 | Contract check for missing values | `請填寫名稱`, `請選擇類別` | under the field | on save | as soon as filled |
 | 3 | Contract check for format or pattern | `名稱格式不正確`, with an example in `nzExtra` | under the field | on blur with a value | as soon as corrected |
 | 4 | Contract check for length or range | `名稱至少 2 字`, `名稱最多 100 字`, `數量不可小於 0`, `數量不可大於 5` | under the field | on blur with a value | as soon as corrected |
-| 5 | Backend, about a field | the backend (`Problem.errors`) | under the field (`showProblemOnForm`, `serverErrors`) | after a save | when the person edits that field |
-| 6 | Backend, about the request | the backend (`Problem.title`) | alert above the form | after a save | on the next save |
-| 7 | Outcome unknown | fixed text on the page | warning alert, form locked | after a save with no clear answer | when a resend gets a clear answer |
+| 5 | Backend, about a field | the backend (`Problem.errors`) | under the field, focus the first rejected field or scroll to its tip if it has no input | after a save | when the person edits that field |
+| 6 | Backend, about the request | the backend (`Problem.title`) | alert above the form unless shown under a field, scroll to the first alert if no field has an error | after a save | on the next save |
+| 7 | Outcome unknown | fixed text on the page | scroll to the warning above the locked form | after a save with no clear answer | when a resend gets a clear answer |
 
 Rules that hold for all of them:
 
@@ -97,7 +97,9 @@ Rules that hold for all of them:
 - A message says what to do, in the words of the label: `請填寫顯示名稱`, `名稱格式不正確`. Not `無效的輸入`, not a code.
 - An error is always text, with ng-zorro's red border and icon; colour alone never carries it.
 - No green ticks on valid fields.
-- A field error never appears above the form as well, except for a field that is locked or not on the form (`showProblemOnForm` handles this).
+- On a rejected save, `showProblemOnForm` returns the title and any messages for locked or unmatched fields. Both `app-form-page` and `app-dialog-form` omit an alert only when its exact text already appears under a field. Keep distinct alerts above the form.
+- After rendering, focus the first rejected field in screen order, including selects. Bring its message into view. If that field has no focusable control (such as the rent group), scroll to the message without skipping to another field.
+- Without field errors, scroll to the first alert, including the `無法確認是否已新增` warning. The frames handle this once per failed save. Pages need no extra calls. Leave loading, successful saves and contract checks unchanged.
 
 ### Why these choices
 

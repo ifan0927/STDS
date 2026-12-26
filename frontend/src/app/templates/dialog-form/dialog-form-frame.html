@@ -1,5 +1,5 @@
 @if (ready()) {
-  @for (message of submission().formErrors(); track $index) {
+  @for (message of alerts(); track $index) {
     <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
   }
   <!-- The content's fields. Projected only when ready, so the state replaces them. -->

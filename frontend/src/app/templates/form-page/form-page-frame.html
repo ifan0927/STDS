@@ -8,7 +8,7 @@
       [nzDescription]="outcomeUnknown"
     />
   } @else {
-    @for (message of submission().formErrors(); track $index) {
+    @for (message of alerts(); track $index) {
       <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
     }
   }

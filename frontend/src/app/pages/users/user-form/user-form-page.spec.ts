@@ -753,6 +753,26 @@ describe('UserFormPage', () => {
     expect(field('顯示名稱').disabled).toBe(false);
   });
 
+  it('keeps a title matching a locked email error exactly once above the form', async () => {
+    await edit(amy);
+    const title = '不能修改 email';
+    const code = 'platform.invalid_input';
+    save(`/api/v1/users/${amyId}`).flush(
+      {
+        type: 'about:blank',
+        title,
+        status: 422,
+        code,
+        errors: [{ field: 'email', code, message: title }],
+      },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    expect(page().querySelectorAll('nz-alert')).toHaveLength(1);
+    expect(page().querySelector('nz-alert')?.textContent).toContain(title);
+    expect(formItem('Email').textContent).not.toContain(title);
+  });
+
   it('shows an error for the locked email above the form', async () => {
     await edit(amy);
     save(`/api/v1/users/${amyId}`).flush(

@@ -58,6 +58,31 @@ describe('FacilityRenameDialog', () => {
     ).toBeTruthy();
   });
 
+  it('focuses the rejected dialog input without repeating the title', async () => {
+    save('床組');
+    const code = 'leasing.facility_name_taken';
+    const title = '此清單已有同名的設施';
+    http.expectOne('/api/v1/facilities/' + item.id + '/rename').flush(
+      {
+        type: 'about:blank',
+        title,
+        status: 409,
+        code,
+        errors: [{ field: 'name', code, message: title }],
+      },
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+    await vi.waitFor(() => {
+      expect(field.textContent).toContain(title);
+      expect(document.activeElement).toBe(field.querySelector('input'));
+      expect(field.closest('app-dialog-form')!.querySelector('nz-alert')).toBeNull();
+    });
+  });
+
   it('shows the duplicate name error under the field on 409', async () => {
     save('床組');
     const req = http.expectOne({ method: 'POST', url: `/api/v1/facilities/${item.id}/rename` });
