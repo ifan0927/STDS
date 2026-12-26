@@ -48,6 +48,11 @@
 | `leasing.room_number_too_long` | 輸入不符規則 | 房號最多 20 個字 |
 | `leasing.room_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增房間 |
 | `leasing.room_property_unknown` | 輸入不符規則 | 找不到這個物業，請重新選擇 |
+| `leasing.room_rent_amount_not_positive` | 輸入不符規則 | 月租金要大於 0 |
+| `leasing.room_rent_cycle_repeated` | 輸入不符規則 | 同一種繳法只能填一次 |
+| `leasing.room_rent_due_not_whole` | 輸入不符規則 | 每期應繳必須是整數元，請調整月租金或計費月數 |
+| `leasing.room_rent_months_out_of_range` | 輸入不符規則 | 計費月數不能超過這種繳法的月數 |
+| `leasing.room_rents_required` | 輸入不符規則 | 至少填一種繳法 |
 | `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
 | `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
 | `platform.idempotency_key_reused` | 輸入不符規則 | 此 Idempotency-Key 已用於另一個不同的請求 |

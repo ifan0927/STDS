@@ -57,6 +57,11 @@ func (h LeasingHandlers) CreateRoom(ctx context.Context, req apigen.CreateRoomRe
 		PropertyID: req.Body.PropertyId.String(), Number: req.Body.Number, Type: string(req.Body.Type),
 		Floor: valueOr(req.Body.Floor, ""), AreaHundredths: req.Body.AreaHundredths, Note: valueOr(req.Body.Note, ""),
 	}
+	for _, rent := range valueOr(req.Body.Rents, nil) {
+		in.Rents = append(in.Rents, application.NewRoomRent{
+			Cycle: string(rent.Cycle), MonthlyRent: rent.MonthlyRent, BillingHalfMonths: rent.BillingHalfMonths,
+		})
+	}
 	row, err := h.App.CreateRoom.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err

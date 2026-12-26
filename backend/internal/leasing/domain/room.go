@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -117,11 +118,64 @@ const (
 )
 
 func (c RentCycle) Known() bool {
+	return c.maxHalfMonths() > 0
+}
+
+func (c RentCycle) maxHalfMonths() int {
 	switch c {
-	case Annual, Semiannual, Quarterly, Monthly:
-		return true
+	case Annual:
+		return 24
+	case Semiannual:
+		return 12
+	case Quarterly:
+		return 6
+	case Monthly:
+		return 2
 	}
-	return false
+	return 0
+}
+
+var (
+	ErrRoomRentsRequired         = platform.Define("leasing.room_rents_required", platform.KindInvalid, "至少填一種繳法")
+	ErrRoomRentCycleRepeated     = platform.Define("leasing.room_rent_cycle_repeated", platform.KindInvalid, "同一種繳法只能填一次")
+	ErrRoomRentAmountNotPositive = platform.Define("leasing.room_rent_amount_not_positive", platform.KindInvalid, "月租金要大於 0")
+	ErrRoomRentMonthsOutOfRange  = platform.Define("leasing.room_rent_months_out_of_range", platform.KindInvalid, "計費月數不能超過這種繳法的月數")
+	ErrRoomRentDueNotWhole       = platform.Define("leasing.room_rent_due_not_whole", platform.KindInvalid, "每期應繳必須是整數元，請調整月租金或計費月數")
+)
+
+type RoomRent struct {
+	Cycle                          RentCycle
+	MonthlyRent, BillingHalfMonths int
+}
+
+func ValidateRoomRents(rents []RoomRent) error {
+	if len(rents) == 0 {
+		return platform.AtField(ErrRoomRentsRequired, "rents")
+	}
+	var errs platform.Errors
+	seen := make(map[RentCycle]bool)
+	for i, rent := range rents {
+		field := "rents[" + strconv.Itoa(i) + "]"
+		max := rent.Cycle.maxHalfMonths()
+		if max == 0 {
+			errs = append(errs, platform.AtField(platform.ErrInvalidRequest, field+".cycle"))
+		} else if seen[rent.Cycle] {
+			errs = append(errs, platform.AtField(ErrRoomRentCycleRepeated, field+".cycle"))
+		}
+		seen[rent.Cycle] = true
+		if rent.MonthlyRent <= 0 {
+			errs = append(errs, platform.AtField(ErrRoomRentAmountNotPositive, field+".monthlyRent"))
+		}
+		months := field + ".billingHalfMonths"
+		if rent.BillingHalfMonths <= 0 || (max > 0 && rent.BillingHalfMonths > max) {
+			errs = append(errs, platform.AtField(ErrRoomRentMonthsOutOfRange, months))
+		} else if max > 0 && rent.MonthlyRent > 0 {
+			if _, err := AmountDue(rent.MonthlyRent, rent.BillingHalfMonths); err != nil {
+				errs = append(errs, platform.AtField(ErrRoomRentDueNotWhole, months))
+			}
+		}
+	}
+	return errs.OrNil()
 }
 
 var errAmountDueNotWhole = errors.New("leasing: amount due is not a whole number of yuan")

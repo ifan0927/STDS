@@ -57,6 +57,28 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (string,
 	return id, err
 }
 
+const createRoomRent = `-- name: CreateRoomRent :exec
+INSERT INTO leasing_room_rent (room_id, cycle, monthly_rent, billing_half_months)
+VALUES ($1, $2, $3::bigint, $4::bigint)
+`
+
+type CreateRoomRentParams struct {
+	RoomID            string
+	Cycle             string
+	MonthlyRent       int64
+	BillingHalfMonths int64
+}
+
+func (q *Queries) CreateRoomRent(ctx context.Context, arg CreateRoomRentParams) error {
+	_, err := q.db.Exec(ctx, createRoomRent,
+		arg.RoomID,
+		arg.Cycle,
+		arg.MonthlyRent,
+		arg.BillingHalfMonths,
+	)
+	return err
+}
+
 const listRooms = `-- name: ListRooms :many
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,

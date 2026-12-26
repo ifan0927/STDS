@@ -116,5 +116,14 @@ func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (stri
 		}
 		return "", fmt.Errorf("postgres: insert room: %w", err)
 	}
+	for _, rent := range in.Rents {
+		err := q.CreateRoomRent(ctx, queries.CreateRoomRentParams{
+			RoomID: id, Cycle: rent.Cycle,
+			MonthlyRent: int64(rent.MonthlyRent), BillingHalfMonths: int64(rent.BillingHalfMonths),
+		})
+		if err != nil {
+			return "", fmt.Errorf("postgres: insert room rent: %w", err)
+		}
+	}
 	return id, nil
 }

@@ -13,7 +13,7 @@ import (
 
 func roomWithDetails(t *testing.T, propertyID, number string, details map[string]any) contractRequest {
 	t.Helper()
-	body := map[string]any{"propertyId": propertyID, "number": number, "type": "suite"}
+	body := map[string]any{"propertyId": propertyID, "number": number, "type": "suite", "rents": json.RawMessage(oneRoomRent)}
 	maps.Copy(body, details)
 	data, err := json.Marshal(body)
 	if err != nil {
