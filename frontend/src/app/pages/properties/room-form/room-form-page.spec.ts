@@ -29,7 +29,7 @@ const collection = '/api/v1/rooms';
 describe('RoomFormPage', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  async function open(query = '', allowed = true) {
+  async function loadProperties(query = '', allowed = true) {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -73,6 +73,33 @@ describe('RoomFormPage', () => {
       pageSize: 2,
       total: 4,
     });
+    const facilities = (page: number) =>
+      http.expectOne(
+        (req) =>
+          req.url === '/api/v1/facilities' &&
+          req.params.get('category') === 'room' &&
+          req.params.get('status') === 'active' &&
+          req.params.get('page') === String(page),
+      );
+    return { facilities, stable, root, harness, http };
+  }
+
+  const air = {
+    id: '0193f0a0-0000-7000-8000-000000000011',
+    name: '冷氣',
+    category: 'room',
+    status: 'active',
+  };
+  const desk = { ...air, id: '0193f0a0-0000-7000-8000-000000000012', name: '書桌' };
+
+  async function open(query = '', allowed = true, empty = false) {
+    const { facilities, stable, root, harness, http } = await loadProperties(query, allowed);
+    if (empty) {
+      facilities(1).flush({ items: [], page: 1, pageSize: 100, total: 0 });
+    } else {
+      facilities(1).flush({ items: [air], page: 1, pageSize: 1, total: 2 });
+      facilities(2).flush({ items: [desk], page: 2, pageSize: 1, total: 2 });
+    }
     await stable();
     const component = harness.routeDebugElement!.query(By.directive(RoomForm))
       .componentInstance as RoomForm;
@@ -86,11 +113,15 @@ describe('RoomFormPage', () => {
     return { component, form, create, navigate, success, save, stable, fill, field, root };
   }
 
-  it('LEASE-003 keeps facilityIds hidden and sends an empty list on create', async () => {
+  it('LEASE-003 offers active room facilities unchecked and sends an empty list on create', async () => {
     const { form, root, save, create } = await open('?property=' + hill);
     expect(form.get('facilityIds')?.value).toStrictEqual([]);
-    expect(root.querySelector('[formControlName="facilityIds"], #facilityIds')).toBeNull();
-    expect(root.textContent).not.toContain('設備');
+    const group = root.querySelector('nz-checkbox-group[formControlName="facilityIds"]')!;
+    expect(group).not.toBeNull();
+    expect(
+      Array.from(group.querySelectorAll('label'), (label) => label.textContent.trim()),
+    ).toStrictEqual(['冷氣', '書桌']);
+    expect(group.querySelectorAll('input:checked')).toHaveLength(0);
     form.patchValue({ number: valid.number, type: valid.type, rents: [...valid.rents] });
     save();
     expect(create().request.body.facilityIds).toStrictEqual([]);
@@ -143,13 +174,19 @@ describe('RoomFormPage', () => {
     TestBed.inject(HttpTestingController).expectNone(collection);
   });
 
-  it('accepts twenty code points surrounded by spaces and omits hidden fields', async () => {
+  it('accepts twenty code points surrounded by spaces and sends the filled optional fields', async () => {
     const { fill, form, save, create } = await open();
     fill();
     const number = '　' + '𠮷'.repeat(20) + ' ';
     form.patchValue({ number, floor: '3', areaHundredths: 123, note: '備註' });
     save();
-    expect(create().request.body).toStrictEqual({ ...valid, number });
+    expect(create().request.body).toStrictEqual({
+      ...valid,
+      number,
+      floor: '3',
+      areaHundredths: 123,
+      note: '備註',
+    });
   });
 
   it('loads all pages and only offers managed properties', async () => {
@@ -301,5 +338,180 @@ describe('RoomFormPage', () => {
     await stable();
     expect(root.querySelector('app-form-page')?.textContent).toContain('租金有誤');
     expect(root.querySelector('form')?.textContent).not.toContain('租金有誤');
+  });
+  it('loads only active room facilities in page order and sends checked ids', async () => {
+    const { root, fill, save, create, stable } = await open();
+    fill();
+    await stable();
+    const group = root.querySelector('nz-checkbox-group')!;
+    expect(
+      Array.from(group.querySelectorAll('label'), (label) => label.textContent.trim()),
+    ).toEqual(['冷氣', '書桌']);
+    group.querySelectorAll('input')[1].click();
+    await stable();
+    save();
+    const body = create().request.body;
+    expect(body.facilityIds).toStrictEqual([desk.id]);
+    expect(body).not.toHaveProperty('areaHundredths');
+  });
+
+  it('allows saving without equipment options', async () => {
+    const { root, fill, save, create } = await open('', true, true);
+    expect(root.textContent).toContain('沒有可勾選的設備');
+    expect(root.querySelector('nz-checkbox-group')).toBeNull();
+    fill();
+    save();
+    expect(create().request.body).toStrictEqual(valid);
+  });
+
+  it('replaces the page when the second facilities page fails', async () => {
+    const { facilities, root, stable } = await loadProperties();
+    facilities(1).flush({ items: [air], page: 1, pageSize: 1, total: 2 });
+    facilities(2).flush(
+      { status: 500, type: 'about:blank', title: '無法載入設備', code: 'internal' },
+      { headers, status: 500, statusText: 'Error' },
+    );
+    await stable();
+    expect(root.querySelector('nz-alert')?.textContent).toContain('無法載入設備');
+    expect(root.querySelector('form')).toBeNull();
+  });
+
+  it('checks the floor on blur and focuses floor before area before rent', async () => {
+    const { root, form, fill, save, stable, field } = await open();
+    fill();
+    form.patchValue({ floor: '𠮷'.repeat(11), rents: [] });
+    root.querySelector('#floor')!.dispatchEvent(new Event('focusout', { bubbles: true }));
+    await stable();
+    expect(field('floor').textContent).toContain('樓層最多 10 字');
+    const area = root.querySelector<HTMLInputElement>('#areaHundredths')!;
+    area.value = '0.001';
+    area.dispatchEvent(new Event('input'));
+    save();
+    await stable();
+    expect(document.activeElement?.id).toBe('floor');
+    expect(field('areaHundredths').textContent).toContain('請填大於 0 的數字，最多兩位小數');
+    form.controls.floor.setValue('　' + '𠮷'.repeat(10) + ' ');
+    save();
+    await stable();
+    expect(document.activeElement).toBe(area);
+    area.value = '0.29';
+    area.dispatchEvent(new Event('input'));
+    save();
+    await stable();
+    expect(document.activeElement).toBe(root.querySelector('app-rent-input input'));
+    TestBed.inject(HttpTestingController).expectNone(collection);
+  });
+
+  it.each(['blur', 'save'])('waits for %s before showing an area error', async (action) => {
+    const { root, fill, save, stable, field } = await open();
+    fill();
+    const input = root.querySelector<HTMLInputElement>('#areaHundredths')!;
+    const item = field('areaHundredths');
+    const message = '請填大於 0 的數字，最多兩位小數';
+    input.focus();
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await stable();
+    expect(item.textContent).not.toContain(message);
+    expect(item.matches('.ant-form-item-has-error')).toBe(false);
+    if (action === 'blur') input.blur();
+    else save();
+    await stable();
+    expect(item.textContent).toContain(message);
+    expect(item.matches('.ant-form-item-has-error')).toBe(true);
+    input.value = '0.29';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await stable();
+    expect(item.textContent).not.toContain(message);
+    TestBed.inject(HttpTestingController).expectNone(collection);
+  });
+
+  it('reports the upper limit in ping and blocks oversized areas', async () => {
+    const { root, fill, save, stable, field, create } = await open();
+    fill();
+    const input = root.querySelector<HTMLInputElement>('#areaHundredths')!;
+    input.value = '30000000';
+    input.dispatchEvent(new Event('input'));
+    save();
+    await stable();
+    expect(field('areaHundredths').textContent).toContain('坪數不可大於 21,474,836.47');
+    TestBed.inject(HttpTestingController).expectNone(collection);
+    input.value = '21,474,836.47';
+    input.dispatchEvent(new Event('input'));
+    save();
+    expect(create().request.body.areaHundredths).toBe(2147483647);
+  });
+
+  it('blocks invalid area alone and omits it after clearing', async () => {
+    const { root, fill, save, stable, create } = await open();
+    fill();
+    const area = root.querySelector<HTMLInputElement>('#areaHundredths')!;
+    area.value = '0';
+    area.dispatchEvent(new Event('input'));
+    save();
+    await stable();
+    expect(document.activeElement).toBe(area);
+    TestBed.inject(HttpTestingController).expectNone(collection);
+    area.value = '';
+    area.dispatchEvent(new Event('input'));
+    save();
+    expect(create().request.body).not.toHaveProperty('areaHundredths');
+  });
+
+  it('keeps inputs after rejection and shows indexed facility errors above the form', async () => {
+    const { root, fill, form, save, create, stable, field } = await open();
+    fill();
+    const note = root.querySelector<HTMLTextAreaElement>('textarea#note')!;
+    expect(note.maxLength).toBe(2000);
+    const values = {
+      floor: '2',
+      areaHundredths: 825,
+      facilityIds: [air.id],
+      note: '第一行\n第二行',
+    };
+    form.patchValue(values);
+    save();
+    const post = create();
+    expect(post.request.body).toStrictEqual({ ...valid, ...values });
+    post.flush(
+      {
+        status: 422,
+        type: 'about:blank',
+        title: '無法新增房間',
+        code: 'invalid',
+        errors: [
+          { field: 'facilityIds[0]', code: 'invalid', message: '設備已停用' },
+          { field: 'floor', code: 'invalid', message: '樓層有誤' },
+          { field: 'areaHundredths', code: 'invalid', message: '坪數有誤' },
+          { field: 'note', code: 'invalid', message: '備註有誤' },
+        ],
+      },
+      { headers, status: 422, statusText: 'Invalid' },
+    );
+    await stable();
+    expect(root.querySelector('app-form-page')?.textContent).toContain('設備已停用');
+    expect(root.querySelector('form')?.textContent).not.toContain('設備已停用');
+    expect(field('floor').textContent).toContain('樓層有誤');
+    expect(field('areaHundredths').textContent).toContain('坪數有誤');
+    expect(field('note').textContent).toContain('備註有誤');
+    expect(form.getRawValue()).toStrictEqual({ ...valid, ...values });
+    expect(note.value).toBe(values.note);
+  });
+
+  it('locks all optional fields while pending and after losing the response', async () => {
+    const { root, fill, save, create, stable } = await open();
+    fill();
+    const fields = root.querySelectorAll<HTMLInputElement>(
+      '#floor, #areaHundredths, nz-checkbox-group input, #note',
+    );
+    expect(fields).toHaveLength(5);
+    expect([...fields].every((field) => !field.disabled)).toBe(true);
+    save();
+    const post = create();
+    await stable();
+    expect([...fields].every((field) => field.disabled)).toBe(true);
+    post.error(new ProgressEvent('error'));
+    await stable();
+    expect([...fields].every((field) => field.disabled)).toBe(true);
   });
 });

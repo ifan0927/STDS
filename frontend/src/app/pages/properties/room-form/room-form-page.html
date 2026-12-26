@@ -3,6 +3,7 @@
     <app-room-form
       listLink="/workbench"
       [properties]="options.value() ?? []"
+      [facilities]="facilities.value() ?? []"
       [initial]="initial()"
       [canSave]="user.can('leasing.room.create')"
       (saved)="saved($event)"

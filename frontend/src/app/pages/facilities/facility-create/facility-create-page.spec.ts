@@ -35,7 +35,7 @@ describe('FacilityCreatePage', () => {
     expect(name.getError('contract')).toBe('請填寫名稱');
     page['form'].setValue({ ...body, name: '字'.repeat(21) });
     page['save']();
-    expect(name.getError('contract')).toBe('名稱格式不正確');
+    expect(name.getError('contract')).toBe('名稱最多 20 字');
     expect(fixture.nativeElement.textContent).toContain('最多 20 字');
     name.setValue(body.name);
     expect(name.errors).toBeNull();

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { GetUserParams } from '../api/generated/zod/platform/platform.zod';
-import { UserDetails } from '../api/generated/zod/stdsApi.schemas.zod';
+import { NewRoom, UserDetails } from '../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks, generatedSchemas } from './contract-checks';
 import { FormSubmission, setEditable } from './form-submission';
 
@@ -135,6 +135,49 @@ describe('contractChecks', () => {
       ),
     ).toThrow('Expected a generated contract schema');
   });
+
+  it.each([
+    ['number', '房號', 20],
+    ['floor', '樓層', 10],
+  ] as const)(
+    'distinguishes malformed Unicode from the trimmed NewRoom %s limit',
+    (field, label, limit) => {
+      const controls = {
+        propertyId: new FormControl(''),
+        number: new FormControl(''),
+        type: new FormControl(''),
+        floor: new FormControl(''),
+        areaHundredths: new FormControl(null),
+        rents: new FormControl([]),
+        facilityIds: new FormControl([]),
+        note: new FormControl(''),
+      };
+      const checks = TestBed.runInInjectionContext(() =>
+        contractChecks(
+          NewRoom,
+          controls,
+          {
+            propertyId: '物業',
+            number: '房號',
+            type: '房型',
+            floor: '樓層',
+            areaHundredths: '坪數',
+            rents: '租金',
+            facilityIds: '設備',
+            note: '備註',
+          },
+          vi.fn(),
+        ),
+      );
+      const control = controls[field];
+      control.setValue('A\ud800');
+      checks.blur(field);
+      expect(control.getError('contract')).toBe(label + '格式不正確');
+      control.setValue('　' + '𠮷'.repeat(limit) + ' ');
+      checks.blur(field);
+      expect(control.errors).toBeNull();
+    },
+  );
 
   it('reads required and maximum lengths from the generated UserDetails', () => {
     const email = new FormControl('');

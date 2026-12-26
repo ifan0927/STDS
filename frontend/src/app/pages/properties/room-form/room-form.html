@@ -43,6 +43,28 @@
         </nz-form-item>
       </div>
     </div>
+    <div nz-row [nzGutter]="24">
+      <div nz-col [nzSpan]="12">
+        <nz-form-item (focusout)="checks.blur('floor')">
+          <nz-form-label nzFor="floor">{{ labels.floor }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <input nz-input id="floor" formControlName="floor" />
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+      <div nz-col [nzSpan]="12">
+        <nz-form-item (focusout)="checks.blur('areaHundredths')">
+          <nz-form-label nzFor="areaHundredths">{{ labels.areaHundredths }}</nz-form-label>
+          @let area = form.controls.areaHundredths;
+          <nz-form-control
+            [nzValidateStatus]="area.dirty && !area.touched ? '' : area"
+            [nzErrorTip]="tip"
+          >
+            <app-area-input formControlName="areaHundredths" />
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    </div>
     <app-form-section>{{ labels.rents }}</app-form-section>
     <app-rent-input formControlName="rents" />
     @if (form.controls.rents.getError('contract'); as hint) {
@@ -53,9 +75,40 @@
         ><nz-form-control nzValidateStatus="error" [nzErrorTip]="message"
       /></nz-form-item>
     }
+    <app-form-section>{{ labels.facilityIds }}</app-form-section>
+    <nz-form-item>
+      <nz-form-control>
+        @if (facilities().length) {
+          <nz-checkbox-group
+            formControlName="facilityIds"
+            [nzOptions]="facilities()"
+            [attr.aria-label]="labels.facilityIds"
+            role="group"
+          />
+        } @else {
+          沒有可勾選的設備
+        }
+      </nz-form-control>
+    </nz-form-item>
+    <app-form-section>{{ labels.note }}</app-form-section>
+    <nz-form-item (focusout)="checks.blur('note')">
+      <nz-form-control [nzErrorTip]="tip">
+        <textarea
+          nz-input
+          id="note"
+          formControlName="note"
+          [attr.aria-label]="labels.note"
+          rows="3"
+          [attr.maxlength]="noteMax"
+        ></textarea>
+      </nz-form-control>
+    </nz-form-item>
   </ng-container>
 </app-form-page>
 <ng-template #tip let-control>
+  @if (control.getError('area'); as error) {
+    <div>{{ error }}</div>
+  }
   @if (control.getError('contract'); as hint) {
     <div>{{ hint }}</div>
   }

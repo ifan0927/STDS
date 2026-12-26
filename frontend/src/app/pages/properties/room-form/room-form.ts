@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -23,6 +24,7 @@ import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { serverErrors } from '../../../core/problem';
 import { RentValue } from '../../../core/room-rent';
 import { pageNames } from '../../../core/shared-text';
+import { AreaInput } from '../../../templates/area-input/area-input';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
 import { RentInput } from '../../../templates/rent-input/rent-input';
 import { roomTypes } from '../room-labels';
@@ -34,7 +36,7 @@ const labels = {
   floor: '樓層',
   areaHundredths: '坪數',
   rents: '繳法與租金',
-  facilityIds: '房間設備',
+  facilityIds: '設備',
   note: '備註',
 };
 const description = '房間可能已新增。請以相同內容重新送出，或回到工作台確認。';
@@ -42,6 +44,8 @@ const description = '房間可能已新增。請以相同內容重新送出，�
 @Component({
   selector: 'app-room-form',
   imports: [
+    AreaInput,
+    NzCheckboxModule,
     ReactiveFormsModule,
     NzFormModule,
     NzGridModule,
@@ -56,6 +60,8 @@ const description = '房間可能已新增。請以相同內容重新送出，�
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RoomForm implements OnInit {
+  readonly facilities = input.required<{ value: string; label: string }[]>();
+  protected readonly noteMax = 2000;
   readonly properties = input.required<{ value: string; label: string }[]>();
   readonly initial = input.required<string | null>();
   readonly canSave = input.required<boolean>();
@@ -72,12 +78,18 @@ export class RoomForm implements OnInit {
     number: new FormControl('', { nonNullable: true }),
     type: new FormControl<NewRoom['type'] | null>(null),
     floor: new FormControl('', { nonNullable: true }),
-    areaHundredths: new FormControl<number | undefined>(undefined, { nonNullable: true }),
+    areaHundredths: new FormControl<number | null>(null),
     note: new FormControl('', { nonNullable: true }),
     rents: new FormControl<RentValue[]>([], { nonNullable: true }),
     facilityIds: new FormControl<string[]>([], { nonNullable: true }),
   });
   protected readonly checks = contractChecks(NewRoom, this.form.controls, labels, (name) => {
+    // Local checks have already focused the first invalid area or rent input.
+    const afterArea = ['rents', 'facilityIds', 'note'].includes(name);
+    if (afterArea && this.form.controls.areaHundredths.hasError('area')) {
+      return;
+    }
+    if (afterArea && this.form.controls.rents.hasError('rents')) return;
     const selector = name === 'rents' ? 'app-rent-input input' : '#' + name;
     this.host.nativeElement.querySelector<HTMLInputElement>(selector)?.focus();
   });
@@ -100,12 +112,28 @@ export class RoomForm implements OnInit {
   protected save() {
     // Check rents first so earlier fields can take focus on the same save.
     const rentsValid = this.rent().checkForSave();
+    const area = this.form.controls.areaHundredths;
+    if (area.hasError('area')) {
+      area.markAsTouched();
+      this.host.nativeElement.querySelector<HTMLInputElement>('#areaHundredths')?.focus();
+    }
     this.checks.save(() => {
-      if (!rentsValid) return;
-      const { propertyId, number, type, rents, facilityIds } = this.form.getRawValue();
+      if (!rentsValid || area.hasError('area')) return;
+      const { propertyId, number, type, rents, facilityIds, floor, areaHundredths, note } =
+        this.form.getRawValue();
       if (propertyId === null || type === null) return;
       this.submission.send(
-        () => this.creation.submit({ propertyId, number, type, rents, facilityIds }),
+        () =>
+          this.creation.submit({
+            propertyId,
+            number,
+            type,
+            rents,
+            facilityIds,
+            ...(floor && { floor }),
+            ...(areaHundredths !== null && { areaHundredths }),
+            ...(note && { note }),
+          }),
         this.recovery.saved,
       );
     });
