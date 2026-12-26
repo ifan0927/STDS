@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { Room } from '../../src/app/api/generated/client/model';
 import { adminMe, facilityPage, loggedIn, people, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
@@ -21,8 +22,13 @@ const session = {
   'GET /api/v1/parties': { json: { items: [], page: 1, pageSize: 20, total: 0 } },
 };
 
-async function checkWidth(page: Page, width: number, margin: number) {
-  for (const selector of ['app-page-frame > .header', 'app-page-frame app-panel']) {
+async function checkWidth(
+  page: Page,
+  width: number,
+  margin: number,
+  body = 'app-page-frame app-panel',
+) {
+  for (const selector of ['app-page-frame > .header', body]) {
     const dimensions = await page.locator(selector).evaluate((element) => {
       const content = document.querySelector('nz-content')!.getBoundingClientRect();
       const box = element.getBoundingClientRect();
@@ -93,10 +99,31 @@ test('a narrow form fills the available space', async ({ page, api }) => {
   await checkWidth(page, 652, 24);
 });
 
+const property = properties[0];
+const room: Room = {
+  ...{ id: '0193f0b0-0000-7000-8000-000000000001', propertyId: property.id },
+  ...{ propertyDisplayName: property.displayName, number: '305', type: 'suite', floor: '3 樓' },
+  ...{ areaHundredths: 825, status: 'rentable', allowedActions: [], blockedActions: [] },
+  ...{ rents: [], facilities: [], note: '' },
+};
+
 test('the workbench centres its header and panel together', async ({ page, api }) => {
   await page.setViewportSize({ width: 1920, height: 720 });
-  api(loggedIn);
-  await page.goto('/ui-shots/workbench-width');
-  await expect(page.locator('app-page-frame')).toHaveCSS('display', 'block');
-  await checkWidth(page, 1440, 140);
+  api({
+    ...loggedIn,
+    'GET /api/v1/me': {
+      json: {
+        ...adminMe,
+        allowedActions: [...adminMe.allowedActions, 'leasing.property.list', 'leasing.room.list'],
+      },
+    },
+    'GET /api/v1/properties': { json: { items: [property], page: 1, pageSize: 100, total: 1 } },
+    'GET /api/v1/rooms': { json: { items: [room], page: 1, pageSize: 100, total: 1 } },
+    [`GET /api/v1/rooms/${room.id}`]: { json: room },
+  });
+  await page.goto(`/workbench?property=${property.id}&room=${room.id}`);
+  await expect(page.locator('.ant-descriptions').first()).toBeVisible();
+  await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+  // Its panels sit side by side in one grid, which spans the body.
+  await checkWidth(page, 1440, 140, 'app-page-frame app-grid');
 });
