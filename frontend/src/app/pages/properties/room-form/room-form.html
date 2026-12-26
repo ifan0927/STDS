@@ -1,6 +1,6 @@
 <app-form-page
   [form]="form"
-  [submission]="submission"
+  [submission]="formState"
   [canSave]="canSave()"
   [listLink]="listLink()"
   [recovery]="recovery"
@@ -110,6 +110,17 @@
         ></textarea>
       </nz-form-control>
     </nz-form-item>
+  </ng-container>
+  <ng-container formActions>
+    @if (canDelete() || reason()) {
+      <app-action-button
+        text="刪除"
+        [danger]="true"
+        [reason]="reason()"
+        [disabled]="busy()"
+        (activate)="confirmDelete()"
+      />
+    }
   </ng-container>
 </app-form-page>
 <ng-template #tip let-control>

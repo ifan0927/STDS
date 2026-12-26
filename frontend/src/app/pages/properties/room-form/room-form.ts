@@ -6,6 +6,7 @@ import {
   input,
   OnInit,
   output,
+  signal,
   computed,
   viewChild,
 } from '@angular/core';
@@ -15,6 +16,10 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { ActionButton } from '../../../templates/action-button/action-button';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { RoomWalkthrough } from '../room-walkthrough';
 import { LeasingService } from '../../../api/generated/client';
 import type { Room } from '../../../api/generated/client/model';
 import { NewRoom } from '../../../api/generated/zod/stdsApi.schemas.zod';
@@ -28,6 +33,19 @@ import { AreaInput } from '../../../templates/area-input/area-input';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
 import { RentInput } from '../../../templates/rent-input/rent-input';
 import { roomTypes } from '../room-labels';
+
+import { tap } from 'rxjs';
+import { roomTitle } from '../property-workbench/workbench-items';
+
+const remove = 'leasing.room.delete';
+function deletion(name: string) {
+  return {
+    question: `確定要刪除 ${name} 嗎？`,
+    consequence: '刪除後無法復原。',
+    verb: '刪除',
+    success: `已刪除 ${name}`,
+  } as const;
+}
 
 const labels = {
   propertyId: pageNames.properties,
@@ -43,7 +61,10 @@ const description = '房間可能已新增。請以相同內容重新送出，�
 
 @Component({
   selector: 'app-room-form',
+  providers: [ConfirmDialog],
   imports: [
+    ActionButton,
+    NzModalModule,
     AreaInput,
     NzCheckboxModule,
     ReactiveFormsModule,
@@ -68,10 +89,18 @@ export class RoomForm implements OnInit {
   readonly initial = input.required<string | null>();
   readonly canSave = input.required<boolean>();
   readonly listLink = input.required<string>();
+  readonly deleted = output();
+  private readonly dialog = inject(ConfirmDialog);
+  private readonly deleting = signal(false);
+  protected readonly reason = computed(
+    () => this.room()?.blockedActions.find((item) => item.action === remove)?.reason,
+  );
+  protected readonly canDelete = computed(() => this.room()?.allowedActions.includes(remove));
   readonly saved = output<Room>();
   protected readonly labels = labels;
   protected readonly types = Object.entries(roomTypes).map(([value, label]) => ({ value, label }));
   protected readonly serverErrors = serverErrors;
+  private readonly walkthrough = inject(RoomWalkthrough);
   private readonly api = inject(LeasingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly rent = viewChild.required(RentInput);
@@ -101,10 +130,17 @@ export class RoomForm implements OnInit {
   protected readonly submission = new FormSubmission({
     record: this.id,
     form: this.form,
-    canSave: this.canSave,
+    canSave: computed(() => this.canSave() && !this.deleting()),
     idempotent: this.creation,
     applyEditable: (editable) => setEditable(this.form, editable),
   });
+  protected readonly busy = computed(() => this.deleting() || this.submission.saving());
+  protected readonly formState = {
+    saving: this.busy,
+    formErrors: this.submission.formErrors,
+    outcomeUnknown: this.submission.outcomeUnknown,
+    resend: this.submission.resend.bind(this.submission),
+  };
   protected readonly recovery = { description, saved: (room: Room) => this.saved.emit(room) };
 
   ngOnInit() {
@@ -126,7 +162,25 @@ export class RoomForm implements OnInit {
     });
   }
 
+  protected confirmDelete() {
+    const room = this.room();
+    if (!room || !this.canDelete() || this.reason() || this.busy()) return;
+    this.dialog.open({
+      ...deletion(roomTitle(room)),
+      destructive: true,
+      request: () => {
+        this.deleting.set(true);
+        setEditable(this.form, false);
+        return this.walkthrough
+          .act(room, remove)
+          .pipe(tap({ error: () => this.deleting.set(false) }));
+      },
+      done: () => this.deleted.emit(),
+    });
+  }
+
   protected save() {
+    if (this.deleting()) return;
     // Check rents first so earlier fields can take focus on the same save.
     const rentsValid = this.rent().checkForSave();
     const area = this.form.controls.areaHundredths;
@@ -153,7 +207,7 @@ export class RoomForm implements OnInit {
         () =>
           id === undefined
             ? this.creation.submit({ propertyId, ...body })
-            : this.api.updateRoom(id, body),
+            : this.walkthrough.save(id, body, this.facilities()),
         this.recovery.saved,
       );
     });
