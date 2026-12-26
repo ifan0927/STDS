@@ -30,6 +30,11 @@ export interface RoomUpdate {
    */
   rents?: NewRoomRent[];
   /**
+   * 房間的全部設備識別碼。省略或空清單表示沒有設備，重複項目只計一次。已停用項目只能保留原有的勾選。
+   * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+   */
+  facilityIds?: string[];
+  /**
    * 房間備註，純文字，可以換行，只有空白視為沒填，其餘內容原樣保留。
    * 一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，由 domain 檢查最多 2,000 字。
    * @maxLength 4000
