@@ -55,7 +55,11 @@
       <div nz-col [nzSpan]="12">
         <nz-form-item (focusout)="checks.blur('areaHundredths')">
           <nz-form-label nzFor="areaHundredths">{{ labels.areaHundredths }}</nz-form-label>
-          <nz-form-control [nzErrorTip]="tip">
+          @let area = form.controls.areaHundredths;
+          <nz-form-control
+            [nzValidateStatus]="area.dirty && !area.touched ? '' : area"
+            [nzErrorTip]="tip"
+          >
             <app-area-input formControlName="areaHundredths" />
           </nz-form-control>
         </nz-form-item>

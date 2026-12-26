@@ -87,6 +87,10 @@ export function formatRentPreview(product: bigint, places: number) {
   };
 }
 
+export function formatAreaLimit(hundredths: number): string {
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(hundredths / 100);
+}
+
 /**
  * An area from the API (an integer in 0.01 坪, e.g. `825`) as `8.25 坪`,
  * without trailing zeros (`750` is `7.5 坪`, `1200` is `12 坪`). A number

@@ -97,18 +97,8 @@ describe('RoomFormPage', () => {
     if (empty) {
       facilities(1).flush({ items: [], page: 1, pageSize: 100, total: 0 });
     } else {
-      facilities(1).flush({
-        items: [air, { ...desk, category: 'public', name: '電梯' }],
-        page: 1,
-        pageSize: 2,
-        total: 4,
-      });
-      facilities(2).flush({
-        items: [{ ...air, status: 'inactive', name: '舊冷氣' }, desk],
-        page: 2,
-        pageSize: 2,
-        total: 4,
-      });
+      facilities(1).flush({ items: [air], page: 1, pageSize: 1, total: 2 });
+      facilities(2).flush({ items: [desk], page: 2, pageSize: 1, total: 2 });
     }
     await stable();
     const component = harness.routeDebugElement!.query(By.directive(RoomForm))
@@ -406,6 +396,46 @@ describe('RoomFormPage', () => {
     await stable();
     expect(document.activeElement).toBe(root.querySelector('app-rent-input input'));
     TestBed.inject(HttpTestingController).expectNone(collection);
+  });
+
+  it.each(['blur', 'save'])('waits for %s before showing an area error', async (action) => {
+    const { root, fill, save, stable, field } = await open();
+    fill();
+    const input = root.querySelector<HTMLInputElement>('#areaHundredths')!;
+    const item = field('areaHundredths');
+    const message = '請填大於 0 的數字，最多兩位小數';
+    input.focus();
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await stable();
+    expect(item.textContent).not.toContain(message);
+    expect(item.matches('.ant-form-item-has-error')).toBe(false);
+    if (action === 'blur') input.blur();
+    else save();
+    await stable();
+    expect(item.textContent).toContain(message);
+    expect(item.matches('.ant-form-item-has-error')).toBe(true);
+    input.value = '0.29';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await stable();
+    expect(item.textContent).not.toContain(message);
+    TestBed.inject(HttpTestingController).expectNone(collection);
+  });
+
+  it('reports the upper limit in ping and blocks oversized areas', async () => {
+    const { root, fill, save, stable, field, create } = await open();
+    fill();
+    const input = root.querySelector<HTMLInputElement>('#areaHundredths')!;
+    input.value = '30000000';
+    input.dispatchEvent(new Event('input'));
+    save();
+    await stable();
+    expect(field('areaHundredths').textContent).toContain('坪數不可大於 21,474,836.47');
+    TestBed.inject(HttpTestingController).expectNone(collection);
+    input.value = '21,474,836.47';
+    input.dispatchEvent(new Event('input'));
+    save();
+    expect(create().request.body.areaHundredths).toBe(2147483647);
   });
 
   it('blocks invalid area alone and omits it after clearing', async () => {

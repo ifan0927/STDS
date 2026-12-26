@@ -61,13 +61,7 @@ export class RoomFormPage {
           category: 'room',
           status: 'active',
         }),
-      ).pipe(
-        map((items) =>
-          items
-            .filter(({ category, status }) => category === 'room' && status === 'active')
-            .map(({ id, name }) => ({ value: id, label: name })),
-        ),
-      ),
+      ).pipe(map((items) => items.map(({ id, name }) => ({ value: id, label: name })))),
   });
   protected readonly state = computed<ViewState>(() =>
     this.forbidden
