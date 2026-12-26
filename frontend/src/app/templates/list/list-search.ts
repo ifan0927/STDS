@@ -6,7 +6,12 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import { common } from '../../core/shared-text';
 import { FilterWidth } from './filter-width';
 
-/** Project page-specific filters between the search field and the two buttons. */
+/**
+ * Enter and `搜尋` emit trimmed text through `searched`. `清除` empties the
+ * field, including unsubmitted text, and emits `cleared`. The page supplies
+ * its filters, resets the conditions and owns the URL. This template never
+ * reads or writes the URL.
+ */
 @Component({
   selector: 'app-list-search',
   imports: [FilterWidth, NzButtonModule, NzFlexModule, NzInputModule],

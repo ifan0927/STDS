@@ -183,7 +183,7 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 ```
 
 - `app-row-actions` keeps buttons on one line with 8px gaps. Align the first border with the left edge of the `操作` header text. For two-character labels, choose `oneAction`, `twoActions` or `threeActions`.
-- Use `nz-button` with `nzSize="small"` and omit `nzType` to keep the default border. Use `<a>` for navigation, `app-action-button` for actions that other records can block and `<button type="button">` for remaining actions. Put destructive actions last with `nzDanger`.
+- Use `nz-button` with `nzSize="small"` and omit `nzType` to keep the default border. Use `<a>` for navigation, `app-action-button` for actions that other records can block and `<button type="button">` for remaining actions. Put destructive actions last. Use `nzDanger` only for irreversible actions or actions that immediately affect others. Use the default button for reversible deactivation.
 - More than three actions:
 
 ```html

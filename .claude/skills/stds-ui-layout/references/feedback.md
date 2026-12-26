@@ -13,7 +13,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | A page, list or panel table failed to load | the state in place of the content (`app-view-state`, or the `error` input of `app-list` or `app-panel-table`) | nothing else to show |
 | Other records block an authorized action | `app-action-button` with the backend reason | explain the obstacle before an attempt |
 | A row action failed | `NzMessageService.error(readProblem(error).message)` | there is no form to put it on |
-| Before something that cannot be undone, or that immediately affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
+| Before something that cannot be undone, or that affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
 | Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |
 
 Never: an error in a message that disappears when the person must act on it; a success in an alert that stays; a dialog that only says something failed; two mechanisms for one event.
@@ -36,8 +36,8 @@ It adds no tooltip. Always use `reason` for blocks by other records, even when
 
 - Always `ConfirmDialog` (`templates/confirm-dialog/`; usage in `templates.md`), never `NzModalService.confirm` in a page. Not `nz-popconfirm`: it has no room for the consequence and puts the confirming button next to the one just clicked.
 - Title: a question naming the object, ending in a full-width `？`: `確定要停用 王小明 嗎？`, `是否停用 王小明？`. Content: the consequence in one sentence: `停用後此人會立即被登出。`.
-- OK button: the verb (`停用`), with `destructive: true` only for irreversible actions or actions that immediately affect others; never `確定`. Cancel: `取消`.
-- For reversible facility or room deactivation, keep the confirmation and set `destructive: false`. Do not confirm navigation.
+- OK button: the verb (`停用`), with `destructive: true` only for irreversible actions or actions that immediately affect others. Use `destructive: false` for reversible deactivation. Never use `確定`. Cancel: `取消`.
+- Do not confirm what can be undone or what merely navigates.
 
 ## Page, dialog or drawer
 
