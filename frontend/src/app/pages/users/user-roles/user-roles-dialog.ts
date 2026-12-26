@@ -9,8 +9,8 @@ import { PlatformService } from '../../../api/generated/client';
 import type { Role, User } from '../../../api/generated/client/model';
 import { fillOncePerRecord } from '../../../core/fill-once-per-record';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
-import { serverErrors } from '../../../core/problem';
 import { viewStateFor } from '../../../core/view-state';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { DialogFormContent } from '../../../templates/dialog-form/dialog-form';
 import { DialogFormFrame } from '../../../templates/dialog-form/dialog-form-frame';
 
@@ -32,6 +32,7 @@ export type UserRolesDialogData = Pick<User, 'id'>;
 @Component({
   selector: 'app-user-roles-dialog',
   imports: [
+    FieldErrors,
     ReactiveFormsModule,
     NzCheckboxModule,
     NzDescriptionsModule,
@@ -72,7 +73,6 @@ export class UserRolesDialog extends DialogFormContent<UserRolesDialogData, User
   protected readonly form = new FormGroup({
     roles: new FormControl<Role[]>([], { nonNullable: true }),
   });
-  protected readonly serverErrors = serverErrors;
   /** Sends the boxes for this person (core/form-submission.ts has the rules). */
   protected readonly submission = new FormSubmission({
     record: this.id,

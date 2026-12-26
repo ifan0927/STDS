@@ -11,6 +11,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { tap } from 'rxjs';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -26,7 +27,6 @@ import { CurrentUser } from '../../../core/current-user';
 import { fillOncePerRecord } from '../../../core/fill-once-per-record';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
-import { serverErrors } from '../../../core/problem';
 import { RowList } from '../../../core/row-list';
 import { savedMessage } from '../../../core/saved-message';
 import { pageNames } from '../../../core/shared-text';
@@ -52,6 +52,7 @@ function deletion(name: string) {
 @Component({
   selector: 'app-party-form-page',
   imports: [
+    FieldErrors,
     ReactiveFormsModule,
     ActionButton,
     NzFormModule,
@@ -72,7 +73,6 @@ export class PartyFormPage {
   protected readonly pageNames = pageNames;
   protected readonly labels = labels;
   protected readonly max = newPartyPhonesMax;
-  protected readonly serverErrors = serverErrors;
   private readonly api = inject(LeasingService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

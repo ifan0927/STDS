@@ -22,11 +22,12 @@ import { NzTypographyModule } from 'ng-zorro-antd/typography';
 import { serverErrors } from '../../core/problem';
 import { RowList } from '../../core/row-list';
 import { common } from '../../core/shared-text';
+import { FieldErrors } from '../field-errors/field-errors';
 
 /** Supply an ng-template with let-row and bind the field to [formControl]="row". */
 @Component({
   selector: 'app-repeatable-rows',
-  imports: [NgTemplateOutlet, NzButtonModule, NzFormModule, NzTypographyModule],
+  imports: [FieldErrors, NgTemplateOutlet, NzButtonModule, NzFormModule, NzTypographyModule],
   templateUrl: './repeatable-rows.html',
   styleUrl: './repeatable-rows.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

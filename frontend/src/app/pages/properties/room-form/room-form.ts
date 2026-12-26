@@ -17,6 +17,7 @@ import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzModalModule } from 'ng-zorro-antd/modal';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import { LeasingService } from '../../../api/generated/client';
@@ -62,6 +63,7 @@ const description = '房間可能已新增。請以相同內容重新送出，�
   selector: 'app-room-form',
   providers: [ConfirmDialog],
   imports: [
+    FieldErrors,
     ActionButton,
     NzModalModule,
     AreaInput,

@@ -52,6 +52,12 @@ describe('FacilityRenameDialog', () => {
     document.querySelector<HTMLButtonElement>('[role="dialog"] button.ant-btn-primary')!.click();
   }
 
+  it('marks name as required on rename', () => {
+    expect(
+      field.closest('nz-form-item')?.querySelector('label[for="name"].ant-form-item-required'),
+    ).toBeTruthy();
+  });
+
   it('shows the duplicate name error under the field on 409', async () => {
     save('床組');
     const req = http.expectOne({ method: 'POST', url: `/api/v1/facilities/${item.id}/rename` });

@@ -14,7 +14,7 @@
     >
       <ng-container *appFormFields>
         <nz-form-item (focusout)="checks.blur('email')">
-          <nz-form-label nzFor="email">Email</nz-form-label>
+          <nz-form-label nzFor="email" nzRequired>Email</nz-form-label>
           <nz-form-control
             [nzErrorTip]="fieldErrorTip"
             [nzExtra]="emailLocked() ? '已登入過的人員，email 隨 Google 帳號同步，無法修改' : ''"
@@ -31,7 +31,7 @@
           </nz-form-control>
         </nz-form-item>
         <nz-form-item (focusout)="checks.blur('displayName')">
-          <nz-form-label nzFor="displayName">顯示名稱</nz-form-label>
+          <nz-form-label nzFor="displayName" nzRequired>顯示名稱</nz-form-label>
           <nz-form-control [nzErrorTip]="fieldErrorTip">
             <input
               nz-input
@@ -48,10 +48,5 @@
 </app-page-frame>
 
 <ng-template #fieldErrorTip let-control>
-  @if (control.getError('contract'); as hint) {
-    <div>{{ hint }}</div>
-  }
-  @for (message of serverErrors(control); track $index) {
-    <div>{{ message }}</div>
-  }
+  <app-field-errors [control]="control" />
 </ng-template>

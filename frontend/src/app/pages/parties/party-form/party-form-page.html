@@ -60,10 +60,5 @@
   </ng-container>
 </app-page-frame>
 <ng-template #tip let-control>
-  @if (control.getError('contract'); as hint) {
-    <div>{{ hint }}</div>
-  }
-  @for (message of serverErrors(control); track $index) {
-    <div>{{ message }}</div>
-  }
+  <app-field-errors [control]="control" />
 </ng-template>

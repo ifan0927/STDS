@@ -11,12 +11,7 @@
         >
           <ng-container *ngTemplateOutlet="field(); context: { $implicit: row, index: i }" />
           <ng-template #errors>
-            @if (row.getError('contract'); as hint) {
-              <div>{{ hint }}</div>
-            }
-            @for (message of serverErrors(row); track $index) {
-              <div>{{ message }}</div>
-            }
+            <app-field-errors [control]="row" />
           </ng-template>
         </nz-form-control>
         <button

@@ -8,7 +8,7 @@ import { LeasingService } from '../../../api/generated/client';
 import { RenameFacilityBody } from '../../../api/generated/zod/leasing/leasing.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
-import { serverErrors } from '../../../core/problem';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { DialogFormContent } from '../../../templates/dialog-form/dialog-form';
 import { DialogFormFrame } from '../../../templates/dialog-form/dialog-form-frame';
 
@@ -16,14 +16,13 @@ const labels = { name: '名稱' };
 
 @Component({
   selector: 'app-facility-rename-dialog',
-  imports: [ReactiveFormsModule, NzFormModule, NzInputModule, DialogFormFrame],
+  imports: [FieldErrors, ReactiveFormsModule, NzFormModule, NzInputModule, DialogFormFrame],
   templateUrl: './facility-rename-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FacilityRenameDialog extends DialogFormContent<Facility, void> {
   private readonly api = inject(LeasingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly serverErrors = serverErrors;
   protected readonly form = new FormGroup({
     name: new FormControl(this.data.name, { nonNullable: true }),
   });
