@@ -3,9 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationExtras, Router, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
-import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
-import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzSegmentedModule, NzSegmentedOption } from 'ng-zorro-antd/segmented';
@@ -22,9 +20,9 @@ import { lastPageIfPastEnd, toUrlParams, UrlValue } from '../../../core/list-que
 import { savedMessage } from '../../../core/saved-message';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
-import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
+import { ListSearch } from '../../../templates/list/list-search';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
@@ -67,18 +65,16 @@ function assignRolesTitle(displayName: string) {
     FormsModule,
     RouterLink,
     NzButtonModule,
-    NzFlexModule,
     NzIconModule,
-    NzInputModule,
     // Provides NzModalService to ConfirmDialog and DialogForm.
     NzModalModule,
     NzSegmentedModule,
     NzTableModule,
     NzTagModule,
-    FilterWidth,
     List,
     ListColumn,
     ListColumns,
+    ListSearch,
     ListTable,
     RowActions,
     PageBody,
@@ -190,7 +186,11 @@ export class UserListPage {
   }
 
   protected search(text: string): void {
-    this.show({ ...this.query(), q: text.trim(), page: 1 });
+    this.show({ ...this.query(), q: text, page: 1 });
+  }
+
+  protected clear(): void {
+    this.show(userListDefaults);
   }
 
   protected filterByStatus(status: UserStatus | ''): void {

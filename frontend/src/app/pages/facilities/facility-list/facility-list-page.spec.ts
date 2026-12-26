@@ -5,6 +5,7 @@ import { provideLocationMocks } from '@angular/common/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { NzMessageService } from 'ng-zorro-antd/message';
 
 import type { Facility, FacilityList } from '../../../api/generated/client/model';
 import { CurrentUser } from '../../../core/current-user';
@@ -109,14 +110,20 @@ describe('FacilityListPage', () => {
       await open('?page=2');
       await answer([{ ...item, allowedActions: ['leasing.facility.' + action] }], 21);
 
+      const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+
       async function prompt() {
         const trigger = root.querySelector<HTMLButtonElement>('tbody button')!;
         expect(trigger.textContent.trim()).toBe(verb);
+        expect(trigger.classList).not.toContain('ant-btn-dangerous');
         trigger.click();
         await harness.fixture.whenStable();
         const dialog = document.querySelector('.ant-modal-confirm')!;
         expect(dialog.textContent).toContain(`確定要${verb} ${item.name} 嗎？`);
         expect(dialog.textContent).toContain('停用後不能再勾選這項設施，已勾選的不受影響');
+        const ok = dialog.querySelector('button.ant-btn-primary')!;
+        expect(ok.textContent.trim()).toBe(verb);
+        expect(ok.classList).not.toContain('ant-btn-dangerous');
         http.expectNone(() => true);
         return (text: string) => {
           const buttons = Array.from(dialog.querySelectorAll('button'));
@@ -138,6 +145,7 @@ describe('FacilityListPage', () => {
       http.expectNone(() => true);
       const changed = { ...item, status };
       req.flush(changed);
+      expect(success).toHaveBeenCalledWith(`已${verb} ${item.name}`);
       expect(await answer([changed], 21)).toEqual({ ...defaults, page: '2' });
       expect(cells('tbody nz-tag')).toEqual([label]);
     },
@@ -245,7 +253,7 @@ describe('FacilityListPage', () => {
     input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     expect(await answer([room])).toEqual({ ...filters, q: '冷氣' });
 
-    root.querySelector<HTMLButtonElement>('[listFilters] > button:last-child')!.click();
+    root.querySelector<HTMLButtonElement>('[listFilters] button:last-child')!.click();
     expect(await answer([room, shared])).toEqual(defaults);
     expect(input.value).toBe('');
     expect(TestBed.inject(Router).url).toBe('/facilities');

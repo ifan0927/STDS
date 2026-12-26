@@ -4,9 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { NzButtonModule } from 'ng-zorro-antd/button';
-import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
-import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
@@ -38,6 +36,7 @@ import { DialogForm } from '../../../templates/dialog-form/dialog-form';
 import { FilterWidth } from '../../../templates/list/filter-width';
 import { List } from '../../../templates/list/list';
 import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
+import { ListSearch } from '../../../templates/list/list-search';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
 import { PageBody } from '../../../templates/page-frame/page-body';
@@ -60,7 +59,7 @@ function confirmation(name: string, { verb, disable }: StatusAction) {
       ? '停用後不能再勾選這項設施，已勾選的不受影響。'
       : '停用後不能再勾選這項設施，已勾選的不受影響，恢復後可再次勾選。',
     success: `已${verb} ${name}`,
-    destructive: disable,
+    destructive: false,
   } as const;
 }
 
@@ -92,8 +91,6 @@ const colors: Record<FacilityStatus, string> = { active: 'success', inactive: 'd
     NzModalModule,
     RowActions,
     NzButtonModule,
-    NzFlexModule,
-    NzInputModule,
     NzSegmentedModule,
     NzSelectModule,
     NzTableModule,
@@ -102,6 +99,7 @@ const colors: Record<FacilityStatus, string> = { active: 'success', inactive: 'd
     List,
     ListColumn,
     ListColumns,
+    ListSearch,
     ListTable,
     PageBody,
     PageFrame,
@@ -112,7 +110,6 @@ const colors: Record<FacilityStatus, string> = { active: 'success', inactive: 'd
 })
 export class FacilityListPage {
   protected readonly pageNames = pageNames;
-  protected readonly common = common;
 
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
@@ -237,12 +234,7 @@ export class FacilityListPage {
     void this.router.navigate([], { queryParams: toUrlParams(query, defaults), replaceUrl });
   }
 
-  protected applySearch(search: HTMLInputElement): void {
-    this.show({ q: search.value.trim() });
-  }
-
-  protected clear(search: HTMLInputElement): void {
-    search.value = '';
+  protected clear(): void {
     this.show(defaults);
   }
 }

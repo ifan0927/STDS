@@ -31,7 +31,10 @@ export interface ConfirmDialogOptions<Verb extends string> {
    * never empty (ng-zorro would show its own OK text). Cancel is always `取消`.
    */
   verb: Verb extends '確定' | '' ? never : Verb;
-  /** Whether the action destroys something or affects another person: a red OK button. */
+  /**
+   * Use red only for irreversible actions or those that immediately affect others.
+   * Reversible deactivation of a facility or room uses false.
+   */
   destructive: boolean;
   /** The request, sent only when the person presses OK. */
   request: () => Observable<unknown>;

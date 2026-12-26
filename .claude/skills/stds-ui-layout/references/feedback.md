@@ -36,7 +36,7 @@ It adds no tooltip. Always use `reason` for blocks by other records, even when
 
 - Always `ConfirmDialog` (`templates/confirm-dialog/`; usage in `templates.md`), never `NzModalService.confirm` in a page. Not `nz-popconfirm`: it has no room for the consequence and puts the confirming button next to the one just clicked.
 - Title: a question naming the object, ending in a full-width `？`: `確定要停用 王小明 嗎？`, `是否停用 王小明？`. Content: the consequence in one sentence: `停用後此人會立即被登出。`.
-- OK button: the verb (`停用`), with `destructive: true` when the action destroys something or affects another person; never `確定`. Cancel: `取消`.
+- OK button: the verb (`停用`), with `destructive: true` only for irreversible actions or actions that immediately affect others. Use `destructive: false` for reversible deactivation. Never use `確定`. Cancel: `取消`.
 - Do not confirm what can be undone or what merely navigates.
 
 ## Page, dialog or drawer

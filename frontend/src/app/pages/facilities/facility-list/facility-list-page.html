@@ -21,18 +21,14 @@
       emptyText="沒有符合條件的設施"
       (pageChange)="show({ page: $event })"
     >
-      <div listFilters nz-flex nzGap="small" nzWrap="wrap" nzAlign="center">
-        <input
-          #search
-          nz-input
-          appFilterWidth="md"
-          type="search"
-          aria-label="搜尋名稱"
-          placeholder="名稱"
-          [value]="query().q"
-          [attr.maxlength]="searchMaxLength"
-          (keyup.enter)="show({ q: search.value.trim() })"
-        />
+      <app-list-search
+        listFilters
+        placeholder="名稱"
+        [value]="query().q"
+        [searchMaxLength]="searchMaxLength"
+        (searched)="show({ q: $event })"
+        (cleared)="clear()"
+      >
         <nz-select
           appFilterWidth="sm"
           nzAllowClear
@@ -48,9 +44,7 @@
           [ngModel]="query().status ?? ''"
           (ngModelChange)="show({ status: $event || null })"
         />
-        <button nz-button type="button" (click)="applySearch(search)">{{ common.search }}</button>
-        <button nz-button type="button" (click)="clear(search)">{{ common.clear }}</button>
-      </div>
+      </app-list-search>
       <ng-container *appListTable>
         <thead>
           <tr appListColumns>
@@ -93,7 +87,6 @@
                           nz-button
                           nzSize="small"
                           type="button"
-                          [nzDanger]="action.disable"
                           (click)="changeStatus(item, action)"
                         >
                           {{ action.verb }}

@@ -51,7 +51,7 @@ The surface is a soft white, not `#ffffff`, on purpose: people look at these scr
 
 Roughly 60% page background and surface, 30% text and lines, 10% or less accent. Use the accent only for primary buttons, links, the selected menu entry, the selected list row and focus. When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen. Flag other uses such as coloured panels, tinted headings or decorative coloured icons.
 
-Row actions use neutral default buttons. Use `nzDanger` for the red border and text of destructive actions.
+Row actions use neutral default buttons. Reserve red (`nzDanger` and the matching confirmation) for irreversible actions such as deletion or actions that immediately affect others, such as signing someone out by deactivating their account. Keep reversible facility and room deactivation neutral.
 
 For navigation and status, the accent means "you can act here / you are here", and status colours mean a state (`success` in effect, `warning` waiting, `error` failed or overdue, `processing` running, `default` ended). Never use a colour to decorate or to tell sections apart.
 
