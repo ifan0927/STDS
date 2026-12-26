@@ -4,12 +4,12 @@
 
 ## Running
 
-1. Inside the sandbox: `cd frontend && npx ng build --configuration development`
+1. `cd frontend && npx ng build --configuration development`
 2. From the repository root, as the whole command: `make ui-shots`
 
-The second command runs outside the sandbox (Chromium cannot start inside it on macOS) and the reviewer approves each run. Keep it exactly `make ui-shots`: with `cd … &&` in front, or from `frontend/`, it either stays sandboxed and fails, or make answers "Nothing to be done" because a directory named `ui-shots` exists there.
+Run it directly on the machine: no Docker image and no `LD_LIBRARY_PATH`. Keep it exactly `make ui-shots`: from `frontend/`, make answers "Nothing to be done" because a directory named `ui-shots` exists there. If the machine runs agents in a sandbox, run this command outside it.
 
-Because this command runs your test code with the reviewer's full access, keep the shot files to navigation, waiting, measuring and screenshots. No file writes, network calls or shell use in them.
+Because this command may run your test code outside a sandbox, keep the shot files to navigation, waiting, measuring and screenshots. No file writes, network calls or shell use in them.
 
 | Message | Meaning |
 |---|---|
@@ -18,7 +18,8 @@ Because this command runs your test code with the reviewer's full access, keep t
 | `external request: …` | the page asked another origin; find out why before allowing anything |
 | `pageerror: …` | a runtime error in the app: a finding, fix it |
 | `Executable doesn't exist … chromium` | ask the reviewer to run `cd frontend && npx playwright install chromium` |
-| `MachPortRendezvousServer … Permission denied` | the command ran inside the sandbox: run it bare from the root |
+| `error while loading shared libraries: …` | the machine lacks a Chromium system library: do not work around it; write under CI 未涵蓋的驗證 that the screenshots did not run, and name the library |
+| `MachPortRendezvousServer … Permission denied` | macOS only: the command ran inside a sandbox: run it bare from the root |
 
 ## Adding a screen
 

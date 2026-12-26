@@ -126,7 +126,7 @@ e2e-db: $(if $(filter file,$(origin E2E_DATABASE_URL)),db-up)
 
 # Screenshots for checking screens by eye, without the backend, Docker or a
 # database (frontend/playwright.ui-shots.config.ts); written to
-# frontend/ui-shots/latest/. Build first, inside the agent's sandbox:
+# frontend/ui-shots/latest/. Build first:
 # `cd frontend && npx ng build --configuration development`. Rendered on this
 # machine's fonts: never baselines for e2e-update-snapshots.
 ui-shots: ## Screenshots of screens on fixed data (build the frontend first)

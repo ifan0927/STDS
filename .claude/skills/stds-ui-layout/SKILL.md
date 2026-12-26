@@ -64,7 +64,7 @@ Run, in this order:
 1. `cd frontend && npm run lint && npm run typecheck && npm test`
 2. The self-check commands below.
 3. `cd frontend && npx ng build --configuration development`
-4. `make ui-shots`: from the repository root, as a command on its own (no `cd`, no `&&`). It runs outside the sandbox and the reviewer approves each run. Details and failure cases: `references/screenshot-loop.md`.
+4. `make ui-shots`: from the repository root, as a command on its own (no `cd`, no `&&`). Details and failure cases: `references/screenshot-loop.md`.
 5. Read every PNG the change can affect in `frontend/ui-shots/latest/` and score it with `references/screenshot-rubric.md`.
 
 A new screen or a new state needs a new shot first (`references/screenshot-loop.md`). Shoot every state the screen has: ready, empty, loading, error, not found, forbidden; for forms: field errors, form error, outcome unknown; for row actions: the confirm and the failure.
