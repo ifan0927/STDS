@@ -195,6 +195,14 @@ func (s RoomStore) UpdateRoom(ctx context.Context, room application.Room) error 
 	return replaceRoomFacilities(ctx, q, room.ID, ids)
 }
 
+func (s RoomStore) UpdateRoomStatus(ctx context.Context, id string, status domain.RoomStatus) error {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	if err := q.UpdateRoomStatus(ctx, queries.UpdateRoomStatusParams{ID: id, Status: string(status)}); err != nil {
+		return fmt.Errorf("postgres: update room status: %w", err)
+	}
+	return nil
+}
+
 func replaceRoomFacilities(ctx context.Context, q *queries.Queries, id string, ids []string) error {
 	if err := q.ReplaceRoomFacilities(ctx, queries.ReplaceRoomFacilitiesParams{RoomID: id, Ids: ids}); err != nil {
 		return fmt.Errorf("postgres: replace room facilities: %w", err)

@@ -7,6 +7,7 @@ import (
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/api"
+	"stds/backend/internal/platform/application/usecase"
 )
 
 func (h LeasingHandlers) ListRooms(ctx context.Context, req apigen.ListRoomsRequestObject) (apigen.ListRoomsResponseObject, error) {
@@ -119,6 +120,29 @@ func (h LeasingHandlers) GetRoom(ctx context.Context, req apigen.GetRoomRequestO
 		return nil, err
 	}
 	return apigen.GetRoom200JSONResponse(item), nil
+}
+
+func (h LeasingHandlers) DeactivateRoom(ctx context.Context, req apigen.DeactivateRoomRequestObject) (apigen.DeactivateRoomResponseObject, error) {
+	item, err := changeRoomStatus(ctx, h.App.DeactivateRoom, req.Id.String())
+	return apigen.DeactivateRoom200JSONResponse{ChangedRoomJSONResponse: item}, err
+}
+
+func (h LeasingHandlers) RestoreRoom(ctx context.Context, req apigen.RestoreRoomRequestObject) (apigen.RestoreRoomResponseObject, error) {
+	item, err := changeRoomStatus(ctx, h.App.RestoreRoom, req.Id.String())
+	return apigen.RestoreRoom200JSONResponse{ChangedRoomJSONResponse: item}, err
+}
+
+func changeRoomStatus(ctx context.Context, op usecase.UseCase[string, application.Room], id string) (apigen.ChangedRoomJSONResponse, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return apigen.ChangedRoomJSONResponse{}, err
+	}
+	row, err := op.Execute(ctx, actor, id)
+	if err != nil {
+		return apigen.ChangedRoomJSONResponse{}, err
+	}
+	item, err := toRoom(row)
+	return apigen.ChangedRoomJSONResponse(item), err
 }
 
 func toRoom(row application.Room) (apigen.Room, error) {

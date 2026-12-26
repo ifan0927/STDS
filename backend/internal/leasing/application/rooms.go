@@ -81,6 +81,7 @@ type RoomStore interface {
 	RoomPropertyID(context.Context, string) (string, error)
 	LockRoomByID(context.Context, string) (Room, error)
 	UpdateRoom(context.Context, Room) error
+	UpdateRoomStatus(context.Context, string, domain.RoomStatus) error
 }
 
 type roomCases struct {
@@ -88,11 +89,23 @@ type roomCases struct {
 	properties PropertyStore
 }
 
-func roomActions(actor usecase.Actor) []string {
+var roomStatusActions = map[domain.RoomStatus]usecase.Action{
+	domain.RoomInactive: usecase.ActionRoomDeactivate,
+	domain.Rentable:     usecase.ActionRoomRestore,
+}
+
+func roomActions(actor usecase.Actor, status domain.RoomStatus) []string {
+	actions := []string{}
 	if usecase.Allowed(actor, usecase.ActionRoomUpdate) {
-		return []string{string(usecase.ActionRoomUpdate)}
+		actions = append(actions, string(usecase.ActionRoomUpdate))
 	}
-	return []string{}
+	for _, next := range []domain.RoomStatus{domain.RoomInactive, domain.Rentable} {
+		action := roomStatusActions[next]
+		if status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
+			actions = append(actions, string(action))
+		}
+	}
+	return actions
 }
 
 func (r roomCases) listRooms(ctx context.Context, c usecase.Call, f RoomFilter) (RoomPage, error) {
@@ -104,7 +117,8 @@ func (r roomCases) listRooms(ctx context.Context, c usecase.Call, f RoomFilter) 
 		return RoomPage{}, err
 	}
 	for i := range page.Items {
-		page.Items[i].AllowedActions = roomActions(c.Actor)
+		item := &page.Items[i]
+		item.AllowedActions = roomActions(c.Actor, item.Status)
 	}
 	return page, nil
 }
@@ -208,6 +222,29 @@ func (r roomCases) roomFacilities(ctx context.Context, ids []string, current []F
 	return facilities, errs.OrNil()
 }
 
+func (r roomCases) deactivateRoom(ctx context.Context, c usecase.Call, id string) (Room, error) {
+	return r.changeRoomStatus(ctx, c, id, domain.RoomInactive)
+}
+
+func (r roomCases) restoreRoom(ctx context.Context, c usecase.Call, id string) (Room, error) {
+	return r.changeRoomStatus(ctx, c, id, domain.Rentable)
+}
+
+func (r roomCases) changeRoomStatus(ctx context.Context, c usecase.Call, id string, next domain.RoomStatus) (Room, error) {
+	room, err := r.store.LockRoomByID(ctx, id)
+	if err != nil {
+		return Room{}, err
+	}
+	if !room.Status.CanTransitionTo(next) {
+		return Room{}, platform.New(domain.ErrRoomState)
+	}
+	if err := r.store.UpdateRoomStatus(ctx, room.ID, next); err != nil {
+		return Room{}, err
+	}
+	room.Status = next
+	return describeRoom(c.Actor, room)
+}
+
 func (r roomCases) viewRoom(ctx context.Context, c usecase.Call, id string) (Room, error) {
 	return r.loadRoom(ctx, c.Actor, id)
 }
@@ -217,12 +254,18 @@ func (r roomCases) loadRoom(ctx context.Context, actor usecase.Actor, id string)
 	if err != nil {
 		return Room{}, err
 	}
+	return describeRoom(actor, room)
+}
+
+func describeRoom(actor usecase.Actor, room Room) (Room, error) {
 	for i := range room.Rents {
 		rent := &room.Rents[i]
-		if rent.AmountDue, err = domain.AmountDue(rent.MonthlyRent, rent.BillingHalfMonths); err != nil {
+		amount, err := domain.AmountDue(rent.MonthlyRent, rent.BillingHalfMonths)
+		if err != nil {
 			return Room{}, err
 		}
+		rent.AmountDue = amount
 	}
-	room.AllowedActions = roomActions(actor)
+	room.AllowedActions = roomActions(actor, room.Status)
 	return room, nil
 }

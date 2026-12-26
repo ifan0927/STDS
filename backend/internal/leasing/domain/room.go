@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -17,6 +18,7 @@ const (
 
 var (
 	ErrRoomNotFound        = platform.Define("leasing.room_not_found", platform.KindNotFound, "找不到此房間")
+	ErrRoomState           = platform.Define("leasing.room_state", platform.KindConflict, "房間目前的狀態不允許此操作")
 	ErrRoomNumberRequired  = platform.Define("leasing.room_number_required", platform.KindInvalid, "請輸入房號")
 	ErrRoomNumberInvalid   = platform.Define("leasing.room_number_invalid", platform.KindInvalid, "房號含有無法使用的字元")
 	ErrRoomNumberTooLong   = platform.Define("leasing.room_number_too_long", platform.KindInvalid, "房號最多 20 個字")
@@ -100,12 +102,18 @@ const (
 	RoomInactive RoomStatus = "inactive"
 )
 
+var roomTransitions = map[RoomStatus][]RoomStatus{
+	Rentable:     {RoomInactive},
+	RoomInactive: {Rentable},
+}
+
 func (s RoomStatus) Known() bool {
-	switch s {
-	case Rentable, RoomInactive:
-		return true
-	}
-	return false
+	_, ok := roomTransitions[s]
+	return ok
+}
+
+func (s RoomStatus) CanTransitionTo(next RoomStatus) bool {
+	return slices.Contains(roomTransitions[s], next)
 }
 
 type RentCycle string

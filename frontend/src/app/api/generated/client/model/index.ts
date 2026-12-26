@@ -6,6 +6,7 @@
 export * from './blockedAction';
 export * from './changedFacilityResponse';
 export * from './changedPropertyResponse';
+export * from './changedRoomResponse';
 export * from './createFacilityHeaders';
 export * from './createPartyHeaders';
 export * from './createPropertyHeaders';
