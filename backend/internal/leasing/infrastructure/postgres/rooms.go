@@ -84,22 +84,60 @@ func (s RoomStore) RoomByID(ctx context.Context, id string) (application.Room, e
 	return room, nil
 }
 
-// InsertRoom runs after the caller has locked the property. A separate
-// statement sees rooms committed while the caller waited for that lock.
-func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (string, error) {
+func (s RoomStore) RoomPropertyID(ctx context.Context, id string) (string, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	propertyID, err := q.RoomPropertyID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", platform.New(domain.ErrRoomNotFound)
+	}
+	if err != nil {
+		return "", fmt.Errorf("postgres: read room property: %w", err)
+	}
+	return propertyID, nil
+}
+
+func (s RoomStore) LockRoomByID(ctx context.Context, id string) (application.Room, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	if _, err := q.LockRoom(ctx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return application.Room{}, platform.New(domain.ErrRoomNotFound)
+		}
+		return application.Room{}, fmt.Errorf("postgres: lock room: %w", err)
+	}
+	return s.RoomByID(ctx, id)
+}
+
+// Check in a separate statement after locking the property to see concurrent writes.
+func (s RoomStore) checkRoomNumber(ctx context.Context, propertyID, number, excludeID string) (*queries.Queries, error) {
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
 	if !ok {
-		return "", errors.New("postgres: room insert outside a transaction")
+		return nil, errors.New("postgres: room write outside a transaction")
 	}
 	q := queries.New(tx)
 	taken, err := q.RoomNumberTaken(ctx, queries.RoomNumberTakenParams{
-		PropertyID: in.PropertyID, Number: in.Number,
+		PropertyID: propertyID, Number: number, ExcludeID: excludeID,
 	})
 	if err != nil {
-		return "", fmt.Errorf("postgres: check room number: %w", err)
+		return nil, fmt.Errorf("postgres: check room number: %w", err)
 	}
 	if taken {
-		return "", platform.AtField(domain.ErrRoomNumberTaken, "number")
+		return nil, platform.AtField(domain.ErrRoomNumberTaken, "number")
+	}
+	return q, nil
+}
+
+func roomWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_room_property_id_lower_number_key" {
+		return platform.AtField(domain.ErrRoomNumberTaken, "number")
+	}
+	return fmt.Errorf("postgres: write room: %w", err)
+}
+
+func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (string, error) {
+	q, err := s.checkRoomNumber(ctx, in.PropertyID, in.Number, "")
+	if err != nil {
+		return "", err
 	}
 	var area int64
 	if in.AreaHundredths != nil {
@@ -110,11 +148,7 @@ func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (stri
 		Floor: in.Floor, AreaHundredths: area, Note: in.Note,
 	})
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_room_property_id_lower_number_key" {
-			return "", platform.AtField(domain.ErrRoomNumberTaken, "number")
-		}
-		return "", fmt.Errorf("postgres: insert room: %w", err)
+		return "", roomWriteError(err)
 	}
 	for _, rent := range in.Rents {
 		err := q.CreateRoomRent(ctx, queries.CreateRoomRentParams{
@@ -126,4 +160,28 @@ func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (stri
 		}
 	}
 	return id, nil
+}
+
+func (s RoomStore) UpdateRoom(ctx context.Context, room application.Room) error {
+	q, err := s.checkRoomNumber(ctx, room.PropertyID, room.Number, room.ID)
+	if err != nil {
+		return err
+	}
+	err = q.UpdateRoom(ctx, queries.UpdateRoomParams{
+		ID: room.ID, Number: room.Number, Type: string(room.Type),
+		Floor: room.Floor, AreaHundredths: int64(room.AreaHundredths), Note: room.Note,
+	})
+	if err != nil {
+		return roomWriteError(err)
+	}
+	rents := queries.ReplaceRoomRentsParams{RoomID: room.ID}
+	for _, rent := range room.Rents {
+		rents.Cycles = append(rents.Cycles, string(rent.Cycle))
+		rents.Amounts = append(rents.Amounts, int64(rent.MonthlyRent))
+		rents.Halves = append(rents.Halves, int64(rent.BillingHalfMonths))
+	}
+	if err := q.ReplaceRoomRents(ctx, rents); err != nil {
+		return fmt.Errorf("postgres: replace room rents: %w", err)
+	}
+	return nil
 }

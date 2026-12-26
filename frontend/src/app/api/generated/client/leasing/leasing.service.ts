@@ -33,6 +33,7 @@ import type {
   PropertyList,
   Room,
   RoomList,
+  RoomUpdate,
 } from '../model';
 
 import { HttpHeaders } from '@angular/common/http';
@@ -715,6 +716,49 @@ export class LeasingService {
     });
   }
   /**
+   * 整筆取代房間資料及繳法，省略的選填欄位會清空。所屬物業與狀態不變。
+   * @summary 修改房間
+   */
+  updateRoom<TData = Room>(
+    id: string,
+    roomUpdate: RoomUpdate,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  updateRoom<TData = Room>(
+    id: string,
+    roomUpdate: RoomUpdate,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  updateRoom<TData = Room>(
+    id: string,
+    roomUpdate: RoomUpdate,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  updateRoom<TData = Room>(
+    id: string,
+    roomUpdate: RoomUpdate,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.put<TData>(`/api/v1/rooms/${id}`, roomUpdate, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.put<TData>(`/api/v1/rooms/${id}`, roomUpdate, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.put<TData>(`/api/v1/rooms/${id}`, roomUpdate, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 租賃客戶清單
    */
   listParties<TData = PartyList>(
@@ -1289,6 +1333,7 @@ export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;
 export type GetRoomClientResult = NonNullable<Room>;
+export type UpdateRoomClientResult = NonNullable<Room>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;

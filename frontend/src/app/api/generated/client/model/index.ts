@@ -60,6 +60,7 @@ export * from './roomListItem';
 export * from './roomRent';
 export * from './roomStatus';
 export * from './roomType';
+export * from './roomUpdate';
 export * from './user';
 export * from './userAction';
 export * from './userDetails';

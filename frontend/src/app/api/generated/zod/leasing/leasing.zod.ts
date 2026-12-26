@@ -22,6 +22,7 @@ import {
   PropertyStatus,
   Room,
   RoomList,
+  RoomUpdate,
 } from '../stdsApi.schemas.zod';
 
 /**
@@ -206,6 +207,18 @@ export const GetRoomParams = zod.object({
 });
 
 export const GetRoomResponse = Room;
+
+/**
+ * 整筆取代房間資料及繳法，省略的選填欄位會清空。所屬物業與狀態不變。
+ * @summary 修改房間
+ */
+export const UpdateRoomParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const UpdateRoomBody = RoomUpdate;
+
+export const UpdateRoomResponse = Room;
 
 /**
  * @summary 租賃客戶清單

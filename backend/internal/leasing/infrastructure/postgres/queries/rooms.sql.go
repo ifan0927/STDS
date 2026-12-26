@@ -147,6 +147,48 @@ func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoo
 	return items, nil
 }
 
+const lockRoom = `-- name: LockRoom :one
+SELECT id FROM leasing_room WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRoom(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockRoom, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const replaceRoomRents = `-- name: ReplaceRoomRents :exec
+WITH removed AS (
+    DELETE FROM leasing_room_rent
+    WHERE room_id = $1 AND NOT (cycle = ANY($2::text[]))
+)
+INSERT INTO leasing_room_rent AS rent (room_id, cycle, monthly_rent, billing_half_months)
+SELECT $1, unnest($2::text[]), unnest($3::bigint[]), unnest($4::bigint[])
+ON CONFLICT (room_id, cycle) DO UPDATE
+SET monthly_rent = excluded.monthly_rent, billing_half_months = excluded.billing_half_months
+WHERE (rent.monthly_rent, rent.billing_half_months) IS DISTINCT FROM
+      (excluded.monthly_rent, excluded.billing_half_months)
+`
+
+type ReplaceRoomRentsParams struct {
+	RoomID  string
+	Cycles  []string
+	Amounts []int64
+	Halves  []int64
+}
+
+// Retained cycles keep both source columns. Leave unchanged rows untouched.
+func (q *Queries) ReplaceRoomRents(ctx context.Context, arg ReplaceRoomRentsParams) error {
+	_, err := q.db.Exec(ctx, replaceRoomRents,
+		arg.RoomID,
+		arg.Cycles,
+		arg.Amounts,
+		arg.Halves,
+	)
+	return err
+}
+
 const roomByID = `-- name: RoomByID :one
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
@@ -210,18 +252,59 @@ const roomNumberTaken = `-- name: RoomNumberTaken :one
 SELECT EXISTS (
     SELECT 1 FROM leasing_room
     WHERE property_id = $1 AND lower(number) = lower($2::text)
+      AND id IS DISTINCT FROM nullif($3::text, '')::uuid
 ) AS taken
 `
 
 type RoomNumberTakenParams struct {
 	PropertyID string
 	Number     string
+	ExcludeID  string
 }
 
 // Run after locking the property, including inactive rooms in the check.
 func (q *Queries) RoomNumberTaken(ctx context.Context, arg RoomNumberTakenParams) (bool, error) {
-	row := q.db.QueryRow(ctx, roomNumberTaken, arg.PropertyID, arg.Number)
+	row := q.db.QueryRow(ctx, roomNumberTaken, arg.PropertyID, arg.Number, arg.ExcludeID)
 	var taken bool
 	err := row.Scan(&taken)
 	return taken, err
+}
+
+const roomPropertyID = `-- name: RoomPropertyID :one
+SELECT property_id FROM leasing_room WHERE id = $1
+`
+
+func (q *Queries) RoomPropertyID(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, roomPropertyID, id)
+	var property_id string
+	err := row.Scan(&property_id)
+	return property_id, err
+}
+
+const updateRoom = `-- name: UpdateRoom :exec
+UPDATE leasing_room
+SET number = $1, type = $2, floor = nullif($3::text, ''),
+    area_hundredths = nullif($4::bigint, 0), notes = nullif($5::text, '')
+WHERE id = $6
+`
+
+type UpdateRoomParams struct {
+	Number         string
+	Type           string
+	Floor          string
+	AreaHundredths int64
+	Note           string
+	ID             string
+}
+
+func (q *Queries) UpdateRoom(ctx context.Context, arg UpdateRoomParams) error {
+	_, err := q.db.Exec(ctx, updateRoom,
+		arg.Number,
+		arg.Type,
+		arg.Floor,
+		arg.AreaHundredths,
+		arg.Note,
+		arg.ID,
+	)
+	return err
 }

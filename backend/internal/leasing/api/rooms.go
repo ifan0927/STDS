@@ -54,13 +54,11 @@ func (h LeasingHandlers) CreateRoom(ctx context.Context, req apigen.CreateRoomRe
 		return nil, err
 	}
 	in := application.NewRoom{
-		PropertyID: req.Body.PropertyId.String(), Number: req.Body.Number, Type: string(req.Body.Type),
-		Floor: valueOr(req.Body.Floor, ""), AreaHundredths: req.Body.AreaHundredths, Note: valueOr(req.Body.Note, ""),
-	}
-	for _, rent := range valueOr(req.Body.Rents, nil) {
-		in.Rents = append(in.Rents, application.NewRoomRent{
-			Cycle: string(rent.Cycle), MonthlyRent: rent.MonthlyRent, BillingHalfMonths: rent.BillingHalfMonths,
-		})
+		PropertyID: req.Body.PropertyId.String(),
+		RoomFields: roomFields(apigen.RoomUpdate{
+			Number: req.Body.Number, Type: req.Body.Type, Floor: req.Body.Floor,
+			AreaHundredths: req.Body.AreaHundredths, Note: req.Body.Note, Rents: req.Body.Rents,
+		}),
 	}
 	row, err := h.App.CreateRoom.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
@@ -71,6 +69,36 @@ func (h LeasingHandlers) CreateRoom(ctx context.Context, req apigen.CreateRoomRe
 		return nil, err
 	}
 	return apigen.CreateRoom201JSONResponse(item), nil
+}
+
+func roomFields(body apigen.RoomUpdate) application.RoomFields {
+	in := application.RoomFields{
+		Number: body.Number, Type: string(body.Type), Floor: valueOr(body.Floor, ""),
+		AreaHundredths: body.AreaHundredths, Note: valueOr(body.Note, ""),
+	}
+	for _, rent := range valueOr(body.Rents, nil) {
+		in.Rents = append(in.Rents, application.NewRoomRent{
+			Cycle: string(rent.Cycle), MonthlyRent: rent.MonthlyRent, BillingHalfMonths: rent.BillingHalfMonths,
+		})
+	}
+	return in
+}
+
+func (h LeasingHandlers) UpdateRoom(ctx context.Context, req apigen.UpdateRoomRequestObject) (apigen.UpdateRoomResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.RoomUpdate{ID: req.Id.String(), RoomFields: roomFields(*req.Body)}
+	row, err := h.App.UpdateRoom.Execute(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := toRoom(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.UpdateRoom200JSONResponse(item), nil
 }
 
 func (h LeasingHandlers) GetRoom(ctx context.Context, req apigen.GetRoomRequestObject) (apigen.GetRoomResponseObject, error) {
