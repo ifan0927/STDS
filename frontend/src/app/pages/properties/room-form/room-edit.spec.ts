@@ -118,6 +118,8 @@ describe('editing a room', () => {
   });
   it('rejects a malformed path without loading the room or options', async () => {
     await harness.navigateByUrl('/workbench/rooms/bad/edit?id=' + id);
+    http.expectNone((req) => req.method === 'GET' && req.url.startsWith('/api/v1/rooms/'));
+    http.expectNone((req) => req.method === 'GET' && req.url === '/api/v1/facilities');
     expect(root().textContent).toContain('找不到此房間');
     expect(root().querySelector('form')).toBeNull();
   });
@@ -141,6 +143,17 @@ describe('editing a room', () => {
     ]);
     expect(save().request.body).toStrictEqual({
       ...fields,
+      rents: [annual, monthly],
+      facilityIds: [air.id, washer.id],
+    });
+  });
+  it('omits initially empty optional fields on unchanged save', async () => {
+    const record = { ...room, floor: '', note: '' };
+    delete record.areaHundredths;
+    await open(record);
+    expect(save().request.body).toStrictEqual({
+      number: '203',
+      type: 'suite',
       rents: [annual, monthly],
       facilityIds: [air.id, washer.id],
     });

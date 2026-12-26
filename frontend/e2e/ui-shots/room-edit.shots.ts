@@ -30,6 +30,7 @@ const cases: readonly [string, ApiReply, string][] = [
   ['loading', 'pending', '.ant-spin-spinning'],
   ['error', problem(500, '無法載入房間，請稍後再試。', 'internal'), '.ant-alert-error'],
   ['not-found', problem(404, '找不到此房間', 'leasing.room_not_found'), '.ant-result-404'],
+  ['invalid-id', 'pending', 'text=網址中的房間識別碼不正確。'],
   ['forbidden', 'pending', '.ant-result-403'],
 ];
 for (const [state, reply, selector] of cases) {
@@ -48,7 +49,8 @@ for (const [state, reply, selector] of cases) {
             ['GET /api/v1/rooms/' + room.id]: reply,
           },
     );
-    const path = '/workbench/rooms/' + room.id + '/edit';
+    const id = state === 'invalid-id' ? 'bad' : room.id;
+    const path = '/workbench/rooms/' + id + '/edit';
     await page.goto(path);
     await expect(page.locator(selector)).toBeVisible();
     await expect(page).toHaveURL('https://stds.test' + path);
