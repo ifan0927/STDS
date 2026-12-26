@@ -76,7 +76,7 @@ test('rename in place after correcting the field error', async ({ page, shot, ap
   await shot('facility-rename');
   await name.fill('字'.repeat(21));
   await name.blur();
-  await expect(dialog.getByText('名稱格式不正確')).toBeVisible();
+  await expect(dialog.getByText('名稱最多 20 字')).toBeVisible();
   await name.fill('');
   await dialog.getByRole('button', { name: '儲存' }).click();
   await expect(dialog.locator('.ant-form-item-explain-error')).toHaveText('請填寫名稱');

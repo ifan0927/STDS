@@ -1,8 +1,12 @@
 import type { Room } from '../../src/app/api/generated/client/model';
-import { adminMe, loggedIn, problem } from './fixtures';
+import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
+const devices = facilityPage.items.filter(
+  (item) => item.category === 'room' && item.status === 'active',
+);
+const facilities = { json: { ...facilityPage, items: devices, total: devices.length } };
 const hill = properties[2];
 const items = [hill, properties[3]].map((property) => ({
   ...property,
@@ -49,6 +53,7 @@ for (const width of [1280, 1920]) {
     ['error', '.ant-alert-error'],
     ['forbidden', '.ant-result-403'],
     ['new', 'app-rent-input'],
+    ['no-facilities', 'text=沒有可勾選的設備'],
   ]) {
     test(`room form ${state} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 1000 });
@@ -58,6 +63,10 @@ for (const width of [1280, 1920]) {
           : {
               ...loggedIn,
               'GET /api/v1/me': { json: me },
+              'GET /api/v1/facilities':
+                state === 'no-facilities'
+                  ? { json: { ...facilityPage, items: [], total: 0 } }
+                  : facilities,
               'GET /api/v1/properties':
                 state === 'loading'
                   ? 'pending'
@@ -80,7 +89,7 @@ for (const width of [1280, 1920]) {
       await page.goto(path);
       await expect(page.locator(selector).first()).toBeVisible();
       await expect(page).toHaveURL(path);
-      await shot(`room-form-${state}-${width}`);
+      await shot(`room-form-${state}-${width}`, { fullPage: true });
     });
   }
   test(`room creation at ${width}`, async ({ page, api, shot }) => {
@@ -91,6 +100,7 @@ for (const width of [1280, 1920]) {
         ...loggedIn,
         'GET /api/v1/me': { json: me },
         'GET /api/v1/properties': { json: list },
+        'GET /api/v1/facilities': facilities,
         'GET /api/v1/rooms': { json: { items, total: items.length, page: 1, pageSize: 100 } },
         ...Object.fromEntries(
           added.map((item) => ['GET /api/v1/rooms/' + item.id, { json: item }]),
@@ -123,6 +133,7 @@ for (const width of [1280, 1920]) {
         header: header.width,
         centered: panel.left - content.left === content.right - panel.right,
         gutter: box('nz-select[formControlName=type]').left - box('#number').right,
+        areaGutter: box('#areaHundredths').left - box('#floor').right,
         overflow: document.documentElement.scrollWidth - innerWidth,
       };
     });
@@ -131,6 +142,7 @@ for (const width of [1280, 1920]) {
       header: 690,
       centered: true,
       gutter: 24,
+      areaGutter: 24,
       overflow: 0,
     });
     await capture('property');
@@ -146,6 +158,20 @@ for (const width of [1280, 1920]) {
     }
     const chosen = page.locator('app-selectable-list [aria-selected=true]');
     await fill('601', '套房');
+    await page.locator('#floor').fill('6');
+    const area = page.locator('#areaHundredths');
+    await area.fill('8.255');
+    await page.getByText('冷氣', { exact: true }).click();
+    await page.getByText('書桌', { exact: true }).click();
+    await page.locator('#note').fill('靠中庭，附陽台。\n冷氣遙控器放在書桌抽屜。');
+    await save.click();
+    await expect(area).toBeFocused();
+    await expect(page.getByText('請填大於 0 的數字，最多兩位小數')).toBeVisible();
+    await capture('area-error');
+    await area.fill('8.25');
+    await area.blur();
+    await expect(page.getByText('請填大於 0 的數字，最多兩位小數')).toHaveCount(0);
+    await capture('filled');
     respond([suite]);
     await save.click();
     await expect(chosen).toHaveText('601');

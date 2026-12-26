@@ -63,6 +63,27 @@ function isEmpty(value: unknown): boolean {
   return value == null || value === '';
 }
 
+// Match only the generated code-point patterns. The trimmed variant
+// counts one non-space code point before the repeated part.
+function exceededLimit(pattern: string | undefined, value: string): number | undefined {
+  const match = pattern?.match(/\{0,(\d+)\}/);
+  if (!match || !pattern) return undefined;
+  const shape = pattern.replace(match[0], '{0,N}');
+  const pair = String.raw`[\uD800-\uDBFF][\uDC00-\uDFFF]`;
+  const point = String.raw`([^\uD800-\uDFFF]|${pair})`;
+  const first = String.raw`([^\uD800-\uDFFF \u3000]|${pair})`;
+  const spaces = String.raw`[ \u3000]*`;
+  const repeated = Number(match[1]);
+  if (shape === `/^${point}{0,N}$/`) {
+    return Array.from(value).length > repeated ? repeated : undefined;
+  }
+  if (shape === `/^${spaces}(${first}${point}{0,N}${spaces})?$/`) {
+    const trimmed = value.replace(/^[ \u3000]+|[ \u3000]+$/g, '');
+    return Array.from(trimmed).length > repeated + 1 ? repeated + 1 : undefined;
+  }
+  return undefined;
+}
+
 function messageFor(
   schema: z.ZodType,
   label: string,
@@ -96,14 +117,11 @@ function messageFor(
         }
         break;
       case 'invalid_format':
-        // NewRoom encodes the trimmed code-point limit as a pattern. Only
-        // explain a length failure after the generated pattern has rejected it.
-        if (
-          schema === models.NewRoom.shape.number &&
-          typeof value === 'string' &&
-          Array.from(value).length > models.roomNumberMax
-        ) {
-          return `${label}最多 ${models.roomNumberMax} 字`;
+        if (issue.format === 'regex' && typeof value === 'string') {
+          const limit = exceededLimit(issue.pattern, value);
+          if (limit !== undefined) {
+            return `${label}最多 ${limit} 字`;
+          }
         }
         if (issue.format === 'email') {
           break;

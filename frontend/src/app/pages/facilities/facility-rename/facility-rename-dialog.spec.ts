@@ -82,7 +82,7 @@ describe('FacilityRenameDialog', () => {
     save('字'.repeat(21));
     await vi.waitFor(() => {
       expect(field.querySelector('.ant-form-item-explain-error')?.textContent).toContain(
-        '名稱格式不正確',
+        '名稱最多 20 字',
       );
     });
     http.expectNone(() => true);

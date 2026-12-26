@@ -5,7 +5,10 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { map } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import type { Room } from '../../../api/generated/client/model';
-import { listPropertiesQueryPageSizeMax } from '../../../api/generated/zod/leasing/leasing.zod';
+import {
+  listFacilitiesQueryPageSizeMax,
+  listPropertiesQueryPageSizeMax,
+} from '../../../api/generated/zod/leasing/leasing.zod';
 import { CurrentUser } from '../../../core/current-user';
 import { UrlValue } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
@@ -48,8 +51,28 @@ export class RoomFormPage {
         ),
       ),
   });
+  protected readonly facilities = rxResource({
+    params: () => (this.forbidden ? undefined : {}),
+    stream: () =>
+      loadAllPages((page) =>
+        this.api.listFacilities({
+          page,
+          pageSize: listFacilitiesQueryPageSizeMax,
+          category: 'room',
+          status: 'active',
+        }),
+      ).pipe(
+        map((items) =>
+          items
+            .filter(({ category, status }) => category === 'room' && status === 'active')
+            .map(({ id, name }) => ({ value: id, label: name })),
+        ),
+      ),
+  });
   protected readonly state = computed<ViewState>(() =>
-    this.forbidden ? { kind: 'forbidden' } : viewStateFor({ resources: [this.options] }),
+    this.forbidden
+      ? { kind: 'forbidden' }
+      : viewStateFor({ resources: [this.options, this.facilities] }),
   );
   protected readonly initial = computed(() => {
     const id = this.property();
