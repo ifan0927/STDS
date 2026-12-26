@@ -373,8 +373,14 @@ describe('UserListPage', () => {
     await open('/users?page=2');
     await answerList([person('Bob', ['platform.user.deactivate'])], 21);
 
+    const trigger = page().querySelector('tbody button')!;
+    expect(trigger.textContent.trim()).toBe('停用');
+    expect(trigger.classList).toContain('ant-btn-dangerous');
     clickText(page(), 'tbody button', '停用');
     const dialog = await confirmDialog();
+    const ok = dialog.querySelector('button.ant-btn-primary')!;
+    expect(ok.textContent.trim()).toBe('停用');
+    expect(ok.classList).toContain('ant-btn-dangerous');
     expect(dialog.textContent).toContain('確定要停用 Bob 嗎？');
     expect(dialog.textContent).toContain('停用後此人會立即被登出。');
     http.expectNone('/api/v1/users/id-Bob/deactivate');
