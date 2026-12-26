@@ -286,6 +286,13 @@ export const newRoomNumberMin = 1;
 export const newRoomNumberRegExp = new RegExp(
   '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,19}[ \\u3000]*)?$',
 );
+export const newRoomFloorRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,9}[ \\u3000]*)?$',
+);
+export const newRoomAreaHundredthsMin = 1;
+export const newRoomAreaHundredthsMax = 2147483647;
+
+export const newRoomNoteMax = 4000;
 
 export const NewRoom = zod.object({
   propertyId: zod.uuid().regex(newRoomPropertyIdRegExp),
@@ -295,6 +302,24 @@ export const NewRoom = zod.object({
     .regex(newRoomNumberRegExp)
     .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字'),
   type: RoomType,
+  floor: zod
+    .string()
+    .regex(newRoomFloorRegExp)
+    .optional()
+    .describe('樓層，去掉首尾的一般空格與全形空格後最多 10 字，只有空白視為沒填'),
+  areaHundredths: zod
+    .int()
+    .min(newRoomAreaHundredthsMin)
+    .max(newRoomAreaHundredthsMax)
+    .optional()
+    .describe('坪數，單位 0.01 坪，沒填時不帶這個欄位'),
+  note: zod
+    .string()
+    .max(newRoomNoteMax)
+    .optional()
+    .describe(
+      '房間備註，純文字，可以換行，只有空白視為沒填，其餘內容原樣保留。\n一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，由 domain 檢查最多 2,000 字。\n',
+    ),
 });
 
 export type NewRoom = zod.input<typeof NewRoom>;

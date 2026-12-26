@@ -28,19 +28,30 @@ func (q *Queries) CountRooms(ctx context.Context, arg CountRoomsParams) (int64, 
 }
 
 const createRoom = `-- name: CreateRoom :one
-INSERT INTO leasing_room (property_id, number, type)
-VALUES ($1, $2, $3)
+INSERT INTO leasing_room (property_id, number, type, floor, area_hundredths, notes)
+VALUES ($1, $2, $3, nullif($4::text, ''),
+        nullif($5::bigint, 0), nullif($6::text, ''))
 RETURNING id
 `
 
 type CreateRoomParams struct {
-	PropertyID string
-	Number     string
-	Type       string
+	PropertyID     string
+	Number         string
+	Type           string
+	Floor          string
+	AreaHundredths int64
+	Note           string
 }
 
 func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (string, error) {
-	row := q.db.QueryRow(ctx, createRoom, arg.PropertyID, arg.Number, arg.Type)
+	row := q.db.QueryRow(ctx, createRoom,
+		arg.PropertyID,
+		arg.Number,
+		arg.Type,
+		arg.Floor,
+		arg.AreaHundredths,
+		arg.Note,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
