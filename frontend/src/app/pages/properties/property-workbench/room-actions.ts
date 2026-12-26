@@ -1,6 +1,6 @@
 import { computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { tap, type Observable } from 'rxjs';
+import { finalize, tap, type Observable } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import type { RoomListItem } from '../../../api/generated/client/model';
 import { common } from '../../../core/shared-text';
@@ -48,6 +48,7 @@ export function roomAction(
   details: ReturnType<typeof roomDetails>,
   lists: ReturnType<typeof roomListResource>[],
 ) {
+  const busy = signal(false);
   const dialog = inject(ConfirmDialog);
   const api = inject(LeasingService);
   return computed(() => {
@@ -59,13 +60,16 @@ export function roomAction(
     const name = roomTitle(room);
     return {
       verb,
-      confirm: () =>
+      busy,
+      confirm: () => {
+        if (busy()) return;
         dialog.open({
           question: `確定要${verb} ${name} 嗎？`,
           consequence,
           verb,
           destructive: false,
           request: () => {
+            busy.set(true);
             const request =
               action === 'leasing.room.deactivate'
                 ? api.deactivateRoom(room.id)
@@ -75,11 +79,13 @@ export function roomAction(
                 details.accept(updated);
                 for (const list of lists) list.accept(updated);
               }),
+              finalize(() => busy.set(false)),
             );
           },
           success: `已${verb} ${name}`,
           done: () => undefined,
-        }),
+        });
+      },
     };
   });
 }

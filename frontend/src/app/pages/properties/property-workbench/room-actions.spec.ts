@@ -14,11 +14,13 @@ import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { of } from 'rxjs';
-import type { Room } from '../../../api/generated/client/model';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import type { PropertyListItem, Room, RoomListItem } from '../../../api/generated/client/model';
 import { RoomForm } from '../room-form/room-form';
 import { routes } from '../../../app.routes';
 
 const property = '0193f111-0000-7000-8000-000000000001';
+const managed = '0193f111-0000-7000-8000-000000000002';
 const id = (number: string) => '0193f111-0000-7000-8000-000000000' + number;
 const edit = (number: string) => '/workbench/rooms/' + id(number) + '/edit';
 const scope = '?property=' + property;
@@ -51,28 +53,52 @@ function record(number: string, staff = false): Room {
   };
 }
 
+function listItem(room: Room): RoomListItem {
+  return {
+    id: room.id,
+    propertyId: room.propertyId,
+    propertyDisplayName: room.propertyDisplayName,
+    number: room.number,
+    type: room.type,
+    floor: room.floor,
+    status: room.status,
+    allowedActions: room.allowedActions,
+    blockedActions: room.blockedActions,
+  };
+}
+
 describe('room actions', () => {
   let harness: RouterTestingHarness;
   let http: HttpTestingController;
   let rooms: Room[];
   let staff: boolean;
   let pauseSearch: boolean;
-  const properties = [
-    {
-      id: 'other',
-      displayName: '海景大樓',
-      status: 'managed',
-      allowedActions: [create],
-      blockedActions: [],
-    },
-    {
-      id: property,
-      displayName: '山景大樓',
-      status: 'ended',
-      allowedActions: [],
-      blockedActions: [{ action: create, reason: '此物業已結束代管，不能新增房間' }],
-    },
-  ];
+  let canCreate: boolean;
+  let properties: PropertyListItem[];
+  beforeEach(() => {
+    properties = [
+      {
+        id: managed,
+        address: '海景路 1 號',
+        landlordId: id('101'),
+        landlordName: '海景置業',
+        displayName: '海景大樓',
+        status: 'managed',
+        allowedActions: [create],
+        blockedActions: [],
+      },
+      {
+        id: property,
+        address: '山景路 2 號',
+        landlordId: id('102'),
+        landlordName: '山景置業',
+        displayName: '山景大樓',
+        status: 'ended',
+        allowedActions: [],
+        blockedActions: [{ action: create, reason: '此物業已結束代管，不能新增房間' }],
+      },
+    ];
+  });
 
   const reads: HttpInterceptorFn = (req, next) => {
     if (req.method !== 'GET') return next(req);
@@ -80,8 +106,16 @@ describe('room actions', () => {
     switch (req.url) {
       case '/api/v1/me':
         return reply({
+          userId: id('001'),
+          email: 'room@example.test',
+          displayName: '陳小明',
           roles: [staff ? 'leasing_staff' : 'admin'],
-          allowedActions: ['leasing.room.list', 'leasing.room.view', update, create],
+          allowedActions: [
+            'leasing.room.list',
+            'leasing.room.view',
+            update,
+            ...(canCreate ? [create] : []),
+          ],
         });
       case '/api/v1/facilities':
         return reply(page([]));
@@ -90,7 +124,11 @@ describe('room actions', () => {
       case roomsUrl: {
         const q = req.params.get('q') ?? '';
         if (q && pauseSearch) return next(req);
-        return reply(page(rooms.filter((room) => room.number.includes(q))));
+        const owner = req.params.get('propertyId');
+        const matches = rooms.filter(
+          (room) => (!owner || room.propertyId === owner) && room.number.includes(q),
+        );
+        return reply(page(matches.map(listItem)));
       }
       default: {
         const room = rooms.find((item) => req.url === roomsUrl + '/' + item.id);
@@ -118,6 +156,7 @@ describe('room actions', () => {
     [...root().querySelectorAll('button')].find((item) => item.textContent.trim() === text);
 
   beforeEach(async () => {
+    canCreate = true;
     staff = false;
     pauseSearch = false;
     rooms = ['203', '204', '205'].map((number) => record(number));
@@ -199,6 +238,27 @@ describe('room actions', () => {
     expect(url()).toBe(at('203'));
   });
 
+  it('ignores a second press while a status change is in flight', async () => {
+    await harness.navigateByUrl(at('203'));
+    await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    const pending = http.expectOne({
+      method: 'POST',
+      url: roomsUrl + '/' + id('203') + '/deactivate',
+    });
+    const open = vi.spyOn(harness.routeDebugElement!.injector.get(ConfirmDialog), 'open');
+    const control = button('停用')!;
+    expect(control.disabled).toBe(true);
+    control.click();
+    // Dispatch directly too, bypassing the native disabled button to exercise the guard.
+    control.dispatchEvent(new MouseEvent('click'));
+    TestBed.tick();
+    expect(open).not.toHaveBeenCalled();
+    http.expectNone((req) => req.method === 'POST');
+    pending.flush({ ...rooms[0], status: 'inactive', allowedActions: [restore] });
+    await stable();
+    expect(button('恢復')!.disabled).toBe(false);
+  });
+
   it('restarts a pending search when the server changes the room', async () => {
     await harness.navigateByUrl(at('203'));
     await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
@@ -213,7 +273,7 @@ describe('room actions', () => {
       .flush(changed);
     const second = await vi.waitFor(search);
     expect(first.cancelled).toBe(true);
-    second.flush(page([changed]));
+    second.flush(page([listItem(changed)]));
     await stable();
     expect(field('[aria-selected=true]').textContent).toContain('已停用');
     expect(button('停用')).toBeUndefined();
@@ -238,10 +298,12 @@ describe('room actions', () => {
     const error = vi.spyOn(TestBed.inject(NzMessageService), 'error');
     await confirm('恢復', '203', '恢復後可以再出租。');
     reject('POST', id('203') + '/restore');
+    await stable();
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith(failed));
     expect(field('[aria-selected=true]').textContent).toContain('已停用');
     expect(field('nz-descriptions').textContent).toContain('已停用');
     expect(button('恢復')).toBeDefined();
+    expect(button('恢復')!.disabled).toBe(false);
     expect(url()).toBe(at('203'));
   });
 
@@ -323,8 +385,21 @@ describe('room actions', () => {
     expect(root().textContent).not.toContain(reason);
   });
 
-  it.each(['', '?property=other'])('links to create in an allowed scope %s', async (query) => {
+  it.each(['', '?property=' + managed])('links to create in an allowed scope %s', async (query) => {
     await harness.navigateByUrl('/workbench' + query);
     expect(field('a[pageActions]').getAttribute('href')).toBe('/workbench/rooms/new' + query);
   });
+
+  it.each(['', '?property=' + managed])(
+    'hides both create controls without an action in scope %s',
+    async (query) => {
+      canCreate = query !== '';
+      if (query) properties[0].allowedActions = [];
+      await harness.navigateByUrl('/workbench' + query);
+      await stable();
+      expect(field('nz-select').textContent).toContain(query ? '海景大樓' : '全部物業');
+      expect(root().querySelector('a[pageActions]')).toBeNull();
+      expect(root().querySelector('[aria-label="新增房間"]')).toBeNull();
+    },
+  );
 });

@@ -60,7 +60,13 @@
                 >
               }
               @if (change(); as action) {
-                <button nz-button nzType="link" nzSize="small" (click)="action.confirm()">
+                <button
+                  nz-button
+                  nzType="link"
+                  nzSize="small"
+                  [disabled]="action.busy()"
+                  (click)="action.confirm()"
+                >
                   {{ action.verb }}
                 </button>
               }

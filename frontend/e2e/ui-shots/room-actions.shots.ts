@@ -1,4 +1,8 @@
-import type { Room, PropertyListItem } from '../../src/app/api/generated/client/model';
+import type {
+  Room,
+  RoomListItem,
+  PropertyListItem,
+} from '../../src/app/api/generated/client/model';
 import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test } from './harness';
 import { properties } from './property-list-data';
@@ -20,7 +24,7 @@ function session(staff = false) {
   const update = 'leasing.room.update';
   const remove = 'leasing.room.delete';
   const deactivate = 'leasing.room.deactivate';
-  const rooms = ['203', '204', '205'].map((number): Room => ({
+  const items = ['203', '204', '205'].map((number): RoomListItem => ({
     id: room(number),
     number,
     propertyId: property,
@@ -29,14 +33,17 @@ function session(staff = false) {
     areaHundredths: 825,
     status: 'rentable',
     type: 'suite',
-    note: '',
-    facilities: [],
-    rents: [{ cycle: 'monthly', monthlyRent: 8500, billingHalfMonths: 2, amountDue: 8500 }],
     allowedActions: staff || number === '204' ? [update, deactivate] : [update, deactivate, remove],
     blockedActions:
       !staff && number === '204'
         ? [{ action: remove, reason: '已有租約或抄表紀錄，不能刪除' }]
         : [],
+  }));
+  const rooms = items.map((item): Room => ({
+    ...item,
+    note: '',
+    facilities: [],
+    rents: [{ cycle: 'monthly', monthlyRent: 8500, billingHalfMonths: 2, amountDue: 8500 }],
   }));
   const inactive: Room = {
     ...rooms[0],
@@ -62,7 +69,7 @@ function session(staff = false) {
     'GET /api/v1/properties': {
       json: { items: [ended], page: 1, pageSize: 100, total: 1 },
     },
-    'GET /api/v1/rooms': { json: { items: rooms, page: 1, pageSize: 100, total: rooms.length } },
+    'GET /api/v1/rooms': { json: { items, page: 1, pageSize: 100, total: items.length } },
     ...Object.fromEntries(rooms.map((item) => ['GET ' + roomsUrl + item.id, { json: item }])),
     ['POST ' + roomsUrl + room('203') + '/deactivate']: { json: inactive },
     ['POST ' + roomsUrl + room('203') + '/restore']: { json: rooms[0] },
