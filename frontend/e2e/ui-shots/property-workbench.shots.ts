@@ -11,6 +11,10 @@ import { adminMe, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiMap, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { useRoomApiFixtures: true }));
+});
+
 // The second and the last property ended management.
 const [fifty, none, mixed, ended] = [0, 1, 2, 4].map((i) => properties[i]);
 const list: PropertyList = { items: [fifty, none, mixed, ended], page: 1, pageSize: 100, total: 4 };

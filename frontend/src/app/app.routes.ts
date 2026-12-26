@@ -85,6 +85,8 @@ const home = () => {
 
 // The workbench also lists properties; the permission matrix gives both list
 // actions to the same roles.
+const roomForm = () =>
+  import('./pages/properties/room-form/room-form-page').then((m) => m.RoomFormPage);
 const workbench = () =>
   import('./pages/properties/property-workbench/property-workbench-page').then(
     (m) => m.PropertyWorkbenchPage,
@@ -149,6 +151,18 @@ export const routes: Routes = [
           import('./pages/properties/property-list/property-list-page').then(
             (m) => m.PropertyListPage,
           ),
+        data: { forbidden: true },
+      },
+      {
+        path: 'workbench/rooms/new',
+        title: `${pageNames.createRoom} | STDS`,
+        canMatch: [requireAction(roomList, 'tryNextRoute')],
+        loadComponent: roomForm,
+      },
+      {
+        path: 'workbench/rooms/new',
+        title: `${pageNames.createRoom} | STDS`,
+        loadComponent: roomForm,
         data: { forbidden: true },
       },
       {

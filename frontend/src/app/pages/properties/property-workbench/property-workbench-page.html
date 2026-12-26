@@ -3,6 +3,17 @@
   [title]="pageNames.workbench"
   [state]="forbidden ? { kind: 'forbidden' } : { kind: 'ready' }"
 >
+  @if (!forbidden && user.can('leasing.room.list')) {
+    <a
+      pageActions
+      nz-button
+      nzType="primary"
+      routerLink="/workbench/rooms/new"
+      queryParamsHandling="preserve"
+    >
+      <nz-icon nzType="plus" />{{ pageNames.createRoom }}
+    </a>
+  }
   <ng-container *appPageBody>
     <app-grid>
       <app-grid-item [span]="6">

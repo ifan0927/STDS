@@ -9,7 +9,13 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { NzButtonModule } from 'ng-zorro-antd/button';
+import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
+import { PlusOutline } from '@ant-design/icons-angular/icons';
+import { tap } from 'rxjs';
+import { CurrentUser } from '../../../core/current-user';
+import { WalkthroughRooms } from '../walkthrough-rooms';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTagModule } from 'ng-zorro-antd/tag';
@@ -70,7 +76,11 @@ interface LeftState {
  */
 @Component({
   selector: 'app-property-workbench-page',
+  providers: [provideNzIconsPatch([PlusOutline])],
   imports: [
+    RouterLink,
+    NzButtonModule,
+    NzIconModule,
     FormsModule,
     NzDescriptionsModule,
     NzSelectModule,
@@ -98,6 +108,8 @@ export class PropertyWorkbenchPage {
   protected readonly formatArea = formatArea;
   protected readonly missing = missing;
   protected readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
+  protected readonly user = inject(CurrentUser);
+  private readonly walkthrough = inject(WalkthroughRooms, { optional: true });
   private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
 
@@ -106,7 +118,7 @@ export class PropertyWorkbenchPage {
     stream: () =>
       loadAllPages((page) =>
         this.api.listProperties({ page, pageSize: listPropertiesQueryPageSizeMax }),
-      ),
+      ).pipe(tap((items) => this.walkthrough?.seed(items[0]))),
   });
   protected readonly options = computed(() => [
     allProperties,
@@ -127,7 +139,7 @@ export class PropertyWorkbenchPage {
   );
   // '' for every property, an ID for one, undefined when there is nothing to list.
   private readonly scope = computed(() => {
-    if (this.forbidden) return undefined;
+    if (this.forbidden || (this.walkthrough && !this.properties.hasValue())) return undefined;
     return this.allShown() ? '' : (this.propertyId() ?? undefined);
   });
   // Every room in scope, apart from the search, so a search never cancels it:
@@ -199,6 +211,7 @@ export class PropertyWorkbenchPage {
   }
 
   private loadRooms(propertyId: string, q: string) {
+    if (this.walkthrough) return this.walkthrough.list(propertyId, q);
     return loadAllPages((page) =>
       this.api.listRooms({
         ...(propertyId ? { propertyId } : {}),

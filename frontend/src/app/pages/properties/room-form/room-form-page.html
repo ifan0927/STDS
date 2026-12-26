@@ -1,0 +1,11 @@
+<app-page-frame width="form" [title]="pageNames.createRoom" [state]="state()">
+  <ng-container *appPageBody>
+    <app-room-form
+      listLink="/workbench"
+      [properties]="options.value() ?? []"
+      [initial]="initial()"
+      [canSave]="user.can('leasing.room.list')"
+      (saved)="saved($event)"
+    />
+  </ng-container>
+</app-page-frame>
