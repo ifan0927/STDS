@@ -113,11 +113,15 @@ describe('RoomFormPage', () => {
     return { component, form, create, navigate, success, save, stable, fill, field, root };
   }
 
-  it('LEASE-003 keeps facilityIds hidden and sends an empty list on create', async () => {
+  it('LEASE-003 offers active room facilities unchecked and sends an empty list on create', async () => {
     const { form, root, save, create } = await open('?property=' + hill);
     expect(form.get('facilityIds')?.value).toStrictEqual([]);
-    expect(root.querySelector('[formControlName="facilityIds"], #facilityIds')).toBeNull();
-    expect(root.textContent).not.toContain('設備');
+    const group = root.querySelector('nz-checkbox-group[formControlName="facilityIds"]')!;
+    expect(group).not.toBeNull();
+    expect(
+      Array.from(group.querySelectorAll('label'), (label) => label.textContent.trim()),
+    ).toStrictEqual(['冷氣', '書桌']);
+    expect(group.querySelectorAll('input:checked')).toHaveLength(0);
     form.patchValue({ number: valid.number, type: valid.type, rents: [...valid.rents] });
     save();
     expect(create().request.body.facilityIds).toStrictEqual([]);
