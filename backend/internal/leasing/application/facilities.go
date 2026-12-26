@@ -58,6 +58,7 @@ type Service struct {
 	UpdateRoom     usecase.UseCase[RoomUpdate, Room]
 	DeactivateRoom usecase.UseCase[string, Room]
 	RestoreRoom    usecase.UseCase[string, Room]
+	DeleteRoom     usecase.UseCase[string, struct{}]
 
 	ListParties usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty usecase.UseCase[NewParty, Party]
@@ -116,6 +117,9 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	})
 	auditRoomStatus := usecase.AuditTarget(func(_ string, out Room) (string, string) {
 		return "room", out.ID
+	})
+	auditRoomDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
+		return "room", id
 	})
 	p := partyCases{store: parties}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
@@ -209,6 +213,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		UpdateRoom:     usecase.New(deps, usecase.ActionRoomUpdate, auditRoomUpdate, room.updateRoom),
 		DeactivateRoom: usecase.New(deps, roomStatusActions[domain.RoomInactive], auditRoomStatus, room.deactivateRoom),
 		RestoreRoom:    usecase.New(deps, roomStatusActions[domain.Rentable], auditRoomStatus, room.restoreRoom),
+		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),

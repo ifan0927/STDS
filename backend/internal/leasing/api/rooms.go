@@ -122,6 +122,17 @@ func (h LeasingHandlers) GetRoom(ctx context.Context, req apigen.GetRoomRequestO
 	return apigen.GetRoom200JSONResponse(item), nil
 }
 
+func (h LeasingHandlers) DeleteRoom(ctx context.Context, req apigen.DeleteRoomRequestObject) (apigen.DeleteRoomResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := h.App.DeleteRoom.Execute(ctx, actor, req.Id.String()); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteRoom204Response{}, nil
+}
+
 func (h LeasingHandlers) DeactivateRoom(ctx context.Context, req apigen.DeactivateRoomRequestObject) (apigen.DeactivateRoomResponseObject, error) {
 	item, err := changeRoomStatus(ctx, h.App.DeactivateRoom, req.Id.String())
 	return apigen.DeactivateRoom200JSONResponse{ChangedRoomJSONResponse: item}, err

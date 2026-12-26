@@ -82,6 +82,7 @@ type RoomStore interface {
 	LockRoomByID(context.Context, string) (Room, error)
 	UpdateRoom(context.Context, Room) error
 	UpdateRoomStatus(context.Context, string, domain.RoomStatus) error
+	DeleteRoom(context.Context, string) error
 }
 
 type roomCases struct {
@@ -104,6 +105,9 @@ func roomActions(actor usecase.Actor, status domain.RoomStatus) []string {
 		if status.CanTransitionTo(next) && usecase.Allowed(actor, action) {
 			actions = append(actions, string(action))
 		}
+	}
+	if usecase.Allowed(actor, usecase.ActionRoomDelete) {
+		actions = append(actions, string(usecase.ActionRoomDelete))
 	}
 	return actions
 }
@@ -243,6 +247,10 @@ func (r roomCases) changeRoomStatus(ctx context.Context, c usecase.Call, id stri
 	}
 	room.Status = next
 	return describeRoom(c.Actor, room)
+}
+
+func (r roomCases) deleteRoom(ctx context.Context, _ usecase.Call, id string) (struct{}, error) {
+	return struct{}{}, r.store.DeleteRoom(ctx, id)
 }
 
 func (r roomCases) viewRoom(ctx context.Context, c usecase.Call, id string) (Room, error) {

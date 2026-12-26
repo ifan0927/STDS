@@ -760,6 +760,42 @@ export class LeasingService {
     });
   }
   /**
+   * 僅管理員可刪除，其他角色回傳 403。房間不存在或已刪除時回傳 404（leasing.room_not_found）。物業與設施項目不受影響。
+   * @summary 刪除房間、繳法與設備勾選
+   */
+  deleteRoom<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  deleteRoom<TData = void>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  deleteRoom<TData = void>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  deleteRoom<TData = void>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.delete<TData>(`/api/v1/rooms/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.delete<TData>(`/api/v1/rooms/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.delete<TData>(`/api/v1/rooms/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 停用房間
    */
   deactivateRoom<TData = ChangedRoomResponse>(
@@ -1411,6 +1447,7 @@ export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;
 export type GetRoomClientResult = NonNullable<Room>;
 export type UpdateRoomClientResult = NonNullable<Room>;
+export type DeleteRoomClientResult = NonNullable<void>;
 export type DeactivateRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type RestoreRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
