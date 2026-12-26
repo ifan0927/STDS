@@ -8,7 +8,11 @@ import (
 	platform "stds/backend/internal/platform/domain"
 )
 
-const RoomNumberMaxLength = 20
+const (
+	RoomNumberMaxLength = 20
+	RoomFloorMaxLength  = 10
+	RoomNoteMaxLength   = 2000
+)
 
 var (
 	ErrRoomNotFound        = platform.Define("leasing.room_not_found", platform.KindNotFound, "找不到此房間")
@@ -18,6 +22,11 @@ var (
 	ErrRoomNumberTaken     = platform.Define("leasing.room_number_taken", platform.KindConflict, "這個物業已有相同的房號")
 	ErrRoomPropertyUnknown = platform.Define("leasing.room_property_unknown", platform.KindInvalid, "找不到這個物業，請重新選擇")
 	ErrRoomPropertyEnded   = platform.Define("leasing.room_property_ended", platform.KindConflict, "此物業已結束代管，不能新增房間")
+	ErrRoomFloorInvalid    = platform.Define("leasing.room_floor_invalid", platform.KindInvalid, "樓層含有無法使用的字元")
+	ErrRoomFloorTooLong    = platform.Define("leasing.room_floor_too_long", platform.KindInvalid, "樓層最多 10 個字")
+	ErrRoomAreaNotPositive = platform.Define("leasing.room_area_not_positive", platform.KindInvalid, "坪數要大於 0")
+	ErrRoomNoteInvalid     = platform.Define("leasing.room_note_invalid", platform.KindInvalid, "備註含有無法使用的字元")
+	ErrRoomNoteTooLong     = platform.Define("leasing.room_note_too_long", platform.KindInvalid, "備註最多 2,000 個字")
 )
 
 type RoomType string
@@ -51,6 +60,36 @@ func ValidateNewRoom(number string, kind RoomType) (string, error) {
 		return "", platform.AtField(platform.ErrInvalidRequest, "type")
 	}
 	return number, nil
+}
+
+func ValidateRoomFloor(raw string) (string, *platform.Error) {
+	floor := strings.Trim(raw, " \u3000")
+	switch {
+	case strings.ContainsRune(floor, '\x00'):
+		return "", platform.AtField(ErrRoomFloorInvalid, "floor")
+	case utf8.RuneCountInString(floor) > RoomFloorMaxLength:
+		return "", platform.AtField(ErrRoomFloorTooLong, "floor")
+	}
+	return floor, nil
+}
+
+func ValidateRoomAreaHundredths(area int) *platform.Error {
+	if area <= 0 {
+		return platform.AtField(ErrRoomAreaNotPositive, "areaHundredths")
+	}
+	return nil
+}
+
+func ValidateRoomNote(raw string) (string, *platform.Error) {
+	switch {
+	case strings.TrimSpace(raw) == "":
+		return "", nil
+	case strings.ContainsRune(raw, '\x00'):
+		return "", platform.AtField(ErrRoomNoteInvalid, "note")
+	case utf8.RuneCountInString(raw) > RoomNoteMaxLength:
+		return "", platform.AtField(ErrRoomNoteTooLong, "note")
+	}
+	return raw, nil
 }
 
 type RoomStatus string

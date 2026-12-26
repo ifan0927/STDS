@@ -36,7 +36,12 @@
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
+| `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
+| `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |
+| `leasing.room_floor_too_long` | 輸入不符規則 | 樓層最多 10 個字 |
 | `leasing.room_not_found` | 找不到 | 找不到此房間 |
+| `leasing.room_note_invalid` | 輸入不符規則 | 備註含有無法使用的字元 |
+| `leasing.room_note_too_long` | 輸入不符規則 | 備註最多 2,000 個字 |
 | `leasing.room_number_invalid` | 輸入不符規則 | 房號含有無法使用的字元 |
 | `leasing.room_number_required` | 輸入不符規則 | 請輸入房號 |
 | `leasing.room_number_taken` | 目前狀態不允許 | 這個物業已有相同的房號 |

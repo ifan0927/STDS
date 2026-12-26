@@ -51,6 +51,7 @@ SELECT EXISTS (
 ) AS taken;
 
 -- name: CreateRoom :one
-INSERT INTO leasing_room (property_id, number, type)
-VALUES (@property_id, @number, @type)
+INSERT INTO leasing_room (property_id, number, type, floor, area_hundredths, notes)
+VALUES (@property_id, @number, @type, nullif(@floor::text, ''),
+        nullif(@area_hundredths::bigint, 0), nullif(@note::text, ''))
 RETURNING id;

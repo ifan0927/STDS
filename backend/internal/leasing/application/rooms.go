@@ -52,6 +52,9 @@ type Room struct {
 
 type NewRoom struct {
 	PropertyID, Number, Type string
+	// Preserve the idempotency hash of requests made before these fields existed.
+	Floor, Note    string `json:",omitempty"`
+	AreaHundredths *int   `json:",omitempty"`
 }
 
 type RoomStore interface {
@@ -80,11 +83,23 @@ func (r roomCases) listRooms(ctx context.Context, _ usecase.Call, f RoomFilter) 
 }
 
 func (r roomCases) createRoom(ctx context.Context, _ usecase.Call, in NewRoom) (Room, error) {
-	number, err := domain.ValidateNewRoom(in.Number, domain.RoomType(in.Type))
-	if err != nil {
-		return Room{}, err
+	var err error
+	in.Number, err = domain.ValidateNewRoom(in.Number, domain.RoomType(in.Type))
+	errs := platform.AsErrors(err)
+	var floorErr, areaErr, noteErr *platform.Error
+	in.Floor, floorErr = domain.ValidateRoomFloor(in.Floor)
+	if in.AreaHundredths != nil {
+		areaErr = domain.ValidateRoomAreaHundredths(*in.AreaHundredths)
 	}
-	in.Number = number
+	in.Note, noteErr = domain.ValidateRoomNote(in.Note)
+	for _, fieldErr := range []*platform.Error{floorErr, areaErr, noteErr} {
+		if fieldErr != nil {
+			errs = append(errs, fieldErr)
+		}
+	}
+	if len(errs) > 0 {
+		return Room{}, errs
+	}
 	// Serialize creation with other creates, management changes and deletion.
 	status, err := r.properties.LockPropertyStatusByID(ctx, in.PropertyID)
 	if err != nil {

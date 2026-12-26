@@ -101,8 +101,13 @@ func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (stri
 	if taken {
 		return "", platform.AtField(domain.ErrRoomNumberTaken, "number")
 	}
+	var area int64
+	if in.AreaHundredths != nil {
+		area = int64(*in.AreaHundredths)
+	}
 	id, err := q.CreateRoom(ctx, queries.CreateRoomParams{
 		PropertyID: in.PropertyID, Number: in.Number, Type: in.Type,
+		Floor: in.Floor, AreaHundredths: area, Note: in.Note,
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
