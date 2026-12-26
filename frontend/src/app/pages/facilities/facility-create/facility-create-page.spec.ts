@@ -27,6 +27,27 @@ describe('FacilityCreatePage', () => {
     return { fixture, page, http, request };
   }
 
+  it.each(['category', 'name'])('marks %s as required on creation', async (id) => {
+    const { fixture } = await open();
+    expect(
+      fixture.nativeElement.querySelector(`label[for="${id}"].ant-form-item-required`),
+    ).not.toBeNull();
+  });
+
+  it('replaces a server error with a contract hint while the field stays invalid', async () => {
+    const { fixture, page } = await open();
+    const name = page['form'].controls.name;
+    name.markAsDirty();
+    name.setErrors({ server: ['duplicate'] });
+    await fixture.whenStable();
+    const tip = () =>
+      fixture.nativeElement.querySelector('.ant-form-item-explain-error')?.textContent.trim();
+    expect(tip()).toBe('duplicate');
+    name.setErrors({ contract: '請填寫名稱' });
+    await fixture.whenStable();
+    expect(tip()).toBe('請填寫名稱');
+  });
+
   it('blocks missing fields and names outside the generated pattern', async () => {
     const { page, http, fixture } = await open();
     page['save']();

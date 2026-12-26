@@ -9,6 +9,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/panel/` | `app-panel`, `*appPanelActions` | the surface, its width, its title and actions, 16px between blocks |
 | `templates/record-select/` | `app-record-select` | search for and pick one record in a form |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
+| `templates/field-errors/` | `app-field-errors` | contract hint and backend messages for one control inside `nzErrorTip` |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `app-list-search`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
@@ -291,6 +292,7 @@ Reuse `ListColumns`, `ListColumn`, `ListTable`, `RowActions` and `NzTableModule`
 
 For a one-column form, set `width="form"` on the outer `app-page-frame`. Put one `app-form-page` in `*appPageBody`. Put all fields and section headings in one `*appFormFields` slot. The template ignores siblings without `formActions`. Include the following in the page component's `imports`.
 
+- Import `FieldErrors` from `templates/field-errors/field-errors`. Share one error tip across the fields.
 - Import `PageFrame` and `PageBody` for the frame, `FormPage` and `FormFields` for the form, and `FormSection` for section headings.
 - Import `ReactiveFormsModule` on the page too. Since `[formGroup]` is in the template, the page compiles without this import, but `formControlName` is then just an attribute and the values typed never reach the form.
 - Import `NzFormModule` and `NzInputModule` for form items and inputs. The default is one column. For two columns, add `NzGridModule`.
@@ -306,7 +308,7 @@ There is currently no page width for two-column form pages, so ask the owner bef
       <div nz-col [nzSpan]="12">
         <nz-form-item>
           <nz-form-label nzFor="startDate" nzRequired>起租日</nz-form-label>
-          <nz-form-control [nzErrorTip]="serverErrorTip">
+          <nz-form-control [nzErrorTip]="errors">
             <input nz-input id="startDate" formControlName="startDate" />
           </nz-form-control>
         </nz-form-item>
@@ -318,12 +320,15 @@ There is currently no page width for two-column form pages, so ask the owner bef
       <div nz-col [nzSpan]="24">
         <nz-form-item>
           <nz-form-label nzFor="note">備註</nz-form-label>
-          <nz-form-control><textarea nz-input id="note" rows="3" formControlName="note"></textarea></nz-form-control>
+          <nz-form-control [nzErrorTip]="errors"><textarea nz-input id="note" rows="3" formControlName="note"></textarea></nz-form-control>
         </nz-form-item>
       </div>
     </div>
   </ng-container>
 </app-form-page>
+<ng-template #errors let-control>
+  <app-field-errors [control]="control" />
+</ng-template>
 ```
 
 - The page creates a `FormSubmission` with the same `form` and `canSave` it passes to the template. Keep `formControlName` and `nzErrorTip` on the fields. Call `submission.send(...)` on save. The template owns the panel, alerts and left-hand group of buttons. Read-only forms hide save and keep the link back with the list query parameters.

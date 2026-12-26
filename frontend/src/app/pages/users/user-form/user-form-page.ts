@@ -21,9 +21,9 @@ import { fillOncePerRecord } from '../../../core/fill-once-per-record';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { checkedPathParam } from '../../../core/path-param';
-import { serverErrors } from '../../../core/problem';
 import { savedMessage } from '../../../core/saved-message';
 import { viewStateFor } from '../../../core/view-state';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
@@ -42,6 +42,7 @@ const fieldLabels = { email: 'Email', displayName: '顯示名稱' };
 @Component({
   selector: 'app-user-form-page',
   imports: [
+    FieldErrors,
     ReactiveFormsModule,
     NzFormModule,
     NzInputModule,
@@ -112,7 +113,6 @@ export class UserFormPage {
     fieldLabels,
     (name) => this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus(),
   );
-  protected readonly serverErrors = serverErrors;
   // maxlength comes from the contract; the backend still checks the length.
   protected readonly emailMax = userDetailsEmailMax;
   protected readonly displayNameMax = userDetailsDisplayNameMax;

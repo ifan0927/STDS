@@ -77,9 +77,9 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
  * The backend's messages that showProblemOnForm put on this control, or []
  * when there are none. Templates show them as the field's error tip:
  *
- *   <nz-form-control [nzErrorTip]="serverErrorTip">
- *   <ng-template #serverErrorTip let-control>
- *     @for (message of serverErrors(control); track $index) { <div>{{ message }}</div> }
+ *   <nz-form-control [nzErrorTip]="fieldErrorTip">
+ *   <ng-template #fieldErrorTip let-control>
+ *     <app-field-errors [control]="control" />
  *   </ng-template>
  *
  * nz-form-control passes its own control as `let-control`, so one template

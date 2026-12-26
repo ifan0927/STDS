@@ -124,6 +124,18 @@ describe('UserFormPage', () => {
     return http.expectOne(url);
   }
 
+  it.each(['email', 'displayName'])('marks %s as required on creation', async (id) => {
+    await harness.navigateByUrl('/users/new');
+    await harness.fixture.whenStable();
+    expect(page().querySelector(`label[for="${id}"].ant-form-item-required`)).not.toBeNull();
+  });
+
+  it('keeps the required mark on locked Email', async () => {
+    await edit(amy);
+    expect(field('Email').disabled).toBe(true);
+    expect(page().querySelector('label[for="email"].ant-form-item-required')).not.toBeNull();
+  });
+
   it('shows required hints only on save and focuses the first missing field', async () => {
     await harness.navigateByUrl('/users/new');
     field('Email').focus();

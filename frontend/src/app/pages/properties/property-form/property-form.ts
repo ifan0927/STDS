@@ -24,8 +24,8 @@ import { contractChecks } from '../../../core/contract-checks';
 import { CurrentUser } from '../../../core/current-user';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
-import { serverErrors } from '../../../core/problem';
 import { pageNames } from '../../../core/shared-text';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
 import { RecordSelect, RecordSearch } from '../../../templates/record-select/record-select';
 import { inactiveFacility } from '../room-labels';
@@ -55,6 +55,7 @@ const recoveryText = '物業可能已新增。請以相同內容重新送出，�
 @Component({
   selector: 'app-property-form',
   imports: [
+    FieldErrors,
     ReactiveFormsModule,
     RouterLink,
     NzCheckboxModule,
@@ -97,7 +98,6 @@ export class PropertyForm implements OnInit {
   protected readonly notes = ['facilityNote', 'note'] as const;
   // The input cap is 2,000; PropertyNote allows 4,000 UTF-16 units on the wire.
   protected readonly noteMax = 2000;
-  protected readonly serverErrors = serverErrors;
   private readonly api = inject(LeasingService);
   private readonly user = inject(CurrentUser);
   protected readonly canAddParty = computed(

@@ -13,8 +13,8 @@ import { CreateFacilityBody } from '../../../api/generated/zod/leasing/leasing.z
 import { contractChecks } from '../../../core/contract-checks';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
-import { serverErrors } from '../../../core/problem';
 import { savedMessage } from '../../../core/saved-message';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
@@ -28,6 +28,7 @@ const labels = { category: '類別', name: '名稱' };
 @Component({
   selector: 'app-facility-create-page',
   imports: [
+    FieldErrors,
     ReactiveFormsModule,
     NzFormModule,
     NzInputModule,
@@ -48,7 +49,6 @@ export class FacilityCreatePage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly router = inject(Router);
   private readonly message = inject(NzMessageService);
-  protected readonly serverErrors = serverErrors;
   protected readonly form = new FormGroup({
     category: new FormControl<NewFacility['category'] | null>(null),
     name: new FormControl('', { nonNullable: true }),
