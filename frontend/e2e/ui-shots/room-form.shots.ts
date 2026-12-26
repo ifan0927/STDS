@@ -52,6 +52,7 @@ for (const width of [1280, 1920]) {
     await expect(page.locator('nz-select').first()).toContainText(hill.displayName);
     await expect(page.locator('.ant-menu-item-selected')).toContainText('物業工作台');
     const capture = async (state: string) => {
+      await expect(page.locator('.ant-message-notice')).toHaveCount(0);
       await page.evaluate(() => window.scrollTo(0, 0));
       await shot(`room-form-${state}-${width}`, { fullPage: true });
     };
@@ -94,16 +95,16 @@ for (const width of [1280, 1920]) {
     await add.click();
     await fill('101', '車位');
     await months.fill('11.5');
-    await expect(page.getByText('$92,000')).toBeVisible();
-    await save.click();
-    await expect(page.getByText('這個物業已有相同房號')).toBeVisible();
-    await capture('field-errors');
-    await number.fill('車位3');
     await rent.fill('8001');
     await save.click();
     await expect(page.getByText('每期應繳要是整數元')).toBeVisible();
     await capture('fractional');
     await rent.fill('8000');
+    await expect(page.getByText('$92,000')).toBeVisible();
+    await save.click();
+    await expect(page.getByText('這個物業已有相同房號')).toBeVisible();
+    await capture('field-errors');
+    await number.fill('車位3');
     await save.click();
     await expect(chosen).toHaveText('車位3');
     await expect(page.getByText('$92,000')).toBeVisible();
