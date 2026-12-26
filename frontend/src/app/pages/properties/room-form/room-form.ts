@@ -34,6 +34,7 @@ const labels = {
   floor: '樓層',
   areaHundredths: '坪數',
   rents: '繳法與租金',
+  facilityIds: '房間設備',
   note: '備註',
 };
 const description = '房間可能已新增。請以相同內容重新送出，或回到工作台確認。';
@@ -74,6 +75,7 @@ export class RoomForm implements OnInit {
     areaHundredths: new FormControl<number | undefined>(undefined, { nonNullable: true }),
     note: new FormControl('', { nonNullable: true }),
     rents: new FormControl<RentValue[]>([], { nonNullable: true }),
+    facilityIds: new FormControl<string[]>([], { nonNullable: true }),
   });
   protected readonly checks = contractChecks(NewRoom, this.form.controls, labels, (name) => {
     const selector = name === 'rents' ? 'app-rent-input input' : '#' + name;
@@ -100,10 +102,10 @@ export class RoomForm implements OnInit {
     const rentsValid = this.rent().checkForSave();
     this.checks.save(() => {
       if (!rentsValid) return;
-      const { propertyId, number, type, rents } = this.form.getRawValue();
+      const { propertyId, number, type, rents, facilityIds } = this.form.getRawValue();
       if (propertyId === null || type === null) return;
       this.submission.send(
-        () => this.creation.submit({ propertyId, number, type, rents }),
+        () => this.creation.submit({ propertyId, number, type, rents, facilityIds }),
         this.recovery.saved,
       );
     });

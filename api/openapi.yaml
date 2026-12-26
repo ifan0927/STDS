@@ -997,6 +997,13 @@ components:
           maxItems: 4
           items:
             $ref: "#/components/schemas/NewRoomRent"
+        facilityIds:
+          type: array
+          description: 房間的全部設備識別碼。省略或空清單表示沒有設備，重複項目只計一次。已停用項目只能保留原有的勾選。
+          items:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         note:
           type: string
           maxLength: 4000
@@ -1030,6 +1037,13 @@ components:
           maxItems: 4
           items:
             $ref: "#/components/schemas/NewRoomRent"
+        facilityIds:
+          type: array
+          description: 房間的全部設備識別碼。省略或空清單表示沒有設備，重複項目只計一次。已停用項目只能保留原有的勾選。
+          items:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         note:
           type: string
           maxLength: 4000

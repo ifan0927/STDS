@@ -158,6 +158,27 @@ func (q *Queries) LockRoom(ctx context.Context, id string) (string, error) {
 	return id_2, err
 }
 
+const replaceRoomFacilities = `-- name: ReplaceRoomFacilities :exec
+WITH removed AS (
+    DELETE FROM leasing_room_facility
+    WHERE room_id = $1 AND NOT (facility_id = ANY($2::uuid[]))
+)
+INSERT INTO leasing_room_facility (room_id, facility_id)
+SELECT $1, unnest($2::uuid[])
+ON CONFLICT (room_id, facility_id) DO NOTHING
+`
+
+type ReplaceRoomFacilitiesParams struct {
+	RoomID string
+	Ids    []string
+}
+
+// Preserve both source columns on retained links.
+func (q *Queries) ReplaceRoomFacilities(ctx context.Context, arg ReplaceRoomFacilitiesParams) error {
+	_, err := q.db.Exec(ctx, replaceRoomFacilities, arg.RoomID, arg.Ids)
+	return err
+}
+
 const replaceRoomRents = `-- name: ReplaceRoomRents :exec
 WITH removed AS (
     DELETE FROM leasing_room_rent

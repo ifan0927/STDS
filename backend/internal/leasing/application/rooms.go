@@ -66,6 +66,7 @@ type RoomFields struct {
 	Floor, Note    string        `json:",omitempty"`
 	AreaHundredths *int          `json:",omitempty"`
 	Rents          []NewRoomRent `json:",omitempty"`
+	FacilityIDs    []string      `json:",omitempty"`
 }
 
 type NewRoomRent struct {
@@ -148,6 +149,9 @@ func (r roomCases) createRoom(ctx context.Context, c usecase.Call, in NewRoom) (
 	if status == domain.Ended {
 		return Room{}, platform.AtField(domain.ErrRoomPropertyEnded, "propertyId")
 	}
+	if _, err := r.roomFacilities(ctx, in.FacilityIDs, nil); err != nil {
+		return Room{}, err
+	}
 	id, err := r.store.InsertRoom(ctx, in)
 	if err != nil {
 		return Room{}, err
@@ -174,6 +178,10 @@ func (r roomCases) updateRoom(ctx context.Context, c usecase.Call, in RoomUpdate
 	if err != nil {
 		return Room{}, err
 	}
+	room.Facilities, err = r.roomFacilities(ctx, in.FacilityIDs, room.Facilities)
+	if err != nil {
+		return Room{}, err
+	}
 	room.Number, room.Type = in.Number, domain.RoomType(in.Type)
 	room.Floor, room.Note, room.AreaHundredths = in.Floor, in.Note, 0
 	if in.AreaHundredths != nil {
@@ -189,6 +197,15 @@ func (r roomCases) updateRoom(ctx context.Context, c usecase.Call, in RoomUpdate
 		return Room{}, err
 	}
 	return r.loadRoom(ctx, c.Actor, room.ID)
+}
+
+func (r roomCases) roomFacilities(ctx context.Context, ids []string, current []Facility) ([]Facility, error) {
+	facilities, err := r.properties.LockPropertyFacilities(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	errs := validateFacilities(ids, current, facilities, domain.ValidateRoomFacility)
+	return facilities, errs.OrNil()
 }
 
 func (r roomCases) viewRoom(ctx context.Context, c usecase.Call, id string) (Room, error) {

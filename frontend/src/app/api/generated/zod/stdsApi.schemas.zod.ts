@@ -326,6 +326,9 @@ export const newRoomAreaHundredthsMax = 2147483647;
 
 export const newRoomRentsMax = 4;
 
+export const newRoomFacilityIdsItemRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
 export const newRoomNoteMax = 4000;
 
 export const NewRoom = zod.object({
@@ -352,6 +355,12 @@ export const NewRoom = zod.object({
     .max(newRoomRentsMax)
     .optional()
     .describe('至少填一種繳法，每種只能填一次。未提供或傳入空陣列時由後端回報繳法必填。'),
+  facilityIds: zod
+    .array(zod.uuid().regex(newRoomFacilityIdsItemRegExp))
+    .optional()
+    .describe(
+      '房間的全部設備識別碼。省略或空清單表示沒有設備，重複項目只計一次。已停用項目只能保留原有的勾選。',
+    ),
   note: zod
     .string()
     .max(newRoomNoteMax)
@@ -377,6 +386,9 @@ export const roomUpdateAreaHundredthsMax = 2147483647;
 
 export const roomUpdateRentsMax = 4;
 
+export const roomUpdateFacilityIdsItemRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
 export const roomUpdateNoteMax = 4000;
 
 export const RoomUpdate = zod.object({
@@ -402,6 +414,12 @@ export const RoomUpdate = zod.object({
     .max(roomUpdateRentsMax)
     .optional()
     .describe('至少填一種繳法，每種只能填一次。未提供或傳入空陣列時由後端回報繳法必填。'),
+  facilityIds: zod
+    .array(zod.uuid().regex(roomUpdateFacilityIdsItemRegExp))
+    .optional()
+    .describe(
+      '房間的全部設備識別碼。省略或空清單表示沒有設備，重複項目只計一次。已停用項目只能保留原有的勾選。',
+    ),
   note: zod
     .string()
     .max(roomUpdateNoteMax)

@@ -237,7 +237,7 @@ func (p propertyCases) prepareProperty(ctx context.Context, in *NewProperty, cur
 	if err != nil {
 		return Property{}, err
 	}
-	errs = append(errs, validatePropertyFacilities(in.FacilityIDs, current, facilities)...)
+	errs = append(errs, validateFacilities(in.FacilityIDs, current, facilities, domain.ValidatePropertyFacility)...)
 	if len(errs) > 0 {
 		return Property{}, errs
 	}
@@ -248,7 +248,9 @@ func (p propertyCases) prepareProperty(ctx context.Context, in *NewProperty, cur
 	}, nil
 }
 
-func validatePropertyFacilities(ids []string, current, facilities []Facility) platform.Errors {
+func validateFacilities(ids []string, current, facilities []Facility,
+	validate func(int, domain.Category, domain.Status, bool) *platform.Error,
+) platform.Errors {
 	selected := make(map[string]bool, len(current))
 	for _, f := range current {
 		selected[f.ID] = true
@@ -266,7 +268,7 @@ func validatePropertyFacilities(ids []string, current, facilities []Facility) pl
 		}
 		seen[id] = true
 		f := byID[id]
-		if err := domain.ValidatePropertyFacility(i, f.Category, f.Status, selected[id]); err != nil {
+		if err := validate(i, f.Category, f.Status, selected[id]); err != nil {
 			errs = append(errs, err)
 		}
 	}

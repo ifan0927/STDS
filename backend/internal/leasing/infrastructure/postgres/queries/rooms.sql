@@ -85,3 +85,13 @@ ON CONFLICT (room_id, cycle) DO UPDATE
 SET monthly_rent = excluded.monthly_rent, billing_half_months = excluded.billing_half_months
 WHERE (rent.monthly_rent, rent.billing_half_months) IS DISTINCT FROM
       (excluded.monthly_rent, excluded.billing_half_months);
+
+-- name: ReplaceRoomFacilities :exec
+-- Preserve both source columns on retained links.
+WITH removed AS (
+    DELETE FROM leasing_room_facility
+    WHERE room_id = @room_id AND NOT (facility_id = ANY(@ids::uuid[]))
+)
+INSERT INTO leasing_room_facility (room_id, facility_id)
+SELECT @room_id, unnest(@ids::uuid[])
+ON CONFLICT (room_id, facility_id) DO NOTHING;

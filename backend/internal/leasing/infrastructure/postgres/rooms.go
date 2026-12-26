@@ -159,6 +159,11 @@ func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (stri
 			return "", fmt.Errorf("postgres: insert room rent: %w", err)
 		}
 	}
+	if len(in.FacilityIDs) > 0 {
+		if err := replaceRoomFacilities(ctx, q, id, in.FacilityIDs); err != nil {
+			return "", err
+		}
+	}
 	return id, nil
 }
 
@@ -182,6 +187,17 @@ func (s RoomStore) UpdateRoom(ctx context.Context, room application.Room) error 
 	}
 	if err := q.ReplaceRoomRents(ctx, rents); err != nil {
 		return fmt.Errorf("postgres: replace room rents: %w", err)
+	}
+	ids := make([]string, len(room.Facilities))
+	for i, f := range room.Facilities {
+		ids[i] = f.ID
+	}
+	return replaceRoomFacilities(ctx, q, room.ID, ids)
+}
+
+func replaceRoomFacilities(ctx context.Context, q *queries.Queries, id string, ids []string) error {
+	if err := q.ReplaceRoomFacilities(ctx, queries.ReplaceRoomFacilitiesParams{RoomID: id, Ids: ids}); err != nil {
+		return fmt.Errorf("postgres: replace room facilities: %w", err)
 	}
 	return nil
 }
