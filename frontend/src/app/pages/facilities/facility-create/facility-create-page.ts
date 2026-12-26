@@ -21,10 +21,9 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 
 import { categories } from '../facility-labels';
 
-const description =
-  '這項設施可能已新增。請以相同內容重新送出，或回到清單確認。重新送出不會重複新增。';
+const description = '設施可能已新增。請以相同內容重新送出，或回到清單確認。';
 
-const labels = { category: '清單', name: '名稱' };
+const labels = { category: '類別', name: '名稱' };
 
 @Component({
   selector: 'app-facility-create-page',

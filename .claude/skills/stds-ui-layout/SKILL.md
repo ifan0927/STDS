@@ -5,7 +5,7 @@ description: Layout, colour, spacing, table, form, state and zh-TW copy rules fo
 
 # STDS UI layout
 
-STDS is an internal operations system for a Taiwanese property and leasing company: desktop, data-dense, Traditional Chinese. Screens are built from ng-zorro components as they come; the project sets their colours in one theme file and nothing else about their look. A screen is good when it looks like someone designed it for this work: one clear hierarchy, three spacing steps, real content, plain Taiwanese wording. It is not meant to look distinctive.
+STDS is an internal operations system for a Taiwanese property and leasing company: desktop, data-dense, Traditional Chinese. Screens are built from ng-zorro components as they come; the project sets their colours in one theme file and nothing else about their look. A screen is good when it looks like someone designed it for this work: one clear hierarchy, three spacing steps, real content, formal and concise Taiwanese wording. It is not meant to look distinctive.
 
 Reference files (read the ones the task needs):
 

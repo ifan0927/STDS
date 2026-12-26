@@ -45,7 +45,7 @@ describe('AreaInput', () => {
     (text) => {
       const { area, enter } = setup();
       enter(text);
-      expect(area.getError('area')).toBe('請填大於 0 的數字，最多兩位小數');
+      expect(area.getError('area')).toBe('坪數須為大於 0 的數字，最多兩位小數');
       enter('0.01');
       expect(area.valid).toBe(true);
       expect(area.value).toBe(1);

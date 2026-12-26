@@ -73,7 +73,7 @@ export function checkRents(rows: ReturnType<typeof rentRows>) {
           span: 8,
           text: rent,
           required: empty && cycle === 'annual' ? '至少填一種繳法' : '',
-          error: offered && !validRent ? '請填大於 0 的整數' : '',
+          error: offered && !validRent ? '月租金須為大於 0 的整數' : '',
         },
         {
           key: 'months',
@@ -82,7 +82,7 @@ export function checkRents(rows: ReturnType<typeof rentRows>) {
           span: 6,
           text: months,
           required: offered && !months.trim() ? '請填寫計費月數' : '',
-          error: monthIssue || (validRent && fractional ? '每期應繳要是整數元' : ''),
+          error: monthIssue || (validRent && fractional ? '每期應繳須為整數元' : ''),
         },
       ] as const,
     };

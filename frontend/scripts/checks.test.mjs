@@ -124,6 +124,8 @@ const ui = [
   ],
   ['exclamation', html, '完成！', 'No exclamation marks in screen text.'],
   ['wording', html, '保存', 'Use Taiwanese wording: 儲存 instead of 保存.'],
+  ['meter wording', html, '電錶', 'Use Taiwanese wording: 表 instead of 錶.'],
+  ['form of address', html, '你', 'Use Taiwanese wording: 您 instead of 你.'],
   ['emoji', html, '😀', 'No emoji in screen text.'],
 ];
 

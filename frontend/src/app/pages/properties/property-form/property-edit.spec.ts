@@ -246,7 +246,7 @@ describe('editing a property', () => {
   it('leaves an implicit contact blank', async () => {
     const { field, form, save } = await open({ ...property, contact: undefined });
     expect(form.controls.contactId.value).toBeNull();
-    expect(field('contactId').textContent).toContain('沒有另外指定時，聯絡人就是房東');
+    expect(field('contactId').textContent).toContain('未指定時，以房東為聯絡人');
     expect(field('contactId').textContent).not.toContain('春和置業');
     expect(save().request.body).toStrictEqual({ ...details, landlordId, facilityIds: [] });
   });
@@ -256,7 +256,7 @@ describe('editing a property', () => {
       (action) => action === 'leasing.party.create',
     );
     const { root } = await open({ ...property, allowedActions: [] });
-    expect(root.textContent).not.toContain('找不到人？');
+    expect(root.textContent).not.toContain('若客戶尚未建檔');
     expect(root.querySelector('a[href="/parties/new"]')).toBeNull();
   });
 

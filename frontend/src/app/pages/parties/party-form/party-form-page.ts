@@ -43,9 +43,9 @@ const recoveryText = '客戶可能已新增。請以相同內容重新送出，�
 function deletion(name: string) {
   return {
     question: `確定要刪除 ${name} 嗎？`,
-    consequence: '刪除後將從客戶清單移除。',
+    consequence: '刪除後無法復原。',
     verb: '刪除',
-    success: '已刪除客戶',
+    success: `已刪除 ${name}`,
   } as const;
 }
 

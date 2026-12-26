@@ -170,7 +170,7 @@ query requests the first 20 records.
 Stack the primary and secondary text on two
 left-aligned lines in each option (54px virtual scroll item). Truncate each line
 with an ellipsis and expose its full text on hover. Show only the primary text
-after selection. When more matches exist, put `只列出前 20 筆，請輸入更多字`
+after selection. When more matches exist, put `僅顯示前 20 筆，請輸入更完整的關鍵字`
 below the list, outside the selectable options.
 
 ### Repeatable rows

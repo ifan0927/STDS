@@ -166,7 +166,7 @@ describe('FacilityListPage', () => {
   it('renders rows without action buttons or links and requests the next page', async () => {
     await open();
     expect(await answer([room, shared], 21)).toEqual(defaults);
-    expect(cells('th')).toEqual(['名稱', '清單', '狀態']);
+    expect(cells('th')).toEqual(['名稱', '類別', '狀態']);
     expect(cells('td')).toEqual(['冷氣', '房間設備', '使用中', '冷氣機', '公共設施', '已停用']);
     expect(cells('tbody nz-tag')).toEqual(['使用中', '已停用']);
     expect(root.querySelector('tbody button, tbody a')).toBeNull();

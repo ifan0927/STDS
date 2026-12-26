@@ -16,7 +16,7 @@
     </nz-form-item>
     <nz-form-item (focusout)="checks.blur('shortName')">
       <nz-form-label nzFor="shortName">{{ labels.shortName }}</nz-form-label>
-      <nz-form-control [nzErrorTip]="tip" nzExtra="沒填時用名稱顯示">
+      <nz-form-control [nzErrorTip]="tip" nzExtra="未填寫時，以名稱顯示">
         <input nz-input id="shortName" formControlName="shortName" />
       </nz-form-control>
     </nz-form-item>
@@ -45,13 +45,13 @@
       </nz-form-control>
     </nz-form-item>
     <ng-template #addParty
-      >找不到人？<a routerLink="/parties/new" target="_blank" rel="noopener"
+      >若客戶尚未建檔，請先<a routerLink="/parties/new" target="_blank" rel="noopener"
         >{{ pageNames.createParty }}（開新分頁）</a
       ></ng-template
     >
     <nz-form-item (focusout)="checks.blur('contactId')">
       <nz-form-label nzFor="contactId">{{ labels.contactId }}</nz-form-label>
-      <nz-form-control [nzErrorTip]="tip" nzExtra="沒有另外指定時，聯絡人就是房東">
+      <nz-form-control [nzErrorTip]="tip" nzExtra="未指定時，以房東為聯絡人">
         <app-record-select
           fieldId="contactId"
           [current]="currentContact()"

@@ -189,7 +189,7 @@ describe('RentInput', () => {
     save();
     expect(document.activeElement).toBe(inputs[3]);
     expect(error(3)).toBe('請填寫計費月數');
-    expect(error(4)).toBe('請填大於 0 的整數');
+    expect(error(4)).toBe('月租金須為大於 0 的整數');
     edit(2, '');
     expect(error(3)).toBe('');
     save();
@@ -211,7 +211,7 @@ describe('RentInput', () => {
     expect(amounts[2].classList.contains('ant-typography-danger')).toBe(value === '1.2');
     expect(error(4)).toBe('');
     blur(4);
-    expect(error(4)).toBe('請填大於 0 的整數');
+    expect(error(4)).toBe('月租金須為大於 0 的整數');
     save();
     expect(host.control.invalid).toBe(true);
     expect(host.send).not.toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe('RentInput', () => {
     edit(0, '8001');
     expect(error(1)).toBe('');
     blur(0);
-    expect(error(1)).toBe('每期應繳要是整數元');
+    expect(error(1)).toBe('每期應繳須為整數元');
   });
 
   it('shows fractional dollars exactly in danger colour and blocks save', () => {
@@ -263,7 +263,7 @@ describe('RentInput', () => {
     expect(amounts[0].classList.contains('ant-typography-danger')).toBe(true);
     expect(error(1)).toBe('');
     blur(1);
-    expect(error(1)).toBe('每期應繳要是整數元');
+    expect(error(1)).toBe('每期應繳須為整數元');
     save();
     expect(document.activeElement).toBe(inputs[1]);
     expect(host.send).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ describe('RentInput', () => {
     const { edit, blur, error, amounts, text, host } = setup();
     edit(0, '8000.00000000000001');
     blur(0);
-    expect(error(0)).toBe('請填大於 0 的整數');
+    expect(error(0)).toBe('月租金須為大於 0 的整數');
     edit(0, '9007199254740991');
     edit(1, '1.5');
     expect(text(amounts[0])).toBe('$13,510,798,882,111,486.5');
