@@ -36,7 +36,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 </app-page-frame>
 ```
 
-- The frame centres the header, body and state panels together. Set `width="form"` for a standalone one-column form (690px) or `width="workbench"` for a workbench (1440px). The default is `width="list"` (1200px). Each limit applies only when enough space is available.
+- The frame centres the header, body and state panels together. Set `width="form"` for a standalone one-column form (690px), `width="formWithResult"` for a form with its read-only result beside it (1048px, 16 + 8), or `width="workbench"` for a workbench (1440px). The default is `width="list"` (1200px). Each limit applies only when enough space is available.
 - `title` is the page's only `<h1>`. `subtitle` is a count or scope. Build a sentence that includes a count in a named function at the top of the page file.
 - `state` comes from `viewStateFor(...)` in `core/view-state.ts`; while it is not `ready` the frame shows it in a panel and the body does not exist.
 - Two or more actions: wrap them in one element so they project together: `<div pageActions nz-flex nzGap="small">…</div>`.

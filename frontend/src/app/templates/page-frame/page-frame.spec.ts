@@ -80,6 +80,7 @@ describe('PageFrame', () => {
     [undefined, '1200px'],
     ['list', '1200px'],
     ['form', '690px'],
+    ['formWithResult', '1048px'],
     ['workbench', '1440px'],
   ] as const)('limits the whole frame for width %s', async (width, expected) => {
     const page = TestBed.createComponent(PageFrame);

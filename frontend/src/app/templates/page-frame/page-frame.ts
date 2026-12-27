@@ -9,7 +9,7 @@ import { Panel } from '../panel/panel';
 import { ViewStateDisplay } from '../view-state/view-state';
 import { PageBody } from './page-body';
 
-const pageWidths = { form: 690, list: 1200, workbench: 1440 };
+const pageWidths = { form: 690, formWithResult: 1048, list: 1200, workbench: 1440 };
 
 /**
  * The outer frame of every page after login: a header with the title (the

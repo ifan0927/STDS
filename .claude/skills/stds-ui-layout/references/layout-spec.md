@@ -25,7 +25,7 @@ The frame is light: sider and top bar in the surface colour, content on the page
 
 ## Page width
 
-The page frame centres the header and body together within the shell's content padding. Use the full available width up to 690px for standalone one-column forms, 1200px for lists and other pages by default, or 1440px for workbenches. Keep the same width while loading and when showing errors or permission messages. There is currently no page width for two-column form pages, so ask the owner before building one.
+The page frame centres the header and body together within the shell's content padding. Use the full available width up to 690px for standalone one-column forms, 1048px for a form with its read-only result beside it (16 + 8), 1200px for lists and other pages by default, or 1440px for workbenches. Keep the same width while loading and when showing errors or permission messages. There is currently no page width for two-column form pages, so ask the owner before building one.
 
 ## Page header (`templates/page-frame/`)
 
@@ -137,7 +137,7 @@ A column squeezed until Chinese text stands one character per line means the col
 
 ## Forms (`templates/form-page/`)
 
-- The owner decided on 2026-12-21 that each standalone form page has one form and one save. All sections share the panel that `app-form-page` provides. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
+- The owner decided on 2026-12-21 that each standalone form page has one form and one save. All sections share the panel that `app-form-page` provides. A read-only result calculated from the fields may sit in its own titled panel to the right. Use `app-form-section` for each heading (16px, weight 500, 16px below). Form items keep their 24px bottom margin.
 - Put fields in `*appFormFields`. The template uses `nz-form` with `nzLayout="vertical"` for labels above fields. Chinese labels vary from two to eight characters, so side labels can misalign or waste width.
 - The default width is 640px of fields for up to about eight fields in one column. There is currently no page width for two-column form pages, so ask the owner before building one. For an approved two-column layout, use `[columns]="2"` (960px in all) with `nz-row [nzGutter]="24"` and two `nz-col [nzSpan]="12"` elements. Fields that hold long text take `[nzSpan]="24"`. Use the grid only for fields. Never nest panels.
 - Order in a two-column form: read row by row, related fields side by side (起日/迄日, 縣市/區).
