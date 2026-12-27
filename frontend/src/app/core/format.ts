@@ -127,6 +127,15 @@ export function calendarDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+// Empty text clears the selection. A partial date should leave it alone while typing.
+export function typedPickerDate(text: string): Date | null | undefined {
+  if (!text) return null;
+  const date = pickerDate(text);
+  return date && calendarDate(date) === text ? date : undefined;
+}
+
 export function afterToday(date: Date): boolean {
-  return calendarDate(date) > formatDateTime(new Date().toISOString()).slice(0, 10);
+  const parts = new Map(taiwanTime.formatToParts(new Date()).map((p) => [p.type, p.value]));
+  const today = [parts.get('year'), parts.get('month'), parts.get('day')].join('-');
+  return calendarDate(date) > today;
 }
