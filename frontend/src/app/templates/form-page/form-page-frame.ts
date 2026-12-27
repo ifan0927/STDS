@@ -16,6 +16,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
 
+import { saveFeedback } from '../../core/save-feedback';
 import { common } from '../../core/shared-text';
 import { FormSubmission } from '../../core/form-submission';
 import { Panel } from '../panel/panel';
@@ -70,6 +71,7 @@ export class FormPage<Result> {
     input.required<
       Pick<FormSubmission<Result>, 'saving' | 'formErrors' | 'outcomeUnknown' | 'resend'>
     >();
+  protected readonly alerts = saveFeedback(this.submission);
   readonly canSave = input.required<boolean>();
   readonly listLink = input.required<string>();
   readonly columns = input<1 | 2>(1);

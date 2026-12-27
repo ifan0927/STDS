@@ -113,6 +113,69 @@ describe('RoomFormPage', () => {
     return { component, form, create, navigate, success, save, stable, fill, field, root };
   }
 
+  async function reject(title: string, fields: [string, string][]) {
+    const { fill, save, create, stable, root } = await open();
+    fill();
+    await stable();
+    save();
+    await stable();
+    create().flush(
+      {
+        type: 'about:blank',
+        title,
+        status: 422,
+        code: 'invalid',
+        errors: fields.map(([field, message]) => ({ field, message, code: 'invalid' })),
+      },
+      { headers, status: 422, statusText: 'Invalid' },
+    );
+    await stable();
+    return root;
+  }
+
+  it('focuses the first input in screen order and shows a matching title only there', async () => {
+    const title = '房號重複';
+    const root = await reject(title, [
+      ['floor', '樓層有誤'],
+      ['number', title],
+    ]);
+    expect(document.activeElement).toBe(root.querySelector('#number'));
+    expect(root.querySelector('#number')!.closest('nz-form-control')?.textContent).toContain(title);
+    expect(root.querySelector('nz-alert')).toBeNull();
+  });
+
+  it('focuses the first select and keeps a distinct title', async () => {
+    const root = await reject('無法新增房間', [
+      ['number', '房號重複'],
+      ['propertyId', '物業有誤'],
+    ]);
+    expect(document.activeElement?.id).toBe('propertyId');
+    expect(root.querySelector('nz-alert')?.textContent).toContain('無法新增房間');
+    expect(root.querySelector('nz-select')!.closest('nz-form-control')?.textContent).toContain(
+      '物業有誤',
+    );
+  });
+
+  for (const field of ['rents', 'missing']) {
+    it(`scrolls to the ${field === 'rents' ? 'rent group tip' : 'unmatched error above the form'}`, async () => {
+      const scroll = vi.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+      try {
+        const root = await reject('租金有誤', [[field, '租金有誤']]);
+        const target = root.querySelector(field === 'rents' ? 'form [role=alert]' : 'nz-alert');
+        expect(target?.textContent).toContain('租金有誤');
+        expect(scroll.mock.contexts).toEqual([target]);
+        if (field === 'rents') {
+          expect(root.querySelector('form :is(input, select, textarea):focus')).toBeNull();
+        }
+        expect(root.textContent.split('租金有誤')).toHaveLength(2);
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
+    });
+  }
+
   it('LEASE-003 offers active room facilities unchecked and sends an empty list on create', async () => {
     const { form, root, save, create } = await open('?property=' + hill);
     expect(root.textContent).not.toContain('刪除');

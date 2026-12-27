@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, inject } from '@angular/core';
+import { Component, getDebugNode, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzModalModule, NzModalRef } from 'ng-zorro-antd/modal';
+import { firstValueFrom } from 'rxjs';
 
 import type { Facility } from '../../../api/generated/client/model';
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
@@ -56,6 +57,61 @@ describe('FacilityRenameDialog', () => {
     expect(
       field.closest('nz-form-item')?.querySelector('label[for="name"].ant-form-item-required'),
     ).toBeTruthy();
+  });
+
+  it('scrolls to the dialog alert when a save fails without field errors', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      save('床組');
+      const title = '無法改名';
+      http.expectOne('/api/v1/facilities/' + item.id + '/rename').flush(
+        { type: 'about:blank', title, status: 403, code: 'platform.forbidden' },
+        {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await vi.waitFor(() => {
+        const alert = field
+          .closest('app-dialog-form')!
+          .querySelector('nz-alert + form')?.previousElementSibling;
+        expect(alert?.textContent).toContain(title);
+        expect(scroll.mock.contexts).toEqual([alert]);
+      });
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('focuses the rejected dialog input without repeating the title', async () => {
+    save('床組');
+    const code = 'leasing.facility_name_taken';
+    const title = '此清單已有同名的設施';
+    http.expectOne('/api/v1/facilities/' + item.id + '/rename').flush(
+      {
+        type: 'about:blank',
+        title,
+        status: 409,
+        code,
+        errors: [{ field: 'name', code, message: title }],
+      },
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+    // The frame defers field focus until the modal has applied its initial focus.
+    const modal = getDebugNode(field)!.injector.get(NzModalRef);
+    await firstValueFrom(modal.afterOpen);
+    await vi.waitFor(() => {
+      expect(field.textContent).toContain(title);
+      expect(document.activeElement).toBe(field.querySelector('input'));
+      expect(field.closest('app-dialog-form')!.querySelector('nz-alert')).toBeNull();
+    });
   });
 
   it('shows the duplicate name error under the field on 409', async () => {

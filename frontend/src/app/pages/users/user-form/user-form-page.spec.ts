@@ -753,6 +753,51 @@ describe('UserFormPage', () => {
     expect(field('顯示名稱').disabled).toBe(false);
   });
 
+  for (const title of ['輸入有誤', '資料不符']) {
+    it(`keeps the locked email alert when display name shows the same error (title: ${title})`, async () => {
+      await edit(amy);
+      const message = '資料不符';
+      const code = 'platform.invalid_input';
+      save(`/api/v1/users/${amyId}`).flush(
+        {
+          type: 'about:blank',
+          title,
+          status: 422,
+          code,
+          errors: ['email', 'displayName'].map((field) => ({ field, code, message })),
+        },
+        { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+      );
+      await harness.fixture.whenStable();
+      expect(field('Email').disabled).toBe(true);
+      expect(formItem('顯示名稱').textContent).toContain(message);
+      const alerts = Array.from(page().querySelectorAll('nz-alert'), (alert) =>
+        alert.textContent.trim(),
+      );
+      expect(alerts).toEqual(title === message ? [message] : [title, message]);
+    });
+  }
+
+  it('keeps a title matching a locked email error exactly once above the form', async () => {
+    await edit(amy);
+    const title = '不能修改 email';
+    const code = 'platform.invalid_input';
+    save(`/api/v1/users/${amyId}`).flush(
+      {
+        type: 'about:blank',
+        title,
+        status: 422,
+        code,
+        errors: [{ field: 'email', code, message: title }],
+      },
+      { status: 422, statusText: 'Unprocessable', headers: problemHeaders },
+    );
+    await harness.fixture.whenStable();
+    expect(page().querySelectorAll('nz-alert')).toHaveLength(1);
+    expect(page().querySelector('nz-alert')?.textContent).toContain(title);
+    expect(formItem('Email').textContent).not.toContain(title);
+  });
+
   it('shows an error for the locked email above the form', async () => {
     await edit(amy);
     save(`/api/v1/users/${amyId}`).flush(

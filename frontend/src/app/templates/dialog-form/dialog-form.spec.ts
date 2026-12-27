@@ -264,6 +264,28 @@ describe('DialogForm', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('keeps focus on the rejected input after a save during dialog opening', async () => {
+    open();
+    const [modal] = fixture.debugElement.injector.get(NzModalService).openModals;
+    const opened = vi.fn();
+    modal.afterOpen.subscribe(opened);
+
+    // Render and reject synchronously, before the first animation frame.
+    TestBed.tick();
+    const shown = modal.getElement();
+    button(shown, '儲存').click();
+    requests[0].answer.error(refused);
+    TestBed.tick();
+    expect(shown.querySelector('nz-form-item')?.textContent).toContain('備註最多 200 個字');
+    expect(opened).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce());
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(field(shown));
+    button(shown, '取消').click();
+    await closed();
+  });
+
   it('stays open on a refusal: the alerts at the top, a field error under its field', async () => {
     open();
     const shown = await dialog();
