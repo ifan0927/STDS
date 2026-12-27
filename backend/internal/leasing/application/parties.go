@@ -177,27 +177,12 @@ func (p partyCases) createParty(ctx context.Context, c usecase.Call, in NewParty
 		}
 		item.ID, err = store.CreatePartyWithIdentity(ctx, item, in.IdentityLookup)
 		item.IdentityCiphertext = nil
-		// Never save a full number in the idempotency result.
-		if display := domain.PartyIdentityDisplay(in.IdentityType, in.IdentityNumber); display != in.IdentityNumber {
-			item.IdentityDisplay = display
-		}
+		item.IdentityDisplay = domain.PartyIdentityDisplay(in.IdentityType, in.IdentityNumber)
 	}
 	if err != nil {
 		return Party{}, err
 	}
 	return describeParty(c.Actor, item), nil
-}
-
-// NewCreatedParty builds the response from the saved result and its matching
-// request. On replay the party may already have a different business ID.
-func NewCreatedParty(saved Party, in NewParty) Party {
-	if saved.IdentityType == "business_id" && saved.IdentityDisplay == "" {
-		number, invalid := domain.ValidatePartyIdentity(saved.Category, saved.IdentityType, in.IdentityNumber)
-		if invalid == nil {
-			saved.IdentityDisplay = domain.PartyIdentityDisplay(saved.IdentityType, number)
-		}
-	}
-	return saved
 }
 
 func (p partyCases) viewParty(ctx context.Context, c usecase.Call, id string) (Party, error) {
