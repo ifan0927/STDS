@@ -24,7 +24,7 @@ func (q *Queries) DeleteIdempotencyKeysBefore(ctx context.Context, cutoff time.T
 }
 
 const findIdempotencyKey = `-- name: FindIdempotencyKey :one
-SELECT action, request_hash, result
+SELECT action, request_hash, result, refused
 FROM platform_idempotency_key
 WHERE actor_id = $1 AND key = $2
 `
@@ -36,28 +36,35 @@ type FindIdempotencyKeyParams struct {
 
 type FindIdempotencyKeyRow struct {
 	Action      string
-	RequestHash string
+	RequestHash *string
 	Result      []byte
+	Refused     bool
 }
 
 func (q *Queries) FindIdempotencyKey(ctx context.Context, arg FindIdempotencyKeyParams) (FindIdempotencyKeyRow, error) {
 	row := q.db.QueryRow(ctx, findIdempotencyKey, arg.ActorID, arg.Key)
 	var i FindIdempotencyKeyRow
-	err := row.Scan(&i.Action, &i.RequestHash, &i.Result)
+	err := row.Scan(
+		&i.Action,
+		&i.RequestHash,
+		&i.Result,
+		&i.Refused,
+	)
 	return i, err
 }
 
 const saveIdempotencyKey = `-- name: SaveIdempotencyKey :exec
-INSERT INTO platform_idempotency_key (actor_id, key, action, request_hash, result, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO platform_idempotency_key (actor_id, key, action, request_hash, result, refused, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type SaveIdempotencyKeyParams struct {
 	ActorID     string
 	Key         string
 	Action      string
-	RequestHash string
+	RequestHash *string
 	Result      []byte
+	Refused     bool
 	CreatedAt   time.Time
 }
 
@@ -68,6 +75,7 @@ func (q *Queries) SaveIdempotencyKey(ctx context.Context, arg SaveIdempotencyKey
 		arg.Action,
 		arg.RequestHash,
 		arg.Result,
+		arg.Refused,
 		arg.CreatedAt,
 	)
 	return err

@@ -753,7 +753,7 @@ export const Problem = zod
       .literal(true)
       .optional()
       .describe(
-        '只有本次請求鎖定冪等鍵、查無已保存的結果，且操作本身執行後因輸入錯誤、找不到或衝突而拒絕，變更未提交時才回傳 true。 其他情況省略。較早的請求仍可能晚到並執行。',
+        '帶鍵操作因輸入錯誤、找不到或衝突而拒絕，變更已撤回且拒絕紀錄已提交時回傳 true。 保存期間（24 小時）再次使用已拒絕的鍵，不論內容是否相同，都回 409 platform.idempotency_key_refused「這次送出已被拒絕，請重新送出」並回傳 true。其他情況省略。',
       ),
     detail: zod.string().optional(),
     instance: zod.string().optional().describe('請求識別碼，可用來查日誌'),

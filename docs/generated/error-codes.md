@@ -57,6 +57,7 @@
 | `leasing.room_state` | 目前狀態不允許 | 房間目前的狀態不允許此操作 |
 | `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
 | `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
+| `platform.idempotency_key_refused` | 目前狀態不允許 | 這次送出已被拒絕，請重新送出 |
 | `platform.idempotency_key_reused` | 輸入不符規則 | 此 Idempotency-Key 已用於另一個不同的請求 |
 | `platform.internal` | 系統錯誤 | 系統發生錯誤，請稍後再試 |
 | `platform.invalid_request` | 輸入不符規則 | 請求內容格式不正確 |
@@ -68,6 +69,7 @@
 | `platform.route_not_found` | 找不到 | 找不到此路徑 |
 | `platform.unauthenticated` | 未登入 | 請先登入 |
 | `platform.user_already_inactive` | 目前狀態不允許 | 此人員已停用 |
+| `platform.user_changed` | 目前狀態不允許 | 登入帳號已變更，請重新整理頁面後再操作 |
 | `platform.user_email_domain_not_allowed` | 輸入不符規則 | email 必須屬於公司網域，否則此人無法登入 |
 | `platform.user_email_invalid` | 輸入不符規則 | email 格式不正確 |
 | `platform.user_email_locked` | 目前狀態不允許 | 此人員已登入過或已停用，不能修改 email |

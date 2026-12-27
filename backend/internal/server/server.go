@@ -194,7 +194,7 @@ func New(cfg Config) (http.Handler, error) {
 	}
 
 	// Generated middlewares wrap in list order, so the last one runs first.
-	middlewares := []apigen.MiddlewareFunc{validator(spec)}
+	middlewares := []apigen.MiddlewareFunc{validator(spec), expectedUser}
 	if authenticate != nil {
 		middlewares = append(middlewares, authenticate)
 	}
@@ -206,6 +206,27 @@ func New(cfg Config) (http.Handler, error) {
 	})
 
 	return platformapi.AccessLog(cfg.Logger, apiQuery(mux)), nil
+}
+
+// Authentication runs first. Login and logout are outside the API router.
+func expectedUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+			if ids := r.Header.Values("X-Expected-User"); len(ids) > 0 {
+				actor, err := platformapi.ActorFrom(r.Context())
+				if err != nil {
+					platformapi.WriteProblem(w, r, err)
+					return
+				}
+				if len(ids) != 1 || ids[0] != actor.UserID {
+					platformapi.WriteProblem(w, r, domain.New(domain.ErrUserChanged))
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // apiQuery prepares the query string of API requests. It wraps the router

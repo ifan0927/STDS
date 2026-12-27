@@ -56,7 +56,11 @@ func (IdempotencyStore) Find(ctx context.Context, actorID, key string) (usecase.
 	if err != nil {
 		return usecase.IdempotencyRecord{}, false, fmt.Errorf("postgres: read idempotency key: %w", err)
 	}
-	return usecase.IdempotencyRecord{Action: usecase.Action(row.Action), RequestHash: row.RequestHash, Result: row.Result}, true, nil
+	rec := usecase.IdempotencyRecord{Action: usecase.Action(row.Action), Refused: row.Refused, Result: row.Result}
+	if row.RequestHash != nil {
+		rec.RequestHash = *row.RequestHash
+	}
+	return rec, true, nil
 }
 
 // Save implements usecase.IdempotencyStore. The primary key rejects a
@@ -66,8 +70,13 @@ func (IdempotencyStore) Save(ctx context.Context, actorID, key string, rec useca
 	if err != nil {
 		return err
 	}
+	var hash *string
+	if !rec.Refused {
+		hash = &rec.RequestHash
+	}
 	err = q.SaveIdempotencyKey(ctx, queries.SaveIdempotencyKeyParams{
-		ActorID: actorID, Key: key, Action: string(rec.Action), RequestHash: rec.RequestHash, Result: rec.Result, CreatedAt: now,
+		ActorID: actorID, Key: key, Action: string(rec.Action), RequestHash: hash, Refused: rec.Refused,
+		Result: rec.Result, CreatedAt: now,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: save idempotency key: %w", err)

@@ -853,9 +853,11 @@ CREATE TABLE public.platform_idempotency_key (
     actor_id text NOT NULL,
     key text NOT NULL,
     action text NOT NULL,
-    request_hash text NOT NULL,
-    result jsonb NOT NULL,
+    request_hash text,
+    result jsonb,
     created_at timestamp with time zone NOT NULL,
+    refused boolean DEFAULT false NOT NULL,
+    CONSTRAINT idempotency_outcome CHECK (((refused = (request_hash IS NULL)) AND (refused = (result IS NULL)))),
     CONSTRAINT platform_idempotency_key_action_check CHECK ((action <> ''::text)),
     CONSTRAINT platform_idempotency_key_actor_id_check CHECK ((actor_id <> ''::text)),
     CONSTRAINT platform_idempotency_key_key_check CHECK (((length(key) >= 1) AND (length(key) <= 200))),
@@ -867,7 +869,7 @@ CREATE TABLE public.platform_idempotency_key (
 -- Name: TABLE platform_idempotency_key; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.platform_idempotency_key IS '冪等鍵：帶冪等鍵執行成功的 use case 與其結果。與該 use case 的資料變更在同一個交易寫入，因此有這一列就代表變更已生效；重送時回傳同一個結果，不再執行';
+COMMENT ON TABLE public.platform_idempotency_key IS '冪等鍵：保存成功結果或業務拒絕標記';
 
 
 --
@@ -909,7 +911,14 @@ COMMENT ON COLUMN public.platform_idempotency_key.result IS 'use case 的執行�
 -- Name: COLUMN platform_idempotency_key.created_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.platform_idempotency_key.created_at IS '執行成功的時間（UTC）';
+COMMENT ON COLUMN public.platform_idempotency_key.created_at IS '保存成功結果或拒絕標記的時間（UTC）';
+
+
+--
+-- Name: COLUMN platform_idempotency_key.refused; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.platform_idempotency_key.refused IS '操作遭拒後鍵已作廢，不保存輸入雜湊與結果';
 
 
 --

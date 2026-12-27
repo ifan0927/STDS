@@ -194,7 +194,7 @@ type PlatformGoogleToken struct {
 	UpdatedAt time.Time
 }
 
-// 冪等鍵：帶冪等鍵執行成功的 use case 與其結果。與該 use case 的資料變更在同一個交易寫入，因此有這一列就代表變更已生效；重送時回傳同一個結果，不再執行
+// 冪等鍵：保存成功結果或業務拒絕標記
 type PlatformIdempotencyKey struct {
 	// 執行者的使用者識別碼；同一個鍵只在同一位使用者內有效
 	ActorID string
@@ -203,11 +203,13 @@ type PlatformIdempotencyKey struct {
 	// 執行的 use case，權限矩陣中的操作名稱
 	Action string
 	// 操作名稱與輸入內容的 SHA-256，用來偵測同一個鍵被拿去送不同的請求
-	RequestHash string
+	RequestHash *string
 	// use case 的執行結果（JSON），重送時原樣回傳
 	Result []byte
-	// 執行成功的時間（UTC）
+	// 保存成功結果或拒絕標記的時間（UTC）
 	CreatedAt time.Time
+	// 操作遭拒後鍵已作廢，不保存輸入雜湊與結果
+	Refused bool
 }
 
 // 登入狀態。瀏覽器 cookie 存隨機 token，資料庫只存它的雜湊

@@ -19,9 +19,9 @@ const IdempotencyKeyField = "Idempotency-Key"
 // maxIdempotencyKeyLength matches the length check on platform_idempotency_key.key.
 const maxIdempotencyKeyLength = 200
 
-// IdempotencyRecord is the saved outcome of one successful execution with
-// an idempotency key.
+// IdempotencyRecord is the saved outcome of a keyed execution. Refusals have no hash or result.
 type IdempotencyRecord struct {
+	Refused     bool
 	Action      Action // which use case the key was used for; informational
 	RequestHash string // SHA-256 of the action and the JSON-encoded input
 	Result      []byte // JSON-encoded result
@@ -71,27 +71,27 @@ func newIdempotentCall(store IdempotencyStore, actor Actor, key string, action A
 
 // begin locks the key and looks for an earlier result. ctx must be the
 // transaction's context.
-func (c *idempotentCall) begin(ctx context.Context) (saved []byte, found bool, err error) {
+func (c *idempotentCall) begin(ctx context.Context) (saved IdempotencyRecord, found bool, err error) {
 	if c.store == nil {
-		return nil, false, errors.New("usecase: no idempotency store configured")
+		return saved, false, errors.New("usecase: no idempotency store configured")
 	}
 	locked, err := c.store.TryLock(ctx, c.actorID, c.key)
 	if err != nil {
-		return nil, false, err
+		return saved, false, err
 	}
 	if !locked {
-		return nil, false, domain.New(domain.ErrIdempotencyInProgress)
+		return saved, false, domain.New(domain.ErrIdempotencyInProgress)
 	}
 	rec, ok, err := c.store.Find(ctx, c.actorID, c.key)
 	if err != nil || !ok {
-		return nil, false, err
+		return saved, false, err
 	}
 	// The hash covers the action, so one comparison detects both a
 	// different use case and a different input.
-	if rec.RequestHash != c.hash {
-		return nil, false, domain.New(domain.ErrIdempotencyKeyReused)
+	if !rec.Refused && rec.RequestHash != c.hash {
+		return saved, false, domain.New(domain.ErrIdempotencyKeyReused)
 	}
-	return rec.Result, true, nil
+	return rec, true, nil
 }
 
 // save stores result under the key and returns its saved form. ctx must be
@@ -123,9 +123,7 @@ type operationRefusal struct{ error }
 
 func (r *operationRefusal) Unwrap() error { return r.error }
 
-// OperationRefused reports whether the operation itself refused after a
-// successful key lookup found no result. A transaction error (including
-// a rollback failure joined to the refusal) must not carry the signal.
+// OperationRefused reports a committed refusal or a replay of one.
 func OperationRefused(err error) bool {
 	_, ok := err.(*operationRefusal)
 	return ok

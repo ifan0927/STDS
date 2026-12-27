@@ -5,6 +5,7 @@ package server_test
 import (
 	"context"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,7 +69,7 @@ func TestPropertyNameConflicts(t *testing.T) {
 				t.Fatal(err)
 			}
 			name, short := propertyNameConflict("name"), propertyNameConflict("shortName")
-			for _, tc := range []struct {
+			for i, tc := range []struct {
 				test, name, shortName string
 				want                  []apigen.FieldError
 			}{
@@ -80,7 +81,7 @@ func TestPropertyNameConflicts(t *testing.T) {
 				{"LEASE-009 both across properties", "bANK", "hILL", []apigen.FieldError{name, short}},
 			} {
 				t.Run(tc.test, func(t *testing.T) {
-					r := createProperty(asAdmin, "conflict", " 　"+tc.name+"　 ", "三號", inactiveID)
+					r := createProperty(asAdmin, "conflict"+strconv.Itoa(i), " 　"+tc.name+"　 ", "三號", inactiveID)
 					d := propertyDetails{shortName: " 　" + tc.shortName + "　 "}
 					_, rec := s.send(d.withRequest(t, r))
 					wantPropertyFieldErrors(t, rec, 409, tc.want...)
