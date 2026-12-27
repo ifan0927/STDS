@@ -138,9 +138,9 @@ export class PartyForm implements OnInit {
         () => {
           const details = { ...this.form.getRawValue(), phones: this.phones.requestValues() };
           const id = this.id();
-          return id === undefined
-            ? this.creation.submit(details)
-            : this.api.updateParty(id, details);
+          if (id === undefined) return this.creation.submit(details);
+          const identityType = this.party()?.identityType;
+          return this.api.updateParty(id, identityType ? { ...details, identityType } : details);
         },
         () => this.saved.emit(),
       ),

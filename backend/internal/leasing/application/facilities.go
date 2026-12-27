@@ -216,7 +216,8 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
-		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),
+		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity).
+			WithRestoredFields(restorePartyDisplay),
 		ViewParty:   usecase.New(deps, usecase.ActionPartyView, usecase.NoAudit[string, Party](), p.viewParty),
 		UpdateParty: usecase.New(deps, usecase.ActionPartyUpdate, auditPartyUpdate, p.updateParty),
 		DeleteParty: usecase.New(deps, usecase.ActionPartyDelete, auditPartyDelete, p.deleteParty),

@@ -458,6 +458,7 @@ paths:
       operationId: createParty
       tags: [leasing]
       summary: 新增租賃客戶
+      description: 同類別的證號已有客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -473,6 +474,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Party"
+        "409":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /parties/{id}:
@@ -494,7 +497,11 @@ paths:
     put:
       operationId: updateParty
       tags: [leasing]
-      summary: 整筆取代租賃客戶的類別、名稱與電話清單
+      summary: 整筆取代租賃客戶的類別、名稱、電話清單與證號
+      description: |
+        未送證號類別及號碼時清除證號。送原類別且未填號碼時保留原證號，填寫號碼時更換證號。
+        更換證號類別卻未填號碼時回傳 422（leasing.party_identity_required），錯誤欄位為 identityNumber。
+        依本次送出的客戶類別檢查證號。同類別的證號已有其他客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
       requestBody:
         required: true
         content:
@@ -508,6 +515,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Party"
+        "409":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1302,7 +1311,7 @@ components:
         identityNumber:
           type: string
           maxLength: 40
-          description: 新增時依證號類別檢查。修改客戶時忽略證號類別及號碼。
+          description: 依證號類別檢查，純空白視為未填。只送號碼未送類別時回傳 422（platform.invalid_request），錯誤欄位為 identityType。
     Party:
       type: object
       additionalProperties: false

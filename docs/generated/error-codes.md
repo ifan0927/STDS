@@ -13,6 +13,7 @@
 | `leasing.lease_end_before_start` | 輸入不符規則 | 到期日不可早於起租日 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
 | `leasing.party_identity_required` | 輸入不符規則 | 請填寫證號 |
+| `leasing.party_identity_taken` | 目前狀態不允許 | 此證號已有客戶 |
 | `leasing.party_identity_type_mismatch` | 輸入不符規則 | 證號類別與客戶類別不符 |
 | `leasing.party_in_use` | 目前狀態不允許 | 這位客戶是物業的房東或聯絡人，不能刪除 |
 | `leasing.party_name_invalid` | 輸入不符規則 | 客戶名稱含有無法使用的字元 |

@@ -14,6 +14,7 @@ var (
 	ErrPartyPassportInvalid       = platform.Define("leasing.party_passport_invalid", platform.KindInvalid, "護照號碼須為 5 到 20 個英文字母或數字")
 	ErrPartyIdentityTypeMismatch  = platform.Define("leasing.party_identity_type_mismatch", platform.KindInvalid, "證號類別與客戶類別不符")
 	ErrPartyIdentityRequired      = platform.Define("leasing.party_identity_required", platform.KindInvalid, "請填寫證號")
+	ErrPartyIdentityTaken         = platform.Define("leasing.party_identity_taken", platform.KindConflict, "此證號已有客戶")
 )
 
 var partyIdentityRules = map[string]struct {
@@ -38,6 +39,20 @@ func ValidatePartyIdentityType(category PartyCategory, kind string) *platform.Er
 		return platform.AtField(ErrPartyIdentityTypeMismatch, "identityType")
 	}
 	return nil
+}
+
+// ValidatePartyIdentityUpdate returns a normalized replacement, or an empty
+// number to clear an omitted type or retain an unchanged type.
+func ValidatePartyIdentityUpdate(category PartyCategory, storedKind, kind, raw string) (string, *platform.Error) {
+	if PartyIdentityBlank(raw) {
+		if kind == "" {
+			return "", nil
+		}
+		if kind == storedKind {
+			return "", ValidatePartyIdentityType(category, kind)
+		}
+	}
+	return ValidatePartyIdentity(category, kind, raw)
 }
 
 // ValidatePartyIdentity returns the normalized number for a selected identity type.

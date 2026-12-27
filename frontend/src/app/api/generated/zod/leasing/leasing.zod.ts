@@ -292,6 +292,7 @@ export const ListPartiesQueryParams = zod.object({
 export const ListPartiesResponse = PartyList;
 
 /**
+ * 同類別的證號已有客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
  * @summary 新增租賃客戶
  */
 export const createPartyHeaderIdempotencyKeyMin = 1;
@@ -324,7 +325,10 @@ export const GetPartyParams = zod.object({
 export const GetPartyResponse = Party;
 
 /**
- * @summary 整筆取代租賃客戶的類別、名稱與電話清單
+ * 未送證號類別及號碼時清除證號。送原類別且未填號碼時保留原證號，填寫號碼時更換證號。
+ * 更換證號類別卻未填號碼時回傳 422（leasing.party_identity_required），錯誤欄位為 identityNumber。
+ * 依本次送出的客戶類別檢查證號。同類別的證號已有其他客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
+ * @summary 整筆取代租賃客戶的類別、名稱、電話清單與證號
  */
 export const UpdatePartyParams = zod.object({
   id: zod.uuid().describe('租賃客戶識別碼'),
