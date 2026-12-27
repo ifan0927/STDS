@@ -647,4 +647,54 @@ describe('PartyFormPage', () => {
     retry.flush(identified);
     expect(identity.number.value).toBe('');
   });
+
+  it('LEASE-028 keeps invalid personal details but skips them on company save', async () => {
+    const { root, fill, click, harness, save } = await open({ ...party, birthDate: '2000-02-29' });
+    const input = (id: string) => root.querySelector<HTMLInputElement>('#' + id)!;
+    const switchTo = async (category: string) => {
+      root.querySelector<HTMLElement>(`[nzValue="${category}"]`)!.click();
+      await harness.fixture.whenStable();
+    };
+    const address = '址'.repeat(101);
+    fill(input('registeredAddress'), address);
+    fill(input('occupation'), '設計師');
+    fill(input('emergencyContact'), '王先生 02-2345-6789');
+    await click('儲存');
+    expect(root.textContent).toContain('戶籍地址最多 100 字');
+    await switchTo('company');
+    expect(input('birthDate')).toBeNull();
+    expect(input('occupation')).toBeNull();
+    expect(input('registeredAddress')).toBeNull();
+    await switchTo('person');
+    expect(input('birthDate').value).toBe('2000-02-29');
+    expect(input('occupation').value).toBe('設計師');
+    expect(input('registeredAddress').value).toBe(address);
+    await switchTo('company');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toStrictEqual({
+      category: 'company',
+      name: party.name,
+      phones: party.phones,
+      emergencyContact: '王先生 02-2345-6789',
+    });
+    put.flush({ ...party, ...put.request.body });
+  });
+
+  it.each([
+    ['occupation', 50, '職業'],
+    ['emergencyContact', 100, '緊急聯絡人'],
+  ] as const)('LEASE-028 checks the contract limit for %s', async (field, limit, label) => {
+    const { root, fill, click, save } = await open(party);
+    const input = root.querySelector<HTMLInputElement>('#' + field)!;
+    fill(input, '字'.repeat(limit + 1));
+    await click('儲存');
+    expect(root.textContent).toContain(`${label}最多 ${limit} 字`);
+    const value = '　' + '字'.repeat(limit) + ' ';
+    fill(input, value);
+    await click('儲存');
+    const put = save();
+    expect(put.request.body[field]).toBe(value);
+    put.flush({ ...party, [field]: value.trim() });
+  });
 });
