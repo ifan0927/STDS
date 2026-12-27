@@ -564,6 +564,13 @@ export const Room = zod.object({
 export type Room = zod.input<typeof Room>;
 export type RoomOutput = zod.output<typeof Room>;
 
+export const PartyIdentityType = zod
+  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
+  .describe('身分證字號、居留證號、護照號碼、統一編號');
+
+export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
+export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
+
 export const newPartyNameMin = 1;
 
 export const newPartyNameRegExp = new RegExp(
@@ -572,6 +579,8 @@ export const newPartyNameRegExp = new RegExp(
 export const newPartyPhonesItemOneRegExp = new RegExp('^[ \\u3000]*[0-9#-]{1,20}[ \\u3000]*$');
 export const newPartyPhonesItemTwoRegExp = new RegExp('[0-9]');
 export const newPartyPhonesMax = 5;
+
+export const newPartyIdentityNumberMax = 40;
 
 export const NewParty = zod.object({
   category: PartyCategory,
@@ -592,6 +601,12 @@ export const NewParty = zod.object({
     )
     .max(newPartyPhonesMax)
     .describe('依輸入順序儲存，允許重複，沒有電話時送空陣列'),
+  identityType: PartyIdentityType.optional(),
+  identityNumber: zod
+    .string()
+    .max(newPartyIdentityNumberMax)
+    .optional()
+    .describe('新增時依證號類別檢查。修改客戶時忽略證號類別及號碼。'),
 });
 
 export type NewParty = zod.input<typeof NewParty>;
@@ -609,6 +624,8 @@ export const Party = zod.object({
   id: zod.uuid(),
   name: zod.string().min(partyNameMin).max(partyNameMax),
   category: PartyCategory,
+  identityType: PartyIdentityType.optional(),
+  identityDisplay: zod.string().optional().describe('遮住的證號，統一編號顯示全部'),
   phones: zod
     .array(zod.string().max(partyPhonesItemMax).regex(partyPhonesItemRegExp))
     .max(partyPhonesMax)

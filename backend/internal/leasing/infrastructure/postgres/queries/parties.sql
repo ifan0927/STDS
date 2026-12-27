@@ -1,5 +1,5 @@
 -- name: ListParties :many
-SELECT p.id, p.category, p.name,
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -29,8 +29,8 @@ WHERE (@category::text = '' OR p.category = @category)
        ));
 
 -- name: CreateParty :one
-INSERT INTO leasing_party (category, name)
-VALUES (@category, @name)
+INSERT INTO leasing_party (category, name, identity_type, identity_ciphertext, identity_lookup)
+VALUES (@category, @name, sqlc.narg(identity_type), sqlc.narg(identity_ciphertext), sqlc.narg(identity_lookup))
 RETURNING id;
 
 -- name: CreatePartyPhone :exec
@@ -46,7 +46,7 @@ WHERE id = ANY(@ids::uuid[])
 ORDER BY id FOR UPDATE;
 
 -- name: PartyByID :one
-SELECT p.id, p.category, p.name,
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph

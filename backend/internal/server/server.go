@@ -25,6 +25,7 @@ import (
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/domain"
+	"stds/backend/internal/platform/infrastructure/identitynumber"
 )
 
 // Config holds everything the server needs from main.
@@ -35,11 +36,12 @@ type Config struct {
 	// People can be created only with an email in one of them.
 	AllowedDomains []string
 	// Users stores the people administrators manage.
-	Users      platformapp.UserStore
-	Facilities leasingapp.FacilityStore
-	Parties    leasingapp.PartyStore
-	Properties leasingapp.PropertyStore
-	Rooms      leasingapp.RoomStore
+	Users           platformapp.UserStore
+	Facilities      leasingapp.FacilityStore
+	Parties         leasingapp.PartyStore
+	IdentityNumbers *identitynumber.Protector
+	Properties      leasingapp.PropertyStore
+	Rooms           leasingapp.RoomStore
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
 	// Login serves /auth/login, /auth/callback, and /auth/logout and
@@ -93,6 +95,14 @@ type handlers struct {
 	leasingapi.LeasingHandlers
 }
 
+type partyIdentities struct {
+	*identitynumber.Protector
+}
+
+func (p partyIdentities) Lookup(kind, number string) ([]byte, error) {
+	return p.Protector.Lookup(identitynumber.Kind(kind), number)
+}
+
 // New returns the root HTTP handler.
 func New(cfg Config) (http.Handler, error) {
 	if err := CheckTestLogin(cfg.AppEnv, cfg.TestLogin); err != nil {
@@ -137,10 +147,14 @@ func New(cfg Config) (http.Handler, error) {
 		return nil, err
 	}
 
+	var identities leasingapp.IdentityProtector
+	if cfg.IdentityNumbers != nil {
+		identities = partyIdentities{cfg.IdentityNumbers}
+	}
 	strict := apigen.NewStrictHandlerWithOptions(
 		handlers{
 			Handlers:        platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)},
-			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties, cfg.Properties, cfg.Rooms)},
+			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties, cfg.Properties, cfg.Rooms, identities)},
 		},
 		nil,
 		apigen.StrictHTTPServerOptions{

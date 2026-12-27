@@ -1268,6 +1268,10 @@ components:
       type: string
       enum: [person, company]
       description: 個人、公司
+    PartyIdentityType:
+      type: string
+      enum: [national_id, resident_permit, passport, business_id]
+      description: 身分證字號、居留證號、護照號碼、統一編號
     NewParty:
       type: object
       additionalProperties: false
@@ -1293,6 +1297,12 @@ components:
                 pattern: '^[ \u3000]*[0-9#-]{1,20}[ \u3000]*$'
               - type: string
                 pattern: '[0-9]'
+        identityType:
+          $ref: "#/components/schemas/PartyIdentityType"
+        identityNumber:
+          type: string
+          maxLength: 40
+          description: 新增時依證號類別檢查。修改客戶時忽略證號類別及號碼。
     Party:
       type: object
       additionalProperties: false
@@ -1307,6 +1317,11 @@ components:
           maxLength: 50
         category:
           $ref: "#/components/schemas/PartyCategory"
+        identityType:
+          $ref: "#/components/schemas/PartyIdentityType"
+        identityDisplay:
+          type: string
+          description: 遮住的證號，統一編號顯示全部
         phones:
           type: array
           description: 依輸入順序排列的全部電話

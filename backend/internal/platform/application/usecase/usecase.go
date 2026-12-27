@@ -153,10 +153,11 @@ func (a Audit[In, Out]) write(ctx context.Context, w AuditWriter, call Call, act
 // operation. It runs only for a logged-in actor (platform.unauthenticated
 // otherwise) whom the matrix allows (platform.forbidden otherwise).
 type UseCase[In, Out any] struct {
-	deps   *Deps
-	action Action
-	audit  Audit[In, Out]
-	run    func(ctx context.Context, c Call, in In) (Out, error)
+	deps    *Deps
+	action  Action
+	audit   Audit[In, Out]
+	run     func(ctx context.Context, c Call, in In) (Out, error)
+	prepare []func(In) (In, error)
 	// invalid is set when the action's row is malformed, or the use case
 	// was built against the row's audit rule; it then refuses to run.
 	invalid error
@@ -168,6 +169,10 @@ type UseCase[In, Out any] struct {
 // New builds a use case and records its descriptor in deps for permission
 // tests and generated documents.
 //
+// Optional input preparations run after authorization and before hashing.
+// They must be side-effect free, including on replay. Business refusals
+// belong in run so they can be recorded under the key.
+//
 // The use case is built invalid when its action's row is malformed (both
 // Roles and AllActors, or neither) or the audit argument does not match
 // the row's AuditRule. An invalid use case never runs: once the actor is
@@ -178,8 +183,9 @@ func New[In, Out any](
 	action Action,
 	audit Audit[In, Out],
 	run func(ctx context.Context, c Call, in In) (Out, error),
+	prepare ...func(In) (In, error),
 ) UseCase[In, Out] {
-	u := UseCase[In, Out]{deps: deps, action: action, audit: audit, run: run}
+	u := UseCase[In, Out]{deps: deps, action: action, audit: audit, run: run, prepare: prepare}
 	// An action missing from the matrix needs no error here: the permission
 	// check refuses everyone.
 	if p, ok := matrix[action]; ok {
@@ -246,6 +252,13 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 	}
 	if u.invalid != nil {
 		return zero, u.invalid
+	}
+	for _, prepare := range u.prepare {
+		var err error
+		in, err = prepare(in)
+		if err != nil {
+			return zero, err
+		}
 	}
 	var once *idempotentCall
 	if key != nil {

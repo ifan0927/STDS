@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/leasing/application"
@@ -38,18 +39,29 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 		if !category.Known() {
 			return application.PartyPage{}, errors.New("postgres: unknown party category")
 		}
-		page.Items[i] = application.Party{ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse}
+		page.Items[i] = application.Party{
+			ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse,
+			IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext,
+		}
 	}
 	return page, nil
 }
 
 func (s PartyStore) CreateParty(ctx context.Context, category domain.PartyCategory, name string, phones []string) (string, error) {
+	return s.CreatePartyWithIdentity(ctx, application.Party{Category: category, Name: name, Phones: phones}, nil)
+}
+
+func (s PartyStore) CreatePartyWithIdentity(ctx context.Context, item application.Party, lookup []byte) (string, error) {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
-	id, err := q.CreateParty(ctx, queries.CreatePartyParams{Category: string(category), Name: name})
+	id, err := q.CreateParty(ctx, queries.CreatePartyParams{
+		Category: string(item.Category), Name: item.Name,
+		IdentityType:       pgtype.Text{String: item.IdentityType, Valid: item.IdentityType != ""},
+		IdentityCiphertext: item.IdentityCiphertext, IdentityLookup: lookup,
+	})
 	if err != nil {
 		return "", fmt.Errorf("postgres: create party: %w", err)
 	}
-	if err := insertPartyPhones(ctx, q, id, phones); err != nil {
+	if err := insertPartyPhones(ctx, q, id, item.Phones); err != nil {
 		return "", err
 	}
 	return id, nil
@@ -80,7 +92,10 @@ func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party
 	if !category.Known() {
 		return application.Party{}, errors.New("postgres: unknown party category")
 	}
-	return application.Party{ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse}, nil
+	return application.Party{
+		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse,
+		IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext,
+	}, nil
 }
 
 func (s PartyStore) LockPartyByID(ctx context.Context, id string) (application.Party, error) {
