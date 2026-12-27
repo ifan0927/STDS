@@ -209,7 +209,7 @@ func (q *Queries) LockPropertyParties(ctx context.Context, ids []string) ([]stri
 }
 
 const partyByID = `-- name: PartyByID :one
-SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.identity_lookup,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -224,6 +224,7 @@ type PartyByIDRow struct {
 	Name               string
 	IdentityType       pgtype.Text
 	IdentityCiphertext []byte
+	IdentityLookup     []byte
 	InUse              bool
 	Phones             []string
 }
@@ -237,6 +238,7 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 		&i.Name,
 		&i.IdentityType,
 		&i.IdentityCiphertext,
+		&i.IdentityLookup,
 		&i.InUse,
 		&i.Phones,
 	)
@@ -245,17 +247,30 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 
 const updateParty = `-- name: UpdateParty :exec
 UPDATE leasing_party
-SET category = $1, name = $2
-WHERE id = $3
+SET category = $1, name = $2,
+    identity_type = $3,
+    identity_ciphertext = $4,
+    identity_lookup = $5
+WHERE id = $6
 `
 
 type UpdatePartyParams struct {
-	Category string
-	Name     string
-	ID       string
+	Category           string
+	Name               string
+	IdentityType       pgtype.Text
+	IdentityCiphertext []byte
+	IdentityLookup     []byte
+	ID                 string
 }
 
 func (q *Queries) UpdateParty(ctx context.Context, arg UpdatePartyParams) error {
-	_, err := q.db.Exec(ctx, updateParty, arg.Category, arg.Name, arg.ID)
+	_, err := q.db.Exec(ctx, updateParty,
+		arg.Category,
+		arg.Name,
+		arg.IdentityType,
+		arg.IdentityCiphertext,
+		arg.IdentityLookup,
+		arg.ID,
+	)
 	return err
 }

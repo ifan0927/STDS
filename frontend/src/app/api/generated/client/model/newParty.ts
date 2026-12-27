@@ -20,7 +20,7 @@ export interface NewParty {
   phones: string[];
   identityType?: PartyIdentityType;
   /**
-   * 新增時依證號類別檢查。修改客戶時忽略證號類別及號碼。
+   * 依證號類別檢查，純空白視為未填。只送號碼未送類別時回傳 422（platform.invalid_request），錯誤欄位為 identityType。
    * @maxLength 40
    */
   identityNumber?: string;

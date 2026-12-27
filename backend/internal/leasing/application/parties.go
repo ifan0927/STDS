@@ -26,6 +26,7 @@ type Party struct {
 	IdentityType       string `json:",omitempty"`
 	IdentityDisplay    string `json:",omitempty"`
 	IdentityCiphertext []byte `json:"-"`
+	IdentityLookup     []byte `json:"-"`
 	InUse              bool
 	AllowedActions     []string
 	BlockedActions     []BlockedAction
@@ -114,6 +115,7 @@ func (p partyCases) describeStoredParty(actor usecase.Actor, item Party) (Party,
 		}
 		item.IdentityDisplay = domain.PartyIdentityDisplay(item.IdentityType, number)
 		item.IdentityCiphertext = nil
+		item.IdentityLookup = nil
 	}
 	return describeParty(actor, item), nil
 }
@@ -198,17 +200,32 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 	}
 	item.Category = domain.PartyCategory(in.Category)
 	item.Name, item.Phones, err = domain.ValidateNewParty(item.Category, in.Name, in.Phones)
+	number, invalid := domain.ValidatePartyIdentityUpdate(item.Category, item.IdentityType, in.IdentityType, in.IdentityNumber)
+	if invalid != nil {
+		return Party{}, append(platform.AsErrors(err), invalid)
+	}
 	if err != nil {
 		return Party{}, err
 	}
-	// PUT retains the stored identity, even if the request supplies another.
-	if item.IdentityType != "" {
-		if invalid := domain.ValidatePartyIdentityType(item.Category, item.IdentityType); invalid != nil {
-			return Party{}, invalid
-		}
-	}
 	if len(item.Phones) == 0 && item.InUse {
 		return Party{}, platform.AtField(domain.ErrPartyPhoneRequired, "phones")
+	}
+	item.IdentityType = in.IdentityType
+	switch {
+	case item.IdentityType == "":
+		item.IdentityCiphertext, item.IdentityLookup = nil, nil
+	case number != "":
+		if p.identities == nil {
+			return Party{}, errors.New("leasing: missing identity protector")
+		}
+		item.IdentityLookup, err = p.identities.Lookup(item.IdentityType, number)
+		if err != nil {
+			return Party{}, err
+		}
+		item.IdentityCiphertext, err = p.identities.Encrypt(number)
+		if err != nil {
+			return Party{}, err
+		}
 	}
 	if err := p.store.UpdateParty(ctx, item); err != nil {
 		return Party{}, err

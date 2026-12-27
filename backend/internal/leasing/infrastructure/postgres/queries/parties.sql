@@ -46,7 +46,7 @@ WHERE id = ANY(@ids::uuid[])
 ORDER BY id FOR UPDATE;
 
 -- name: PartyByID :one
-SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.identity_lookup,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -56,7 +56,10 @@ WHERE p.id = @id;
 
 -- name: UpdateParty :exec
 UPDATE leasing_party
-SET category = @category, name = @name
+SET category = @category, name = @name,
+    identity_type = sqlc.narg(identity_type),
+    identity_ciphertext = sqlc.narg(identity_ciphertext),
+    identity_lookup = sqlc.narg(identity_lookup)
 WHERE id = @id;
 
 -- name: DeletePartyPhones :exec

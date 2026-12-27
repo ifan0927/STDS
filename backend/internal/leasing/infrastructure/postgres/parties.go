@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -59,12 +60,20 @@ func (s PartyStore) CreatePartyWithIdentity(ctx context.Context, item applicatio
 		IdentityCiphertext: item.IdentityCiphertext, IdentityLookup: lookup,
 	})
 	if err != nil {
-		return "", fmt.Errorf("postgres: create party: %w", err)
+		return "", partyWriteError(err)
 	}
 	if err := insertPartyPhones(ctx, q, id, item.Phones); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+func partyWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_party_identity_lookup_key" {
+		return platform.AtField(domain.ErrPartyIdentityTaken, "identityNumber")
+	}
+	return fmt.Errorf("postgres: write party: %w", err)
 }
 
 func insertPartyPhones(ctx context.Context, q *queries.Queries, id string, phones []string) error {
@@ -94,7 +103,7 @@ func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party
 	}
 	return application.Party{
 		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse,
-		IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext,
+		IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext, IdentityLookup: row.IdentityLookup,
 	}, nil
 }
 
@@ -132,9 +141,11 @@ func (s PartyStore) UpdateParty(ctx context.Context, item application.Party) err
 	q := queries.New(postgres.Conn(ctx, s.Pool))
 	err := q.UpdateParty(ctx, queries.UpdatePartyParams{
 		ID: item.ID, Category: string(item.Category), Name: item.Name,
+		IdentityType:       pgtype.Text{String: item.IdentityType, Valid: item.IdentityType != ""},
+		IdentityCiphertext: item.IdentityCiphertext, IdentityLookup: item.IdentityLookup,
 	})
 	if err != nil {
-		return fmt.Errorf("postgres: update party: %w", err)
+		return partyWriteError(err)
 	}
 	if err := q.DeletePartyPhones(ctx, item.ID); err != nil {
 		return fmt.Errorf("postgres: delete party phones: %w", err)
