@@ -1,4 +1,13 @@
-import { formatArea, formatDate, formatDateTime, formatMoney } from './format';
+import {
+  afterToday,
+  calendarDate,
+  pickerDate,
+  typedPickerDate,
+  formatArea,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+} from './format';
 
 describe('formatDateTime', () => {
   it('shows a timestamp in Taiwan time, to the minute', () => {
@@ -108,5 +117,55 @@ describe('formatArea', () => {
   it('shows a missing area as —', () => {
     expect(formatArea(undefined)).toBe('—');
     expect(formatArea(null)).toBe('—');
+  });
+});
+
+describe.each([
+  ['UTC', 0],
+  ['Asia/Taipei', -480],
+] as const)('calendar dates in %s', (zone, offset) => {
+  beforeEach(() => vi.stubEnv('TZ', zone));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('round trips a local midnight without shifting the calendar day', () => {
+    const date = pickerDate('2024-02-29')!;
+    expect(date.getTimezoneOffset()).toBe(offset);
+    expect(date).toEqual(new Date(2024, 1, 29));
+    expect(calendarDate(date)).toBe('2024-02-29');
+    expect(pickerDate()).toBeNull();
+  });
+
+  it('distinguishes cleared text from an unfinished date', () => {
+    expect(typedPickerDate('')).toBeNull();
+    expect(typedPickerDate('2026-11-')).toBeUndefined();
+    expect(typedPickerDate('2026-02-29')).toBeUndefined();
+    expect(typedPickerDate('2026-11-01')).toEqual(new Date(2026, 10, 1));
+  });
+
+  it.each(['1985-01-01', '1985-1-1', '1985/1/1', '19850101'])(
+    'normalizes %s as a calendar date',
+    (text) => {
+      expect(calendarDate(typedPickerDate(text)!)).toBe('1985-01-01');
+    },
+  );
+
+  it.each(['1985-02-30', '74-01-01', '19850229', '1985/13/1', '1985-0-1', '1985/1-1'])(
+    'rejects %s without rolling over or inferring a year',
+    (text) => {
+      expect(typedPickerDate(text)).toBeUndefined();
+    },
+  );
+
+  it('changes the cutoff exactly at Taiwan midnight', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T15:59:59.999Z'));
+    expect(afterToday(new Date(2026, 11, 31))).toBe(false);
+    expect(afterToday(new Date(2027, 0, 1))).toBe(true);
+    vi.setSystemTime(new Date('2026-12-31T16:00:00.000Z'));
+    expect(afterToday(new Date(2027, 0, 1))).toBe(false);
+    expect(afterToday(new Date(2027, 0, 2))).toBe(true);
   });
 });

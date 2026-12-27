@@ -12,6 +12,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
+import { NzGridModule } from 'ng-zorro-antd/grid';
+import { afterToday } from '../../../core/format';
 import { tap } from 'rxjs';
 import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { ActionButton } from '../../../templates/action-button/action-button';
@@ -28,12 +32,13 @@ import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { pageNames } from '../../../core/shared-text';
 import { RowList } from '../../../core/row-list';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
-import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
+import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
 import { RepeatableRows } from '../../../templates/repeatable-rows/repeatable-rows';
 
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzSelectModule } from 'ng-zorro-antd/select';
+import { PartyDetails } from './party-details';
 import { PartyIdentity } from './party-identity';
 
 const labels = {
@@ -42,6 +47,10 @@ const labels = {
   identityType: '證號類別',
   identityNumber: '證號',
   phones: '電話',
+  birthDate: '生日',
+  occupation: '職業',
+  registeredAddress: '戶籍地址',
+  emergencyContact: '緊急聯絡人',
 };
 const recoveryText = '客戶可能已新增。請以相同內容重新送出，或回到清單確認。';
 function deletion(name: string) {
@@ -66,6 +75,9 @@ function deletion(name: string) {
     NzInputModule,
     NzModalModule,
     NzRadioModule,
+    NzDatePickerModule,
+    NzGridModule,
+    FormSection,
     FormFields,
     FormPage,
     RepeatableRows,
@@ -100,13 +112,16 @@ export class PartyForm implements OnInit, OnDestroy {
 
   protected readonly phones = new RowList(() => new FormControl('', { nonNullable: true }), true);
   protected readonly identity = new PartyIdentity();
+  protected readonly details = new PartyDetails();
   protected readonly form = new FormGroup({
     identityType: this.identity.type,
     identityNumber: this.identity.number,
     category: new FormControl<NewParty['category']>('person', { nonNullable: true }),
     name: new FormControl('', { nonNullable: true }),
     phones: this.phones,
+    ...this.details.controls,
   });
+  protected readonly afterToday = afterToday;
   private readonly rows = viewChild(RepeatableRows);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   // Validate only the fields currently shown on the form.
@@ -128,7 +143,10 @@ export class PartyForm implements OnInit, OnDestroy {
     form: this.form,
     canSave: computed(() => this.canSave() && !this.deleting()),
     idempotent: this.creation,
-    applyEditable: (editable) => setEditable(this.form, editable),
+    applyEditable: (editable) => {
+      setEditable(this.form, editable);
+      if (editable) this.details.togglePersonFields(this.form.controls.category.value);
+    },
   });
   protected readonly busy = computed(() => this.deleting() || this.submission.saving());
   protected readonly formState = {
@@ -138,6 +156,13 @@ export class PartyForm implements OnInit, OnDestroy {
     resend: this.submission.resend.bind(this.submission),
   };
   protected readonly recovery = { description: recoveryText, saved: () => this.finish() };
+
+  constructor() {
+    this.form.controls.category.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.form.controls.category.enabled)
+        this.details.togglePersonFields(this.form.controls.category.value);
+    });
+  }
 
   ngOnInit() {
     const party = this.party();
@@ -150,7 +175,16 @@ export class PartyForm implements OnInit, OnDestroy {
     for (const number of phones.length ? phones : ['']) {
       this.phones.push(new FormControl(number, { nonNullable: true }));
     }
-    this.form.reset({ name, category, phones: this.phones.getRawValue() });
+    this.form.reset({
+      name,
+      category,
+      phones: this.phones.getRawValue(),
+      birthDate: party.birthDate ?? '',
+      registeredAddress: party.registeredAddress ?? '',
+      occupation: party.occupation ?? '',
+      emergencyContact: party.emergencyContact ?? '',
+    });
+    this.details.initBirthday(party.birthDate);
     this.identity.init(this.form.controls.category, party);
   }
 
@@ -166,6 +200,10 @@ export class PartyForm implements OnInit, OnDestroy {
 
   protected save() {
     if (this.deleting()) return;
+    if (!this.details.checkBirthday()) {
+      this.host.nativeElement.querySelector<HTMLInputElement>('#birthDate')?.focus();
+      return;
+    }
     this.checks.save(() =>
       this.submission.send(
         () => {
@@ -175,18 +213,10 @@ export class PartyForm implements OnInit, OnDestroy {
             name,
             ...this.identity.fields(),
             phones: this.phones.requestValues(),
+            ...this.details.fields(),
           };
           const party = this.party();
-          if (!party) return this.creation.submit(details);
-          // PUT replaces omitted details. Keep the values without adding form controls.
-          const { id, birthDate, registeredAddress, occupation, emergencyContact } = party;
-          return this.api.updateParty(id, {
-            ...details,
-            ...(birthDate && { birthDate }),
-            ...(registeredAddress && { registeredAddress }),
-            ...(occupation && { occupation }),
-            ...(emergencyContact && { emergencyContact }),
-          });
+          return party ? this.api.updateParty(party.id, details) : this.creation.submit(details);
         },
         () => this.finish(),
       ),

@@ -109,3 +109,40 @@ export function formatArea(hundredths: number | null | undefined): string {
     .replace(/0+$/, '');
   return `${whole}${fraction ? '.' + fraction : ''} 坪`;
 }
+
+// Date pickers use local calendar components. Never convert a date-only value to UTC.
+export function pickerDate(value?: string): Date | null {
+  if (!value) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date();
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+export function calendarDate(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+// Empty text clears the selection. A partial date should leave it alone while typing.
+export function typedPickerDate(text: string): Date | null | undefined {
+  if (!text) return null;
+  const separated = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+  if (!separated && !compact) return undefined;
+  const [year, month, day] = separated
+    ? [separated[1], separated[3], separated[4]]
+    : compact!.slice(1);
+  const iso = [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
+  const date = pickerDate(iso);
+  return date && calendarDate(date) === iso ? date : undefined;
+}
+
+export function afterToday(date: Date): boolean {
+  const parts = new Map(taiwanTime.formatToParts(new Date()).map((p) => [p.type, p.value]));
+  const today = [parts.get('year'), parts.get('month'), parts.get('day')].join('-');
+  return calendarDate(date) > today;
+}

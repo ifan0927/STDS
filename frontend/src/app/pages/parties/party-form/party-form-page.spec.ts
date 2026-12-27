@@ -1,3 +1,5 @@
+import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
+import { zhTW } from 'date-fns/locale/zh-TW';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { Party } from '../../../api/generated/client/model';
@@ -31,6 +33,7 @@ describe('PartyFormPage', () => {
   async function open(data?: Party) {
     TestBed.configureTestingModule({
       providers: [
+        provideNzDateFnsAdapter({ locale: zhTW }),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
@@ -646,5 +649,166 @@ describe('PartyFormPage', () => {
     expect(retry.request.body.identityNumber).toBe(full);
     retry.flush(identified);
     expect(identity.number.value).toBe('');
+  });
+
+  it('LEASE-028 keeps invalid personal details but skips them on company save', async () => {
+    const { root, fill, click, harness, save } = await open({ ...party, birthDate: '2000-02-29' });
+    const input = (id: string) => root.querySelector<HTMLInputElement>('#' + id)!;
+    const switchTo = async (category: string) => {
+      root.querySelector<HTMLElement>(`[nzValue="${category}"]`)!.click();
+      await harness.fixture.whenStable();
+    };
+    const address = '址'.repeat(101);
+    fill(input('registeredAddress'), address);
+    fill(input('occupation'), '設計師');
+    fill(input('emergencyContact'), '王先生 02-2345-6789');
+    await click('儲存');
+    expect(root.textContent).toContain('戶籍地址最多 100 字');
+    await switchTo('company');
+    expect(input('birthDate')).toBeNull();
+    expect(input('occupation')).toBeNull();
+    expect(input('registeredAddress')).toBeNull();
+    await switchTo('person');
+    expect(input('birthDate').value).toBe('2000-02-29');
+    expect(input('occupation').value).toBe('設計師');
+    expect(input('registeredAddress').value).toBe(address);
+    await switchTo('company');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toStrictEqual({
+      category: 'company',
+      name: party.name,
+      phones: party.phones,
+      emergencyContact: '王先生 02-2345-6789',
+    });
+    put.flush({ ...party, ...put.request.body });
+  });
+
+  it.each([
+    ['occupation', 50, '職業'],
+    ['emergencyContact', 100, '緊急聯絡人'],
+  ] as const)('LEASE-028 checks the contract limit for %s', async (field, limit, label) => {
+    const { root, fill, click, save } = await open(party);
+    const input = root.querySelector<HTMLInputElement>('#' + field)!;
+    fill(input, '字'.repeat(limit + 1));
+    await click('儲存');
+    expect(root.textContent).toContain(`${label}最多 ${limit} 字`);
+    const value = '　' + '字'.repeat(limit) + ' ';
+    fill(input, value);
+    await click('儲存');
+    const put = save();
+    expect(put.request.body[field]).toBe(value);
+    put.flush({ ...party, [field]: value.trim() });
+  });
+
+  const otherDetails = {
+    birthDate: '1990-05-20',
+    occupation: '設計師',
+    registeredAddress: '測試路一號',
+    emergencyContact: '王先生 02-2345-6789',
+  };
+
+  it('LEASE-028 renders each backend error below its detail field', async () => {
+    const { root, click, save } = await open({ ...party, ...otherDetails });
+    const errors = [
+      {
+        field: 'birthDate',
+        code: 'leasing.party_birth_date_in_future',
+        message: '生日不可晚於今天',
+      },
+      {
+        field: 'registeredAddress',
+        code: 'leasing.party_registered_address_too_long',
+        message: '戶籍地址最多 100 個字',
+      },
+      {
+        field: 'occupation',
+        code: 'leasing.party_occupation_too_long',
+        message: '職業最多 50 個字',
+      },
+      {
+        field: 'emergencyContact',
+        code: 'leasing.party_emergency_contact_too_long',
+        message: '緊急聯絡人最多 100 個字',
+      },
+    ];
+    await click('儲存');
+    save().flush(
+      { type: 'about:blank', title: '資料有誤', status: 422, code: errors[0].code, errors },
+      invalid,
+    );
+    await vi.waitFor(() => {
+      for (const { field, message } of errors) {
+        const control = root.querySelector('#' + field)!.closest('nz-form-control')!;
+        expect(control.querySelector('.ant-form-item-explain-error')?.textContent?.trim()).toBe(
+          message,
+        );
+      }
+    });
+  });
+
+  it('LEASE-028 disables all four details without update permission', async () => {
+    const { root } = await open({ ...party, ...otherDetails, allowedActions: [] });
+    for (const [field, value] of Object.entries(otherDetails)) {
+      const input = root.querySelector<HTMLInputElement>('#' + field)!;
+      expect(input.value).toBe(value);
+      expect(input.disabled).toBe(true);
+    }
+  });
+
+  it('LEASE-028 omits cleared birthday and occupation on update', async () => {
+    const { root, fill, click, save } = await open({ ...party, ...otherDetails });
+    const birthday = root.querySelector<HTMLInputElement>('#birthDate')!;
+    expect(birthday.value).toBe(otherDetails.birthDate);
+    birthday.value = '';
+    birthday.dispatchEvent(new Event('input', { bubbles: true }));
+    fill(root.querySelector<HTMLInputElement>('#occupation')!, '');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toStrictEqual({
+      name: party.name,
+      category: 'person',
+      phones: party.phones,
+      registeredAddress: otherDetails.registeredAddress,
+      emergencyContact: otherDetails.emergencyContact,
+    });
+    put.flush({ ...party, ...put.request.body });
+  });
+
+  function typeBirthday(root: Element, text: string) {
+    const input = root.querySelector<HTMLInputElement>('#birthDate')!;
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it.each(['1985-01-01', '1985-1-1', '1985/1/1', '19850101'])(
+    'LEASE-028 submits %s without waiting for blur',
+    async (text) => {
+      const { root, click, save } = await open({ ...party, ...otherDetails });
+      typeBirthday(root, text);
+      await click('儲存');
+      const put = save();
+      expect(put.request.body.birthDate).toBe('1985-01-01');
+      put.flush({ ...party, ...put.request.body });
+    },
+  );
+
+  it.each([
+    ['1985-02-30', '生日格式不正確', '1985/1/1'],
+    ['74-01-01', '生日格式不正確', ''],
+    ['2999-01-01', '生日不可晚於今天', '19850101'],
+  ])('LEASE-028 blocks %s until corrected or cleared', async (text, message, replacement) => {
+    const { root, click, save } = await open({ ...party, ...otherDetails });
+    typeBirthday(root, text);
+    await click('儲存');
+    TestBed.inject(HttpTestingController).expectNone({ method: 'PUT', url: record });
+    const item = root.querySelector('#birthDate')!.closest('nz-form-control')!;
+    expect(item.querySelector('.ant-form-item-explain-error')?.textContent?.trim()).toBe(message);
+    typeBirthday(root, replacement);
+    await click('儲存');
+    const put = save();
+    if (replacement) expect(put.request.body.birthDate).toBe('1985-01-01');
+    else expect(put.request.body).not.toHaveProperty('birthDate');
+    put.flush({ ...party, ...put.request.body });
   });
 });

@@ -7,6 +7,7 @@
   (save)="save()"
 >
   <ng-container *appFormFields>
+    <app-form-section>基本資料</app-form-section>
     <nz-form-item (focusout)="checks.blur('category')">
       <nz-form-label nzRequired>{{ labels.category }}</nz-form-label>
       <nz-form-control [nzErrorTip]="tip">
@@ -123,6 +124,55 @@
         />
       </ng-template>
     </app-repeatable-rows>
+    <app-form-section>其他資料</app-form-section>
+    @if (form.controls.category.value === 'person') {
+      <div nz-row [nzGutter]="24">
+        <div nz-col [nzSpan]="12">
+          <nz-form-item (focusout)="checks.blur('birthDate')">
+            <nz-form-label nzFor="birthDate">{{ labels.birthDate }}</nz-form-label>
+            <nz-form-control
+              [nzValidateStatus]="details.futureBirthday() ? 'error' : form.controls.birthDate"
+              [nzErrorTip]="details.futureBirthday() ? '生日不可晚於今天' : tip"
+            >
+              @if (form.controls.birthDate.disabled) {
+                <input nz-input id="birthDate" disabled [value]="form.controls.birthDate.value" />
+              } @else {
+                <nz-date-picker
+                  #picker
+                  nzId="birthDate"
+                  (focusout)="details.checkBirthday(picker)"
+                  (input)="details.typeBirthday($event)"
+                  (keydown.enter)="$event.preventDefault()"
+                  nzFormat="yyyy-MM-dd"
+                  [nzDisabledDate]="afterToday"
+                  [formControl]="details.birthday"
+                />
+              }
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzSpan]="12">
+          <nz-form-item (focusout)="checks.blur('occupation')">
+            <nz-form-label nzFor="occupation">{{ labels.occupation }}</nz-form-label>
+            <nz-form-control [nzErrorTip]="tip">
+              <input nz-input id="occupation" formControlName="occupation" />
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+      </div>
+      <nz-form-item (focusout)="checks.blur('registeredAddress')">
+        <nz-form-label nzFor="registeredAddress">{{ labels.registeredAddress }}</nz-form-label>
+        <nz-form-control [nzErrorTip]="tip">
+          <input nz-input id="registeredAddress" formControlName="registeredAddress" />
+        </nz-form-control>
+      </nz-form-item>
+    }
+    <nz-form-item (focusout)="checks.blur('emergencyContact')">
+      <nz-form-label nzFor="emergencyContact">{{ labels.emergencyContact }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip" nzExtra="例如：王大明 0912-345-678（父親）">
+        <input nz-input id="emergencyContact" formControlName="emergencyContact" />
+      </nz-form-control>
+    </nz-form-item>
   </ng-container>
   <ng-container formActions>
     @if (!submission.outcomeUnknown() && (canDelete() || reason())) {

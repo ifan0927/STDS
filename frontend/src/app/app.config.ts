@@ -11,6 +11,8 @@ import {
   TeamOutline,
   UserOutline,
 } from '@ant-design/icons-angular/icons';
+import { zhTW } from 'date-fns/locale/zh-TW';
+import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { provideNzI18n, zh_TW } from 'ng-zorro-antd/i18n';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 
@@ -26,6 +28,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([expectedUserInterceptor, unauthorizedInterceptor])),
     provideNzI18n(zh_TW),
+    provideNzDateFnsAdapter({ locale: zhTW }),
     // Only the icons the screens use, so the others stay out of the bundle.
     provideNzIcons([
       GoogleOutline,
