@@ -7,7 +7,7 @@ const widths = { sm: 160, md: 240, lg: 320 } as const;
  * `sm` 160px (a select, a date), `md` 240px (a search box), `lg` 320px (a
  * date range, a long select).
  *
- *   <nz-input-search appFilterWidth="md" ...>
+ *   <nz-select appFilterWidth="sm" ...>
  */
 @Directive({
   selector: '[appFilterWidth]',
