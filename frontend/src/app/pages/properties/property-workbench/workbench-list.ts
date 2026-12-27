@@ -124,6 +124,13 @@ export abstract class WorkbenchList {
     computation: () => null,
   });
 
+  protected readonly listLoading = computed(
+    () => this.properties.isLoading() || this.scopeRooms.list.isLoading(),
+  );
+  protected readonly listFailed = computed(() =>
+    Boolean(this.properties.error() || this.scopeRooms.list.error()),
+  );
+
   readonly selected = computed(() => {
     const rooms = this.scopeRooms.list.hasValue() ? this.scopeRooms.list.value() : [];
     const picked = this.picked();

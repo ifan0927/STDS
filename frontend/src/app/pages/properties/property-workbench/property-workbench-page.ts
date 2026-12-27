@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzIconModule } from 'ng-zorro-antd/icon';
+import type { RoomListItem } from '../../../api/generated/client/model';
 import { CurrentUser } from '../../../core/current-user';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 
@@ -22,7 +23,7 @@ import { WorkbenchList } from './workbench-list';
 
 @Component({
   selector: 'app-property-workbench-page',
-  providers: [ConfirmDialog, { provide: WorkbenchList, useExisting: PropertyWorkbenchPage }],
+  providers: [ConfirmDialog],
   imports: [
     NgTemplateOutlet,
     ActionButton,
@@ -57,4 +58,9 @@ export class PropertyWorkbenchPage extends WorkbenchList {
       reason: property?.blockedActions?.find((item) => item.action === action)?.reason,
     };
   });
+
+  protected acceptRoom(room: RoomListItem): void {
+    this.scopeRooms.accept(room);
+    this.searchRooms.accept(room);
+  }
 }

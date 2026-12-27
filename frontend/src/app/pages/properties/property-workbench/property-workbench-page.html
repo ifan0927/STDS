@@ -46,7 +46,15 @@
         </app-panel>
       </app-grid-item>
       <app-grid-item [span]="18">
-        <app-room-panel hidden #panel [roomId]="room()" [selected]="selected()" />
+        <app-room-panel
+          hidden
+          #panel
+          [roomId]="room()"
+          [selected]="selected()"
+          [listLoading]="listLoading()"
+          [listFailed]="listFailed()"
+          (changed)="acceptRoom($event)"
+        />
         <ng-container [ngTemplateOutlet]="panel.template" />
       </app-grid-item>
     </app-grid>

@@ -4,7 +4,7 @@ import {
   TemplateRef,
   ViewChild,
   computed,
-  inject,
+  output,
   input,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -23,7 +23,6 @@ import { roomStatuses, roomTypes } from '../room-labels';
 import { roomTitle } from './workbench-items';
 import { roomAction } from './room-actions';
 import { roomDetailImports, roomDetails } from './room-details';
-import { WorkbenchList } from './workbench-list';
 
 const noRoom: ViewState = { kind: 'empty', title: '請從左側選擇房間' };
 const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' };
@@ -48,8 +47,10 @@ export class RoomPanel {
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
   readonly roomId = input.required<UrlValue>();
   readonly selected = input.required<RoomListItem | null>();
+  readonly listLoading = input.required<boolean>();
+  readonly listFailed = input.required<boolean>();
+  readonly changed = output<RoomListItem>();
 
-  private readonly list = inject(WorkbenchList);
   protected readonly common = common;
   protected readonly roomTypes = roomTypes;
   protected readonly roomStatuses = roomStatuses;
@@ -58,16 +59,12 @@ export class RoomPanel {
   protected readonly missing = missing;
   protected readonly details = roomDetails(() => this.selected()?.id);
 
-  protected readonly change = roomAction(this.details, [
-    this.list.scopeRooms,
-    this.list.searchRooms,
-  ]);
+  protected readonly change = roomAction(this.details, (room) => this.changed.emit(room));
   protected readonly right = computed<ViewState>(() => {
     if (this.roomId() === undefined) return noRoom;
     if (this.selected()) return { kind: 'ready' };
-    if (this.list.properties.isLoading() || this.list.scopeRooms.list.isLoading())
-      return { kind: 'loading' };
-    if (this.list.properties.error() || this.list.scopeRooms.list.error()) return noRoom;
+    if (this.listLoading()) return { kind: 'loading' };
+    if (this.listFailed()) return noRoom;
     return roomNotFound;
   });
 }
