@@ -200,6 +200,10 @@ export class PartyForm implements OnInit, OnDestroy {
 
   protected save() {
     if (this.deleting()) return;
+    if (!this.details.checkBirthday()) {
+      this.host.nativeElement.querySelector<HTMLInputElement>('#birthDate')?.focus();
+      return;
+    }
     this.checks.save(() =>
       this.submission.send(
         () => {

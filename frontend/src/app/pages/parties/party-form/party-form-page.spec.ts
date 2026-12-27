@@ -774,4 +774,41 @@ describe('PartyFormPage', () => {
     });
     put.flush({ ...party, ...put.request.body });
   });
+
+  function typeBirthday(root: Element, text: string) {
+    const input = root.querySelector<HTMLInputElement>('#birthDate')!;
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it.each(['1985-01-01', '1985-1-1', '1985/1/1', '19850101'])(
+    'LEASE-028 submits %s without waiting for blur',
+    async (text) => {
+      const { root, click, save } = await open({ ...party, ...otherDetails });
+      typeBirthday(root, text);
+      await click('儲存');
+      const put = save();
+      expect(put.request.body.birthDate).toBe('1985-01-01');
+      put.flush({ ...party, ...put.request.body });
+    },
+  );
+
+  it.each([
+    ['1985-02-30', '生日格式不正確', '1985/1/1'],
+    ['74-01-01', '生日格式不正確', ''],
+    ['2999-01-01', '生日不可晚於今天', '19850101'],
+  ])('LEASE-028 blocks %s until corrected or cleared', async (text, message, replacement) => {
+    const { root, click, save } = await open({ ...party, ...otherDetails });
+    typeBirthday(root, text);
+    await click('儲存');
+    TestBed.inject(HttpTestingController).expectNone({ method: 'PUT', url: record });
+    const item = root.querySelector('#birthDate')!.closest('nz-form-control')!;
+    expect(item.querySelector('.ant-form-item-explain-error')?.textContent?.trim()).toBe(message);
+    typeBirthday(root, replacement);
+    await click('儲存');
+    const put = save();
+    if (replacement) expect(put.request.body.birthDate).toBe('1985-01-01');
+    else expect(put.request.body).not.toHaveProperty('birthDate');
+    put.flush({ ...party, ...put.request.body });
+  });
 });
