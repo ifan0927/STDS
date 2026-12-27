@@ -130,8 +130,15 @@ export function calendarDate(date: Date): string {
 // Empty text clears the selection. A partial date should leave it alone while typing.
 export function typedPickerDate(text: string): Date | null | undefined {
   if (!text) return null;
-  const date = pickerDate(text);
-  return date && calendarDate(date) === text ? date : undefined;
+  const separated = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+  if (!separated && !compact) return undefined;
+  const [year, month, day] = separated
+    ? [separated[1], separated[3], separated[4]]
+    : compact!.slice(1);
+  const iso = [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
+  const date = pickerDate(iso);
+  return date && calendarDate(date) === iso ? date : undefined;
 }
 
 export function afterToday(date: Date): boolean {

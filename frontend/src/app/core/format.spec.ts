@@ -145,6 +145,20 @@ describe.each([
     expect(typedPickerDate('2026-11-01')).toEqual(new Date(2026, 10, 1));
   });
 
+  it.each(['1985-01-01', '1985-1-1', '1985/1/1', '19850101'])(
+    'normalizes %s as a calendar date',
+    (text) => {
+      expect(calendarDate(typedPickerDate(text)!)).toBe('1985-01-01');
+    },
+  );
+
+  it.each(['1985-02-30', '74-01-01', '19850229', '1985/13/1', '1985-0-1', '1985/1-1'])(
+    'rejects %s without rolling over or inferring a year',
+    (text) => {
+      expect(typedPickerDate(text)).toBeUndefined();
+    },
+  );
+
   it('changes the cutoff exactly at Taiwan midnight', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-31T15:59:59.999Z'));
