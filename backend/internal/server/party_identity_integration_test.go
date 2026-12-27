@@ -285,3 +285,35 @@ func TestLEASE_026_IdentityNumberWithoutType(t *testing.T) {
 	item := identityResult(t, s, r, 201)
 	storedIdentity(t, tx, item.ID, "passport", "TEST1")
 }
+
+func TestLEASE_027_ReplayWithUntypedIdentity(t *testing.T) {
+	_, s := partyTestServer(t)
+	r := createParty(asStaff, "add-number", `{"category":"person","name":"測試","phones":[]}`)
+	identityResult(t, s, r, 201)
+	r.body = `{"category":"person","name":"測試","phones":[],"identityNumber":"A100001231"}`
+	_, rec := s.send(r)
+	if rec.Code != 422 || decodeProblem(t, rec).Code != "platform.idempotency_key_reused" {
+		t.Fatalf("adding a number without a type: got %d %s, want key reuse error", rec.Code, rec.Body)
+	}
+}
+
+func TestLEASE_026_BlankIdentityWithoutType(t *testing.T) {
+	tx, s := partyTestServer(t)
+	const blank = " 　 "
+	r := createParty(asStaff, "blank-number", `{"category":"person","name":"測試","phones":[],"identityNumber":"`+blank+`"}`)
+	item := identityResult(t, s, r, 201)
+	var absent bool
+	err := tx.QueryRow(t.Context(), `SELECT identity_type IS NULL AND identity_ciphertext IS NULL
+		AND identity_lookup IS NULL FROM leasing_party WHERE id=$1`, item.ID).Scan(&absent)
+	if err != nil || !absent || item.Type != "" || item.Display != "" {
+		t.Fatalf("expected a party without identity: %v", err)
+	}
+	r.body = `{"category":"person","name":"測試","phones":[]}`
+	if identityResult(t, s, r, 201) != item {
+		t.Error("omitting the blank number must replay the same party")
+	}
+	_, rec := s.send(createParty(asStaff, "typed-blank", identityBody("person", "passport", blank)))
+	wantIdentityError(t, rec, 422, apigen.FieldError{
+		Field: "identityNumber", Code: "leasing.party_identity_required", Message: "請填寫證號",
+	})
+}

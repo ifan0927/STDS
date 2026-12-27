@@ -39,11 +39,13 @@ type PartyPage struct {
 type NewParty struct {
 	Category, Name string
 	Phones         []string
-	// Only the blind index participates in the idempotency hash.
-	IdentityType   string `json:",omitempty"`
-	IdentityNumber string `json:"-"`
-	IdentityLookup []byte `json:"IdentityNumber,omitempty"`
-	identityErr    *platform.Error
+	// Hash the blind index in place of the number. Invalid input must
+	// remain distinct from an omitted identity without exposing the number.
+	IdentityType    string `json:",omitempty"`
+	IdentityNumber  string `json:"-"`
+	IdentityLookup  []byte `json:"IdentityNumber,omitempty"`
+	IdentityInvalid bool   `json:",omitempty"`
+	identityErr     *platform.Error
 }
 
 type PartyUpdate struct {
@@ -80,11 +82,13 @@ type partyCases struct {
 // use case together with the other fields so the key is refused atomically.
 func (p partyCases) preparePartyIdentity(in NewParty) (NewParty, error) {
 	in.IdentityLookup = nil
-	if in.IdentityType == "" && in.IdentityNumber == "" {
+	in.IdentityInvalid = false
+	if in.IdentityType == "" && domain.PartyIdentityBlank(in.IdentityNumber) {
 		return in, nil
 	}
 	in.IdentityNumber, in.identityErr = domain.ValidatePartyIdentity(domain.PartyCategory(in.Category), in.IdentityType, in.IdentityNumber)
 	if in.identityErr != nil {
+		in.IdentityInvalid = true
 		return in, nil
 	}
 	if p.identities == nil {

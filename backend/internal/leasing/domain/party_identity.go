@@ -68,6 +68,11 @@ func PartyIdentityDisplay(kind, number string) string {
 	return number[:prefix] + strings.Repeat("*", len(number)-prefix-2) + number[len(number)-2:]
 }
 
+// PartyIdentityBlank reports whether normalization leaves no number.
+func PartyIdentityBlank(raw string) bool {
+	return normalizePartyIdentity(raw) == ""
+}
+
 func normalizePartyIdentity(raw string) string {
 	folded := strings.Map(func(r rune) rune {
 		switch {
