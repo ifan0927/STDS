@@ -472,6 +472,7 @@ for (const timezoneId of ['UTC', 'Asia/Taipei']) {
       await birthday.click();
       await birthday.fill('2026-11-01');
       await birthday.press('Enter');
+      await expect(page.locator('.ant-picker-dropdown')).toHaveCount(0);
       await expect(birthday).toHaveValue('2026-11-01');
       await birthday.click();
       await expect(page.locator('td[title="2026-11-02"]')).toHaveClass(/ant-picker-cell-disabled/);
