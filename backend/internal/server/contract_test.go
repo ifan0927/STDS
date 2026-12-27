@@ -3,6 +3,7 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ import (
 	"stds/backend/internal/leasing/domain"
 	platformapp "stds/backend/internal/platform/application"
 	"stds/backend/internal/platform/application/usecase"
+	"stds/backend/internal/platform/infrastructure/identitynumber"
+	"stds/backend/internal/platform/infrastructure/secretbox"
 	"stds/backend/internal/server"
 )
 
@@ -269,6 +272,10 @@ func contractCases() []contractCase {
 		{name: "LEASE-004 update party no role", req: updateParty(pendingID+":", activeID, partyBody), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-004 update party malformed ID", req: updateParty(asStaff, "bad", partyBody), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// getPartyIdentityNumber
+		{name: "LEASE-027 view party identity", req: contractRequest{method: "GET", path: "/parties/" + passportPartyID + "/identity-number", actor: asStaff}, status: 200},
+		{name: "LEASE-027 party without identity", req: contractRequest{method: "GET", path: "/parties/" + activeID + "/identity-number", actor: asStaff}, status: 404, code: "leasing.party_identity_not_found"},
+
 		// deleteParty
 		{name: "LEASE-007 delete party admin", req: deleteParty(asAdmin, activeID), status: 204, check: wantEmptyDelete},
 		{name: "LEASE-007 delete party leasing", req: deleteParty(asStaff, activeID), status: 403, code: "platform.forbidden"},
@@ -460,20 +467,45 @@ func TestLEASE_001_CreatePermissionAndMe(t *testing.T) {
 	}
 }
 
+const passportPartyID = "00000000-0000-4000-8000-000000000027"
+
+type contractParties struct {
+	sampleParties
+	identities *identitynumber.Protector
+}
+
+func (p contractParties) PartyByID(ctx context.Context, id string) (leasing.Party, error) {
+	if id != passportPartyID {
+		return p.sampleParties.PartyByID(ctx, id)
+	}
+	ciphertext, err := p.identities.Encrypt("TESTPASSPORT")
+	if err != nil {
+		return leasing.Party{}, err
+	}
+	return leasing.Party{ID: id, Category: domain.Person, IdentityType: "passport", IdentityCiphertext: ciphertext}, nil
+}
+
 func newContractServer(t *testing.T) *contractServer {
 	t.Helper()
 	users := newMemUsers(contractPeople()...)
+	box, err := secretbox.FromBase64(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	identities := identitynumber.New(box, [32]byte{4})
 	handler, err := server.New(server.Config{
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:           usecase.NewDeps(passTx{}, nopAudit{}, newMemKeys(), time.Now),
 		AllowedDomains: []string{"estate.tw"},
 		Users:          users,
 		Facilities:     sampleFacilities{},
-		Parties:        sampleParties{},
+		Parties:        contractParties{identities: identities},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
+
+		IdentityNumbers: identities,
 	})
 	if err != nil {
 		t.Fatal(err)
