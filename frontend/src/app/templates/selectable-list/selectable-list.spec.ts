@@ -83,6 +83,14 @@ describe('SelectableList', () => {
     return list;
   }
 
+  it('centres both lines as one block without a gap or stretched tracks', () => {
+    const { options } = mixedList();
+    const style = getComputedStyle(options()[1]);
+    expect(style.alignContent).toBe('center');
+    expect(style.gap).toBe('0px');
+    expect(style.gridTemplateRows).not.toContain('fr');
+  });
+
   it('sizes each row from its data and reads both lines before the status', () => {
     const { options, host, render } = mixedList();
     const heights = () => options().map((row) => getComputedStyle(row).height);

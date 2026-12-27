@@ -193,7 +193,6 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'error' | 'default'> = {
   active: 'success',
   pendingSignature: 'warning',
-  overdue: 'error',
   ended: 'default',
 };
 ```
