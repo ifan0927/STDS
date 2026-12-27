@@ -188,13 +188,16 @@ func (p partyCases) createParty(ctx context.Context, c usecase.Call, in NewParty
 	return describeParty(c.Actor, item), nil
 }
 
-// Restore an unmasked display from the normalized, matching input on both
-// creation and replay, even if the party's identity has since changed.
-func restorePartyDisplay(in NewParty, item Party) Party {
-	if item.IdentityType != "" && item.IdentityDisplay == "" {
-		item.IdentityDisplay = domain.PartyIdentityDisplay(item.IdentityType, in.IdentityNumber)
+// NewCreatedParty builds the response from the saved result and its matching
+// request. On replay the party may already have a different business ID.
+func NewCreatedParty(saved Party, in NewParty) Party {
+	if saved.IdentityType == "business_id" && saved.IdentityDisplay == "" {
+		number, invalid := domain.ValidatePartyIdentity(saved.Category, saved.IdentityType, in.IdentityNumber)
+		if invalid == nil {
+			saved.IdentityDisplay = domain.PartyIdentityDisplay(saved.IdentityType, number)
+		}
 	}
-	return item
+	return saved
 }
 
 func (p partyCases) viewParty(ctx context.Context, c usecase.Call, id string) (Party, error) {

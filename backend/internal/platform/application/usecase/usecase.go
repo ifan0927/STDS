@@ -158,7 +158,6 @@ type UseCase[In, Out any] struct {
 	audit   Audit[In, Out]
 	run     func(ctx context.Context, c Call, in In) (Out, error)
 	prepare []func(In) (In, error)
-	restore func(In, Out) Out
 	// invalid is set when the action's row is malformed, or the use case
 	// was built against the row's audit rule; it then refuses to run.
 	invalid error
@@ -204,14 +203,6 @@ func New[In, Out any](
 		return err
 	}
 	deps.useCases = append(deps.useCases, Descriptor{Action: action, Audited: audit.target != nil, probe: probe})
-	return u
-}
-
-// WithRestoredFields reconstructs response fields omitted from storage on
-// every success, including replay. The function must be pure and use only
-// prepared input covered by the request hash and the saved result.
-func (u UseCase[In, Out]) WithRestoredFields(restore func(In, Out) Out) UseCase[In, Out] {
-	u.restore = restore
 	return u
 }
 
@@ -344,9 +335,6 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 	}
 	if refusal != nil {
 		return zero, &operationRefusal{refusal}
-	}
-	if u.restore != nil {
-		out = u.restore(in, out)
 	}
 	return out, nil
 }

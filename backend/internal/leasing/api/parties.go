@@ -41,11 +41,11 @@ func (h LeasingHandlers) CreateParty(ctx context.Context, req apigen.CreateParty
 		return nil, err
 	}
 	in := partyInput(*req.Body)
-	row, err := h.App.CreateParty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	saved, err := h.App.CreateParty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
 	}
-	item, err := toParty(row)
+	item, err := toParty(application.NewCreatedParty(saved, in))
 	if err != nil {
 		return nil, err
 	}
