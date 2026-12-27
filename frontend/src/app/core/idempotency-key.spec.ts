@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 
@@ -29,10 +30,16 @@ function refused(status: number, code: string, bodyStatus = status): HttpErrorRe
 function setUp() {
   const sent: { body: Details; key: string }[] = [];
   const state = { answer: of('saved') as Observable<string> };
-  const submission = new IdempotentSubmission((body: Details, key: string) => {
-    sent.push({ body, key });
-    return state.answer;
-  });
+  const submission = TestBed.runInInjectionContext(
+    () =>
+      new IdempotentSubmission(
+        { name: '新增測試', listName: '測試清單', list: '/test' },
+        (body: Details, key: string) => {
+          sent.push({ body, key });
+          return state.answer;
+        },
+      ),
+  );
   const answerWith = (error: unknown) => (state.answer = throwError(() => error));
   const answerOk = () => (state.answer = of('saved'));
   return { submission, sent, answerWith, answerOk };

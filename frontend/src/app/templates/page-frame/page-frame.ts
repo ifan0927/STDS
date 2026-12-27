@@ -1,3 +1,4 @@
+import { CreateReminderAlert } from '../create-reminder/create-reminder-alert';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, contentChild, input } from '@angular/core';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
@@ -27,7 +28,14 @@ const pageWidths = { form: 690, list: 1200, workbench: 1440 };
  */
 @Component({
   selector: 'app-page-frame',
-  imports: [NgTemplateOutlet, NzFlexModule, NzTypographyModule, Panel, ViewStateDisplay],
+  imports: [
+    CreateReminderAlert,
+    NgTemplateOutlet,
+    NzFlexModule,
+    NzTypographyModule,
+    Panel,
+    ViewStateDisplay,
+  ],
   templateUrl: './page-frame.html',
   styleUrl: './page-frame.css',
   host: { '[style.max-width.px]': 'maxWidth()' },

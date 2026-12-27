@@ -1,3 +1,4 @@
+import { CreateReminder } from './create-reminder';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, of, tap } from 'rxjs';
 
@@ -13,6 +14,7 @@ import type { Me } from '../api/generated/client/model';
  */
 @Injectable({ providedIn: 'root' })
 export class CurrentUser {
+  private readonly reminder = inject(CreateReminder);
   private readonly api = inject(PlatformService);
   private readonly me = signal<Me | null>(null);
 
@@ -25,7 +27,12 @@ export class CurrentUser {
     if (known) {
       return of(known);
     }
-    return this.api.getMe().pipe(tap((me) => this.me.set(me)));
+    return this.api.getMe().pipe(
+      tap((me) => {
+        this.me.set(me);
+        this.reminder.restore(me.userId);
+      }),
+    );
   }
 
   /** Whether the backend currently allows this person the action. */

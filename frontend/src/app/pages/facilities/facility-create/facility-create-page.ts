@@ -59,8 +59,9 @@ export class FacilityCreatePage {
     labels,
     (name) => this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus(),
   );
-  private readonly creation = new IdempotentSubmission((body: NewFacility, key: string) =>
-    this.api.createFacility(body, { 'Idempotency-Key': key }),
+  private readonly creation = new IdempotentSubmission(
+    { name: pageNames.createFacility, listName: pageNames.facilities, list: '/facilities' },
+    (body: NewFacility, key: string) => this.api.createFacility(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
     record: signal(undefined),
