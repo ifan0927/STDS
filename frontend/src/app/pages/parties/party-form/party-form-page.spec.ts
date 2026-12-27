@@ -2,9 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { Party } from '../../../api/generated/client/model';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CurrentUser } from '../../../core/current-user';
+import { PartyForm } from './party-form';
 import { PartyFormPage } from './party-form-page';
 
 const party: Party = {
@@ -291,7 +293,9 @@ describe('PartyFormPage', () => {
   });
 
   it('locks previously loaded rows if the submission reports an unknown outcome', async () => {
-    const { root, page, save, click, navigate } = await open(party);
+    const { root, harness, save, click, navigate } = await open(party);
+    const page = harness.routeDebugElement!.query(By.directive(PartyForm))
+      .componentInstance as PartyForm;
     // Only creates normally report this state. Exercise the lock on preloaded controls too.
     vi.spyOn(page['creation'], 'outcomeUnknown').mockReturnValue(true);
     await click('儲存');
