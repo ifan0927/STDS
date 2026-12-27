@@ -44,6 +44,14 @@ type LeasingParty struct {
 	IdentityCiphertext []byte
 	// 證號類別與正規化證號的 HMAC-SHA256 比對值
 	IdentityLookup []byte
+	// 個人客戶的生日
+	BirthDate pgtype.Date
+	// 個人客戶的戶籍地址
+	RegisteredAddress *string
+	// 個人客戶的職業
+	Occupation *string
+	// 個人或公司客戶的緊急聯絡人
+	EmergencyContact *string
 }
 
 // 租賃客戶的電話

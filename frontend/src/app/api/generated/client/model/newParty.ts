@@ -13,6 +13,23 @@ export interface NewParty {
    * @pattern ^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,49}[ \u3000]*)?$
    */
   name: string;
+  /** 個人客戶的生日，不可晚於台灣時間的今天 */
+  birthDate?: string;
+  /**
+   * 個人客戶的戶籍地址，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填
+   * @pattern ^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,99}[ \u3000]*)?$
+   */
+  registeredAddress?: string;
+  /**
+   * 個人客戶的職業，去掉首尾的一般空格與全形空格後最多 50 字，只有空白視為未填
+   * @pattern ^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,49}[ \u3000]*)?$
+   */
+  occupation?: string;
+  /**
+   * 個人或公司客戶的緊急聯絡人，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填
+   * @pattern ^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,99}[ \u3000]*)?$
+   */
+  emergencyContact?: string;
   /**
    * 依輸入順序儲存，允許重複，沒有電話時送空陣列
    * @maxItems 5

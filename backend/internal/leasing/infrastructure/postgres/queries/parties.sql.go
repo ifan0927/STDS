@@ -36,8 +36,10 @@ func (q *Queries) CountParties(ctx context.Context, arg CountPartiesParams) (int
 }
 
 const createParty = `-- name: CreateParty :one
-INSERT INTO leasing_party (category, name, identity_type, identity_ciphertext, identity_lookup)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO leasing_party (category, name, identity_type, identity_ciphertext, identity_lookup,
+                           birth_date, registered_address, occupation, emergency_contact)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, $9)
 RETURNING id
 `
 
@@ -47,6 +49,10 @@ type CreatePartyParams struct {
 	IdentityType       pgtype.Text
 	IdentityCiphertext []byte
 	IdentityLookup     []byte
+	BirthDate          pgtype.Date
+	RegisteredAddress  pgtype.Text
+	Occupation         pgtype.Text
+	EmergencyContact   pgtype.Text
 }
 
 func (q *Queries) CreateParty(ctx context.Context, arg CreatePartyParams) (string, error) {
@@ -56,6 +62,10 @@ func (q *Queries) CreateParty(ctx context.Context, arg CreatePartyParams) (strin
 		arg.IdentityType,
 		arg.IdentityCiphertext,
 		arg.IdentityLookup,
+		arg.BirthDate,
+		arg.RegisteredAddress,
+		arg.Occupation,
+		arg.EmergencyContact,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -101,6 +111,7 @@ func (q *Queries) DeletePartyPhones(ctx context.Context, partyID string) error {
 
 const listParties = `-- name: ListParties :many
 SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
+       p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -133,6 +144,10 @@ type ListPartiesRow struct {
 	Name               string
 	IdentityType       pgtype.Text
 	IdentityCiphertext []byte
+	BirthDate          pgtype.Date
+	RegisteredAddress  pgtype.Text
+	Occupation         pgtype.Text
+	EmergencyContact   pgtype.Text
 	InUse              bool
 	Phones             []string
 }
@@ -158,6 +173,10 @@ func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]Lis
 			&i.Name,
 			&i.IdentityType,
 			&i.IdentityCiphertext,
+			&i.BirthDate,
+			&i.RegisteredAddress,
+			&i.Occupation,
+			&i.EmergencyContact,
 			&i.InUse,
 			&i.Phones,
 		); err != nil {
@@ -210,6 +229,7 @@ func (q *Queries) LockPropertyParties(ctx context.Context, ids []string) ([]stri
 
 const partyByID = `-- name: PartyByID :one
 SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.identity_lookup,
+       p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -225,6 +245,10 @@ type PartyByIDRow struct {
 	IdentityType       pgtype.Text
 	IdentityCiphertext []byte
 	IdentityLookup     []byte
+	BirthDate          pgtype.Date
+	RegisteredAddress  pgtype.Text
+	Occupation         pgtype.Text
+	EmergencyContact   pgtype.Text
 	InUse              bool
 	Phones             []string
 }
@@ -239,6 +263,10 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 		&i.IdentityType,
 		&i.IdentityCiphertext,
 		&i.IdentityLookup,
+		&i.BirthDate,
+		&i.RegisteredAddress,
+		&i.Occupation,
+		&i.EmergencyContact,
 		&i.InUse,
 		&i.Phones,
 	)
@@ -250,8 +278,12 @@ UPDATE leasing_party
 SET category = $1, name = $2,
     identity_type = $3,
     identity_ciphertext = $4,
-    identity_lookup = $5
-WHERE id = $6
+    identity_lookup = $5,
+    birth_date = $6,
+    registered_address = $7,
+    occupation = $8,
+    emergency_contact = $9
+WHERE id = $10
 `
 
 type UpdatePartyParams struct {
@@ -260,6 +292,10 @@ type UpdatePartyParams struct {
 	IdentityType       pgtype.Text
 	IdentityCiphertext []byte
 	IdentityLookup     []byte
+	BirthDate          pgtype.Date
+	RegisteredAddress  pgtype.Text
+	Occupation         pgtype.Text
+	EmergencyContact   pgtype.Text
 	ID                 string
 }
 
@@ -270,6 +306,10 @@ func (q *Queries) UpdateParty(ctx context.Context, arg UpdatePartyParams) error 
 		arg.IdentityType,
 		arg.IdentityCiphertext,
 		arg.IdentityLookup,
+		arg.BirthDate,
+		arg.RegisteredAddress,
+		arg.Occupation,
+		arg.EmergencyContact,
 		arg.ID,
 	)
 	return err

@@ -136,10 +136,18 @@ CREATE TABLE public.leasing_party (
     identity_type text,
     identity_ciphertext bytea,
     identity_lookup bytea,
+    birth_date date,
+    registered_address text,
+    occupation text,
+    emergency_contact text,
     CONSTRAINT leasing_party_category_check CHECK ((category = ANY (ARRAY['person'::text, 'company'::text]))),
+    CONSTRAINT leasing_party_emergency_contact_check CHECK (((emergency_contact = btrim(emergency_contact, ' 　'::text)) AND ((char_length(emergency_contact) >= 1) AND (char_length(emergency_contact) <= 100)))),
     CONSTRAINT leasing_party_identity_category CHECK (((identity_type IS NULL) OR ((category = 'person'::text) AND (identity_type = ANY (ARRAY['national_id'::text, 'resident_permit'::text, 'passport'::text]))) OR ((category = 'company'::text) AND (identity_type = 'business_id'::text)))),
     CONSTRAINT leasing_party_identity_complete CHECK ((num_nonnulls(identity_type, identity_ciphertext, identity_lookup) = ANY (ARRAY[0, 3]))),
-    CONSTRAINT leasing_party_name_check CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50))))
+    CONSTRAINT leasing_party_name_check CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50)))),
+    CONSTRAINT leasing_party_occupation_check CHECK (((occupation = btrim(occupation, ' 　'::text)) AND ((char_length(occupation) >= 1) AND (char_length(occupation) <= 50)))),
+    CONSTRAINT leasing_party_person_details CHECK (((category = 'person'::text) OR ((birth_date IS NULL) AND (registered_address IS NULL) AND (occupation IS NULL)))),
+    CONSTRAINT leasing_party_registered_address_check CHECK (((registered_address = btrim(registered_address, ' 　'::text)) AND ((char_length(registered_address) >= 1) AND (char_length(registered_address) <= 100))))
 );
 
 
@@ -204,6 +212,34 @@ COMMENT ON COLUMN public.leasing_party.identity_ciphertext IS '正規化後的�
 --
 
 COMMENT ON COLUMN public.leasing_party.identity_lookup IS '證號類別與正規化證號的 HMAC-SHA256 比對值';
+
+
+--
+-- Name: COLUMN leasing_party.birth_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.birth_date IS '個人客戶的生日';
+
+
+--
+-- Name: COLUMN leasing_party.registered_address; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.registered_address IS '個人客戶的戶籍地址';
+
+
+--
+-- Name: COLUMN leasing_party.occupation; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.occupation IS '個人客戶的職業';
+
+
+--
+-- Name: COLUMN leasing_party.emergency_contact; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.emergency_contact IS '個人或公司客戶的緊急聯絡人';
 
 
 --

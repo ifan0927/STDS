@@ -91,13 +91,16 @@ export class PartyForm implements OnInit {
   });
   private readonly rows = viewChild(RepeatableRows);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  // The API accepts identity fields before this form has controls for them.
-  protected readonly checks = contractChecks<
-    Omit<typeof NewParty.shape, 'identityType' | 'identityNumber'>
-  >(NewParty, this.form.controls, labels, (name, index) => {
-    if (index !== undefined) this.rows()?.focus(index);
-    else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
-  });
+  // Validate only the fields currently shown on the form.
+  protected readonly checks = contractChecks<Pick<typeof NewParty.shape, keyof typeof labels>>(
+    NewParty,
+    this.form.controls,
+    labels,
+    (name, index) => {
+      if (index !== undefined) this.rows()?.focus(index);
+      else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
+    },
+  );
   private readonly creation = new IdempotentSubmission(
     { name: pageNames.createParty, listName: pageNames.parties, list: '/parties' },
     (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
@@ -137,10 +140,19 @@ export class PartyForm implements OnInit {
       this.submission.send(
         () => {
           const details = { ...this.form.getRawValue(), phones: this.phones.requestValues() };
-          const id = this.id();
-          if (id === undefined) return this.creation.submit(details);
-          const identityType = this.party()?.identityType;
-          return this.api.updateParty(id, identityType ? { ...details, identityType } : details);
+          const party = this.party();
+          if (!party) return this.creation.submit(details);
+          // PUT replaces omitted details. Keep the values without adding form controls.
+          const { id, identityType, birthDate, registeredAddress, occupation, emergencyContact } =
+            party;
+          return this.api.updateParty(id, {
+            ...details,
+            ...(identityType && { identityType }),
+            ...(birthDate && { birthDate }),
+            ...(registeredAddress && { registeredAddress }),
+            ...(occupation && { occupation }),
+            ...(emergencyContact && { emergencyContact }),
+          });
         },
         () => this.saved.emit(),
       ),
