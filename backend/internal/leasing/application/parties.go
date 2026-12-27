@@ -80,7 +80,7 @@ type partyCases struct {
 // use case together with the other fields so the key is refused atomically.
 func (p partyCases) preparePartyIdentity(in NewParty) (NewParty, error) {
 	in.IdentityLookup = nil
-	if in.IdentityType == "" {
+	if in.IdentityType == "" && in.IdentityNumber == "" {
 		return in, nil
 	}
 	in.IdentityNumber, in.identityErr = domain.ValidatePartyIdentity(domain.PartyCategory(in.Category), in.IdentityType, in.IdentityNumber)

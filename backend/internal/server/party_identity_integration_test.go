@@ -258,3 +258,30 @@ func TestLEASE_027_RequestHashWithoutIdentity(t *testing.T) {
 		t.Error("request hash changed for a party without identity")
 	}
 }
+
+func TestLEASE_026_IdentityNumberWithoutType(t *testing.T) {
+	tx, s := partyTestServer(t)
+	const body = `{"category":"person","name":"測試","phones":[],"identityNumber":"TEST1"}`
+	missing := apigen.FieldError{Field: "identityType", Code: "platform.invalid_request", Message: "請求內容格式不正確"}
+	r := createParty(asStaff, "no-type", body)
+	_, rec := s.send(r)
+	wantIdentityError(t, rec, 422, missing)
+
+	_, rec = s.send(createParty(asStaff, "no-type-or-name", strings.Replace(body, "測試", " ", 1)))
+	p := decodeProblem(t, rec)
+	if rec.Code != 422 || p.Errors == nil || len(*p.Errors) != 2 || !slices.Contains(*p.Errors, missing) ||
+		!slices.Contains(*p.Errors, apigen.FieldError{Field: "name", Code: "leasing.party_name_required", Message: "請輸入客戶名稱"}) {
+		t.Fatalf("want both name and identityType errors, got %s", rec.Body)
+	}
+	partyList(t, s, "", 0)
+
+	// ADR 0037 voids the refused key. A correction uses a fresh key.
+	r.body = identityBody("person", "passport", "TEST1")
+	_, rec = s.send(r)
+	if rec.Code != 409 || decodeProblem(t, rec).Code != "platform.idempotency_key_refused" {
+		t.Fatalf("expected a refused key, got %d %s", rec.Code, rec.Body)
+	}
+	r.idempotencyKey = "corrected-type"
+	item := identityResult(t, s, r, 201)
+	storedIdentity(t, tx, item.ID, "passport", "TEST1")
+}
