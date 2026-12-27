@@ -13,7 +13,6 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DateFnsDateAdapter, NzDateAdapter } from 'ng-zorro-antd/core/time';
 import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { afterToday } from '../../../core/format';
@@ -83,7 +82,7 @@ function deletion(name: string) {
     FormPage,
     RepeatableRows,
   ],
-  providers: [ConfirmDialog, { provide: NzDateAdapter, useClass: DateFnsDateAdapter }],
+  providers: [ConfirmDialog],
   templateUrl: './party-form.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

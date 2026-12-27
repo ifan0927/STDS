@@ -1,3 +1,5 @@
+import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
+import { zhTW } from 'date-fns/locale/zh-TW';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { Party } from '../../../api/generated/client/model';
@@ -31,6 +33,7 @@ describe('PartyFormPage', () => {
   async function open(data?: Party) {
     TestBed.configureTestingModule({
       providers: [
+        provideNzDateFnsAdapter({ locale: zhTW }),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
