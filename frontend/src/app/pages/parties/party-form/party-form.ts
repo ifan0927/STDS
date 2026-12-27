@@ -1,0 +1,163 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { tap } from 'rxjs';
+import { FieldErrors } from '../../../templates/field-errors/field-errors';
+import { ActionButton } from '../../../templates/action-button/action-button';
+import { NzFormModule } from 'ng-zorro-antd/form';
+import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzRadioModule } from 'ng-zorro-antd/radio';
+import { LeasingService } from '../../../api/generated/client';
+import type { Party } from '../../../api/generated/client/model';
+import { NewParty, newPartyPhonesMax } from '../../../api/generated/zod/stdsApi.schemas.zod';
+import { contractChecks } from '../../../core/contract-checks';
+import { FormSubmission, setEditable } from '../../../core/form-submission';
+import { IdempotentSubmission } from '../../../core/idempotency-key';
+import { RowList } from '../../../core/row-list';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
+import { RepeatableRows } from '../../../templates/repeatable-rows/repeatable-rows';
+
+const labels = { category: '類別', name: '名稱', phones: '電話' };
+const recoveryText = '客戶可能已新增。請以相同內容重新送出，或回到清單確認。';
+function deletion(name: string) {
+  return {
+    question: `確定要刪除 ${name} 嗎？`,
+    consequence: '刪除後無法復原。',
+    verb: '刪除',
+    success: `已刪除 ${name}`,
+  } as const;
+}
+
+@Component({
+  selector: 'app-party-form',
+  imports: [
+    FieldErrors,
+    ReactiveFormsModule,
+    ActionButton,
+    NzFormModule,
+    NzInputModule,
+    NzModalModule,
+    NzRadioModule,
+    FormFields,
+    FormPage,
+    RepeatableRows,
+  ],
+  providers: [ConfirmDialog],
+  templateUrl: './party-form.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class PartyForm implements OnInit {
+  readonly party = input<Party>();
+  readonly listLink = input.required<string>();
+  readonly canSave = input.required<boolean>();
+  readonly saved = output<void>();
+  readonly deleted = output<void>();
+  private readonly id = computed(() => this.party()?.id);
+  protected readonly labels = labels;
+  protected readonly max = newPartyPhonesMax;
+  private readonly api = inject(LeasingService);
+  private readonly dialog = inject(ConfirmDialog);
+  private readonly deleting = signal(false);
+  protected readonly reason = computed(
+    () =>
+      this.party()?.blockedActions.find((entry) => entry.action === 'leasing.party.delete')?.reason,
+  );
+  protected readonly canDelete = computed(
+    () =>
+      this.party()?.allowedActions.includes('leasing.party.delete') &&
+      !this.submission.outcomeUnknown(),
+  );
+
+  protected readonly phones = new RowList(() => new FormControl('', { nonNullable: true }), true);
+  protected readonly form = new FormGroup({
+    category: new FormControl<NewParty['category']>('person', { nonNullable: true }),
+    name: new FormControl('', { nonNullable: true }),
+    phones: this.phones,
+  });
+  private readonly rows = viewChild(RepeatableRows);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly checks = contractChecks(
+    NewParty,
+    this.form.controls,
+    labels,
+    (name, index) => {
+      if (index !== undefined) this.rows()?.focus(index);
+      else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
+    },
+  );
+  private readonly creation = new IdempotentSubmission((details: NewParty, key: string) =>
+    this.api.createParty(details, { 'Idempotency-Key': key }),
+  );
+  protected readonly submission = new FormSubmission({
+    record: this.id,
+    form: this.form,
+    canSave: computed(() => this.canSave() && !this.deleting()),
+    idempotent: this.creation,
+    applyEditable: (editable) => setEditable(this.form, editable),
+  });
+  protected readonly busy = computed(() => this.deleting() || this.submission.saving());
+  protected readonly formState = {
+    saving: this.busy,
+    formErrors: this.submission.formErrors,
+    outcomeUnknown: this.submission.outcomeUnknown,
+    resend: this.submission.resend.bind(this.submission),
+  };
+  protected readonly recovery = { description: recoveryText, saved: () => this.saved.emit() };
+
+  ngOnInit() {
+    const party = this.party();
+    if (!party) {
+      this.phones.push(this.phones.createRow());
+      return;
+    }
+    const { name, category, phones } = party;
+    for (const number of phones.length ? phones : ['']) {
+      this.phones.push(new FormControl(number, { nonNullable: true }));
+    }
+    this.form.reset({ name, category, phones: this.phones.getRawValue() });
+  }
+
+  protected save() {
+    if (this.deleting()) return;
+    this.checks.save(() =>
+      this.submission.send(
+        () => {
+          const details = { ...this.form.getRawValue(), phones: this.phones.requestValues() };
+          const id = this.id();
+          return id === undefined
+            ? this.creation.submit(details)
+            : this.api.updateParty(id, details);
+        },
+        () => this.saved.emit(),
+      ),
+    );
+  }
+
+  protected confirmDelete() {
+    const party = this.party();
+    if (!party || !this.canDelete() || this.reason() || this.busy()) return;
+    const { name, id } = party;
+    this.dialog.open({
+      ...deletion(name),
+      destructive: true,
+      request: () => {
+        this.deleting.set(true);
+        setEditable(this.form, false);
+        return this.api.deleteParty(id).pipe(tap({ error: () => this.deleting.set(false) }));
+      },
+      done: () => this.deleted.emit(),
+    });
+  }
+}
