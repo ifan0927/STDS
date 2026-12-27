@@ -16,10 +16,23 @@ func noNewSkips(t *testing.T, file, before, after string) (string, int) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	var env []string
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE":
+			continue
+		}
+		env = append(env, entry)
+	}
+	env = append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com")
 	git := func(args ...string) string {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = dir
+		cmd.Env = env
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -27,8 +40,6 @@ func noNewSkips(t *testing.T, file, before, after string) (string, int) {
 		return strings.TrimSpace(string(out))
 	}
 	git("init")
-	git("config", "user.name", "Test")
-	git("config", "user.email", "test@example.com")
 	commit := func(message, content string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o600); err != nil {
@@ -43,6 +54,7 @@ func noNewSkips(t *testing.T, file, before, after string) (string, int) {
 
 	cmd := exec.CommandContext(t.Context(), script, base)
 	cmd.Dir = dir
+	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
