@@ -1,14 +1,16 @@
 import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
-import { computed, signal } from '@angular/core';
+import { computed, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 
 import { Problem } from '../api/generated/zod/stdsApi.schemas.zod';
+import { CreateDestination, CreateReminder } from './create-reminder';
 import { readProblem } from './problem';
 
 /** One attempt: exactly what was sent, and its Idempotency-Key. */
 interface Attempt<Body> {
   body: Body;
   key: string;
+  sentAt: string;
 }
 
 /**
@@ -16,6 +18,7 @@ interface Attempt<Body> {
  * Create one per form, with the request that takes the key:
  *
  *   private readonly creation = new IdempotentSubmission(
+ *     { name: pageNames.createUser, listName: pageNames.users, list: '/users' },
  *     (body: UserDetails, key: string) => this.api.createUser(body, { 'Idempotency-Key': key }),
  *   );
  *
@@ -39,7 +42,12 @@ export class IdempotentSubmission<Body, Result> {
   /** True while the last attempt may or may not have been saved. */
   readonly outcomeUnknown = computed(() => this.unresolved() !== null);
 
-  constructor(private readonly send: (body: Body, key: string) => Observable<Result>) {}
+  private readonly reminder = inject(CreateReminder);
+
+  constructor(
+    private readonly destination: CreateDestination,
+    private readonly send: (body: Body, key: string) => Observable<Result>,
+  ) {}
 
   /** Sends `body` as a new submission, with a new key. */
   submit(body: Body): Observable<Result> {
@@ -47,7 +55,10 @@ export class IdempotentSubmission<Body, Result> {
       throw new Error('The last submission may have been saved: resend it first.');
     }
     // A copy, so a later change to the caller's object cannot change a resend.
-    return this.attempt({ body: structuredClone(body), key: crypto.randomUUID() }, false);
+    return this.attempt(
+      { body: structuredClone(body), key: crypto.randomUUID(), sentAt: new Date().toISOString() },
+      false,
+    );
   }
 
   /** Sends the attempt whose outcome is unknown again, unchanged. */
@@ -74,8 +85,16 @@ export class IdempotentSubmission<Body, Result> {
     return this.send(attempt.body, attempt.key).pipe(
       tap({
         next: () => this.unresolved.set(null),
-        error: (error: unknown) =>
-          this.unresolved.set(outcomeIsUnknown(error, isResend) ? attempt : null),
+        error: (error: unknown) => {
+          if (
+            isResend &&
+            error instanceof HttpErrorResponse &&
+            error.status === HttpStatusCode.Unauthorized
+          ) {
+            this.reminder.remember(this.destination, attempt.sentAt);
+          }
+          this.unresolved.set(outcomeIsUnknown(error, isResend) ? attempt : null);
+        },
       }),
     );
   }

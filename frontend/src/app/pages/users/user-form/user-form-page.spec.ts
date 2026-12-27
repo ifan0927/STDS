@@ -70,6 +70,8 @@ describe('UserFormPage', () => {
   });
 
   afterEach(() => http.verify());
+  // A retry 401 survives a full page load in the same tab. Isolate each case.
+  afterEach(() => sessionStorage.removeItem('stds.unconfirmed.' + admin.userId));
 
   // Opens /users/:id/edit and answers GET /users/:id with `person`.
   async function edit(person: User): Promise<void> {

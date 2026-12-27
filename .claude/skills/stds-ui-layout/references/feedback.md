@@ -108,3 +108,22 @@ Usability testing consistently finds that an error shown beside its field, soon 
 ## Shooting these states
 
 A form's shots include one per kind it can show: act in the test (fill, save, answer the request with `problem(status, title, code, errors)`), wait for the element of that state and for no loading button, then shoot. `user-form.shots.ts` is the example.
+
+## Unconfirmed create after sign-in
+
+Show a persistent warning below the page header when a create had an unknown
+outcome and its retry received HTTP 401. An initial 401 needs no reminder.
+Show it only in the same tab after the same person signs in again. Clear it
+on acknowledgement, on going to the list, or when someone else signs in.
+Keep only the latest reminder per person in each tab. A new reminder
+replaces the previous one even if the person has not acknowledged it.
+Use the original submission time in Taiwan time. Each form supplies the
+create name, the confirmation page name and its link. Label the button
+with the confirmation page name, such as `前往物業工作台` for a room.
+Never restore the form or offer another retry here.
+
+```text
+有一筆新增尚未確認結果
+「新增客戶」於 2026-11-01 14:32 送出後，登入已過期，無法確認是否已儲存。
+請先到清單確認，再決定是否重新新增。   [前往客戶]   [知道了]
+```

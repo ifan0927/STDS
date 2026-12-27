@@ -9,6 +9,7 @@
   <ng-content select="[pageActions]" />
 </div>
 
+<app-create-reminder />
 @if (state().kind === 'ready') {
   <div class="body">
     <ng-container [ngTemplateOutlet]="body().template" />
