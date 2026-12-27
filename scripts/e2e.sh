@@ -85,6 +85,8 @@ env APP_ENV=test AUTH_TEST_LOGIN=true LISTEN_HOST="$listen_host" PORT="$port" AP
 	DATABASE_URL="$E2E_DATABASE_URL" GOOGLE_ALLOWED_DOMAINS=e2e.test \
 	GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= BOOTSTRAP_ADMIN_EMAILS= \
 	TOKEN_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)" \
+	IDENTITY_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)" \
+	IDENTITY_LOOKUP_KEY="$(head -c 32 /dev/urandom | base64)" \
 	STATIC_DIR="$root/frontend/dist/stds/browser" \
 	backend/bin/e2e-server >"$server_log" 2>&1 &
 server=$!
