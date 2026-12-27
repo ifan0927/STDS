@@ -463,6 +463,35 @@ describe('PartyFormPage', () => {
     }
   });
 
+  function expectIdentityMarkers(root: HTMLElement, required: boolean) {
+    const labels = Array.from(root.querySelectorAll('nz-form-label'));
+    const label = (text: string) => labels.find((item) => item.textContent.trim() === text);
+    expect(label('證號類別')?.querySelector('.ant-form-item-required')).toBeNull();
+    const number = label('證號');
+    expect(number).toBeDefined();
+    expect(!!number?.querySelector('.ant-form-item-required')).toBe(required);
+  }
+
+  it.each([
+    ['switching types', identified],
+    ['adding a first number', party],
+  ] as const)('LEASE-026 requires only the number when %s', async (_, data) => {
+    const { root, select, input } = await identityForm(data);
+    await select('national_id');
+    expect(input()).not.toBeNull();
+    expectIdentityMarkers(root, true);
+  });
+
+  it('LEASE-026 leaves the masked number and optional replacement unmarked', async () => {
+    const { root, input, click } = await identityForm(identified);
+    expect(root.textContent).toContain('TES***42');
+    expect(input()).toBeNull();
+    expectIdentityMarkers(root, false);
+    await click('變更證號');
+    expect(input()).not.toBeNull();
+    expectIdentityMarkers(root, false);
+  });
+
   it.each([
     ['identityNumber', '', 'leasing.party_identity_required', '請填寫證號', 422],
     ['identityNumber', 'invalid!', 'platform.invalid_request', '證號格式錯誤', 422],
@@ -474,14 +503,7 @@ describe('PartyFormPage', () => {
       const { root, input, select, fill, name, click, save } = await identityForm();
       fill(name, party.name);
       await select('national_id');
-      for (const id of ['identityType', 'identityNumber']) {
-        expect(
-          root
-            .querySelector('#' + id)
-            ?.closest('nz-form-item')
-            ?.querySelector('.ant-form-item-required'),
-        ).toBeNull();
-      }
+      expectIdentityMarkers(root, true);
       fill(input()!, value);
       await click('儲存');
       const post = save();

@@ -84,7 +84,9 @@
         </nz-form-item>
       } @else {
         <nz-form-item (focusout)="checks.blur('identityNumber')">
-          <nz-form-label nzFor="identityNumber">{{ labels.identityNumber }}</nz-form-label>
+          <nz-form-label nzFor="identityNumber" [nzRequired]="!identity.changing()">
+            {{ labels.identityNumber }}
+          </nz-form-label>
           <nz-form-control [nzErrorTip]="tip">
             <div nz-flex nzGap="small">
               <input

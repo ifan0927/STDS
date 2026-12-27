@@ -289,6 +289,31 @@ const identified: Party = {
   identityDisplay: 'TES***42',
   allowedActions: [...party.allowedActions, 'leasing.party.view_identity'],
 };
+
+for (const data of [party, identified]) {
+  const state = data.identityType ? 'switch-type' : 'first-number';
+  test('edit party identity ' + state, async ({ page, api, shot }) => {
+    api({ ...session, ['GET ' + path]: { json: data } });
+    await page.goto(editPath);
+    await page.locator('nz-select').click();
+    await page.locator('nz-option-item').getByText('身分證字號').click();
+    await expect(page.locator('#identityNumber')).toBeVisible();
+    await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+    const alignment = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const label = box('label[for="identityNumber"].ant-form-item-required');
+      const field = box('#identityNumber');
+      return {
+        labelOffset: label.left - box('label[for="name"]').left,
+        fieldOffset: field.left - box('#name').left,
+        gap: field.top - label.bottom,
+      };
+    });
+    expect(alignment).toEqual({ labelOffset: 0, fieldOffset: 0, gap: 8 });
+    await shot('party-identity-' + state);
+  });
+}
+
 for (const width of [1280, 1920]) {
   const viewport = { width, height: 900 };
   for (const company of [false, true]) {
