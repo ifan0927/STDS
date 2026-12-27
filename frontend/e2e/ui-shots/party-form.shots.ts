@@ -381,3 +381,117 @@ for (const width of [1280, 1920]) {
     });
   }
 }
+
+const personalDetails = {
+  birthDate: '1990-05-20',
+  occupation: '室內設計師',
+  registeredAddress: '臺中市西區公益路一段 123 號 5 樓',
+};
+const emergencyContact = '林小華 0932-456-789（姊姊）';
+const detailErrors = [
+  { field: 'birthDate', code: 'leasing.party_birth_date_in_future', message: '生日不可晚於今天' },
+  { field: 'occupation', code: 'leasing.party_occupation_too_long', message: '職業最多 50 個字' },
+  {
+    field: 'registeredAddress',
+    code: 'leasing.party_registered_address_too_long',
+    message: '戶籍地址最多 100 個字',
+  },
+  {
+    field: 'emergencyContact',
+    code: 'leasing.party_emergency_contact_too_long',
+    message: '緊急聯絡人最多 100 個字',
+  },
+];
+
+for (const width of [1280, 1920]) {
+  for (const state of ['person', 'company', 'errors', 'readonly']) {
+    test(`LEASE-028 party details ${state} at ${width}`, async ({ page, api, shot }) => {
+      await page.setViewportSize({ width, height: 1200 });
+      const company = state === 'company';
+      const data: Party = {
+        ...party,
+        ...(company ? { category: 'company' as const, name: '大明有限公司' } : personalDetails),
+        emergencyContact,
+        allowedActions: state === 'readonly' ? [] : party.allowedActions,
+      };
+      api({
+        ...session,
+        ['GET ' + path]: { json: data },
+        ['PUT ' + path]: problem(422, '請修正以下欄位。', detailErrors[0].code, detailErrors),
+      });
+      await page.goto(editPath);
+      await expect(page.locator('h2')).toHaveText(['基本資料', '其他資料']);
+      await expect(page.locator('#emergencyContact')).toHaveValue(emergencyContact);
+      await expect(page.locator('.ant-form-item-extra')).toHaveText(
+        '例如：王大明 0912-345-678（父親）',
+      );
+      for (const { field } of detailErrors) {
+        const item = page.locator(`nz-form-item:has(#${field})`);
+        if (company && field !== 'emergencyContact') {
+          await expect(item).toHaveCount(0);
+          continue;
+        }
+        await expect(item.locator('.ant-form-item-required')).toHaveCount(0);
+        if (state === 'readonly') await expect(page.locator('#' + field)).toBeDisabled();
+      }
+      if (!company) {
+        for (const [field, value] of Object.entries(personalDetails)) {
+          await expect(page.locator('#' + field)).toHaveValue(value);
+        }
+        const columns = page.locator('[nz-col]:has(#birthDate), [nz-col]:has(#occupation)');
+        const [left, right] = await columns.evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect()),
+        );
+        expect(left.top).toBe(right.top);
+        expect(left.width).toBe(right.width);
+      }
+      if (state === 'errors') {
+        await page.getByText('儲存', { exact: true }).click();
+        for (const { field, message } of detailErrors) {
+          await expect(
+            page.locator(`nz-form-item:has(#${field}) .ant-form-item-explain-error`),
+          ).toHaveText(message);
+        }
+      }
+      await expect(page.locator('.ant-spin-spinning,.ant-spin-blur')).toHaveCount(0);
+      await shot(`party-details-${state}-${width}`);
+    });
+  }
+}
+
+for (const timezoneId of ['UTC', 'Asia/Taipei']) {
+  test.describe(`LEASE-028 birthday in ${timezoneId}`, () => {
+    test.use({ timezoneId });
+
+    test('types and submits the Taiwan calendar date', async ({ page, api }) => {
+      await page.clock.setFixedTime(new Date('2026-10-31T16:30:00Z'));
+      api({ ...session, 'POST /api/v1/parties': 'pending' });
+      await page.goto('/parties/new');
+      await page.locator('#name').fill(party.name);
+      const birthday = page.locator('#birthDate');
+      await birthday.click();
+      await birthday.fill('2026-11-01');
+      await birthday.press('Enter');
+      await expect(birthday).toHaveValue('2026-11-01');
+      await birthday.click();
+      await expect(page.locator('td[title="2026-11-02"]')).toHaveClass(/ant-picker-cell-disabled/);
+      await birthday.press('Escape');
+      await page.locator('#occupation').fill(personalDetails.occupation);
+      await page.locator('#registeredAddress').fill(personalDetails.registeredAddress);
+      await page.locator('#emergencyContact').fill(emergencyContact);
+      await page.getByText('公司', { exact: true }).click();
+      await page.getByText('個人', { exact: true }).click();
+      await expect(birthday).toHaveValue('2026-11-01');
+      const post = page.waitForRequest((request) => request.method() === 'POST');
+      await page.getByText('儲存', { exact: true }).click();
+      expect((await post).postDataJSON()).toEqual({
+        name: party.name,
+        category: 'person',
+        phones: [],
+        ...personalDetails,
+        birthDate: '2026-11-01',
+        emergencyContact,
+      });
+    });
+  });
+}
