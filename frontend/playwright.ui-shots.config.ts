@@ -6,9 +6,9 @@ import { defineConfig } from '@playwright/test';
 // e2e/ui-shots/harness.ts answers every request, the app's files from dist/
 // and the API from fixed data, so nothing listens on a port.
 //
-// These pictures are for looking at only. They are rendered on macOS, whose
-// Chinese fonts differ from the Linux image, so they are never baselines for
-// `make e2e-update-snapshots` (docs/adr/0017).
+// These pictures are for looking at only. They are rendered with the host's
+// own Chinese fonts, which can differ from the Linux image, so they are never
+// baselines for `make e2e-update-snapshots` (docs/adr/0017).
 export default defineConfig({
   testDir: './e2e/ui-shots',
   // Not *.spec.ts: playwright.config.ts collects those under e2e/ for `make e2e`.
