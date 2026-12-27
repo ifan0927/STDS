@@ -1,9 +1,17 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-GET /parties added the optional property `items/items/identityDisplay` to the response with the `200` status
-GET /parties added the optional property `items/items/identityType` to the response with the `200` status
-POST /parties added the optional property `identityDisplay` to the response with the `201` status
-POST /parties added the optional property `identityType` to the response with the `201` status
-GET /parties/{id} added the optional property `identityDisplay` to the response with the `200` status
-GET /parties/{id} added the optional property `identityType` to the response with the `200` status
-PUT /parties/{id} added the optional property `identityDisplay` to the response with the `200` status
-PUT /parties/{id} added the optional property `identityType` to the response with the `200` status
+GET /parties added the optional property `items/items/birthDate` to the response with the `200` status
+GET /parties added the optional property `items/items/emergencyContact` to the response with the `200` status
+GET /parties added the optional property `items/items/occupation` to the response with the `200` status
+GET /parties added the optional property `items/items/registeredAddress` to the response with the `200` status
+POST /parties added the optional property `birthDate` to the response with the `201` status
+POST /parties added the optional property `emergencyContact` to the response with the `201` status
+POST /parties added the optional property `occupation` to the response with the `201` status
+POST /parties added the optional property `registeredAddress` to the response with the `201` status
+GET /parties/{id} added the optional property `birthDate` to the response with the `200` status
+GET /parties/{id} added the optional property `emergencyContact` to the response with the `200` status
+GET /parties/{id} added the optional property `occupation` to the response with the `200` status
+GET /parties/{id} added the optional property `registeredAddress` to the response with the `200` status
+PUT /parties/{id} added the optional property `birthDate` to the response with the `200` status
+PUT /parties/{id} added the optional property `emergencyContact` to the response with the `200` status
+PUT /parties/{id} added the optional property `occupation` to the response with the `200` status
+PUT /parties/{id} added the optional property `registeredAddress` to the response with the `200` status
