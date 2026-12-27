@@ -16,6 +16,7 @@
 | `leasing.party.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.view` | `admin`、`leasing_staff` | 否 |
+| `leasing.party.view_identity` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.delete` | `admin` | 是 |
 | `leasing.property.end` | `admin`、`leasing_staff` | 是 |

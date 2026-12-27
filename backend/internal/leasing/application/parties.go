@@ -100,18 +100,26 @@ func (p partyCases) preparePartyIdentity(in NewParty) (NewParty, error) {
 	return in, err
 }
 
+func (p partyCases) decryptPartyIdentity(item Party) (string, error) {
+	if p.identities == nil {
+		return "", errors.New("leasing: missing identity protector")
+	}
+	plain, err := p.identities.Decrypt(item.IdentityCiphertext)
+	if err != nil {
+		return "", err
+	}
+	number, invalid := domain.ValidatePartyIdentity(item.Category, item.IdentityType, plain)
+	if invalid != nil {
+		return "", errors.New("leasing: invalid stored identity")
+	}
+	return number, nil
+}
+
 func (p partyCases) describeStoredParty(actor usecase.Actor, item Party) (Party, error) {
 	if item.IdentityType != "" {
-		if p.identities == nil {
-			return Party{}, errors.New("leasing: missing identity protector")
-		}
-		plain, err := p.identities.Decrypt(item.IdentityCiphertext)
+		number, err := p.decryptPartyIdentity(item)
 		if err != nil {
 			return Party{}, err
-		}
-		number, invalid := domain.ValidatePartyIdentity(item.Category, item.IdentityType, plain)
-		if invalid != nil {
-			return Party{}, errors.New("leasing: invalid stored identity")
 		}
 		item.IdentityDisplay = domain.PartyIdentityDisplay(item.IdentityType, number)
 		item.IdentityCiphertext = nil
@@ -133,6 +141,9 @@ func describeParty(actor usecase.Actor, item Party) Party {
 		} else {
 			item.AllowedActions = append(item.AllowedActions, action)
 		}
+	}
+	if item.IdentityType != "" && item.IdentityType != "business_id" && usecase.Allowed(actor, usecase.ActionPartyViewIdentity) {
+		item.AllowedActions = append(item.AllowedActions, string(usecase.ActionPartyViewIdentity))
 	}
 	return item
 }
@@ -191,6 +202,17 @@ func (p partyCases) viewParty(ctx context.Context, c usecase.Call, id string) (P
 		return Party{}, err
 	}
 	return p.describeStoredParty(c.Actor, item)
+}
+
+func (p partyCases) viewPartyIdentity(ctx context.Context, _ usecase.Call, id string) (string, error) {
+	item, err := p.store.PartyByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if item.IdentityType == "" {
+		return "", platform.New(domain.ErrPartyIdentityNotFound)
+	}
+	return p.decryptPartyIdentity(item)
 }
 
 func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpdate) (Party, error) {

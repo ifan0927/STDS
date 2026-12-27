@@ -571,6 +571,22 @@ export const PartyIdentityType = zod
 export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
 export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
 
+export const partyIdentityNumberIdentityNumberMin = 5;
+export const partyIdentityNumberIdentityNumberMax = 20;
+
+export const partyIdentityNumberAllowedActionsMax = 0;
+
+export const PartyIdentityNumber = zod.object({
+  identityNumber: zod
+    .string()
+    .min(partyIdentityNumberIdentityNumberMin)
+    .max(partyIdentityNumberIdentityNumberMax),
+  allowedActions: zod.array(zod.string()).max(partyIdentityNumberAllowedActionsMax),
+});
+
+export type PartyIdentityNumber = zod.input<typeof PartyIdentityNumber>;
+export type PartyIdentityNumberOutput = zod.output<typeof PartyIdentityNumber>;
+
 export const newPartyNameMin = 1;
 
 export const newPartyNameRegExp = new RegExp(

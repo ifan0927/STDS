@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrPartyIdentityNotFound      = platform.Define("leasing.party_identity_not_found", platform.KindNotFound, "此客戶尚未填寫證號")
 	ErrPartyNationalIDInvalid     = platform.Define("leasing.party_national_id_invalid", platform.KindInvalid, "身分證字號不正確，請確認")
 	ErrPartyResidentPermitInvalid = platform.Define("leasing.party_resident_permit_invalid", platform.KindInvalid, "居留證號不正確，請確認")
 	ErrPartyBusinessIDInvalid     = platform.Define("leasing.party_business_id_invalid", platform.KindInvalid, "統一編號不正確，請確認")
