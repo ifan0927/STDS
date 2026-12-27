@@ -66,7 +66,7 @@ export function showProblemOnForm(form: FormGroup, problem: ProblemMessage): str
   // second failed save replaces the first one's messages instead of adding.
   const messagesByControl = new Map<AbstractControl, string[]>();
   for (const { field, message } of problem.fieldErrors) {
-    const item = /^([^.[\]]+)\[(\d+)\]$/.exec(field);
+    const item = /^([^.[\]]+(?:\.[^.[\]]+)*)\[(\d+)\]$/.exec(field);
     const list = item && form.get(item[1]);
     const control =
       item && list instanceof RowList
