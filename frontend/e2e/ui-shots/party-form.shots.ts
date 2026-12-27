@@ -518,14 +518,14 @@ test('LEASE-028 clears typed birthday and reports rejected future input', async 
   await birthday.fill('2027-01-01');
   await occupation.click();
   await expect(calendar).toHaveCount(0);
-  await expect(birthday).toHaveValue(personalDetails.birthDate);
-  const hint = page.getByText('生日不可晚於今天，未採用 2027-01-01');
-  await expect(hint).toBeVisible();
+  await expect(birthday).toHaveValue('2027-01-01');
+  const error = page.locator('nz-form-item:has(#birthDate) .ant-form-item-explain-error');
+  await expect(error).toHaveText('生日不可晚於今天');
   await birthday.click();
   await birthday.clear();
   await occupation.click();
   await expect(calendar).toHaveCount(0);
-  await expect(hint).toHaveCount(0);
+  await expect(error).toHaveCount(0);
   await expect(birthday).toHaveValue('');
   await occupation.clear();
   const put = page.waitForRequest((request) => request.method() === 'PUT');
@@ -536,4 +536,97 @@ test('LEASE-028 clears typed birthday and reports rejected future input', async 
     phones: party.phones,
     registeredAddress: personalDetails.registeredAddress,
   });
+});
+
+for (const text of ['1985-01-01', '1985-1-1', '1985/1/1', '19850101']) {
+  test(`LEASE-028 first paste and direct save of ${text}`, async ({ page, api }) => {
+    api({
+      ...session,
+      ['GET ' + path]: { json: { ...party, ...personalDetails } },
+      ['PUT ' + path]: 'pending',
+    });
+    await page.goto(editPath);
+    const birthday = page.locator('#birthDate');
+    await expect(birthday).toHaveValue(personalDetails.birthDate);
+    await page.getByRole('button', { name: '新增電話' }).press('Tab');
+    await expect(birthday).toBeFocused();
+    await birthday.selectText();
+    await page.context().grantPermissions(['clipboard-write']);
+    await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+    await page.keyboard.press('ControlOrMeta+v');
+    await birthday.press('Tab');
+    await expect(birthday).toHaveValue('1985-01-01');
+    await expect(page.locator('.ant-picker-dropdown')).toHaveCount(0);
+    await birthday.click();
+    await birthday.selectText();
+    await birthday.pressSequentially('1990-05-20');
+    await birthday.press('Tab');
+    await expect(birthday).toHaveValue(personalDetails.birthDate);
+    await expect(page.locator('.ant-picker-dropdown')).toHaveCount(0);
+    await birthday.click();
+    await birthday.selectText();
+    await birthday.pressSequentially(text);
+    const put = page.waitForRequest((request) => request.method() === 'PUT');
+    await page.getByText('儲存', { exact: true }).click();
+    expect((await put).postDataJSON().birthDate).toBe('1985-01-01');
+    await expect(birthday).toHaveValue('1985-01-01');
+  });
+}
+
+for (const [text, message] of [
+  ['1985-02-30', '生日格式不正確'],
+  ['74-01-01', '生日格式不正確'],
+  ['2027/1/1', '生日不可晚於今天'],
+]) {
+  test(`LEASE-028 blocks direct save of ${text} until corrected`, async ({ page, api }) => {
+    await page.clock.setFixedTime(new Date('2026-11-01T03:00:00Z'));
+    api({ ...session, 'POST /api/v1/parties': 'pending' });
+    const posts: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST') posts.push(request.postDataJSON());
+    });
+    await page.goto('/parties/new');
+    await page.locator('#name').fill(party.name);
+    const birthday = page.locator('#birthDate');
+    await birthday.fill(text);
+    const save = page.getByText('儲存', { exact: true });
+    await save.click();
+    const error = page.locator('nz-form-item:has(#birthDate) .ant-form-item-explain-error');
+    await expect(error).toHaveText(message);
+    expect(posts).toHaveLength(0);
+    await birthday.fill('19850101');
+    const post = page.waitForRequest((request) => request.method() === 'POST');
+    await save.click();
+    expect((await post).postDataJSON().birthDate).toBe('1985-01-01');
+    expect(posts).toHaveLength(1);
+  });
+}
+
+test('LEASE-028 never saves the previous birthday after an invalid edit', async ({ page, api }) => {
+  api({
+    ...session,
+    ['GET ' + path]: { json: { ...party, ...personalDetails } },
+    ['PUT ' + path]: 'pending',
+  });
+  const puts: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PUT') puts.push(request.postDataJSON());
+  });
+  await page.goto(editPath);
+  const birthday = page.locator('#birthDate');
+  await expect(birthday).toHaveValue(personalDetails.birthDate);
+  await birthday.click();
+  await birthday.fill('1985-02-30');
+  const save = page.getByText('儲存', { exact: true });
+  await save.click();
+  const error = page.locator('nz-form-item:has(#birthDate) .ant-form-item-explain-error');
+  await expect(error).toHaveText('生日格式不正確');
+  await expect(birthday).toHaveValue('1985-02-30');
+  expect(puts).toHaveLength(0);
+  await birthday.clear();
+  await birthday.press('Escape');
+  const put = page.waitForRequest((request) => request.method() === 'PUT');
+  await save.click();
+  expect((await put).postDataJSON()).not.toHaveProperty('birthDate');
+  expect(puts).toHaveLength(1);
 });
