@@ -7,9 +7,10 @@ import { App } from '../app';
 import { CreateReminderAlert } from '../templates/create-reminder/create-reminder-alert';
 import { CreateReminder } from './create-reminder';
 import { IdempotentSubmission } from './idempotency-key';
+import { pageNames } from './shared-text';
 
 describe('create reminder after session expiry', () => {
-  const destination = { name: '新增客戶', listName: '客戶清單', list: '/parties' } as const;
+  const destination = { name: '新增客戶', listName: pageNames.parties, list: '/parties' } as const;
   const sentAt = '2026-11-01T06:32:00.000Z';
   const key = 'stds.unconfirmed.alice';
   let reminder: CreateReminder;
@@ -94,7 +95,7 @@ describe('create reminder after session expiry', () => {
     expect(link?.getAttribute('href')).toBe('/workbench');
   });
 
-  for (const action of ['知道了', '前往客戶清單', 'menu']) {
+  for (const action of ['知道了', '前往客戶', 'menu']) {
     it('clears the reminder via ' + action, async () => {
       expire(true);
       reminder.restore('alice');
@@ -111,7 +112,7 @@ describe('create reminder after session expiry', () => {
         await router.navigateByUrl('/parties?page=2');
       } else {
         const button = root.querySelector(action === '知道了' ? 'button' : 'a')!;
-        expect(button.textContent).toContain(action);
+        expect(button.textContent.trim()).toBe(action);
         (button as HTMLElement).click();
       }
       await fixture.whenStable();
