@@ -434,6 +434,15 @@ describe('PartyFormPage', () => {
     return { ...context, input, identity, select, reveal };
   }
 
+  it('LEASE-026 focuses the missing name before an overlong passport number', async () => {
+    const { name, select, input, fill, click, identity } = await identityForm();
+    await select('passport');
+    fill(input()!, 'A'.repeat(41));
+    await click('儲存');
+    expect(identity.number.invalid).toBe(true);
+    expect(document.activeElement).toBe(name);
+  });
+
   it('LEASE-026 defaults to no number and drops incompatible selections in both directions', async () => {
     const { root, input, select, fill, harness, identity } = await identityForm();
     expect(root.querySelector('nz-select')?.textContent).toContain('不填寫');
@@ -494,7 +503,7 @@ describe('PartyFormPage', () => {
   );
 
   it('LEASE-026 opens a blank replacement and cancels back to the mask', async () => {
-    const { root, click, input, fill, identity, save } = await identityForm(identified);
+    const { root, click, input, fill, identity, save, button } = await identityForm(identified);
     expect(root.textContent).toContain('TES***42');
     expect(input()).toBeNull();
     await click('變更證號');
@@ -505,6 +514,7 @@ describe('PartyFormPage', () => {
     expect(identity.number.value).toBe('');
     expect(root.textContent).toContain('TES***42');
     await click('儲存');
+    expect(button('顯示')?.disabled).toBe(true);
     expect(save().request.body).not.toHaveProperty('identityNumber');
   });
 
@@ -567,11 +577,12 @@ describe('PartyFormPage', () => {
   });
 
   it('LEASE-027 allows read-only viewing, masks failures and fetches again after hiding', async () => {
-    const { button, identity, click, root, reveal } = await identityForm({
+    const { button, identity, click, root, reveal, harness } = await identityForm({
       ...identified,
       allowedActions: ['leasing.party.view_identity'],
     });
     expect(identity.type.disabled).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('#identityType:disabled')?.value).toBe('護照');
     expect(button('變更證號')).toBeUndefined();
     await click('顯示');
     expect(button('顯示')?.disabled).toBe(true);
@@ -593,6 +604,8 @@ describe('PartyFormPage', () => {
     expect(identity.revealed()).toBe('');
     expect(root.textContent).toContain('TES***42');
     await reveal();
+    harness.fixture.destroy();
+    expect(identity.revealed()).toBe('');
   });
 
   it('LEASE-027 clears the revealed number when reusing the route for another party', async () => {

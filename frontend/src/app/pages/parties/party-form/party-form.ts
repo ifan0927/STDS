@@ -37,10 +37,10 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { PartyIdentity } from './party-identity';
 
 const labels = {
-  identityType: '證號類別',
-  identityNumber: '證號',
   category: '類別',
   name: '名稱',
+  identityType: '證號類別',
+  identityNumber: '證號',
   phones: '電話',
 };
 const recoveryText = '客戶可能已新增。請以相同內容重新送出，或回到清單確認。';
