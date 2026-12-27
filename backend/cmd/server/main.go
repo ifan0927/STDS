@@ -12,6 +12,8 @@
 //	GOOGLE_ALLOWED_DOMAINS  comma-separated Workspace domains allowed to log in
 //	BOOTSTRAP_ADMIN_EMAILS  comma-separated emails; the first of them to log in becomes admin, once ever
 //	TOKEN_ENCRYPTION_KEY    base64 32-byte key for stored refresh tokens
+//	IDENTITY_ENCRYPTION_KEY base64 32-byte key for stored identity numbers
+//	IDENTITY_LOOKUP_KEY     base64 32-byte key for identity number lookups (all three keys must differ)
 //	AUTH_TEST_LOGIN         "true" enables the test login double (testlogin builds, non-production only)
 //	STATIC_DIR              built frontend to serve (optional; e.g. frontend/dist/stds/browser)
 //
@@ -22,7 +24,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -37,7 +38,6 @@ import (
 	"stds/backend/internal/platform/application/usecase"
 	"stds/backend/internal/platform/infrastructure/google"
 	"stds/backend/internal/platform/infrastructure/postgres"
-	"stds/backend/internal/platform/infrastructure/secretbox"
 	"stds/backend/internal/server"
 )
 
@@ -61,7 +61,7 @@ func run(logger *slog.Logger) error {
 	clientID, clientSecret := os.Getenv("GOOGLE_CLIENT_ID"), os.Getenv("GOOGLE_CLIENT_SECRET")
 	required := map[string]string{
 		"APP_BASE_URL": baseURL, "DATABASE_URL": os.Getenv("DATABASE_URL"),
-		"GOOGLE_ALLOWED_DOMAINS": strings.Join(allowed, ","), "TOKEN_ENCRYPTION_KEY": os.Getenv("TOKEN_ENCRYPTION_KEY"),
+		"GOOGLE_ALLOWED_DOMAINS": strings.Join(allowed, ","),
 	}
 	// Google is required unless only the test login double is used; server.New
 	// allows that only in testlogin builds with APP_ENV development or test.
@@ -73,9 +73,9 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	box, err := secretbox.FromBase64(os.Getenv("TOKEN_ENCRYPTION_KEY"))
+	box, _, err := loadProtectors()
 	if err != nil {
-		return fmt.Errorf("TOKEN_ENCRYPTION_KEY: %w", err)
+		return err
 	}
 	pool, err := postgres.Open(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
