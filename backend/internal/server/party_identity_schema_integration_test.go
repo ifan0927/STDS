@@ -30,7 +30,10 @@ func TestLEASE_026_IdentityStorageSchema(t *testing.T) {
 	var columns []string
 	err := pool.QueryRow(ctx, `SELECT array_agg(attname::text ORDER BY attname)
 		FROM pg_attribute WHERE attrelid='leasing_party'::regclass AND attnum>0 AND NOT attisdropped`).Scan(&columns)
-	want := []string{"category", "id", "identity_ciphertext", "identity_lookup", "identity_type", "legacy_id", "name", "source_system"}
+	want := []string{
+		"birth_date", "category", "emergency_contact", "id", "identity_ciphertext", "identity_lookup",
+		"identity_type", "legacy_id", "name", "occupation", "registered_address", "source_system",
+	}
 	if err != nil || !slices.Equal(columns, want) {
 		t.Errorf("party columns = %v, %v, want %v", columns, err, want)
 	}

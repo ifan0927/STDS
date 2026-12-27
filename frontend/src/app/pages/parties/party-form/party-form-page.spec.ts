@@ -129,6 +129,27 @@ describe('PartyFormPage', () => {
     put.flush({ ...existing, ...put.request.body });
   });
 
+  it.each(['name', 'phone'])('LEASE-028 keeps party details when editing the %s', async (field) => {
+    const details = {
+      birthDate: '2000-02-29',
+      registeredAddress: '測試路一號',
+      occupation: '設計師',
+      emergencyContact: '家人 000-123',
+    };
+    const { name, phones, fill, click, save } = await open({ ...party, ...details });
+    if (field === 'name') fill(name, '新名稱');
+    else fill(phones()[0], '000');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toStrictEqual({
+      name: field === 'name' ? '新名稱' : party.name,
+      category: party.category,
+      phones: field === 'phone' ? ['000', party.phones[1]] : party.phones,
+      ...details,
+    });
+    put.flush({ ...party, ...put.request.body });
+  });
+
   it('starts with one blank row for an existing party without phones', async () => {
     const { phones } = await open({ ...party, phones: [] });
     expect(phones().map((p) => p.value)).toEqual(['']);

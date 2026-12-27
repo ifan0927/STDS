@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/oapi-codegen/runtime/types"
+
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/api"
@@ -53,8 +55,17 @@ func (h LeasingHandlers) CreateParty(ctx context.Context, req apigen.CreateParty
 }
 
 func partyInput(body apigen.NewParty) application.NewParty {
+	details := application.PartyDetails{
+		RegisteredAddress: valueOr(body.RegisteredAddress, ""),
+		Occupation:        valueOr(body.Occupation, ""),
+		EmergencyContact:  valueOr(body.EmergencyContact, ""),
+	}
+	if body.BirthDate != nil {
+		details.BirthDate = &body.BirthDate.Time
+	}
 	return application.NewParty{
-		Category: string(body.Category), Name: body.Name, Phones: body.Phones,
+		PartyDetails: details,
+		Category:     string(body.Category), Name: body.Name, Phones: body.Phones,
 		IdentityType: string(valueOr(body.IdentityType, "")), IdentityNumber: valueOr(body.IdentityNumber, ""),
 	}
 }
@@ -126,6 +137,18 @@ func toParty(row application.Party) (apigen.Party, error) {
 	item.Name = row.Name
 	item.Category = apigen.PartyCategory(row.Category)
 	item.Phones = row.Phones
+	if row.BirthDate != nil {
+		item.BirthDate = &types.Date{Time: *row.BirthDate}
+	}
+	if row.RegisteredAddress != "" {
+		item.RegisteredAddress = &row.RegisteredAddress
+	}
+	if row.Occupation != "" {
+		item.Occupation = &row.Occupation
+	}
+	if row.EmergencyContact != "" {
+		item.EmergencyContact = &row.EmergencyContact
+	}
 	if row.IdentityType != "" {
 		kind := apigen.PartyIdentityType(row.IdentityType)
 		item.IdentityType = &kind

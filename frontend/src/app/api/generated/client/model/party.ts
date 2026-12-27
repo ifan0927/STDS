@@ -17,6 +17,23 @@ export interface Party {
   identityType?: PartyIdentityType;
   /** 遮住的證號，統一編號顯示全部 */
   identityDisplay?: string;
+  /** 個人客戶的生日，不可晚於台灣時間的今天 */
+  birthDate?: string;
+  /**
+   * 個人客戶的戶籍地址
+   * @maxLength 100
+   */
+  registeredAddress?: string;
+  /**
+   * 個人客戶的職業
+   * @maxLength 50
+   */
+  occupation?: string;
+  /**
+   * 個人或公司客戶的緊急聯絡人
+   * @maxLength 100
+   */
+  emergencyContact?: string;
   /**
    * 依輸入順序排列的全部電話
    * @maxItems 5

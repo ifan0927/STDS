@@ -592,6 +592,15 @@ export const newPartyNameMin = 1;
 export const newPartyNameRegExp = new RegExp(
   '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
 );
+export const newPartyRegisteredAddressRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
+);
+export const newPartyOccupationRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
+);
+export const newPartyEmergencyContactRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
+);
 export const newPartyPhonesItemOneRegExp = new RegExp('^[ \\u3000]*[0-9#-]{1,20}[ \\u3000]*$');
 export const newPartyPhonesItemTwoRegExp = new RegExp('[0-9]');
 export const newPartyPhonesMax = 5;
@@ -605,6 +614,24 @@ export const NewParty = zod.object({
     .min(newPartyNameMin)
     .regex(newPartyNameRegExp)
     .describe('去掉首尾的一般空格與全形空格後必填且最多 50 字，允許同名'),
+  birthDate: zod.iso.date().optional().describe('個人客戶的生日，不可晚於台灣時間的今天'),
+  registeredAddress: zod
+    .string()
+    .regex(newPartyRegisteredAddressRegExp)
+    .optional()
+    .describe('個人客戶的戶籍地址，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填'),
+  occupation: zod
+    .string()
+    .regex(newPartyOccupationRegExp)
+    .optional()
+    .describe('個人客戶的職業，去掉首尾的一般空格與全形空格後最多 50 字，只有空白視為未填'),
+  emergencyContact: zod
+    .string()
+    .regex(newPartyEmergencyContactRegExp)
+    .optional()
+    .describe(
+      '個人或公司客戶的緊急聯絡人，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填',
+    ),
   phones: zod
     .array(
       zod
@@ -633,6 +660,12 @@ export type NewPartyOutput = zod.output<typeof NewParty>;
 export const partyNameMin = 1;
 export const partyNameMax = 50;
 
+export const partyRegisteredAddressMax = 100;
+
+export const partyOccupationMax = 50;
+
+export const partyEmergencyContactMax = 100;
+
 export const partyPhonesItemMax = 20;
 
 export const partyPhonesItemRegExp = new RegExp('^[0-9#-]{1,20}$');
@@ -644,6 +677,18 @@ export const Party = zod.object({
   category: PartyCategory,
   identityType: PartyIdentityType.optional(),
   identityDisplay: zod.string().optional().describe('遮住的證號，統一編號顯示全部'),
+  birthDate: zod.iso.date().optional().describe('個人客戶的生日，不可晚於台灣時間的今天'),
+  registeredAddress: zod
+    .string()
+    .max(partyRegisteredAddressMax)
+    .optional()
+    .describe('個人客戶的戶籍地址'),
+  occupation: zod.string().max(partyOccupationMax).optional().describe('個人客戶的職業'),
+  emergencyContact: zod
+    .string()
+    .max(partyEmergencyContactMax)
+    .optional()
+    .describe('個人或公司客戶的緊急聯絡人'),
   phones: zod
     .array(zod.string().max(partyPhonesItemMax).regex(partyPhonesItemRegExp))
     .max(partyPhonesMax)

@@ -42,15 +42,23 @@
 | `identity_type` | `text` | 是 |  | 證號類別，個人可填身分證字號、居留證號或護照號碼，公司可填統一編號 |
 | `identity_ciphertext` | `bytea` | 是 |  | 正規化後的證號密文 |
 | `identity_lookup` | `bytea` | 是 |  | 證號類別與正規化證號的 HMAC-SHA256 比對值 |
+| `birth_date` | `date` | 是 |  | 個人客戶的生日 |
+| `registered_address` | `text` | 是 |  | 個人客戶的戶籍地址 |
+| `occupation` | `text` | 是 |  | 個人客戶的職業 |
+| `emergency_contact` | `text` | 是 |  | 個人或公司客戶的緊急聯絡人 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
 | `leasing_party_pkey` | 主鍵 | `PRIMARY KEY (id)` |
 | `leasing_party_identity_lookup_key` | 唯一 | `UNIQUE (identity_lookup)` |
 | `leasing_party_category_check` | CHECK | `CHECK ((category = ANY (ARRAY['person'::text, 'company'::text])))` |
+| `leasing_party_emergency_contact_check` | CHECK | `CHECK (((emergency_contact = btrim(emergency_contact, ' 　'::text)) AND ((char_length(emergency_contact) >= 1) AND (char_length(emergency_contact) <= 100))))` |
 | `leasing_party_identity_category` | CHECK | `CHECK (((identity_type IS NULL) OR ((category = 'person'::text) AND (identity_type = ANY (ARRAY['national_id'::text, 'resident_permit'::text, 'passport'::text]))) OR ((category = 'company'::text) AND (identity_type = 'business_id'::text))))` |
 | `leasing_party_identity_complete` | CHECK | `CHECK ((num_nonnulls(identity_type, identity_ciphertext, identity_lookup) = ANY (ARRAY[0, 3])))` |
 | `leasing_party_name_check` | CHECK | `CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50))))` |
+| `leasing_party_occupation_check` | CHECK | `CHECK (((occupation = btrim(occupation, ' 　'::text)) AND ((char_length(occupation) >= 1) AND (char_length(occupation) <= 50))))` |
+| `leasing_party_person_details` | CHECK | `CHECK (((category = 'person'::text) OR ((birth_date IS NULL) AND (registered_address IS NULL) AND (occupation IS NULL))))` |
+| `leasing_party_registered_address_check` | CHECK | `CHECK (((registered_address = btrim(registered_address, ' 　'::text)) AND ((char_length(registered_address) >= 1) AND (char_length(registered_address) <= 100))))` |
 
 ## leasing_party_phone
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -42,22 +43,46 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 		}
 		page.Items[i] = application.Party{
 			ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse,
+			PartyDetails: partyDetails(row.BirthDate, row.RegisteredAddress, row.Occupation, row.EmergencyContact),
 			IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext,
 		}
 	}
 	return page, nil
 }
 
-func (s PartyStore) CreateParty(ctx context.Context, category domain.PartyCategory, name string, phones []string) (string, error) {
-	return s.CreatePartyWithIdentity(ctx, application.Party{Category: category, Name: name, Phones: phones}, nil)
+func partyDetails(birth pgtype.Date, address, occupation, contact pgtype.Text) application.PartyDetails {
+	details := application.PartyDetails{
+		RegisteredAddress: address.String, Occupation: occupation.String, EmergencyContact: contact.String,
+	}
+	if birth.Valid {
+		details.BirthDate = &birth.Time
+	}
+	return details
 }
 
-func (s PartyStore) CreatePartyWithIdentity(ctx context.Context, item application.Party, lookup []byte) (string, error) {
+func partyBirthDate(d *time.Time) pgtype.Date {
+	if d == nil {
+		return pgtype.Date{}
+	}
+	return pgtype.Date{Time: *d, Valid: true}
+}
+
+func optionalText(value string) pgtype.Text {
+	return pgtype.Text{String: value, Valid: value != ""}
+}
+
+func (s PartyStore) CreateParty(ctx context.Context, category domain.PartyCategory, name string, phones []string) (string, error) {
+	return s.CreatePartyWithDetails(ctx, application.Party{Category: category, Name: name, Phones: phones})
+}
+
+func (s PartyStore) CreatePartyWithDetails(ctx context.Context, item application.Party) (string, error) {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
 	id, err := q.CreateParty(ctx, queries.CreatePartyParams{
 		Category: string(item.Category), Name: item.Name,
-		IdentityType:       pgtype.Text{String: item.IdentityType, Valid: item.IdentityType != ""},
-		IdentityCiphertext: item.IdentityCiphertext, IdentityLookup: lookup,
+		BirthDate: partyBirthDate(item.BirthDate), RegisteredAddress: optionalText(item.RegisteredAddress),
+		Occupation: optionalText(item.Occupation), EmergencyContact: optionalText(item.EmergencyContact),
+		IdentityType:       optionalText(item.IdentityType),
+		IdentityCiphertext: item.IdentityCiphertext, IdentityLookup: item.IdentityLookup,
 	})
 	if err != nil {
 		return "", partyWriteError(err)
@@ -103,6 +128,7 @@ func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party
 	}
 	return application.Party{
 		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse,
+		PartyDetails: partyDetails(row.BirthDate, row.RegisteredAddress, row.Occupation, row.EmergencyContact),
 		IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext, IdentityLookup: row.IdentityLookup,
 	}, nil
 }
@@ -132,6 +158,8 @@ func (s PartyStore) LockPropertyParties(ctx context.Context, ids []string) (map[
 		if err != nil {
 			return nil, err
 		}
+		// Property creation also saves its result for replay. Keep party details out of it.
+		party.PartyDetails = application.PartyDetails{}
 		parties[id] = party
 	}
 	return parties, nil
@@ -141,7 +169,9 @@ func (s PartyStore) UpdateParty(ctx context.Context, item application.Party) err
 	q := queries.New(postgres.Conn(ctx, s.Pool))
 	err := q.UpdateParty(ctx, queries.UpdatePartyParams{
 		ID: item.ID, Category: string(item.Category), Name: item.Name,
-		IdentityType:       pgtype.Text{String: item.IdentityType, Valid: item.IdentityType != ""},
+		BirthDate: partyBirthDate(item.BirthDate), RegisteredAddress: optionalText(item.RegisteredAddress),
+		Occupation: optionalText(item.Occupation), EmergencyContact: optionalText(item.EmergencyContact),
+		IdentityType:       optionalText(item.IdentityType),
 		IdentityCiphertext: item.IdentityCiphertext, IdentityLookup: item.IdentityLookup,
 	})
 	if err != nil {

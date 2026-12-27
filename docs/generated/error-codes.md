@@ -11,7 +11,9 @@
 | `leasing.facility_not_found` | 找不到 | 找不到設施項目 |
 | `leasing.facility_state` | 目前狀態不允許 | 設施項目目前的狀態不允許此操作 |
 | `leasing.lease_end_before_start` | 輸入不符規則 | 到期日不可早於起租日 |
+| `leasing.party_birth_date_in_future` | 輸入不符規則 | 生日不可晚於今天 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
+| `leasing.party_emergency_contact_too_long` | 輸入不符規則 | 緊急聯絡人最多 100 個字 |
 | `leasing.party_identity_not_found` | 找不到 | 此客戶尚未填寫證號 |
 | `leasing.party_identity_required` | 輸入不符規則 | 請填寫證號 |
 | `leasing.party_identity_taken` | 目前狀態不允許 | 此證號已有客戶 |
@@ -22,11 +24,14 @@
 | `leasing.party_name_too_long` | 輸入不符規則 | 客戶名稱最多 50 個字 |
 | `leasing.party_national_id_invalid` | 輸入不符規則 | 身分證字號不正確，請確認 |
 | `leasing.party_not_found` | 找不到 | 找不到此客戶 |
+| `leasing.party_occupation_too_long` | 輸入不符規則 | 職業最多 50 個字 |
 | `leasing.party_passport_invalid` | 輸入不符規則 | 護照號碼須為 5 到 20 個英文字母或數字 |
+| `leasing.party_person_only` | 輸入不符規則 | 只有個人客戶可以填寫此欄位 |
 | `leasing.party_phone_invalid` | 輸入不符規則 | 電話只能使用數字、- 與 #，並且至少要有一個數字 |
 | `leasing.party_phone_required` | 輸入不符規則 | 這位客戶是物業的房東或聯絡人，至少要留一筆電話 |
 | `leasing.party_phone_too_long` | 輸入不符規則 | 電話最多 20 個字 |
 | `leasing.party_phones_too_many` | 輸入不符規則 | 電話最多 5 筆 |
+| `leasing.party_registered_address_too_long` | 輸入不符規則 | 戶籍地址最多 100 個字 |
 | `leasing.party_resident_permit_invalid` | 輸入不符規則 | 居留證號不正確，請確認 |
 | `leasing.property_address_invalid` | 輸入不符規則 | 物業地址含有無法使用的字元 |
 | `leasing.property_address_required` | 輸入不符規則 | 請輸入物業地址 |
