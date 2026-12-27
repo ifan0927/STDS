@@ -133,7 +133,12 @@ CREATE TABLE public.leasing_party (
     name text NOT NULL COLLATE public.leasing_party_stroke,
     source_system text,
     legacy_id text,
+    identity_type text,
+    identity_ciphertext bytea,
+    identity_lookup bytea,
     CONSTRAINT leasing_party_category_check CHECK ((category = ANY (ARRAY['person'::text, 'company'::text]))),
+    CONSTRAINT leasing_party_identity_category CHECK (((identity_type IS NULL) OR ((category = 'person'::text) AND (identity_type = ANY (ARRAY['national_id'::text, 'resident_permit'::text, 'passport'::text]))) OR ((category = 'company'::text) AND (identity_type = 'business_id'::text)))),
+    CONSTRAINT leasing_party_identity_complete CHECK ((num_nonnulls(identity_type, identity_ciphertext, identity_lookup) = ANY (ARRAY[0, 3]))),
     CONSTRAINT leasing_party_name_check CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50))))
 );
 
@@ -178,6 +183,27 @@ COMMENT ON COLUMN public.leasing_party.source_system IS '搬遷資料的來源�
 --
 
 COMMENT ON COLUMN public.leasing_party.legacy_id IS '客戶在舊系統的編號';
+
+
+--
+-- Name: COLUMN leasing_party.identity_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.identity_type IS '證號類別，個人可填身分證字號、居留證號或護照號碼，公司可填統一編號';
+
+
+--
+-- Name: COLUMN leasing_party.identity_ciphertext; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.identity_ciphertext IS '正規化後的證號密文';
+
+
+--
+-- Name: COLUMN leasing_party.identity_lookup; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_party.identity_lookup IS '證號類別與正規化證號的 HMAC-SHA256 比對值';
 
 
 --
@@ -1146,6 +1172,14 @@ COMMENT ON COLUMN public.platform_user_role.granted_at IS '指派時間（UTC）
 
 ALTER TABLE ONLY public.leasing_facility
     ADD CONSTRAINT leasing_facility_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_party leasing_party_identity_lookup_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_party
+    ADD CONSTRAINT leasing_party_identity_lookup_key UNIQUE (identity_lookup);
 
 
 --
