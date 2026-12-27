@@ -125,8 +125,6 @@ func facilityServer(t *testing.T, pool *pgxpool.Pool, db postgres.Beginner) cont
 	t.Helper()
 	h, err := server.New(server.Config{
 		Logger: slog.New(slog.DiscardHandler), Authenticate: authenticateFromHeader,
-		IdentityNumbers: testIdentityProtector(t),
-
 		Deps:  usecase.NewDeps(postgres.TxRunner{Pool: db}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now),
 		Users: newMemUsers(), Facilities: leasing.FacilityStore{Pool: pool},
 		Parties:    leasing.PartyStore{Pool: pool},

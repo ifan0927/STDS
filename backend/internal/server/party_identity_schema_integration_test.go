@@ -3,12 +3,26 @@
 package server_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"stds/backend/internal/platform/infrastructure/identitynumber"
+	"stds/backend/internal/platform/infrastructure/secretbox"
 )
+
+func testIdentityProtector(t *testing.T) *identitynumber.Protector {
+	t.Helper()
+	box, err := secretbox.FromBase64(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return identitynumber.New(box, [32]byte{4})
+}
 
 func TestLEASE_026_IdentityStorageSchema(t *testing.T) {
 	ctx, pool := t.Context(), openDB(t)
