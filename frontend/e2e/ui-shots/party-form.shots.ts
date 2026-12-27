@@ -282,3 +282,102 @@ test('unconfirmed party after signing in again', async ({ page, api, shot }) => 
   await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
   await shot('create-reminder');
 });
+
+const identified: Party = {
+  ...party,
+  identityType: 'passport',
+  identityDisplay: 'TES***42',
+  allowedActions: [...party.allowedActions, 'leasing.party.view_identity'],
+};
+for (const width of [1280, 1920]) {
+  const viewport = { width, height: 900 };
+  for (const company of [false, true]) {
+    test(`new party identity company=${company} at ${width}`, async ({ page, api, shot }) => {
+      await page.setViewportSize(viewport);
+      const code = 'leasing.party_identity_required';
+      const message = '請填寫證號';
+      api({
+        ...session,
+        'POST /api/v1/parties': problem(422, '資料有誤', code, [
+          { field: 'identityNumber', code, message },
+        ]),
+      });
+      await page.goto('/parties/new');
+      if (company) await page.getByText('公司', { exact: true }).click();
+      await page.locator('#name').fill(company ? '大明有限公司' : '林小華');
+      await page.locator('nz-select').click();
+      const options = page.locator('nz-option-item');
+      await expect(options).toHaveText(
+        company ? ['不填寫', '統一編號'] : ['不填寫', '身分證字號', '居留證', '護照'],
+      );
+      await options.nth(1).click();
+      await expect(page.locator('#identityNumber')).toBeVisible();
+      await expect(
+        page.locator('.ant-select-dropdown:visible,.ant-spin-spinning,.ant-spin-blur'),
+      ).toHaveCount(0);
+      await shot(`party-identity-${company ? 'company' : 'person'}-${width}`);
+      if (!company) {
+        await page.getByText('儲存', { exact: true }).click();
+        await expect(page.getByText(message)).toBeVisible();
+        await shot(`party-identity-error-${width}`);
+      }
+    });
+  }
+
+  for (const readonly of [false, true]) {
+    test(`existing party identity readonly=${readonly} at ${width}`, async ({
+      page,
+      api,
+      shot,
+    }) => {
+      await page.setViewportSize(viewport);
+      const data = readonly
+        ? { ...identified, allowedActions: ['leasing.party.view_identity'] }
+        : identified;
+      api({
+        ...session,
+        ['GET ' + path]: { json: data },
+        ['GET ' + path + '/identity-number']: {
+          json: { identityNumber: 'TEST0042', allowedActions: [] },
+        },
+      });
+      await page.goto(editPath);
+      await expect(page.getByText('TES***42')).toBeVisible();
+      await expect(page.locator('.ant-spin-spinning,.ant-spin-blur')).toHaveCount(0);
+      const change = page.getByText('變更證號', { exact: true });
+      await expect(change).toHaveCount(readonly ? 0 : 1);
+      const layout = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const frame = box('app-page-frame');
+        const main = box('main');
+        const panel = box('app-form-page app-panel');
+        const header = box('app-page-frame .header');
+        return {
+          header: header.width,
+          panel: panel.width,
+          field: box('#name').width,
+          marginDifference: Math.abs(frame.left - main.left - (main.right - frame.right)),
+          headerGap: panel.top - header.bottom,
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+        };
+      });
+      expect(layout).toEqual({
+        header: 690,
+        panel: 690,
+        field: 640,
+        marginDifference: 0,
+        headerGap: 16,
+        overflow: false,
+      });
+      await shot(`party-identity-${readonly ? 'readonly' : 'masked'}-${width}`);
+      if (readonly) return;
+      await page.getByText('顯示', { exact: true }).click();
+      await expect(page.getByText('TEST0042')).toBeVisible();
+      await shot(`party-identity-full-${width}`);
+      await change.click();
+      await expect(page.locator('#identityNumber')).toHaveValue('');
+      await expect(page.getByText('取消變更')).toBeVisible();
+      await shot(`party-identity-changing-${width}`);
+    });
+  }
+}
