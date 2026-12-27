@@ -91,12 +91,14 @@ describe('PanelTable', () => {
     expect(element.querySelector('.ant-table-middle table')?.getAttribute('style')).toContain(
       'table-layout: fixed',
     );
-    for (const cell of ['th', 'td']) {
+    for (const cell of ['th', 'tr.ant-table-row td']) {
       expect(element.querySelector<HTMLElement>(cell + ':nth-child(2)')?.style.textAlign).toBe(
         'right',
       );
     }
-    expect(element.querySelector('td nz-tag.ant-tag-success')?.textContent).toContain('有效');
+    expect(
+      element.querySelector('tr.ant-table-row td nz-tag.ant-tag-success')?.textContent,
+    ).toContain('有效');
   });
 
   it('keeps three row actions bound to their row', () => {

@@ -17,3 +17,58 @@ for (const [state, waitFor] of [
     await shot(`panel-table-${state}`);
   });
 }
+
+test('panel table keeps the header aligned while scrolling 240 rows', async ({
+  page,
+  api,
+  shot,
+}) => {
+  api(loggedIn);
+  const body = page.locator('.ant-table-body');
+  const rows = body.locator('tr.ant-table-row');
+  const header = page.locator('.ant-table-header');
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto('/ui-shots/panel-table/ready');
+    await expect(rows.first()).toBeVisible();
+    const short = await body.evaluate((el) => ({
+      height: el.clientHeight,
+      content: el.scrollHeight,
+      rows: el.querySelector('tbody')!.getBoundingClientRect().height,
+    }));
+    expect(short.height).toBeLessThan(480);
+    expect(short.height).toBe(short.content);
+    expect(short.height).toBe(short.rows);
+
+    await page.goto('/ui-shots/panel-table/twelve');
+    await expect(rows).toHaveCount(12);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+
+    await page.goto('/ui-shots/panel-table/long');
+    await expect(rows).toHaveCount(240);
+    await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
+    const top = await header.evaluate((el) => el.getBoundingClientRect().top);
+    const scroll = await body.evaluate((el) => {
+      el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+      return { height: el.clientHeight, offset: el.scrollTop };
+    });
+    expect(scroll.height).toBe(480);
+    expect(scroll.offset).toBeGreaterThan(0);
+    await expect(rows.nth(119)).toBeInViewport();
+    expect(await header.evaluate((el) => el.getBoundingClientRect().top)).toBe(top);
+
+    const size = await page.evaluate(() => ({
+      height: document.documentElement.scrollHeight,
+      width: document.documentElement.scrollWidth,
+    }));
+    const widths = (cells: Element[]) => cells.map((cell) => cell.getBoundingClientRect().width);
+    const headings = await header.locator('th:not(.ant-table-cell-scrollbar)').evaluateAll(widths);
+    const cells = await rows.nth(119).locator('td').evaluateAll(widths);
+    console.log({ width, short, height, scroll, size, headings, cells });
+    expect(size).toEqual({ height, width });
+    expect(headings).toHaveLength(5);
+    expect(cells).toHaveLength(headings.length);
+    cells.forEach((cell, i) => expect(Math.abs(cell - headings[i])).toBeLessThanOrEqual(1));
+    if (width === 1280) await shot('panel-table-long');
+  }
+});

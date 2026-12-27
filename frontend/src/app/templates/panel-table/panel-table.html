@@ -4,6 +4,7 @@
   <nz-table
     nzSize="middle"
     nzTableLayout="fixed"
+    [nzScroll]="rows().length ? { y: '480px' } : {}"
     [nzData]="rows()"
     [nzFrontPagination]="false"
     [nzShowPagination]="false"

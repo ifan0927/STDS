@@ -85,7 +85,17 @@ import { people } from './fixtures';
 })
 export class PanelTableHost {
   readonly state = input.required<string>();
-  protected readonly rows = computed(() => (this.state() === 'ready' ? people : []));
+  protected readonly rows = computed(() => {
+    const state = this.state();
+    if (state === 'ready') return people;
+    if (state !== 'twelve' && state !== 'long') return [];
+
+    return Array.from({ length: state === 'long' ? 240 : 12 }, (_, index) => ({
+      ...people[index % people.length],
+      id: String(index + 1),
+      email: `staff${index + 1}@example.com`,
+    }));
+  });
   protected readonly error = computed(() => (this.state() === 'error' ? new Error() : undefined));
   protected readonly colors = userStatusColors;
   protected readonly labels = userStatusLabels;
