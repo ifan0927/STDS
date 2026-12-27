@@ -52,6 +52,33 @@ class Host {
 class PanelTableHost {}
 
 @Component({
+  imports: [PanelTable, ListTable, ListColumn, ListColumns, NzTableModule],
+  template: `
+    <app-panel-table [rows]="[1]" [loading]="false" [error]="undefined" emptyText="No records">
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="name">Name</th>
+            <th appColumn="code" [appColumnWidth]="200" appColumnReason="Includes site prefix">
+              Code
+            </th>
+            <th appColumn="freeText">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Office</td>
+            <td>HQ-1</td>
+            <td>Open</td>
+          </tr>
+        </tbody>
+      </ng-container>
+    </app-panel-table>
+  `,
+})
+class PopulatedPanelTableHost {}
+
+@Component({
   imports: [ListColumn, ListColumns],
   template: `
     <table>
@@ -256,6 +283,22 @@ describe('column dragging', () => {
       '240px',
       '150px',
     ]);
+  });
+
+  it('applies defaults, overrides and dragging to both populated panel table colgroups', async () => {
+    const fixture = TestBed.createComponent(PopulatedPanelTableHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const widths = () =>
+      Array.from(root.querySelectorAll('colgroup'), (group) =>
+        Array.from(group.querySelectorAll('col'), (col) => col.style.width),
+      );
+    const initial = ['320px', '200px', ''];
+    expect(widths()).toEqual([initial, initial]);
+    drag(root, [320, 200, 180], 0, 40);
+    await fixture.whenStable();
+    const resized = ['360px', '200px', '140px'];
+    expect(widths()).toEqual([resized, resized]);
   });
 
   it('resizes the projected panel table and protects the action button', async () => {

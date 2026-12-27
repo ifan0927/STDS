@@ -7,6 +7,7 @@ import {
   userStatusColors,
   userStatusLabels,
 } from '../../src/app/pages/users/user-list/user-status-labels';
+import { ListColumn, ListColumns } from '../../src/app/templates/list/list-columns';
 import { ListTable } from '../../src/app/templates/list/list-table';
 import { RowActions } from '../../src/app/templates/list/row-actions';
 import { PageBody } from '../../src/app/templates/page-frame/page-body';
@@ -24,6 +25,8 @@ import { people } from './fixtures';
     Panel,
     PanelActions,
     PanelTable,
+    ListColumn,
+    ListColumns,
     ListTable,
     RowActions,
     NzButtonModule,
@@ -45,12 +48,12 @@ import { people } from './fixtures';
           >
             <ng-container *appListTable>
               <thead>
-                <tr>
-                  <th nzEllipsis>名稱</th>
-                  <th nzEllipsis>Email</th>
-                  <th nzWidth="120px" nzAlign="right">角色數</th>
-                  <th nzWidth="96px">狀態</th>
-                  <th nzWidth="176px">操作</th>
+                <tr appListColumns>
+                  <th appColumn="name" nzEllipsis>名稱</th>
+                  <th appColumn="freeText" nzEllipsis>Email</th>
+                  <th appColumn="number" nzAlign="right">角色數</th>
+                  <th appColumn="status">狀態</th>
+                  <th appColumn="threeActions">操作</th>
                 </tr>
               </thead>
               <tbody>

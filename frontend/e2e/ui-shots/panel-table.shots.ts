@@ -62,13 +62,33 @@ test('panel table keeps the header aligned while scrolling 240 rows', async ({
       width: document.documentElement.scrollWidth,
     }));
     const widths = (cells: Element[]) => cells.map((cell) => cell.getBoundingClientRect().width);
-    const headings = await header.locator('th:not(.ant-table-cell-scrollbar)').evaluateAll(widths);
-    const cells = await rows.nth(119).locator('td').evaluateAll(widths);
+    const columns = header.locator('th:not(.ant-table-cell-scrollbar)');
+    const middle = rows.nth(119).locator('td');
+    const headings = await columns.evaluateAll(widths);
+    const cells = await middle.evaluateAll(widths);
     console.log({ width, short, height, scroll, size, headings, cells });
     expect(size).toEqual({ height, width });
     expect(headings).toHaveLength(5);
     expect(cells).toHaveLength(headings.length);
     cells.forEach((cell, i) => expect(Math.abs(cell - headings[i])).toBeLessThanOrEqual(1));
+    const available = await body.evaluate((el) => el.clientWidth);
+    const expected = [320, available - 320 - 96 - 96 - 176, 96, 96, 176];
+    expected.forEach((value, i) => {
+      expect(Math.abs(headings[i] - value)).toBeLessThanOrEqual(1);
+      expect(Math.abs(cells[i] - value)).toBeLessThanOrEqual(1);
+    });
     if (width === 1280) await shot('panel-table-long');
+
+    const { right, y } = await columns.first().evaluate((cell) => {
+      const rect = cell.getBoundingClientRect();
+      return { right: rect.right, y: rect.top + rect.height / 2 };
+    });
+    await page.mouse.move(right - 1, y);
+    await page.mouse.down();
+    await page.mouse.move(right + 40, y, { steps: 5 });
+    await page.mouse.up();
+    const resized = [360, expected[1] - 40, 96, 96, 176];
+    await expect.poll(() => columns.evaluateAll(widths)).toEqual(resized);
+    await expect.poll(() => middle.evaluateAll(widths)).toEqual(resized);
   }
 });

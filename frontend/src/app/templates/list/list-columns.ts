@@ -14,6 +14,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NzResizeObserver } from 'ng-zorro-antd/cdk/resize-observer';
 import { NzResizableDirective, NzResizeHandleComponent } from 'ng-zorro-antd/resizable';
+import { NzThMeasureDirective } from 'ng-zorro-antd/table';
 
 import { PanelTable } from '../panel-table/panel-table';
 import { List } from './list';
@@ -60,6 +61,19 @@ export class ListColumn {
   });
 
   constructor() {
+    const panel = inject(PanelTable, { optional: true });
+    if (panel) {
+      // Scrolling splits the table. Both colgroups need the same widths as the headers.
+      const measure = inject(NzThMeasureDirective, { self: true });
+      effect(() => {
+        const width = panel.rows().length ? this.width() : null;
+        const value = width === null ? null : `${width}px`;
+        if (measure.nzWidth === value) return;
+        measure.nzWidth = value;
+        measure.changes$.next();
+      });
+    }
+
     const container = inject(ViewContainerRef);
     const resize = inject(NzResizableDirective);
     effect((cleanup) => {

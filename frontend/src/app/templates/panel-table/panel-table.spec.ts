@@ -87,6 +87,22 @@ describe('PanelTable', () => {
     expect(rows[11].querySelector('td')?.textContent).toBe('ROOM 11');
   });
 
+  it('limits scrolling to 480px only when rows are present', async () => {
+    const host = fixture.componentInstance;
+    const table = fixture.debugElement.query(By.directive(NzTableComponent))
+      .componentInstance as NzTableComponent<unknown>;
+    expect(table.nzScroll.y).toBe('480px');
+    host.rows.set([]);
+    await fixture.whenStable();
+    expect(table.nzScroll.y).toBeUndefined();
+    host.loading.set(true);
+    await fixture.whenStable();
+    expect(table.nzScroll.y).toBeUndefined();
+    host.rows.set(rooms);
+    await fixture.whenStable();
+    expect(table.nzScroll.y).toBe('480px');
+  });
+
   it('keeps list density, fixed layout, numeric alignment and status tags', () => {
     expect(element.querySelector('.ant-table-middle table')?.getAttribute('style')).toContain(
       'table-layout: fixed',
