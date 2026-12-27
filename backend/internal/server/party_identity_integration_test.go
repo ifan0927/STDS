@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -112,11 +114,15 @@ func TestLEASE_027_IdentityDisplay(t *testing.T) {
 			}
 			check(createParty(asStaff, "display", body), 201)
 			storedIdentity(t, tx, first.ID, tc.kind, tc.normalized)
+			check(updateParty(asAdmin, first.ID, identityBody(tc.category, tc.kind, tc.normalized)), 200)
+			storedIdentity(t, tx, first.ID, tc.kind, tc.normalized)
 			check(viewParty(asStaff, first.ID), 200)
 			check(contractRequest{method: "GET", path: "/parties", actor: asStaff}, 200)
 		})
 	}
 }
+
+var identityTaken = apigen.FieldError{Field: "identityNumber", Code: "leasing.party_identity_taken", Message: "此證號已有客戶"}
 
 func wantIdentityError(t *testing.T, rec *httptest.ResponseRecorder, status int, want apigen.FieldError) {
 	t.Helper()
@@ -140,15 +146,23 @@ func TestLEASE_026_IdentityFieldErrors(t *testing.T) {
 	}
 	_, rec := s.send(createParty(asStaff, "missing", identityBody("person", "passport")))
 	wantIdentityError(t, rec, 422, required)
+	item := identityResult(t, s, createParty(asStaff, "original", identityBody("person", "passport", "TEST1")), 201)
+	_, rec = s.send(updateParty(asStaff, item.ID, identityBody("person", "national_id")))
+	wantIdentityError(t, rec, 422, required)
+	_, rec = s.send(updateParty(asStaff, item.ID, identityBody("company", "passport")))
+	wantIdentityError(t, rec, 422, mismatch)
+	// With a different stored type, a blank passport number is missing.
+	other := identityResult(t, s, createParty(asStaff, "national", identityBody("person", "national_id", "A100001231")), 201)
 	for i, tc := range []struct{ kind, number, field string }{
 		{"unknown", "TEST1", "identityType"}, {"passport", "", "identityNumber"}, {"passport", "　 ", "identityNumber"},
 	} {
 		body := identityBody("person", tc.kind, tc.number)
-		r := createParty(asStaff, fmt.Sprint("invalid-", i), body)
-		_, rec := s.send(r)
-		p := decodeProblem(t, rec)
-		if rec.Code != 422 || p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != tc.field {
-			t.Errorf("%s: want 422 on %s, got %d %s", r.method, tc.field, rec.Code, rec.Body)
+		for _, r := range []contractRequest{createParty(asStaff, fmt.Sprint("invalid-", i), body), updateParty(asStaff, other.ID, body)} {
+			_, rec := s.send(r)
+			p := decodeProblem(t, rec)
+			if rec.Code != 422 || p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != tc.field {
+				t.Errorf("%s: want 422 on %s, got %d %s", r.method, tc.field, rec.Code, rec.Body)
+			}
 		}
 	}
 	for _, tc := range []struct{ category, kind, number, message string }{
@@ -158,11 +172,12 @@ func TestLEASE_026_IdentityFieldErrors(t *testing.T) {
 		{"person", "passport", "TEST-42", "護照號碼須為 5 到 20 個英文字母或數字"},
 	} {
 		body := identityBody(tc.category, tc.kind, tc.number)
-		r := createParty(asStaff, tc.kind, body)
-		_, rec := s.send(r)
-		wantIdentityError(t, rec, 422, apigen.FieldError{
-			Field: "identityNumber", Code: "leasing.party_" + tc.kind + "_invalid", Message: tc.message,
-		})
+		for _, r := range []contractRequest{createParty(asStaff, tc.kind, body), updateParty(asStaff, item.ID, body)} {
+			_, rec := s.send(r)
+			wantIdentityError(t, rec, 422, apigen.FieldError{
+				Field: "identityNumber", Code: "leasing.party_" + tc.kind + "_invalid", Message: tc.message,
+			})
+		}
 	}
 	// The contract accepts a whitespace name; the domain must return both errors.
 	body := strings.Replace(identityBody("person", "passport", "BAD-1"), "測試", "　 ", 1)
@@ -175,12 +190,85 @@ func TestLEASE_026_IdentityFieldErrors(t *testing.T) {
 	}
 }
 
-func TestLEASE_026_UpdateIgnoresIdentity(t *testing.T) {
+func TestLEASE_026_KeepReplaceClearIdentity(t *testing.T) {
 	tx, s := partyTestServer(t)
-	item := identityResult(t, s, createParty(asStaff, "original", identityBody("person", "passport", "TEST1")), 201)
-	for _, body := range []string{identityBody("person", "national_id", "A100001231"), partyBody} {
-		identityResult(t, s, updateParty(asStaff, item.ID, body), 200)
-		storedIdentity(t, tx, item.ID, "passport", "TEST1")
+	create := createParty(asStaff, "original", identityBody("person", "passport", "TEST1234"))
+	item := identityResult(t, s, create, 201)
+	put := func(body string) identityResponse {
+		t.Helper()
+		got := identityResult(t, s, updateParty(asStaff, item.ID, body), 200)
+		if got.ID != item.ID || identityResult(t, s, viewParty(asStaff, item.ID), 200) != got {
+			t.Fatal("update and stored identity differ")
+		}
+		return got
+	}
+	if put(identityBody("person", "passport")) != item {
+		t.Fatal("omitting only the number should retain the identity")
+	}
+	storedIdentity(t, tx, item.ID, "passport", "TEST1234")
+	for _, blank := range []string{"", " 　 "} {
+		if put(identityBody("person", "passport", blank)) != item {
+			t.Fatal("a blank number with the same type should retain the identity")
+		}
+		storedIdentity(t, tx, item.ID, "passport", "TEST1234")
+	}
+	for _, tc := range []struct{ kind, raw, normalized string }{
+		{"passport", "　ｔｅｓｔ５６７８ ", "TEST5678"}, {"national_id", "A100001231", "A100001231"},
+	} {
+		got := put(identityBody("person", tc.kind, tc.raw))
+		if got.Type != tc.kind || got.Display == "" || got.Display == item.Display {
+			t.Errorf("replacement not reflected: %+v", got)
+		}
+		storedIdentity(t, tx, item.ID, tc.kind, tc.normalized)
+	}
+	if got := put(partyBody); got.Type != "" || got.Display != "" {
+		t.Errorf("identity not cleared: %+v", got)
+	}
+	var cleared bool
+	err := tx.QueryRow(t.Context(), `SELECT identity_type IS NULL AND identity_ciphertext IS NULL
+		AND identity_lookup IS NULL FROM leasing_party WHERE id=$1`, item.ID).Scan(&cleared)
+	if err != nil || !cleared {
+		t.Errorf("identity columns not cleared: %v", err)
+	}
+}
+
+func TestLEASE_026_IdentityUniqueness(t *testing.T) {
+	tx, s := partyTestServer(t)
+	const number = "A100001231"
+	body := identityBody("person", "national_id", number)
+	first := identityResult(t, s, createParty(asStaff, "first", identityBody("person", "national_id", "　ａ１００００１２３１ ")), 201)
+	storedIdentity(t, tx, first.ID, "national_id", number)
+	identityResult(t, s, updateParty(asStaff, first.ID, body), 200)
+	_, rec := s.send(createParty(asAdmin, "duplicate", body))
+	wantIdentityError(t, rec, 409, identityTaken)
+	other := identityResult(t, s, createParty(asAdmin, "different", identityBody("person", "national_id", "I200001235")), 201)
+	if other.ID == first.ID {
+		t.Fatal("same name with different identities must create distinct parties")
+	}
+	_, rec = s.send(updateParty(asStaff, other.ID, body))
+	wantIdentityError(t, rec, 409, identityTaken)
+	storedIdentity(t, tx, other.ID, "national_id", "I200001235")
+	identityResult(t, s, createParty(asStaff, "another-type", identityBody("person", "passport", number)), 201)
+}
+
+func TestLEASE_026_ConcurrentIdentityCreation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	pool := openDB(t)
+	key := fmt.Sprintf("race-%d", time.Now().UnixNano())
+	body := strings.Replace(identityBody("person", "passport", "RACETEST42"), "測試", key, 1)
+	defer func() {
+		if _, err := pool.Exec(t.Context(), "DELETE FROM leasing_party WHERE name=$1", key); err != nil {
+			t.Error(err)
+		}
+	}()
+	first := createParty(asStaff, key+"-1", body)
+	second := createParty(asAdmin, key+"-2", body)
+	rec := runBlockedPropertyRequest(t, ctx, pool, first, second, 201, "")
+	wantIdentityError(t, rec, 409, identityTaken)
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM leasing_party WHERE name=$1", key).Scan(&count); err != nil || count != 1 {
+		t.Errorf("created %d parties, %v, want one", count, err)
 	}
 }
 
@@ -316,4 +404,54 @@ func TestLEASE_026_BlankIdentityWithoutType(t *testing.T) {
 	wantIdentityError(t, rec, 422, apigen.FieldError{
 		Field: "identityNumber", Code: "leasing.party_identity_required", Message: "請填寫證號",
 	})
+}
+
+func TestLEASE_026_UpdateIdentityNumberWithoutType(t *testing.T) {
+	tx, s := partyTestServer(t)
+	item := identityResult(t, s, createParty(asStaff, "original", identityBody("person", "passport", "TEST1")), 201)
+	const body = `{"category":"person","name":"測試","phones":[],"identityNumber":"TEST2"}`
+	_, rec := s.send(updateParty(asStaff, item.ID, body))
+	wantIdentityError(t, rec, 422, apigen.FieldError{
+		Field: "identityType", Code: "platform.invalid_request", Message: "請求內容格式不正確",
+	})
+	storedIdentity(t, tx, item.ID, "passport", "TEST1")
+
+	got := identityResult(t, s, updateParty(asStaff, item.ID, strings.Replace(body, "TEST2", " 　 ", 1)), 200)
+	if got.Type != "" || got.Display != "" || identityResult(t, s, viewParty(asStaff, item.ID), 200) != got {
+		t.Error("a blank number without a type should clear the identity")
+	}
+}
+
+func TestLEASE_026_ChangePartyCategoryWithIdentity(t *testing.T) {
+	for _, tc := range []struct{ name, body, kind, display string }{
+		{"clear", `{"category":"company","name":"測試","phones":[]}`, "", ""},
+		{"replace", identityBody("company", "business_id", "00001274"), "business_id", "00001274"},
+		{"mismatch", identityBody("company", "passport", "TEST1"), "passport", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx, s := partyTestServer(t)
+			item := identityResult(t, s, createParty(asStaff, "original", identityBody("person", "passport", "TEST1")), 201)
+			r := updateParty(asStaff, item.ID, tc.body)
+			if tc.name == "mismatch" {
+				_, rec := s.send(r)
+				wantIdentityError(t, rec, 422, apigen.FieldError{
+					Field: "identityType", Code: "leasing.party_identity_type_mismatch", Message: "證號類別與客戶類別不符",
+				})
+				storedIdentity(t, tx, item.ID, "passport", "TEST1")
+				return
+			}
+			got := identityResult(t, s, r, 200)
+			if got.ID != item.ID || got.Type != tc.kind || got.Display != tc.display ||
+				identityResult(t, s, viewParty(asStaff, item.ID), 200) != got {
+				t.Errorf("unexpected identity after category change: %+v", got)
+			}
+			var category string
+			if err := tx.QueryRow(t.Context(), "SELECT category FROM leasing_party WHERE id=$1", item.ID).Scan(&category); err != nil || category != "company" {
+				t.Errorf("stored category = %q, %v, want company", category, err)
+			}
+			if tc.kind != "" {
+				storedIdentity(t, tx, item.ID, tc.kind, tc.display)
+			}
+		})
+	}
 }
