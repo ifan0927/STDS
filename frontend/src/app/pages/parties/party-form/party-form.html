@@ -22,6 +22,91 @@
         <input nz-input id="name" formControlName="name" />
       </nz-form-control>
     </nz-form-item>
+    <nz-form-item (focusout)="checks.blur('identityType')">
+      <nz-form-label nzFor="identityType">{{ labels.identityType }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip">
+        @if (deleting() || !canSave()) {
+          <input
+            nz-input
+            id="identityType"
+            disabled
+            [value]="identity.selectedLabel(form.controls.category.value)"
+          />
+        } @else {
+          <nz-select nzId="identityType" formControlName="identityType">
+            <nz-option nzValue="" nzLabel="不填寫" />
+            @for (option of identity.options[form.controls.category.value]; track option.value) {
+              <nz-option [nzValue]="option.value" [nzLabel]="option.label" />
+            }
+          </nz-select>
+        }
+      </nz-form-control>
+    </nz-form-item>
+    @if (identity.type.value) {
+      @let existing = party();
+      @let locked = busy() || submission.outcomeUnknown();
+      @if (existing && existing.identityType === identity.type.value && !identity.changing()) {
+        @let view = existing.allowedActions.includes('leasing.party.view_identity');
+        <nz-form-item>
+          <nz-form-label>{{ labels.identityNumber }}</nz-form-label>
+          <nz-form-control
+            [nzExtra]="view ? '查看會留下紀錄' : undefined"
+            [nzValidateStatus]="identity.number"
+            [nzErrorTip]="tip"
+          >
+            <div nz-flex nzAlign="center" nzGap="small">
+              <span>{{ identity.revealed() || existing.identityDisplay }}</span>
+              @if (view) {
+                @if (identity.revealed()) {
+                  <button nz-button type="button" [disabled]="locked" (click)="identity.hide()">
+                    隱藏
+                  </button>
+                } @else {
+                  <button
+                    nz-button
+                    type="button"
+                    [disabled]="locked || identity.loading()"
+                    [nzLoading]="identity.loading()"
+                    (click)="identity.show(existing)"
+                  >
+                    顯示
+                  </button>
+                }
+              }
+              @if (canSave()) {
+                <button nz-button type="button" [disabled]="locked" (click)="identity.change(true)">
+                  變更證號
+                </button>
+              }
+            </div>
+          </nz-form-control>
+        </nz-form-item>
+      } @else {
+        <nz-form-item (focusout)="checks.blur('identityNumber')">
+          <nz-form-label nzFor="identityNumber">{{ labels.identityNumber }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <div nz-flex nzGap="small">
+              <input
+                nz-input
+                id="identityNumber"
+                autocomplete="off"
+                formControlName="identityNumber"
+              />
+              @if (identity.changing()) {
+                <button
+                  nz-button
+                  type="button"
+                  [disabled]="locked"
+                  (click)="identity.change(false)"
+                >
+                  取消變更
+                </button>
+              }
+            </div>
+          </nz-form-control>
+        </nz-form-item>
+      }
+    }
     <app-repeatable-rows
       [rows]="phones"
       [label]="labels.phones"

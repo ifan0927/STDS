@@ -400,4 +400,238 @@ describe('PartyFormPage', () => {
     retry.flush(party, { status: 201, statusText: 'Created' });
     expect(navigate).toHaveBeenCalledOnce();
   });
+
+  const identified: Party = {
+    ...party,
+    identityType: 'passport',
+    identityDisplay: 'TES***42',
+    allowedActions: ['leasing.party.update', 'leasing.party.view_identity'],
+  };
+  const full = 'TEST0042';
+  const revealRequest = () =>
+    TestBed.inject(HttpTestingController).expectOne({
+      method: 'GET',
+      url: record + '/identity-number',
+    });
+
+  async function identityForm(data?: Party) {
+    const context = await open(data);
+    const { root, harness } = context;
+    const form = harness.fixture.debugElement.query(By.directive(PartyForm))
+      .componentInstance as PartyForm;
+    const identity = form['identity'];
+    const input = () => root.querySelector<HTMLInputElement>('#identityNumber');
+    const select = async (type: typeof identity.type.value) => {
+      identity.type.setValue(type);
+      await harness.fixture.whenStable();
+    };
+    const reveal = async () => {
+      await context.click('顯示');
+      revealRequest().flush({ identityNumber: full, allowedActions: [] });
+      await harness.fixture.whenStable();
+      expect(root.textContent).toContain(full);
+    };
+    return { ...context, input, identity, select, reveal };
+  }
+
+  it('LEASE-026 defaults to no number and drops incompatible selections in both directions', async () => {
+    const { root, input, select, fill, harness, identity } = await identityForm();
+    expect(root.querySelector('nz-select')?.textContent).toContain('不填寫');
+    expect(input()).toBeNull();
+    await select('national_id');
+    fill(input()!, 'fake');
+    const categories = root.querySelectorAll<HTMLElement>('[nz-radio]');
+    for (const index of [1, 0]) {
+      categories[index].click();
+      await harness.fixture.whenStable();
+      expect(identity.type.value).toBe('');
+      expect(identity.number.value).toBe('');
+      expect(input()).toBeNull();
+      if (index === 1) await select('business_id');
+    }
+  });
+
+  it.each([
+    ['identityNumber', '', 'leasing.party_identity_required', '請填寫證號', 422],
+    ['identityNumber', 'invalid!', 'platform.invalid_request', '證號格式錯誤', 422],
+    ['identityNumber', full, 'leasing.party_identity_taken', '證號已使用', 409],
+    ['identityType', 'fake', 'platform.invalid_request', '請確認證號類別', 422],
+  ] as const)(
+    'LEASE-026 shows %s errors from the server for %j',
+    async (field, value, code, message, status) => {
+      const { root, input, select, fill, name, click, save } = await identityForm();
+      fill(name, party.name);
+      await select('national_id');
+      for (const id of ['identityType', 'identityNumber']) {
+        expect(
+          root
+            .querySelector('#' + id)
+            ?.closest('nz-form-item')
+            ?.querySelector('.ant-form-item-required'),
+        ).toBeNull();
+      }
+      fill(input()!, value);
+      await click('儲存');
+      const post = save();
+      expect(post.request.body.identityType).toBe('national_id');
+      expect(post.request.body.identityNumber).toBe(value || undefined);
+      post.flush(
+        {
+          type: 'about:blank',
+          status,
+          title: '資料有誤',
+          code,
+          errors: [{ field, code, message }],
+        },
+        { ...invalid, status },
+      );
+      await vi.waitFor(() =>
+        expect(root.querySelector('#' + field)?.closest('nz-form-control')?.textContent).toContain(
+          message,
+        ),
+      );
+    },
+  );
+
+  it('LEASE-026 opens a blank replacement and cancels back to the mask', async () => {
+    const { root, click, input, fill, identity, save } = await identityForm(identified);
+    expect(root.textContent).toContain('TES***42');
+    expect(input()).toBeNull();
+    await click('變更證號');
+    expect(input()!.value).toBe('');
+    fill(input()!, 'NEW0042');
+    await click('取消變更');
+    expect(input()).toBeNull();
+    expect(identity.number.value).toBe('');
+    expect(root.textContent).toContain('TES***42');
+    await click('儲存');
+    expect(save().request.body).not.toHaveProperty('identityNumber');
+  });
+
+  it('LEASE-026 replaces a number and locks cancellation until save completes', async () => {
+    const { click, input, fill, button, save, identity } = await identityForm(identified);
+    await click('變更證號');
+    fill(input()!, 'ｔｅｓｔ00');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toMatchObject({
+      identityType: 'passport',
+      identityNumber: 'ｔｅｓｔ00',
+    });
+    expect(input()!.disabled).toBe(true);
+    expect(button('取消變更')?.disabled).toBe(true);
+    put.flush(identified);
+    expect(identity.number.value).toBe('');
+  });
+
+  it('LEASE-026 starts another type blank and removes both fields on opt-out', async () => {
+    const { select, input, fill, save, click } = await identityForm(identified);
+    await select('resident_permit');
+    expect(input()!.value).toBe('');
+    fill(input()!, 'fake');
+    await select('');
+    expect(input()).toBeNull();
+    await click('儲存');
+    const body = save().request.body;
+    expect(body).not.toHaveProperty('identityType');
+    expect(body).not.toHaveProperty('identityNumber');
+  });
+
+  it('LEASE-027 saves unchanged after viewing without submitting or retaining either display', async () => {
+    const { root, click, reveal, button, save, identity, harness } = await identityForm(identified);
+    await reveal();
+    await click('儲存');
+    expect(button('隱藏')?.disabled).toBe(true);
+    expect(button('變更證號')?.disabled).toBe(true);
+    expect(identity.type.disabled).toBe(true);
+    const put = save();
+    expect(put.request.body).toStrictEqual({
+      category: party.category,
+      name: party.name,
+      phones: party.phones,
+      identityType: 'passport',
+    });
+    put.flush(identified);
+    await harness.fixture.whenStable();
+    expect(identity.revealed()).toBe('');
+    expect(root.textContent).not.toContain(full);
+  });
+
+  it('LEASE-027 requires view permission even with update permission', async () => {
+    const { button, root } = await identityForm({
+      ...identified,
+      allowedActions: ['leasing.party.update'],
+    });
+    expect(button('顯示')).toBeUndefined();
+    expect(root.textContent).toContain('TES***42');
+  });
+
+  it('LEASE-027 allows read-only viewing, masks failures and fetches again after hiding', async () => {
+    const { button, identity, click, root, reveal } = await identityForm({
+      ...identified,
+      allowedActions: ['leasing.party.view_identity'],
+    });
+    expect(identity.type.disabled).toBe(true);
+    expect(button('變更證號')).toBeUndefined();
+    await click('顯示');
+    expect(button('顯示')?.disabled).toBe(true);
+    await click('顯示');
+    revealRequest().flush(
+      {
+        type: 'about:blank',
+        status: 404,
+        title: '查無證號',
+        code: 'leasing.party_identity_not_found',
+      },
+      { ...invalid, status: 404 },
+    );
+    await vi.waitFor(() => expect(document.body.textContent).toContain('查無證號'));
+    await vi.waitFor(() => expect(button('顯示')?.disabled).toBe(false));
+    expect(root.textContent).toContain('TES***42');
+    await reveal();
+    await click('隱藏');
+    expect(identity.revealed()).toBe('');
+    expect(root.textContent).toContain('TES***42');
+    await reveal();
+  });
+
+  it('LEASE-027 clears the revealed number when reusing the route for another party', async () => {
+    const { harness, reveal, identity, root } = await identityForm(identified);
+    await reveal();
+    const next = { ...party, id: '0193f0a0-0000-7000-8000-000000000004' };
+    const navigation = harness.navigateByUrl('/parties/' + next.id + '/edit', PartyFormPage);
+    const request = await vi.waitFor(() =>
+      TestBed.inject(HttpTestingController).expectOne(collection + '/' + next.id),
+    );
+    request.flush(next);
+    await navigation;
+    await harness.fixture.whenStable();
+    expect(identity.revealed()).toBe('');
+    expect(root.textContent).not.toContain(full);
+  });
+
+  it('LEASE-027 cancels a pending reveal on exit', async () => {
+    const { click, harness } = await identityForm(identified);
+    await click('顯示');
+    const pending = revealRequest();
+    harness.fixture.destroy();
+    expect(pending.cancelled).toBe(true);
+  });
+
+  it('LEASE-027 locks both fields on unknown outcome and clears input after retry', async () => {
+    const { select, fill, name, input, identity, click, save, harness } = await identityForm();
+    fill(name, party.name);
+    await select('passport');
+    fill(input()!, full);
+    await click('儲存');
+    save().flush(null, { status: 503, statusText: 'Unavailable' });
+    await harness.fixture.whenStable();
+    expect(identity.type.disabled).toBe(true);
+    expect(input()!.disabled).toBe(true);
+    await click('重新送出');
+    const retry = save();
+    expect(retry.request.body.identityNumber).toBe(full);
+    retry.flush(identified);
+    expect(identity.number.value).toBe('');
+  });
 });
