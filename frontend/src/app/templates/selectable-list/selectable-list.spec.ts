@@ -74,6 +74,112 @@ describe('SelectableList', () => {
     vi.restoreAllMocks();
   });
 
+  const mixed = [items[0], { ...items[1], secondary: '山景大樓 2 樓' }, items[2]];
+
+  function mixedList() {
+    const list = setup();
+    list.host.rows.set(mixed);
+    list.render();
+    return list;
+  }
+
+  it('sizes each row from its data and reads both lines before the status', () => {
+    const { options, host, render } = mixedList();
+    const heights = () => options().map((row) => getComputedStyle(row).height);
+    expect(heights()).toEqual(['36px', '54px', '36px']);
+    const row = options()[1];
+    expect(Array.from(row.children, (child) => child.textContent?.trim())).toEqual([
+      '甲',
+      '山景大樓 2 樓',
+      '已停用',
+    ]);
+    const secondary = row.querySelector<HTMLElement>('.secondary')!;
+    expect(secondary.title).toBe(mixed[1].secondary);
+    expect(secondary.classList.contains('ant-typography-secondary')).toBe(true);
+    expect(getComputedStyle(secondary).gridColumn).toBe('1 / -1');
+    expect(getComputedStyle(secondary).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(secondary).whiteSpace).toBe('nowrap');
+    expect(getComputedStyle(row.querySelector('nz-tag')!).gridArea).toBe('1 / 2');
+
+    host.rows.set([items[0], items[1], { ...items[2], secondary: '天晴大廈' }]);
+    render();
+    expect(heights()).toEqual(['36px', '36px', '54px']);
+    expect(options()[1].querySelector('.secondary')).toBeNull();
+    expect(options()[2].querySelector('nz-tag')).toBeNull();
+  });
+
+  it('selects a two-line item by its second line and then a single-line item', () => {
+    const { options, host, render } = mixedList();
+    options()[1].querySelector<HTMLElement>('.secondary')!.click();
+    render();
+    expect(options()[1].getAttribute('aria-selected')).toBe('true');
+    options()[0].click();
+    render();
+    expect(host.select.mock.calls).toEqual([['a'], ['c']]);
+    expect(options()[1].getAttribute('aria-selected')).toBe('false');
+    expect(options()[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('moves focus across mixed rows and group boundaries without selecting on arrows', () => {
+    const { options, stops, host, key } = mixedList();
+    const [first, second, third] = options();
+    first.focus();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(second);
+    expect(stops()).toEqual([second]);
+    key('Enter');
+    key('ArrowDown');
+    expect(document.activeElement).toBe(third);
+    expect(host.select.mock.calls).toEqual([['a']]);
+    key(' ');
+    key('ArrowUp');
+    expect(document.activeElement).toBe(second);
+    expect(host.select.mock.calls).toEqual([['a'], ['b']]);
+  });
+
+  it('keeps sticky headings separate from mixed-height options', () => {
+    const { root } = mixedList();
+    const groups = Array.from(root.querySelectorAll('[role="group"]'));
+    expect(groups.map((group) => group.querySelector('.heading')!.textContent)).toEqual([
+      '西區',
+      '東區',
+    ]);
+    expect(
+      groups.map((group) => Array.from(group.children, (child) => getComputedStyle(child).height)),
+    ).toEqual([
+      ['36px', '36px', '54px'],
+      ['36px', '36px'],
+    ]);
+    for (const group of groups) {
+      expect(getComputedStyle(group.querySelector('.heading')!).position).toBe('sticky');
+    }
+  });
+
+  it('reveals the full second line and reserves the heading when scrolling back up', () => {
+    const { root, options, host, render, key } = mixedList();
+    const list = root.querySelector('[role="listbox"]')!;
+    vi.spyOn(list, 'clientHeight', 'get').mockReturnValue(90);
+    // jsdom has no layout. Use the template heights and include both group headings.
+    let top = 0;
+    for (const element of list.querySelectorAll<HTMLElement>('.heading, [role="option"]')) {
+      const height = parseFloat(getComputedStyle(element).height);
+      vi.spyOn(element, 'offsetHeight', 'get').mockReturnValue(height);
+      vi.spyOn(element, 'offsetTop', 'get').mockReturnValue(top);
+      top += height;
+    }
+    host.selected.set('a');
+    render();
+    TestBed.tick();
+    expect(list.scrollTop).toBe(36);
+    options()[1].focus();
+    key('ArrowDown');
+    expect(list.scrollTop).toBe(108);
+    key('ArrowUp');
+    expect(list.scrollTop).toBe(36);
+    key('Home');
+    expect(list.scrollTop).toBe(0);
+  });
+
   it('reveals the initial selection and reserves the sticky heading when moving back up', () => {
     // jsdom has no layout. Model two groups in a three-row viewport.
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(108);

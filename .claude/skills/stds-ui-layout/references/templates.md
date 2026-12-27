@@ -91,7 +91,7 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
 ```
 
 - `span` is one of 6, 8, 12, 16, 18, 24 (`GridSpan`); anything else does not compile. Items wrap to the next row when a row is full.
-- One panel (or one `app-list`) per item. The panel inside a grid item keeps `width="full"`.
+- Use one or two panels or one `app-list` per item. With two panels, the first fits its content and the second fills the remaining height after a 24px gap. The panel inside a grid item keeps `width="full"`.
 - The page imports `Grid`, `GridItem`, `Panel` (and `PanelActions` when used).
 - The grid collapses to one column by its own width (a container query at 880px), not the window's, so it behaves the same with the menu folded or unfolded. Do not add breakpoints in pages.
 - A page that uses the grid has shots at 1280 and at about 1000 wide, to show both arrangements. Example: `frontend/e2e/ui-shots/property-workbench.shots.ts`.
@@ -202,7 +202,7 @@ export const leaseStatusColors: Record<LeaseStatus, 'success' | 'warning' | 'err
 
 ## Selectable list
 
-Place `SelectableList` inside the left `Panel` of a 6/18 grid. Keep the
+Place `SelectableList` inside the left `Panel` of a 6/18 grid, or 8/16 for two-line items with filters. Keep the
 selected ID in the URL. The page handles searches, filters and selection.
 
 ```ts
@@ -211,6 +211,7 @@ readonly items: SelectableItem[] = [
   {
     id: 'b',
     text: '102',
+    secondary: '山景大樓 2 樓',
     group: { id: 'west', name: '西區' },
     status: { text: '已停用', color: 'default' },
   },
@@ -219,7 +220,7 @@ readonly items: SelectableItem[] = [
 
 ```html
 <app-grid>
-  <app-grid-item [span]="6">
+  <app-grid-item [span]="8">
     <app-panel title="房間">
       <app-selectable-list
         label="房間清單"
@@ -239,13 +240,14 @@ readonly items: SelectableItem[] = [
       </app-selectable-list>
     </app-panel>
   </app-grid-item>
-  <app-grid-item [span]="18">
+  <app-grid-item [span]="16">
     <app-panel title="房間資料">…</app-panel>
+    <app-panel title="租約紀錄">…</app-panel>
   </app-grid-item>
 </app-grid>
 ```
 
-- Give each item a unique string ID and text. Group and status are optional. Adjacent items with the same group ID share a heading. Supply items in display order, keeping each group together for a single heading.
+- Give each item a unique string ID and text. Optional `secondary` text adds a full-width second line (54px row instead of 36px). Group and status are optional. Adjacent items with the same group ID share a heading. Supply items in display order, keeping each group together for a single heading.
 - Omit `searchLabel` to hide search. The list waits 300 ms after typing or IME composition ends and emits trimmed text only if it differs from the last search. Enter always submits immediately outside composition. The page supplies matching items. Put optional filters below search with `listFilters`. Both fill the list width, so omit `appFilterWidth`.
 - Pass a message for `error` or `undefined` on success. Loading, error and empty states replace only the rows, keeping the controls and unfinished input. If a row has focus when the list enters one of these states, focus leaves the list. Focus also leaves the list if a refresh keeps the list visible but removes the focused ID.
 - Tab enters at the selected row or the first available row. Arrow keys, Home and End move focus. Enter, Space and clicks emit the ID. A missing ID leaves all rows unselected without emitting.

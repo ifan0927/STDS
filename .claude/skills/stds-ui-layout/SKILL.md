@@ -56,6 +56,7 @@ In pages, ESLint bans `nzWidth` and `width` on table columns. An empty `appColum
 2. Decide whether the change belongs in a page or a template. Width, spacing, alignment or a container: template. Columns, fields, wording, which actions: page.
 3. If a page needs layout no template offers, add an input or a small template under `templates/`; do not work around it in the page.
 4. Write down the values you expect to see (for example "filters to table 16px, amount column right-aligned").
+- When you change a shared template, list every page that uses it and attach before and after screenshots of each to the PR.
 
 ### After changing it
 
