@@ -496,3 +496,44 @@ for (const timezoneId of ['UTC', 'Asia/Taipei']) {
     });
   });
 }
+
+test('LEASE-028 clears typed birthday and reports rejected future input', async ({ page, api }) => {
+  await page.clock.setFixedTime(new Date('2026-11-01T03:00:00Z'));
+  api({
+    ...session,
+    ['GET ' + path]: { json: { ...party, ...personalDetails } },
+    ['PUT ' + path]: 'pending',
+  });
+  await page.goto(editPath);
+  const birthday = page.locator('#birthDate');
+  const occupation = page.locator('#occupation');
+  await expect(birthday).toHaveValue(personalDetails.birthDate);
+  await birthday.click();
+  const calendar = page.locator('.ant-picker-dropdown');
+  await expect(calendar.locator('th')).toHaveCount(7);
+  expect(
+    (await calendar.locator('th').allTextContents()).map((text) => text.trim()).sort(),
+  ).toEqual(Array.from('日一二三四五六').sort());
+  await expect(calendar.locator('th[title="週日"]')).toHaveText('日');
+  await birthday.fill('2027-01-01');
+  await occupation.click();
+  await expect(calendar).toHaveCount(0);
+  await expect(birthday).toHaveValue(personalDetails.birthDate);
+  const hint = page.getByText('生日不可晚於今天，未採用 2027-01-01');
+  await expect(hint).toBeVisible();
+  await birthday.click();
+  await birthday.clear();
+  await occupation.click();
+  await expect(calendar).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+  await expect(birthday).toHaveValue('');
+  await occupation.clear();
+  const put = page.waitForRequest((request) => request.method() === 'PUT');
+  await page.getByText('儲存', { exact: true }).click();
+  expect((await put).postDataJSON()).toEqual({
+    category: 'person',
+    name: party.name,
+    phones: party.phones,
+    registeredAddress: personalDetails.registeredAddress,
+  });
+});

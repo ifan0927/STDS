@@ -130,12 +130,21 @@
         <div nz-col [nzSpan]="12">
           <nz-form-item (focusout)="checks.blur('birthDate')">
             <nz-form-label nzFor="birthDate">{{ labels.birthDate }}</nz-form-label>
-            <nz-form-control [nzValidateStatus]="form.controls.birthDate" [nzErrorTip]="tip">
+            <nz-form-control
+              [nzValidateStatus]="form.controls.birthDate"
+              [nzExtra]="
+                details.rejectedBirthday()
+                  ? '生日不可晚於今天，未採用 ' + details.rejectedBirthday()
+                  : undefined
+              "
+              [nzErrorTip]="tip"
+            >
               @if (form.controls.birthDate.disabled) {
                 <input nz-input id="birthDate" disabled [value]="form.controls.birthDate.value" />
               } @else {
                 <nz-date-picker
                   nzId="birthDate"
+                  (input)="details.typeBirthday($event)"
                   (keydown.enter)="$event.preventDefault()"
                   nzFormat="yyyy-MM-dd"
                   [nzDisabledDate]="afterToday"

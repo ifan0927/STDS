@@ -700,4 +700,78 @@ describe('PartyFormPage', () => {
     expect(put.request.body[field]).toBe(value);
     put.flush({ ...party, [field]: value.trim() });
   });
+
+  const otherDetails = {
+    birthDate: '1990-05-20',
+    occupation: '設計師',
+    registeredAddress: '測試路一號',
+    emergencyContact: '王先生 02-2345-6789',
+  };
+
+  it('LEASE-028 renders each backend error below its detail field', async () => {
+    const { root, click, save } = await open({ ...party, ...otherDetails });
+    const errors = [
+      {
+        field: 'birthDate',
+        code: 'leasing.party_birth_date_in_future',
+        message: '生日不可晚於今天',
+      },
+      {
+        field: 'registeredAddress',
+        code: 'leasing.party_registered_address_too_long',
+        message: '戶籍地址最多 100 個字',
+      },
+      {
+        field: 'occupation',
+        code: 'leasing.party_occupation_too_long',
+        message: '職業最多 50 個字',
+      },
+      {
+        field: 'emergencyContact',
+        code: 'leasing.party_emergency_contact_too_long',
+        message: '緊急聯絡人最多 100 個字',
+      },
+    ];
+    await click('儲存');
+    save().flush(
+      { type: 'about:blank', title: '資料有誤', status: 422, code: errors[0].code, errors },
+      invalid,
+    );
+    await vi.waitFor(() => {
+      for (const { field, message } of errors) {
+        const control = root.querySelector('#' + field)!.closest('nz-form-control')!;
+        expect(control.querySelector('.ant-form-item-explain-error')?.textContent?.trim()).toBe(
+          message,
+        );
+      }
+    });
+  });
+
+  it('LEASE-028 disables all four details without update permission', async () => {
+    const { root } = await open({ ...party, ...otherDetails, allowedActions: [] });
+    for (const [field, value] of Object.entries(otherDetails)) {
+      const input = root.querySelector<HTMLInputElement>('#' + field)!;
+      expect(input.value).toBe(value);
+      expect(input.disabled).toBe(true);
+    }
+  });
+
+  it('LEASE-028 omits cleared birthday and occupation on update', async () => {
+    const { root, fill, click, save } = await open({ ...party, ...otherDetails });
+    const birthday = root.querySelector<HTMLInputElement>('#birthDate')!;
+    expect(birthday.value).toBe(otherDetails.birthDate);
+    birthday.value = '';
+    birthday.dispatchEvent(new Event('input', { bubbles: true }));
+    fill(root.querySelector<HTMLInputElement>('#occupation')!, '');
+    await click('儲存');
+    const put = save();
+    expect(put.request.body).toStrictEqual({
+      name: party.name,
+      category: 'person',
+      phones: party.phones,
+      registeredAddress: otherDetails.registeredAddress,
+      emergencyContact: otherDetails.emergencyContact,
+    });
+    put.flush({ ...party, ...put.request.body });
+  });
 });
