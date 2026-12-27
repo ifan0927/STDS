@@ -67,6 +67,21 @@ Import `pageNames` and `common` from `core/shared-text.ts` as needed. Expose the
   <nz-descriptions [nzColumn]="2">…</nz-descriptions>
 </app-panel>
 ```
+- For more than two actions, use one small default button to open a named dropdown menu. Put destructive actions last.
+
+```html
+<ng-container *appPanelActions>
+  <button nz-button nzSize="small" type="button" nz-dropdown [nzDropdownMenu]="leaseActions">租約操作</button>
+  <nz-dropdown-menu #leaseActions="nzDropdownMenu">
+    <ul nz-menu aria-label="租約操作">
+      <li nz-menu-item (click)="edit(lease())">編輯</li>
+      <li nz-menu-item (click)="renew(lease())">續約</li>
+      <li nz-menu-item nzDanger (click)="confirmTerminate(lease())">終止</li>
+    </ul>
+  </nz-dropdown-menu>
+</ng-container>
+```
+
 - The panel's body is a one-column grid with `minmax(0, 1fr)`. Keep it: with a flex column, a wide table grows past the panel.
 
 ## Grid
