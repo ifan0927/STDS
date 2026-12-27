@@ -482,6 +482,26 @@ describe('PartyFormPage', () => {
     expectIdentityMarkers(root, true);
   });
 
+  it('LEASE-026 updates the required marker when switching types during replacement and back', async () => {
+    const { root, input, click, select } = await identityForm(identified);
+    expect(root.textContent).toContain('TES***42');
+    expect(input()).toBeNull();
+    expectIdentityMarkers(root, false);
+
+    await click('變更證號');
+    expect(input()).not.toBeNull();
+    expectIdentityMarkers(root, false);
+
+    await select('national_id');
+    expect(input()).not.toBeNull();
+    expectIdentityMarkers(root, true);
+
+    await select('passport');
+    expect(root.textContent).toContain('TES***42');
+    expect(input()).toBeNull();
+    expectIdentityMarkers(root, false);
+  });
+
   it('LEASE-026 leaves the masked number and optional replacement unmarked', async () => {
     const { root, input, click } = await identityForm(identified);
     expect(root.textContent).toContain('TES***42');
