@@ -33,7 +33,7 @@ function setUp() {
   const submission = TestBed.runInInjectionContext(
     () =>
       new IdempotentSubmission(
-        { name: '新增測試', list: '/test' },
+        { name: '新增測試', listName: '測試清單', list: '/test' },
         (body: Details, key: string) => {
           sent.push({ body, key });
           return state.answer;

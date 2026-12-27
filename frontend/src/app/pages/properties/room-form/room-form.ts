@@ -125,7 +125,7 @@ export class RoomForm implements OnInit {
     this.host.nativeElement.querySelector<HTMLInputElement>(selector)?.focus();
   });
   private readonly creation = new IdempotentSubmission(
-    { name: pageNames.createRoom, list: '/workbench' },
+    { name: pageNames.createRoom, listName: pageNames.workbench, list: '/workbench' },
     (body: NewRoom, key: string) => this.api.createRoom(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({

@@ -128,7 +128,7 @@ export class PropertyForm implements OnInit {
     else this.host.nativeElement.querySelector<HTMLElement>('#' + name)?.focus();
   });
   private readonly creation = new IdempotentSubmission(
-    { name: pageNames.createProperty, list: '/properties' },
+    { name: pageNames.createProperty, listName: pageNames.properties, list: '/properties' },
     (body: NewProperty, key: string) => this.api.createProperty(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({

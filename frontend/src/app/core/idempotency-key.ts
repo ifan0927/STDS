@@ -18,7 +18,7 @@ interface Attempt<Body> {
  * Create one per form, with the request that takes the key:
  *
  *   private readonly creation = new IdempotentSubmission(
- *     { name: pageNames.createUser, list: '/users' },
+ *     { name: pageNames.createUser, listName: pageNames.users, list: '/users' },
  *     (body: UserDetails, key: string) => this.api.createUser(body, { 'Idempotency-Key': key }),
  *   );
  *

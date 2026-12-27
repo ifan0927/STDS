@@ -120,7 +120,7 @@ export class UserFormPage {
   // Creating sends an Idempotency-Key; while the outcome of an attempt is
   // unknown, the form stays read-only and only 重新送出 sends (ADR 0010).
   protected readonly creation = new IdempotentSubmission(
-    { name: pageNames.createUser, list: '/users' },
+    { name: pageNames.createUser, listName: pageNames.users, list: '/users' },
     (details: UserDetails, key: string) => this.api.createUser(details, { 'Idempotency-Key': key }),
   );
 

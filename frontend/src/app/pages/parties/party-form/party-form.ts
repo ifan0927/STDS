@@ -101,7 +101,7 @@ export class PartyForm implements OnInit {
     },
   );
   private readonly creation = new IdempotentSubmission(
-    { name: pageNames.createParty, list: '/parties' },
+    { name: pageNames.createParty, listName: pageNames.parties, list: '/parties' },
     (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({

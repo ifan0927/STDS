@@ -9,7 +9,7 @@ import { CreateReminder } from './create-reminder';
 import { IdempotentSubmission } from './idempotency-key';
 
 describe('create reminder after session expiry', () => {
-  const destination = { name: '新增客戶', list: '/parties' } as const;
+  const destination = { name: '新增客戶', listName: '客戶清單', list: '/parties' } as const;
   const sentAt = '2026-11-01T06:32:00.000Z';
   const key = 'stds.unconfirmed.alice';
   let reminder: CreateReminder;
@@ -80,6 +80,18 @@ describe('create reminder after session expiry', () => {
     expect(sessionStorage.getItem(key)).toBeNull();
     reminder.restore('alice');
     expect(reminder.visible()).toBeNull();
+  });
+
+  it('uses the confirmation page name supplied for a room', async () => {
+    reminder.remember({ name: '新增房間', listName: '物業工作台', list: '/workbench' }, sentAt);
+    reminder.restore('alice');
+    const fixture = TestBed.createComponent(CreateReminderAlert);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const link = root.querySelector('a');
+    expect(link?.textContent.trim()).toBe('前往物業工作台');
+    expect(link?.getAttribute('href')).toBe('/workbench');
   });
 
   for (const action of ['知道了', '前往客戶清單', 'menu']) {

@@ -2,6 +2,7 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { appConfig } from '../app.config';
 import { CurrentUser } from './current-user';
 import { expectedUserInterceptor } from './expected-user-interceptor';
 
@@ -48,4 +49,18 @@ describe('expectedUserInterceptor', () => {
       expect(send(method, { 'x-expected-user': ['old', 'other'] })).toEqual(['alice']);
     }
   });
+});
+
+it('registers the expected user interceptor in the application HTTP client', () => {
+  TestBed.configureTestingModule({
+    providers: [...appConfig.providers, provideHttpClientTesting()],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  TestBed.inject(CurrentUser).load().subscribe();
+  http.expectOne('/api/v1/me').flush({ userId: 'alice' });
+  TestBed.inject(HttpClient).post('/api/v1/users', {}).subscribe();
+  const post = http.expectOne({ method: 'POST', url: '/api/v1/users' });
+  expect(post.request.headers.getAll('X-Expected-User')).toEqual(['alice']);
+  post.flush({});
+  http.verify();
 });

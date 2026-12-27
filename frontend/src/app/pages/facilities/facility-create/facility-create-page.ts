@@ -60,7 +60,7 @@ export class FacilityCreatePage {
     (name) => this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus(),
   );
   private readonly creation = new IdempotentSubmission(
-    { name: pageNames.createFacility, list: '/facilities' },
+    { name: pageNames.createFacility, listName: pageNames.facilities, list: '/facilities' },
     (body: NewFacility, key: string) => this.api.createFacility(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({

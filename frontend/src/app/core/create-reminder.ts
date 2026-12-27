@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 
 export interface CreateDestination {
   name: `新增${string}`;
+  listName: string;
   list: string;
 }
 
@@ -32,6 +33,7 @@ export class CreateReminder {
       if (
         typeof value.name !== 'string' ||
         typeof value.sentAt !== 'string' ||
+        typeof value.listName !== 'string' ||
         typeof value.list !== 'string' ||
         !value.list.startsWith('/')
       ) {
@@ -44,10 +46,10 @@ export class CreateReminder {
     }
   }
 
-  remember({ name, list }: CreateDestination, sentAt: string): void {
+  remember({ name, listName, list }: CreateDestination, sentAt: string): void {
     if (!this.key) return;
     try {
-      sessionStorage.setItem(this.key, JSON.stringify({ name, list, sentAt }));
+      sessionStorage.setItem(this.key, JSON.stringify({ name, listName, list, sentAt }));
     } catch {
       // Storage may be blocked. Preserve the original HTTP error.
     }

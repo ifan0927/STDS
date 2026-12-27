@@ -86,7 +86,7 @@ describe('FormSubmission', () => {
     const submission = TestBed.runInInjectionContext(
       () =>
         new IdempotentSubmission(
-          { name: '新增測試', list: '/test' },
+          { name: '新增測試', listName: '測試清單', list: '/test' },
           (body: { name: string }, key: string) => {
             sent.push({ body, key });
             return request();
