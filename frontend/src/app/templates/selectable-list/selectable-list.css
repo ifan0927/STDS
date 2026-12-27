@@ -59,3 +59,20 @@ nz-tag {
   flex: none;
   margin-left: auto;
 }
+
+[role='option'].two-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0;
+  height: 54px;
+}
+
+.two-lines nz-tag {
+  grid-area: 1 / 2;
+  margin-left: 8px;
+}
+
+.secondary {
+  grid-column: 1 / -1;
+}

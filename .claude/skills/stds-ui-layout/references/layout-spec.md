@@ -60,7 +60,7 @@ If two neighbouring gaps differ, the bigger one separates less related things. E
 - The surface: `nz-card` with `[nzBordered]="false"`, 24px padding, inside a 1px outline in `--stds-line`, rounded with `--stds-radius`, that the panel draws itself.
 - Separation between regions is always that one hairline: sider | content, top bar | content, panel | page. Do not add shadows, a second line beside an existing one, or thicker or coloured borders. Inside a panel, ng-zorro's own lighter lines (table rows, `nz-divider`) do the dividing.
 - One panel per block of a page. Several panels on a page each get a `title` (16px/500, ng-zorro card head). A page with one panel gives it no title: the page header already says what it is.
-- A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two.
+- A titled panel may have its own actions at the right of the title (`*appPanelActions`): small link buttons, at most two. When more are needed, use one small default button with a named dropdown menu instead, and put destructive actions last.
 - Never a panel in a panel. Group inside a panel with a `nz-divider` or a `nz-descriptions` title instead.
 - `width` is for a panel that has the page's column to itself: `full` for tables and descriptions; `form` and `form-wide` make the panel itself only as wide as a form may be (640px or 960px of fields, plus padding and borders). The page frame centres standalone one-column forms. There is currently no page width for two-column form pages, so ask the owner before building one. Inside a grid item, leave `width` at `full`: the item sets the width.
 - Panels do not space themselves. What holds them does: the page frame's body stacks blocks 24px apart, and `app-grid` keeps 24px between its items.
@@ -80,6 +80,8 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 
 - `span` accepts only 6, 8, 12, 16, 18 and 24. The spans of a row add up to 24; a row that does not fill is a mistake unless the last item is meant to wrap.
 - Items of one row are equally tall; the panel inside fills its item. Do not pad a short panel with filler to "balance" it.
+- Use 8 + 16 instead of 6 + 18 when the list rows have a second line and the list has filters.
+- An item may hold two panels stacked. The template keeps them 24px apart.
 - The narrower item goes on the left when it selects what the wider one shows; otherwise order by reading order.
 - When the grid itself is narrower than 880px (a small window, or the menu unfolded on one), every item takes a whole row, in source order. So write items in the order they should read top to bottom.
 - A full-width table or list goes below or above the grid as its own block, not into a 24-span item.
@@ -107,7 +109,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Numbers | amounts, counts, areas: `nzAlign="right"` on both `th` and `td`. Tabular figures are already on (ng-zorro sets `font-variant: tabular-nums` on `body`). |
 | Dates | `formatDate`/`formatDateTime`; never wrap: use the matching date type. |
 | Missing | `—` (the format functions return it); for text, write `—` too, never an empty cell where a value is expected. An empty list of things (no roles) stays empty. |
-| Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone), `error` (failed, overdue), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
+| Status | `nz-tag` with `nzColor`: `success` (in effect), `warning` (waiting for someone, overdue by up to 30 days), `error` (failed, overdue by more than 30 days), `processing` (running), `default` (ended, off). One colour per status value, defined once next to the labels. At most two tags in a row. |
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
 | Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Place destructive actions last. Use `nzDanger` only for irreversible actions or those that immediately affect others. Keep reversible deactivation neutral. Show only actions listed in the backend's `allowedActions` or `blockedActions` for that row. Use `app-action-button` with `size="small"` for actions that other records can block (ADR 0035). |
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
@@ -118,7 +120,7 @@ A column squeezed until Chinese text stands one character per line means the col
 ## Selectable list (`templates/selectable-list/`)
 
 - Search and projected filters each fill the list width without `appFilterWidth`. At a 1280px window width the 6-column panel has 190px inside its padding and borders.
-- The template fixes each row at 36px. Pages cannot set the height. Keep text on one line with an ellipsis and show the full text on hover.
+- A row is 36px, or 54px when the item has a second line of text. Pages cannot set the height. Keep each line on one line with an ellipsis and show the full text on hover.
 - Keep the optional `nz-tag` at the right without shrinking it. Use a short status word and one of the five status colours in `color.md`.
 - Only the rows scroll. Keep search and filters above them. At 1280×720, 50 rows must fit without page scrolling in the first titled panel of the grid.
 - Pin each group heading to the top of the list on `--stds-surface`. Use `--stds-selected` (primary-100) for the selected row. On opening, reveal that row below the heading without moving the page.
@@ -208,7 +210,8 @@ Special layouts are built from the grid, panels and ng-zorro parts inside panels
 - Sections of one read-only record: several titled panels, stacked or in a grid; `nz-tabs` inside one panel when the sections are alternatives.
 - Totals of a ledger: a summary row at the end of the table, right-aligned like the column, not statistic cards above it.
 - For the detail rows of one record, put `app-panel-table` inside a titled `app-panel`. Use the column rules above and supply `emptyText`. The panel may have one small link button in `*appPanelActions`. The table has no pagination or URL state.
-- Steps, in-cell editing, rich text and uploads are out of scope for now.
+- Tables that take amounts or meter readings may hold number inputs. Align them right and show each error below its input.
+- Steps, other in-cell editing, rich text and uploads are out of scope for now.
 
 ## What needs the reviewer
 

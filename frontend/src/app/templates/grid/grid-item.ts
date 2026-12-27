@@ -7,7 +7,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
  */
 export type GridSpan = 6 | 8 | 12 | 16 | 18 | 24;
 
-/** One item of an app-grid; holds one panel (or one list). */
+/** One item of an app-grid; holds one or two panels (or one list). */
 @Component({
   selector: 'app-grid-item',
   template: '<ng-content />',

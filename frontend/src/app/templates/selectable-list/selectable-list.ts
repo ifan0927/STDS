@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzTagModule } from 'ng-zorro-antd/tag';
+import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { ViewState } from '../../core/view-state';
 import { ViewStateDisplay } from '../view-state/view-state';
@@ -22,6 +23,7 @@ import { ViewStateDisplay } from '../view-state/view-state';
 export interface SelectableItem {
   id: string;
   text: string;
+  secondary?: string;
   group?: { id: string; name: string };
   status?: { text: string; color: 'success' | 'warning' | 'error' | 'processing' | 'default' };
 }
@@ -39,7 +41,7 @@ interface Section {
  */
 @Component({
   selector: 'app-selectable-list',
-  imports: [NzInputModule, NzTagModule, ViewStateDisplay],
+  imports: [NzInputModule, NzTagModule, NzTypographyModule, ViewStateDisplay],
   templateUrl: './selectable-list.html',
   styleUrl: './selectable-list.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

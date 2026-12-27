@@ -56,6 +56,7 @@ In pages, ESLint bans `nzWidth` and `width` on table columns. An empty `appColum
 2. Decide whether the change belongs in a page or a template. Width, spacing, alignment or a container: template. Columns, fields, wording, which actions: page.
 3. If a page needs layout no template offers, add an input or a small template under `templates/`; do not work around it in the page.
 4. Write down the values you expect to see (for example "filters to table 16px, amount column right-aligned").
+- When you change a shared template, list every page that uses it and attach before and after screenshots of each to the PR.
 
 ### After changing it
 
@@ -117,7 +118,7 @@ find frontend/src/app -name '*.ts' -not -path '*/generated/*' -not -name '*.spec
 - Page header: `<h1>` 20px/600, line-height 32px, margin 0; actions vertically centred on it.
 - When users select on the left and act on the right, allow at most one primary button per right-hand panel. On other screens, allow at most one per screen.
 - List tables: `nz-table` size `middle`, fixed layout; use `appListColumns` and `appColumn` so free text or the last visible column takes the remaining width; amounts and counts right-aligned in both `th` and `td`; statuses are `nz-tag` in status colours; at most three row actions on one line.
-- The selectable list on the left may be denser than a `small` table. Its template fixes each row at 36px.
+- The selectable list on the left may be denser than a `small` table. Its template fixes each row at 36px, or 54px with a second line.
 - Filters wrap in one row with fixed widths (160/240/320). The exception is `app-selectable-list`, where search and filters each fill the list width on separate lines.
 - The page frame centres the header and body together. Use `width="form"` (690px) for standalone one-column forms and `width="workbench"` (1440px) for workbenches. The default is `list` (1200px). Narrower pages fill the available width. There is currently no page width for two-column form pages, so ask the owner before building one.
 - Standalone form pages: place labels above fields. On the left, place the primary button `儲存` first, followed by the default button `返回清單`. Place optional `formActions` such as `刪除` on the right. Use one `app-form-page` and one save per page, with `app-form-section` for section headings.

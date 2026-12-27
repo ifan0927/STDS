@@ -7,6 +7,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | Situation | Use | Why |
 |---|---|---|
 | An action succeeded | `NzMessageService.success('已儲存')`: top of the window, gone in a few seconds | a confirmation, nothing to do |
+| A payment or move-out was saved and the next step follows from it | `nz-alert nzType="success"` above the panel with buttons for the next step; stays until the person selects another record | the person needs the receipt or statement next |
 | A field's value is not accepted | text under that field (`nzErrorTip`) | next to its cause |
 | A save failed for a reason not tied to one field | `nz-alert nzType="error" nzShowIcon` above the form, inside the panel; stays | the person reads it while fixing |
 | It is unknown whether a save happened | `nz-alert nzType="warning"` above the form with the two ways on; fields locked | see `IdempotentSubmission` |
@@ -16,7 +17,7 @@ One mechanism per purpose. If a situation is not in these tables, ask before inv
 | Before something that cannot be undone, or that affects another person | `ConfirmDialog` (`templates/confirm-dialog/`) | worth one interruption |
 | Something finished in the background (an import, an export) | `NzNotificationService`, top right | the person is doing something else. No screen has this yet: do not use notifications for anything else |
 
-Never: an error in a message that disappears when the person must act on it; a success in an alert that stays; a dialog that only says something failed; two mechanisms for one event.
+Never: an error in a message that disappears when the person must act on it; a success in an alert that stays (except the payment and move-out case above); a dialog that only says something failed; two mechanisms for one event.
 
 Working pictures of each: `user-form-field-errors`, `user-form-form-error`, `user-form-outcome-unknown`, `people-list-action-failed`, `people-list-error`, `people-list-confirm` in `frontend/ui-shots/latest/`.
 

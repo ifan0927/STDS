@@ -31,6 +31,7 @@
           <div
             #row
             role="option"
+            [class.two-lines]="!!item.secondary"
             [attr.aria-selected]="item.id === selectedId()"
             [tabindex]="tabStop() === index ? 0 : -1"
             (pointerdown)="pressed = row"
@@ -43,6 +44,11 @@
             (click)="selectedIdChange.emit(item.id)"
           >
             <span [title]="item.text">{{ item.text }}</span>
+            @if (item.secondary; as secondary) {
+              <span class="secondary" nz-typography nzType="secondary" [title]="secondary">{{
+                secondary
+              }}</span>
+            }
             @if (item.status; as status) {
               <nz-tag [nzColor]="status.color">{{ status.text }}</nz-tag>
             }

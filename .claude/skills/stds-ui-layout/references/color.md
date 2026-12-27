@@ -53,7 +53,7 @@ Roughly 60% page background and surface, 30% text and lines, 10% or less accent.
 
 Row actions use neutral default buttons. Reserve red (`nzDanger` and the matching confirmation) for irreversible actions such as deletion or actions that immediately affect others, such as signing someone out by deactivating their account. Keep reversible facility and room deactivation neutral.
 
-For navigation and status, the accent means "you can act here / you are here", and status colours mean a state (`success` in effect, `warning` waiting, `error` failed or overdue, `processing` running, `default` ended). Never use a colour to decorate or to tell sections apart.
+For navigation and status, the accent means "you can act here / you are here", and status colours mean a state (`success` in effect, `warning` waiting or overdue by up to 30 days, `error` failed or overdue by more than 30 days, `processing` running, `default` ended). Never use a colour to decorate or to tell sections apart.
 
 ## Rules
 
