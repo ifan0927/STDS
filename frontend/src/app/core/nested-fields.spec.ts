@@ -7,6 +7,14 @@ import { contractChecks, generatedSchemas } from './contract-checks';
 import { serverErrors, showProblemOnForm } from './problem';
 import { RowList } from './row-list';
 
+// Type-only regression test. Never invoke the invalid call at runtime.
+export function requireAllFlatLabels() {
+  const schema = z.object({ a: z.string(), b: z.string() });
+  const form = new FormGroup({ a: new FormControl(''), b: new FormControl('') });
+  // @ts-expect-error The contract also requires a label for b.
+  contractChecks(schema, form.controls, { a: 'A' }, () => undefined);
+}
+
 function setup() {
   const schema = z.object({
     title: z.string().min(1),
@@ -36,7 +44,10 @@ function setup() {
   const focus = vi.fn();
   const send = vi.fn();
   const checks = TestBed.runInInjectionContext(() =>
-    contractChecks(
+    contractChecks<
+      typeof schema.shape,
+      'deposit.receipt.receivedDate' | 'newTenant.phones' | 'deposit.amount' | 'title'
+    >(
       schema,
       form.controls,
       {
@@ -105,17 +116,27 @@ describe('nested contract fields', () => {
   });
 
   it.each([
+    ['contract', 'unknown'],
+    ['form', 'amount'],
     ['contract', 'deposit.unknown'],
     ['form', 'deposit.amount'],
   ])('reports the full path at setup when missing from the %s', (source, path) => {
-    const schema = z.object({ deposit: z.object({ amount: z.number() }) });
+    const schema = z.object({ amount: z.number(), deposit: z.object({ amount: z.number() }) });
     TestBed.configureTestingModule({
       providers: [{ provide: generatedSchemas, useValue: new Set([schema]) }],
     });
-    const form = new FormGroup({ deposit: new FormGroup({ unknown: new FormControl(1) }) });
+    const form = new FormGroup({
+      unknown: new FormControl(1),
+      deposit: new FormGroup({ unknown: new FormControl(1) }),
+    });
     expect(() =>
       TestBed.runInInjectionContext(() =>
-        contractChecks(schema, form.controls, { [path]: '押金' }, vi.fn()),
+        contractChecks<typeof schema.shape, typeof path>(
+          schema,
+          form.controls,
+          { [path]: '押金' },
+          vi.fn(),
+        ),
       ),
     ).toThrow(`Unknown ${source} field: ${path}`);
   });

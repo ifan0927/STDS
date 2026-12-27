@@ -70,8 +70,8 @@ export function contractChecks<
 >(
   schema: z.ZodObject<Shape>,
   controls: Record<string, AbstractControl>,
-  labels: Record<Name, string>,
-  focus: (name: Name, index?: number) => void,
+  labels: Record<NoInfer<Name>, string>,
+  focus: (name: NoInfer<Name>, index?: number) => void,
 ) {
   // A page can construct a structurally identical schema with different
   // limits. Only accept the very objects exported by the generator.
