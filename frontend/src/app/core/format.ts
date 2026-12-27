@@ -109,3 +109,24 @@ export function formatArea(hundredths: number | null | undefined): string {
     .replace(/0+$/, '');
   return `${whole}${fraction ? '.' + fraction : ''} 坪`;
 }
+
+// Date pickers use local calendar components. Never convert a date-only value to UTC.
+export function pickerDate(value?: string): Date | null {
+  if (!value) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date();
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+export function calendarDate(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function afterToday(date: Date): boolean {
+  return calendarDate(date) > formatDateTime(new Date().toISOString()).slice(0, 10);
+}
