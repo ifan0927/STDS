@@ -127,3 +127,45 @@ test('the workbench centres its header and panel together', async ({ page, api }
   // Its panels sit side by side in one grid, which spans the body.
   await checkWidth(page, 1440, 140, 'app-page-frame app-grid');
 });
+
+test('a form with its result beside it stacks on narrow screens', async ({ page, api, shot }) => {
+  api(loggedIn);
+  await page.goto('/ui-shots/form-with-result');
+  await expect(page.locator('app-form-page form')).toBeVisible();
+  const right = page.locator('app-grid-item').nth(1);
+  const title = right.locator('app-panel .ant-card-head-title');
+  await expect(title).toHaveText('含稅金額');
+  await expect(title).toBeVisible();
+  await expect(right.getByText('$40,425')).toBeVisible();
+  await expect(right.locator('form, button, input, select, textarea, nz-form-control')).toHaveCount(
+    0,
+  );
+
+  for (const [viewport, width, margin] of [
+    [1280, 1032, 24],
+    [1920, 1048, 336],
+    [900, 652, 24],
+  ]) {
+    await page.setViewportSize({ width: viewport, height: 720 });
+    await checkWidth(page, width, margin, 'app-page-frame app-grid');
+    const [form, result] = await page.locator('app-grid-item').evaluateAll((panels) =>
+      panels.map((panel) => {
+        const { top, bottom, left, right, width } = panel.getBoundingClientRect();
+        return { top, bottom, left, right, width };
+      }),
+    );
+    const panel = await page.locator('app-form-page app-panel').boundingBox();
+    expect(panel?.width).toBe(Math.min(form.width, 690));
+    if (viewport === 900) {
+      expect(form.width).toBe(width);
+      expect(result.top).toBe(form.bottom + 24);
+      expect(result.width).toBe(width);
+      continue;
+    }
+    expect(result.top).toBe(form.top);
+    expect(result.left).toBe(form.right + 24);
+    expect(form.width).toBeCloseTo(viewport === 1280 ? 680 : 690.67, 0);
+    expect(result.width).toBeCloseTo(viewport === 1280 ? 328 : 333, 0);
+    if (viewport === 1280) await shot('form-with-result');
+  }
+});
