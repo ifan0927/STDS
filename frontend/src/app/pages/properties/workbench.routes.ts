@@ -1,0 +1,50 @@
+import { Routes } from '@angular/router';
+
+import { requireAction } from '../../core/auth-guard';
+import { pageNames } from '../../core/shared-text';
+
+const roomList = 'leasing.room.list';
+const roomForm = () => import('./room-form/room-form-page').then((m) => m.RoomFormPage);
+// The workbench also lists properties; the permission matrix gives both list
+// actions to the same roles.
+const workbench = () =>
+  import('./property-workbench/property-workbench-page').then((m) => m.PropertyWorkbenchPage);
+
+export const workbenchRoutes: Routes = [
+  {
+    path: 'workbench/rooms/new',
+    title: `${pageNames.createRoom} | STDS`,
+    canMatch: [requireAction('leasing.room.create', 'tryNextRoute')],
+    loadComponent: roomForm,
+  },
+  {
+    path: 'workbench/rooms/new',
+    title: `${pageNames.createRoom} | STDS`,
+    loadComponent: roomForm,
+    data: { forbidden: true },
+  },
+  {
+    path: 'workbench/rooms/:id/edit',
+    title: `${pageNames.editRoom} | STDS`,
+    canMatch: [requireAction('leasing.room.view', 'tryNextRoute')],
+    loadComponent: roomForm,
+  },
+  {
+    path: 'workbench/rooms/:id/edit',
+    title: `${pageNames.editRoom} | STDS`,
+    loadComponent: roomForm,
+    data: { forbidden: true },
+  },
+  {
+    path: 'workbench',
+    title: `${pageNames.workbench} | STDS`,
+    canMatch: [requireAction(roomList, 'tryNextRoute')],
+    loadComponent: workbench,
+  },
+  {
+    path: 'workbench',
+    title: `${pageNames.workbench} | STDS`,
+    loadComponent: workbench,
+    data: { forbidden: true },
+  },
+];

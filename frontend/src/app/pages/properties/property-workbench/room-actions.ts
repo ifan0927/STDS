@@ -46,7 +46,7 @@ export function roomListResource<T>(
 
 export function roomAction(
   details: ReturnType<typeof roomDetails>,
-  lists: ReturnType<typeof roomListResource>[],
+  changed: (room: RoomListItem) => void,
 ) {
   const busy = signal(false);
   const dialog = inject(ConfirmDialog);
@@ -77,7 +77,7 @@ export function roomAction(
             return request.pipe(
               tap((updated) => {
                 details.accept(updated);
-                for (const list of lists) list.accept(updated);
+                changed(updated);
               }),
               finalize(() => busy.set(false)),
             );
