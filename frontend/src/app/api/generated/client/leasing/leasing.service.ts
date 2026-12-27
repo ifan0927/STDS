@@ -920,6 +920,7 @@ export class LeasingService {
   }
   /**
    * 同類別的證號已有客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
+   * 公司客戶填寫 birthDate、registeredAddress 或 occupation 時回傳 422（leasing.party_person_only），錯誤標在該欄位。
    * @summary 新增租賃客戶
    */
   createParty<TData = Party>(
@@ -1076,6 +1077,7 @@ export class LeasingService {
   }
   /**
    * 生日、戶籍地址、職業與緊急聯絡人各自選填，未送的欄位會清除。
+   * 公司客戶填寫 birthDate、registeredAddress 或 occupation 時回傳 422（leasing.party_person_only），錯誤標在該欄位。
    * 未送證號類別及號碼時清除證號。送原類別且未填號碼時保留原證號，填寫號碼時更換證號。
    * 更換證號類別卻未填號碼時回傳 422（leasing.party_identity_required），錯誤欄位為 identityNumber。
    * 依本次送出的客戶類別檢查證號。同類別的證號已有其他客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
