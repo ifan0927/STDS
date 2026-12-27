@@ -59,6 +59,8 @@ function deletion(name: string) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PartyForm implements OnInit {
+  // Fields read party only once at init. To show a different party, the host must
+  // recreate this component (for example, with @for tracking party.id).
   readonly party = input<Party>();
   readonly listLink = input.required<string>();
   readonly canSave = input.required<boolean>();
