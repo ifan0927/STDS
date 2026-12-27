@@ -7,6 +7,7 @@ import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './templates/shell/shell';
 import { shotRoutes } from './shot-routes';
+import { workbenchRoutes } from './pages/properties/workbench.routes';
 
 // Where each address leads. The backend decides the actions (on /me); the
 // guards only keep the screens consistent, the backend checks every request.
@@ -43,7 +44,6 @@ const peopleList = 'platform.user.list';
 const facilityList = 'leasing.facility.list';
 
 const propertyList = 'leasing.property.list';
-const roomList = 'leasing.room.list';
 const partyList = 'leasing.party.list';
 function partyForm(path: string, name: string, action: string): Routes {
   const route = {
@@ -84,15 +84,6 @@ const home = () => {
     catchError(() => of('/login')),
   );
 };
-
-const roomForm = () =>
-  import('./pages/properties/room-form/room-form-page').then((m) => m.RoomFormPage);
-// The workbench also lists properties; the permission matrix gives both list
-// actions to the same roles.
-const workbench = () =>
-  import('./pages/properties/property-workbench/property-workbench-page').then(
-    (m) => m.PropertyWorkbenchPage,
-  );
 
 // 新增人員 and 編輯人員 are one page.
 const userForm = () => import('./pages/users/user-form/user-form-page').then((m) => m.UserFormPage);
@@ -155,42 +146,7 @@ export const routes: Routes = [
           ),
         data: { forbidden: true },
       },
-      {
-        path: 'workbench/rooms/new',
-        title: `${pageNames.createRoom} | STDS`,
-        canMatch: [requireAction('leasing.room.create', 'tryNextRoute')],
-        loadComponent: roomForm,
-      },
-      {
-        path: 'workbench/rooms/new',
-        title: `${pageNames.createRoom} | STDS`,
-        loadComponent: roomForm,
-        data: { forbidden: true },
-      },
-      {
-        path: 'workbench/rooms/:id/edit',
-        title: `${pageNames.editRoom} | STDS`,
-        canMatch: [requireAction('leasing.room.view', 'tryNextRoute')],
-        loadComponent: roomForm,
-      },
-      {
-        path: 'workbench/rooms/:id/edit',
-        title: `${pageNames.editRoom} | STDS`,
-        loadComponent: roomForm,
-        data: { forbidden: true },
-      },
-      {
-        path: 'workbench',
-        title: `${pageNames.workbench} | STDS`,
-        canMatch: [requireAction(roomList, 'tryNextRoute')],
-        loadComponent: workbench,
-      },
-      {
-        path: 'workbench',
-        title: `${pageNames.workbench} | STDS`,
-        loadComponent: workbench,
-        data: { forbidden: true },
-      },
+      ...workbenchRoutes,
       {
         path: 'facilities/new',
         title: `${pageNames.createFacility} | STDS`,
