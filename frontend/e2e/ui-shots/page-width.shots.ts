@@ -132,7 +132,14 @@ test('a form with its result beside it stacks on narrow screens', async ({ page,
   api(loggedIn);
   await page.goto('/ui-shots/form-with-result');
   await expect(page.locator('app-form-page form')).toBeVisible();
-  await expect(page.getByText('$40,425')).toBeVisible();
+  const right = page.locator('app-grid-item').nth(1);
+  const title = right.locator('app-panel .ant-card-head-title');
+  await expect(title).toHaveText('含稅金額');
+  await expect(title).toBeVisible();
+  await expect(right.getByText('$40,425')).toBeVisible();
+  await expect(right.locator('form, button, input, select, textarea, nz-form-control')).toHaveCount(
+    0,
+  );
 
   for (const [viewport, width, margin] of [
     [1280, 1032, 24],
@@ -147,7 +154,10 @@ test('a form with its result beside it stacks on narrow screens', async ({ page,
         return { top, bottom, left, right, width };
       }),
     );
+    const panel = await page.locator('app-form-page app-panel').boundingBox();
+    expect(panel?.width).toBe(Math.min(form.width, 690));
     if (viewport === 900) {
+      expect(form.width).toBe(width);
       expect(result.top).toBe(form.bottom + 24);
       expect(result.width).toBe(width);
       continue;
@@ -156,9 +166,6 @@ test('a form with its result beside it stacks on narrow screens', async ({ page,
     expect(result.left).toBe(form.right + 24);
     expect(form.width).toBeCloseTo(viewport === 1280 ? 680 : 690.67, 0);
     expect(result.width).toBeCloseTo(viewport === 1280 ? 328 : 333, 0);
-    const panel = await page.locator('app-form-page app-panel').boundingBox();
-    expect(panel?.width).toBe(Math.min(form.width, 690));
-    console.log(viewport, form.width, result.width, panel?.width);
     if (viewport === 1280) await shot('form-with-result');
   }
 });
