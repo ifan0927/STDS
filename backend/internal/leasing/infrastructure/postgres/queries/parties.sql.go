@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countParties = `-- name: CountParties :one
@@ -34,18 +36,27 @@ func (q *Queries) CountParties(ctx context.Context, arg CountPartiesParams) (int
 }
 
 const createParty = `-- name: CreateParty :one
-INSERT INTO leasing_party (category, name)
-VALUES ($1, $2)
+INSERT INTO leasing_party (category, name, identity_type, identity_ciphertext, identity_lookup)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id
 `
 
 type CreatePartyParams struct {
-	Category string
-	Name     string
+	Category           string
+	Name               string
+	IdentityType       pgtype.Text
+	IdentityCiphertext []byte
+	IdentityLookup     []byte
 }
 
 func (q *Queries) CreateParty(ctx context.Context, arg CreatePartyParams) (string, error) {
-	row := q.db.QueryRow(ctx, createParty, arg.Category, arg.Name)
+	row := q.db.QueryRow(ctx, createParty,
+		arg.Category,
+		arg.Name,
+		arg.IdentityType,
+		arg.IdentityCiphertext,
+		arg.IdentityLookup,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -89,7 +100,7 @@ func (q *Queries) DeletePartyPhones(ctx context.Context, partyID string) error {
 }
 
 const listParties = `-- name: ListParties :many
-SELECT p.id, p.category, p.name,
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -117,11 +128,13 @@ type ListPartiesParams struct {
 }
 
 type ListPartiesRow struct {
-	ID       string
-	Category string
-	Name     string
-	InUse    bool
-	Phones   []string
+	ID                 string
+	Category           string
+	Name               string
+	IdentityType       pgtype.Text
+	IdentityCiphertext []byte
+	InUse              bool
+	Phones             []string
 }
 
 func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]ListPartiesRow, error) {
@@ -143,6 +156,8 @@ func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]Lis
 			&i.ID,
 			&i.Category,
 			&i.Name,
+			&i.IdentityType,
+			&i.IdentityCiphertext,
 			&i.InUse,
 			&i.Phones,
 		); err != nil {
@@ -194,7 +209,7 @@ func (q *Queries) LockPropertyParties(ctx context.Context, ids []string) ([]stri
 }
 
 const partyByID = `-- name: PartyByID :one
-SELECT p.id, p.category, p.name,
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -204,11 +219,13 @@ WHERE p.id = $1
 `
 
 type PartyByIDRow struct {
-	ID       string
-	Category string
-	Name     string
-	InUse    bool
-	Phones   []string
+	ID                 string
+	Category           string
+	Name               string
+	IdentityType       pgtype.Text
+	IdentityCiphertext []byte
+	InUse              bool
+	Phones             []string
 }
 
 func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error) {
@@ -218,6 +235,8 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 		&i.ID,
 		&i.Category,
 		&i.Name,
+		&i.IdentityType,
+		&i.IdentityCiphertext,
 		&i.InUse,
 		&i.Phones,
 	)

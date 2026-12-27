@@ -3,6 +3,7 @@
  * Change the contract and run `make generate` instead.
  */
 import type { PartyCategory } from './partyCategory';
+import type { PartyIdentityType } from './partyIdentityType';
 
 export interface NewParty {
   category: PartyCategory;
@@ -17,4 +18,10 @@ export interface NewParty {
    * @maxItems 5
    */
   phones: string[];
+  identityType?: PartyIdentityType;
+  /**
+   * 新增時依證號類別檢查。修改客戶時忽略證號類別及號碼。
+   * @maxLength 40
+   */
+  identityNumber?: string;
 }

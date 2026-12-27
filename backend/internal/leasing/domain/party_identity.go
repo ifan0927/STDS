@@ -28,16 +28,24 @@ var partyIdentityRules = map[string]struct {
 	"passport":        {Person, regexp.MustCompile(`^[A-Z0-9]{5,20}$`), nil, ErrPartyPassportInvalid},
 }
 
-// ValidatePartyIdentity returns the normalized number for a selected identity type.
-func ValidatePartyIdentity(category PartyCategory, kind, raw string) (string, *platform.Error) {
+// ValidatePartyIdentityType also checks the retained type when a party changes category.
+func ValidatePartyIdentityType(category PartyCategory, kind string) *platform.Error {
 	rule, ok := partyIdentityRules[kind]
 	if !ok {
-		return "", platform.AtField(platform.ErrInvalidRequest, "identityType")
+		return platform.AtField(platform.ErrInvalidRequest, "identityType")
 	}
 	if category != rule.category {
-		return "", platform.AtField(ErrPartyIdentityTypeMismatch, "identityType")
+		return platform.AtField(ErrPartyIdentityTypeMismatch, "identityType")
 	}
+	return nil
+}
 
+// ValidatePartyIdentity returns the normalized number for a selected identity type.
+func ValidatePartyIdentity(category PartyCategory, kind, raw string) (string, *platform.Error) {
+	if err := ValidatePartyIdentityType(category, kind); err != nil {
+		return "", err
+	}
+	rule := partyIdentityRules[kind]
 	number := normalizePartyIdentity(raw)
 	if number == "" {
 		return "", platform.AtField(ErrPartyIdentityRequired, "identityNumber")
@@ -46,6 +54,23 @@ func ValidatePartyIdentity(category PartyCategory, kind, raw string) (string, *p
 		return "", platform.AtField(rule.invalid, "identityNumber")
 	}
 	return number, nil
+}
+
+// PartyIdentityDisplay takes a validated, normalized ASCII number.
+func PartyIdentityDisplay(kind, number string) string {
+	if kind == "business_id" {
+		return number
+	}
+	prefix := 3
+	if kind == "passport" && len(number) < 8 {
+		prefix = 0
+	}
+	return number[:prefix] + strings.Repeat("*", len(number)-prefix-2) + number[len(number)-2:]
+}
+
+// PartyIdentityBlank reports whether normalization leaves no number.
+func PartyIdentityBlank(raw string) bool {
+	return normalizePartyIdentity(raw) == ""
 }
 
 func normalizePartyIdentity(raw string) string {

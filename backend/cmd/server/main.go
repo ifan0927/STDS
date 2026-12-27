@@ -73,7 +73,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	box, _, err := loadProtectors()
+	box, identityNumbers, err := loadProtectors()
 	if err != nil {
 		return err
 	}
@@ -96,15 +96,16 @@ func run(logger *slog.Logger) error {
 
 	deps := usecase.NewDeps(postgres.TxRunner{Pool: pool}, postgres.AuditWriter{Pool: pool}, postgres.IdempotencyStore{}, time.Now)
 	handler, err := server.New(server.Config{
-		Logger:         logger,
-		Deps:           deps,
-		AllowedDomains: allowed,
-		Facilities:     leasingpg.FacilityStore{Pool: pool},
-		Parties:        leasingpg.PartyStore{Pool: pool},
-		Properties:     leasingpg.PropertyStore{Pool: pool},
-		Rooms:          leasingpg.RoomStore{Pool: pool},
-		Users:          postgres.UserStore{Pool: pool},
-		Ready:          pool.Ping,
+		Logger:          logger,
+		Deps:            deps,
+		AllowedDomains:  allowed,
+		Facilities:      leasingpg.FacilityStore{Pool: pool},
+		Parties:         leasingpg.PartyStore{Pool: pool},
+		IdentityNumbers: identityNumbers,
+		Properties:      leasingpg.PropertyStore{Pool: pool},
+		Rooms:           leasingpg.RoomStore{Pool: pool},
+		Users:           postgres.UserStore{Pool: pool},
+		Ready:           pool.Ping,
 		Login: &server.LoginConfig{
 			BaseURL:         baseURL,
 			BootstrapAdmins: splitList(os.Getenv("BOOTSTRAP_ADMIN_EMAILS")),

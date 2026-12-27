@@ -74,3 +74,18 @@ func TestLEASE_026_RejectUnknownTypeAndEmptyNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestLEASE_026_IdentityLetterTable(t *testing.T) {
+	check := func(kind, number string) {
+		t.Helper()
+		got, err := domain.ValidatePartyIdentity(domain.Person, kind, number)
+		if err != nil || got != number {
+			t.Errorf("%q: got %q, %v", number, got, err)
+		}
+	}
+	for i, digit := range "12345678390012434567891902" {
+		check("national_id", string('A'+rune(i))+"10000000"+string(digit))
+	}
+	check("resident_permit", "AB00000001")
+	check("resident_permit", "AC00000003")
+}

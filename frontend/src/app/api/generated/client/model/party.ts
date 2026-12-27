@@ -4,6 +4,7 @@
  */
 import type { BlockedAction } from './blockedAction';
 import type { PartyCategory } from './partyCategory';
+import type { PartyIdentityType } from './partyIdentityType';
 
 export interface Party {
   id: string;
@@ -13,6 +14,9 @@ export interface Party {
    */
   name: string;
   category: PartyCategory;
+  identityType?: PartyIdentityType;
+  /** 遮住的證號，統一編號顯示全部 */
+  identityDisplay?: string;
   /**
    * 依輸入順序排列的全部電話
    * @maxItems 5

@@ -41,6 +41,8 @@ func (h LeasingHandlers) CreateParty(ctx context.Context, req apigen.CreateParty
 		return nil, err
 	}
 	in := partyInput(*req.Body)
+	in.IdentityType = string(valueOr(req.Body.IdentityType, ""))
+	in.IdentityNumber = valueOr(req.Body.IdentityNumber, "")
 	row, err := h.App.CreateParty.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
@@ -108,6 +110,11 @@ func toParty(row application.Party) (apigen.Party, error) {
 	item.Name = row.Name
 	item.Category = apigen.PartyCategory(row.Category)
 	item.Phones = row.Phones
+	if row.IdentityType != "" {
+		kind := apigen.PartyIdentityType(row.IdentityType)
+		item.IdentityType = &kind
+		item.IdentityDisplay = &row.IdentityDisplay
+	}
 	item.AllowedActions = row.AllowedActions
 	item.BlockedActions = make([]apigen.BlockedAction, len(row.BlockedActions))
 	for i, blocked := range row.BlockedActions {

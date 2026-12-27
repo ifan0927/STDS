@@ -39,6 +39,7 @@ export * from './pageParameter';
 export * from './pageSizeParameter';
 export * from './party';
 export * from './partyCategory';
+export * from './partyIdentityType';
 export * from './partyList';
 export * from './problem';
 export * from './problemResponse';

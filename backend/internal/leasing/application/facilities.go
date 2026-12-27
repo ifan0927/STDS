@@ -94,7 +94,7 @@ func describeFacility(actor usecase.Actor, item Facility) Facility {
 	return item
 }
 
-func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, properties PropertyStore, rooms RoomStore) *Service {
+func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, properties PropertyStore, rooms RoomStore, identities IdentityProtector) *Service {
 	property := propertyCases{store: properties, parties: parties}
 	auditProperty := usecase.AuditTarget(func(_ NewProperty, out Property) (string, string) {
 		return "property", out.ID
@@ -121,7 +121,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	auditRoomDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
 		return "room", id
 	})
-	p := partyCases{store: parties}
+	p := partyCases{store: parties, identities: identities}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
 		return "party", out.ID
 	})
@@ -216,7 +216,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
 
 		ListParties: usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
-		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty),
+		CreateParty: usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),
 		ViewParty:   usecase.New(deps, usecase.ActionPartyView, usecase.NoAudit[string, Party](), p.viewParty),
 		UpdateParty: usecase.New(deps, usecase.ActionPartyUpdate, auditPartyUpdate, p.updateParty),
 		DeleteParty: usecase.New(deps, usecase.ActionPartyDelete, auditPartyDelete, p.deleteParty),

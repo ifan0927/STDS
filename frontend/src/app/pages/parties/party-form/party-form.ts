@@ -91,15 +91,13 @@ export class PartyForm implements OnInit {
   });
   private readonly rows = viewChild(RepeatableRows);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly checks = contractChecks(
-    NewParty,
-    this.form.controls,
-    labels,
-    (name, index) => {
-      if (index !== undefined) this.rows()?.focus(index);
-      else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
-    },
-  );
+  // The API accepts identity fields before this form has controls for them.
+  protected readonly checks = contractChecks<
+    Omit<typeof NewParty.shape, 'identityType' | 'identityNumber'>
+  >(NewParty, this.form.controls, labels, (name, index) => {
+    if (index !== undefined) this.rows()?.focus(index);
+    else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
+  });
   private readonly creation = new IdempotentSubmission(
     { name: pageNames.createParty, listName: pageNames.parties, list: '/parties' },
     (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
