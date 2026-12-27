@@ -136,6 +136,7 @@
               } @else {
                 <nz-date-picker
                   nzId="birthDate"
+                  (keydown.enter)="$event.preventDefault()"
                   nzFormat="yyyy-MM-dd"
                   [nzDisabledDate]="afterToday"
                   [formControl]="details.birthday"
