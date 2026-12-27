@@ -5,6 +5,9 @@ info:
   description: |
     公司內部營運系統的 API。此檔是唯一來源，伺服器介面與前端 client 由它產生。
     所有錯誤回應都使用 Problem（RFC 9457）。
+    寫入請求可附 X-Expected-User 標頭，值為畫面所屬的使用者識別碼。與目前登入者不同時，
+    操作前回 409 platform.user_changed「登入帳號已變更，請重新整理頁面後再操作」，省略 operationRefused。
+    未附標頭、登入及登出不檢查。
 servers:
   - url: /api/v1
 tags:
@@ -651,7 +654,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: 冪等鍵。以相同的鍵重送同一個請求時不會重複執行，回傳第一次的結果。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數
+      description: 冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數
       schema:
         type: string
         minLength: 1
@@ -1466,8 +1469,9 @@ components:
           type: boolean
           enum: [true]
           description: >-
-            只有本次請求鎖定冪等鍵、查無已保存的結果，且操作本身執行後因輸入錯誤、找不到或衝突而拒絕，變更未提交時才回傳 true。
-            其他情況省略。較早的請求仍可能晚到並執行。
+            帶鍵操作因輸入錯誤、找不到或衝突而拒絕，變更已撤回且拒絕紀錄已提交時回傳 true。
+            保存期間（24 小時）再次使用已拒絕的鍵，不論內容是否相同，都回 409
+            platform.idempotency_key_refused「這次送出已被拒絕，請重新送出」並回傳 true。其他情況省略。
         detail:
           type: string
         instance:

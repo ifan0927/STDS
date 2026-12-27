@@ -278,20 +278,22 @@ Google refresh token，用來定期確認 Google 帳號仍有效（帳號停用�
 
 ## platform_idempotency_key
 
-冪等鍵：帶冪等鍵執行成功的 use case 與其結果。與該 use case 的資料變更在同一個交易寫入，因此有這一列就代表變更已生效；重送時回傳同一個結果，不再執行
+冪等鍵：保存成功結果或業務拒絕標記
 
 | 欄位 | 型別 | 可為空 | 預設值 | 說明 |
 | --- | --- | --- | --- | --- |
 | `actor_id` | `text` | 否 |  | 執行者的使用者識別碼；同一個鍵只在同一位使用者內有效 |
 | `key` | `text` | 否 |  | 用戶端產生的冪等鍵（Idempotency-Key 標頭值） |
 | `action` | `text` | 否 |  | 執行的 use case，權限矩陣中的操作名稱 |
-| `request_hash` | `text` | 否 |  | 操作名稱與輸入內容的 SHA-256，用來偵測同一個鍵被拿去送不同的請求 |
-| `result` | `jsonb` | 否 |  | use case 的執行結果（JSON），重送時原樣回傳 |
-| `created_at` | `timestamp with time zone` | 否 |  | 執行成功的時間（UTC） |
+| `request_hash` | `text` | 是 |  | 操作名稱與輸入內容的 SHA-256，用來偵測同一個鍵被拿去送不同的請求 |
+| `result` | `jsonb` | 是 |  | use case 的執行結果（JSON），重送時原樣回傳 |
+| `created_at` | `timestamp with time zone` | 否 |  | 保存成功結果或拒絕標記的時間（UTC） |
+| `refused` | `boolean` | 否 | `false` | 操作遭拒後鍵已作廢，不保存輸入雜湊與結果 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
 | `platform_idempotency_key_pkey` | 主鍵 | `PRIMARY KEY (actor_id, key)` |
+| `idempotency_outcome` | CHECK | `CHECK (((refused = (request_hash IS NULL)) AND (refused = (result IS NULL))))` |
 | `platform_idempotency_key_action_check` | CHECK | `CHECK ((action <> ''::text))` |
 | `platform_idempotency_key_actor_id_check` | CHECK | `CHECK ((actor_id <> ''::text))` |
 | `platform_idempotency_key_key_check` | CHECK | `CHECK (((length(key) >= 1) AND (length(key) <= 200)))` |

@@ -6,6 +6,7 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,10 +135,12 @@ func TestLEASE_014_CreateRoomCheckOrder(t *testing.T) {
 	defer func() { _ = conn.Close(ctx) }()
 	s := facilityServer(t, pool, conn)
 	c := loadContract(t)
+	var attempt int
 	check := func(t *testing.T, property, number string, status int, field apigen.FieldError, steps ...string) {
 		t.Helper()
+		attempt++
 		trace.steps = nil
-		req, rec := s.send(createRoom(asStaff, t.Name()+"-"+id, property, number, "suite"))
+		req, rec := s.send(createRoom(asStaff, t.Name()+"-"+id+"-"+strconv.Itoa(attempt), property, number, "suite"))
 		c.validate(t, req, rec)
 		if status == 201 {
 			if rec.Code != status {

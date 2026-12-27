@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -102,9 +103,9 @@ func TestLEASE_008_PropertyNameUniqueness(t *testing.T) {
 		VALUES ('River', '一號', $1, 'managed'), ('Park', '二號', $1, 'ended')`, adminID); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"rIVER", " 　River　 ", "Park"} {
+	for i, name := range []string{"rIVER", " 　River　 ", "Park"} {
 		t.Run(name, func(t *testing.T) {
-			_, rec := s.send(createProperty(asAdmin, "duplicate", name, "三號", inactiveID))
+			_, rec := s.send(createProperty(asAdmin, "duplicate"+strconv.Itoa(i), name, "三號", inactiveID))
 			wantPropertyNameTaken(t, rec)
 		})
 	}

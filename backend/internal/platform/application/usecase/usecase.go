@@ -208,15 +208,19 @@ func (u UseCase[In, Out]) Execute(ctx context.Context, actor Actor, in In) (Out,
 // ExecuteIdempotent runs the use case for actor at most once per key. The
 // login and permission checks come first, on every call, so a resend is
 // judged by the actor's current roles. Then, in one transaction, it locks
-// the key, runs the use case, and saves the result under the key. The key
-// therefore exists exactly when the use case's own changes are committed:
+// the key and saves the outcome under the key:
+//
+//   - a business refusal rolls back the body and voids the key;
 //
 //   - a resend after a success returns the saved result and runs nothing;
+//
 //   - a resend while the first call is still running fails with
 //     platform.idempotency_in_progress;
-//   - a call that fails, panics, or dies with its process saves nothing and
+//
+//   - a call that otherwise fails, panics, or dies with its process saves nothing and
 //     holds no lock afterwards, so the same key may be sent again;
-//   - the same key with a different use case or input fails with
+//
+//   - a successful key with a different use case or input fails with
 //     platform.idempotency_key_reused.
 //
 // In and Out must survive encoding/json: the input is hashed, and the
@@ -253,23 +257,44 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 
 	call := Call{Actor: actor, Now: u.deps.clock().UTC()}
 	var out Out
-	var refusal *operationRefusal
+	var refusal error
 	err := u.deps.tx.InTx(ctx, func(ctx context.Context) error {
-		if once != nil {
-			saved, found, err := once.begin(ctx)
-			if err != nil {
-				return err
+		var result Out
+		var err error
+		if once == nil {
+			result, err = u.run(ctx, call, in)
+		} else {
+			saved, found, lookupErr := once.begin(ctx)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			if saved.Refused {
+				refusal = domain.New(domain.ErrIdempotencyKeyRefused)
+				return nil
 			}
 			if found {
-				return decodeResult(saved, &out)
+				return decodeResult(saved.Result, &out)
+			}
+
+			// Keep the lock outside the savepoint. Only a clean rollback
+			// of the body's own refusal permits saving the marker.
+			var marker *operationRefusal
+			err = u.deps.tx.InTx(ctx, func(inner context.Context) error {
+				var bodyErr error
+				result, bodyErr = u.run(inner, call, in)
+				if bodyErr != nil && isBusinessRefusal(bodyErr) {
+					marker = &operationRefusal{withoutOperationRefusal(bodyErr)}
+					return marker
+				}
+				return bodyErr
+			})
+			if marker != nil && err == marker {
+				refusal = marker.error
+				rec := IdempotencyRecord{Action: u.action, Refused: true}
+				return once.store.Save(ctx, actor.UserID, once.key, rec, call.Now)
 			}
 		}
-		result, err := u.run(ctx, call, in)
 		if err != nil {
-			if once != nil && isBusinessRefusal(err) {
-				refusal = &operationRefusal{withoutOperationRefusal(err)}
-				return refusal
-			}
 			return err
 		}
 		if err := u.audit.write(ctx, u.deps.audit, call, u.action, in, result); err != nil {
@@ -288,11 +313,15 @@ func (u UseCase[In, Out]) execute(ctx context.Context, actor Actor, key *string,
 		return decodeResult(saved, &out)
 	})
 	if err != nil {
-		// Only propagate the exact marker this execution created.
-		if err != refusal {
-			err = withoutOperationRefusal(err)
+		// A failed refusal write or commit cannot be reported as a
+		// business error, even if the store returned a domain code.
+		if refusal != nil && len(domain.AsErrors(err)) > 0 {
+			return zero, domain.New(domain.ErrInternal)
 		}
-		return zero, err
+		return zero, withoutOperationRefusal(err)
+	}
+	if refusal != nil {
+		return zero, &operationRefusal{refusal}
 	}
 	return out, nil
 }

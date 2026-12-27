@@ -77,8 +77,14 @@ type memTxKey struct{}
 // InTx implements usecase.TxRunner. The transaction works on a copy of the
 // database that replaces it on commit.
 func (db *memStore) InTx(ctx context.Context, fn func(context.Context) error) (err error) {
-	if _, nested := ctx.Value(memTxKey{}).(*memTx); nested {
-		return errors.New("memStore: nested transactions are not supported")
+	if parent, nested := ctx.Value(memTxKey{}).(*memTx); nested {
+		child := &memTx{state: parent.state.clone(), open: true, adminsLocked: parent.adminsLocked}
+		defer func() { child.open = false }()
+		if err := fn(context.WithValue(ctx, memTxKey{}, child)); err != nil {
+			return err
+		}
+		parent.state, parent.adminsLocked = child.state, child.adminsLocked
+		return nil
 	}
 	db.mu.Lock()
 	tx := &memTx{state: db.state.clone(), open: true}

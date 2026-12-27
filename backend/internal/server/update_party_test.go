@@ -3,6 +3,7 @@ package server_test
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,7 +87,7 @@ func TestLEASE_004_PartyListAndCreateActions(t *testing.T) {
 func TestLEASE_005_UpdatePartyMatchesCreateValidation(t *testing.T) {
 	s := newContractServer(t)
 	c := loadContract(t)
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		body string
 		want []string
 	}{
@@ -121,7 +122,7 @@ func TestLEASE_005_UpdatePartyMatchesCreateValidation(t *testing.T) {
 				}
 				return p.Code
 			}
-			want := check(createParty(asStaff, "invalid", tc.body))
+			want := check(createParty(asStaff, "invalid"+strconv.Itoa(i), tc.body))
 			if got := check(updateParty(asStaff, activeID, tc.body)); got != want {
 				t.Errorf("PUT problem code = %s, POST = %s", got, want)
 			}

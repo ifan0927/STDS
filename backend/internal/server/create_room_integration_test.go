@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,9 +85,9 @@ func TestLEASE_017_RoomNumberUniqueness(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := loadContract(t)
-	for _, number := range []string{"Ab1", "aB1", " 　Ab1　 ", "B2"} {
+	for i, number := range []string{"Ab1", "aB1", " 　Ab1　 ", "B2"} {
 		t.Run(number, func(t *testing.T) {
-			req, rec := s.send(createRoom(asAdmin, "duplicate", pendingID, number, "suite"))
+			req, rec := s.send(createRoom(asAdmin, "duplicate"+strconv.Itoa(i), pendingID, number, "suite"))
 			wantRoomError(t, rec, 409, numberTaken)
 			c.validate(t, req, rec)
 		})

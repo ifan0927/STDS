@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func TestCreatePropertyValidationBeforeLookups(t *testing.T) {
 	}
 	s := contractServer{handler: h}
 	c := loadContract(t)
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		test, name, address string
 		want                map[string]string
 	}{
@@ -76,7 +77,7 @@ func TestCreatePropertyValidationBeforeLookups(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.test, func(t *testing.T) {
-			req, rec := s.send(createProperty(asStaff, "invalid", tc.name, tc.address, unknownID))
+			req, rec := s.send(createProperty(asStaff, "invalid"+strconv.Itoa(i), tc.name, tc.address, unknownID))
 			if rec.Code != 422 {
 				t.Fatalf("got %d %s, want 422", rec.Code, rec.Body)
 			}

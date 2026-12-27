@@ -18,8 +18,16 @@ func TestOperationRefusedRollsBackWrites(t *testing.T) {
 		t.Fatalf("body failure = %v, want marked invalid request", err)
 	}
 	got := e.db.committed()
-	if e.runs != 1 || len(got.rows) != 0 || len(got.audit) != 0 || got.keys != 0 || got.locks != 0 {
-		t.Fatalf("body runs = %d, committed = %+v, want one run and no changes", e.runs, got)
+	if e.runs != 1 || len(got.rows) != 0 || len(got.audit) != 0 || got.keys != 1 || got.locks != 0 {
+		t.Fatalf("body runs = %d, committed = %+v, want one run and only the refused key", e.runs, got)
+	}
+	rec := e.db.keys[admin.UserID+"/key"]
+	if !rec.Refused || rec.Result != nil || rec.RequestHash != "" {
+		t.Fatalf("expected only a refusal marker, got %+v", rec)
+	}
+	_, err = uc.ExecuteIdempotent(t.Context(), admin, "key", "row")
+	if !isCode(err, domain.ErrIdempotencyKeyRefused) || !usecase.OperationRefused(err) || e.runs != 1 {
+		t.Fatalf("retry = %v, runs = %d, want marked refused key without another run", err, e.runs)
 	}
 	_, err = uc.ExecuteIdempotent(t.Context(), admin, "", "row")
 	if !isCode(err, domain.ErrInvalidRequest) || usecase.OperationRefused(err) || e.runs != 1 {
