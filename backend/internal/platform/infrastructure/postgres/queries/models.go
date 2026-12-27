@@ -38,6 +38,12 @@ type LeasingParty struct {
 	SourceSystem *string
 	// 客戶在舊系統的編號
 	LegacyID *string
+	// 證號類別，個人可填身分證字號、居留證號或護照號碼，公司可填統一編號
+	IdentityType *string
+	// 正規化後的證號密文
+	IdentityCiphertext []byte
+	// 證號類別與正規化證號的 HMAC-SHA256 比對值
+	IdentityLookup []byte
 }
 
 // 租賃客戶的電話

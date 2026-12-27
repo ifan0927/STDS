@@ -39,11 +39,17 @@
 | `name` | `text` | 否 |  | 客戶名稱，依繁體中文筆畫排序 |
 | `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
 | `legacy_id` | `text` | 是 |  | 客戶在舊系統的編號 |
+| `identity_type` | `text` | 是 |  | 證號類別，個人可填身分證字號、居留證號或護照號碼，公司可填統一編號 |
+| `identity_ciphertext` | `bytea` | 是 |  | 正規化後的證號密文 |
+| `identity_lookup` | `bytea` | 是 |  | 證號類別與正規化證號的 HMAC-SHA256 比對值 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
 | `leasing_party_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_party_identity_lookup_key` | 唯一 | `UNIQUE (identity_lookup)` |
 | `leasing_party_category_check` | CHECK | `CHECK ((category = ANY (ARRAY['person'::text, 'company'::text])))` |
+| `leasing_party_identity_category` | CHECK | `CHECK (((identity_type IS NULL) OR ((category = 'person'::text) AND (identity_type = ANY (ARRAY['national_id'::text, 'resident_permit'::text, 'passport'::text]))) OR ((category = 'company'::text) AND (identity_type = 'business_id'::text))))` |
+| `leasing_party_identity_complete` | CHECK | `CHECK ((num_nonnulls(identity_type, identity_ciphertext, identity_lookup) = ANY (ARRAY[0, 3])))` |
 | `leasing_party_name_check` | CHECK | `CHECK (((name = btrim(name, ' 　'::text)) AND ((char_length(name) >= 1) AND (char_length(name) <= 50))))` |
 
 ## leasing_party_phone
