@@ -86,6 +86,21 @@ func (h LeasingHandlers) GetParty(ctx context.Context, req apigen.GetPartyReques
 	return apigen.GetParty200JSONResponse(item), nil
 }
 
+func (h LeasingHandlers) GetPartyIdentityNumber(ctx context.Context, req apigen.GetPartyIdentityNumberRequestObject) (apigen.GetPartyIdentityNumberResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	number, err := h.App.ViewPartyIdentity.Execute(ctx, actor, req.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetPartyIdentityNumber200JSONResponse{
+		Headers: apigen.GetPartyIdentityNumber200ResponseHeaders{CacheControl: "no-store"},
+		Body:    apigen.PartyIdentityNumber{IdentityNumber: number, AllowedActions: []string{}},
+	}, nil
+}
+
 func (h LeasingHandlers) UpdateParty(ctx context.Context, req apigen.UpdatePartyRequestObject) (apigen.UpdatePartyResponseObject, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {

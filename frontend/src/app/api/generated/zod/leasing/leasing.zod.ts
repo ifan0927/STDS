@@ -16,6 +16,7 @@ import {
   NewRoom,
   Party,
   PartyCategory,
+  PartyIdentityNumber,
   PartyList,
   Property,
   PropertyList,
@@ -348,6 +349,16 @@ export const DeletePartyParams = zod.object({
 });
 
 export const DeletePartyResponse = zod.void();
+
+/**
+ * 每次查看都記錄查看者、時間與客戶。客戶不存在時回傳 404（leasing.party_not_found），未填寫證號時回傳 404（leasing.party_identity_not_found）。
+ * @summary 查看客戶的完整證號
+ */
+export const GetPartyIdentityNumberParams = zod.object({
+  id: zod.uuid().describe('租賃客戶識別碼'),
+});
+
+export const GetPartyIdentityNumberResponse = PartyIdentityNumber;
 
 /**
  * @summary 設施清單

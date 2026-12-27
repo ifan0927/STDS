@@ -14,6 +14,7 @@
 | `leasing.party_birth_date_in_future` | 輸入不符規則 | 生日不可晚於今天 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
 | `leasing.party_emergency_contact_too_long` | 輸入不符規則 | 緊急聯絡人最多 100 個字 |
+| `leasing.party_identity_not_found` | 找不到 | 此客戶尚未填寫證號 |
 | `leasing.party_identity_required` | 輸入不符規則 | 請填寫證號 |
 | `leasing.party_identity_taken` | 目前狀態不允許 | 此證號已有客戶 |
 | `leasing.party_identity_type_mismatch` | 輸入不符規則 | 證號類別與客戶類別不符 |

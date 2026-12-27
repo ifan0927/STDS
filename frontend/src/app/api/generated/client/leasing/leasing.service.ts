@@ -29,6 +29,7 @@ import type {
   NewProperty,
   NewRoom,
   Party,
+  PartyIdentityNumber,
   PartyList,
   Property,
   PropertyList,
@@ -1156,6 +1157,45 @@ export class LeasingService {
     });
   }
   /**
+   * 每次查看都記錄查看者、時間與客戶。客戶不存在時回傳 404（leasing.party_not_found），未填寫證號時回傳 404（leasing.party_identity_not_found）。
+   * @summary 查看客戶的完整證號
+   */
+  getPartyIdentityNumber<TData = PartyIdentityNumber>(
+    id: string,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  getPartyIdentityNumber<TData = PartyIdentityNumber>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getPartyIdentityNumber<TData = PartyIdentityNumber>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getPartyIdentityNumber<TData = PartyIdentityNumber>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/parties/${id}/identity-number`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/parties/${id}/identity-number`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/parties/${id}/identity-number`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 設施清單
    */
   listFacilities<TData = FacilityList>(
@@ -1460,6 +1500,7 @@ export type CreatePartyClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;
 export type UpdatePartyClientResult = NonNullable<Party>;
 export type DeletePartyClientResult = NonNullable<void>;
+export type GetPartyIdentityNumberClientResult = NonNullable<PartyIdentityNumber>;
 export type ListFacilitiesClientResult = NonNullable<FacilityList>;
 export type CreateFacilityClientResult = NonNullable<Facility>;
 export type RenameFacilityClientResult = NonNullable<ChangedFacilityResponse>;
