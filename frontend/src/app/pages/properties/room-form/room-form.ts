@@ -124,8 +124,9 @@ export class RoomForm implements OnInit {
     const selector = name === 'rents' ? 'app-rent-input input' : '#' + name;
     this.host.nativeElement.querySelector<HTMLInputElement>(selector)?.focus();
   });
-  private readonly creation = new IdempotentSubmission((body: NewRoom, key: string) =>
-    this.api.createRoom(body, { 'Idempotency-Key': key }),
+  private readonly creation = new IdempotentSubmission(
+    { name: pageNames.createRoom, list: '/workbench' },
+    (body: NewRoom, key: string) => this.api.createRoom(body, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
     record: this.id,

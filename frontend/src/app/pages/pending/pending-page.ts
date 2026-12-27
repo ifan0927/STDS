@@ -1,3 +1,4 @@
+import { CreateReminderAlert } from '../../templates/create-reminder/create-reminder-alert';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
@@ -13,7 +14,7 @@ import { LogoutButton } from '../../layout/logout-button/logout-button';
  */
 @Component({
   selector: 'app-pending-page',
-  imports: [NzButtonModule, NzFlexModule, NzResultModule, LogoutButton],
+  imports: [CreateReminderAlert, NzButtonModule, NzFlexModule, NzResultModule, LogoutButton],
   templateUrl: './pending-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

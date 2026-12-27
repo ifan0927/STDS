@@ -83,10 +83,16 @@ describe('FormSubmission', () => {
   // An IdempotentSubmission whose attempts are recorded.
   function creation() {
     const sent: { body: { name: string }; key: string }[] = [];
-    const submission = new IdempotentSubmission((body: { name: string }, key: string) => {
-      sent.push({ body, key });
-      return request();
-    });
+    const submission = TestBed.runInInjectionContext(
+      () =>
+        new IdempotentSubmission(
+          { name: '新增測試', list: '/test' },
+          (body: { name: string }, key: string) => {
+            sent.push({ body, key });
+            return request();
+          },
+        ),
+    );
     return { submission, sent };
   }
 
@@ -374,4 +380,23 @@ describe('FormSubmission', () => {
       expectAFreshRecord(create, submission, form, true);
     });
   });
+
+  for (const retry of [false, true]) {
+    it('shows platform.user_changed and locks only on retry = ' + retry, () => {
+      const { submission: create } = creation();
+      const { form, submission } = setUp(create);
+      submission.send(
+        () => create.submit(form.getRawValue()),
+        () => undefined,
+      );
+      if (retry) {
+        requests[0].error(networkFailure);
+        submission.resend(() => undefined);
+      }
+      requests.at(-1)?.error(problem(409, 'platform.user_changed'));
+      expect(submission.formErrors()).toEqual(['資料有誤']);
+      expect(submission.outcomeUnknown()).toBe(retry);
+      expect(form.controls.name.disabled).toBe(retry);
+    });
+  }
 });

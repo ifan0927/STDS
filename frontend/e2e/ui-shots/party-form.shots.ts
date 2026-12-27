@@ -1,5 +1,5 @@
 import type { Party } from '../../src/app/api/generated/client/model';
-import { adminMe, loggedIn, problem } from './fixtures';
+import { adminMe, loggedIn, peoplePage, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 
 const party: Party = {
@@ -260,3 +260,25 @@ for (const width of [1280, 1440]) {
     await shot(`party-form-blocked-${width}`);
   });
 }
+
+test('unconfirmed party after signing in again', async ({ page, api, shot }) => {
+  await page.clock.setFixedTime(new Date('2026-11-01T06:32:00Z'));
+  api({ ...session, 'POST /api/v1/parties': problem(503, '伺服器暫時無法回應。', 'internal') });
+  await page.goto('/parties/new');
+  await page.locator('#name').fill('林小華');
+  await page.getByLabel('第 1 筆電話').fill('04-2233-4567');
+  await page.getByText('儲存', { exact: true }).click();
+  await expect(page.getByText('無法確認是否已新增')).toBeVisible();
+  api({
+    ...session,
+    'POST /api/v1/parties': problem(401, '登入已過期。', 'platform.unauthorized'),
+  });
+  await page.getByText('重新送出', { exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  api({ ...session, 'GET /api/v1/users': { json: peoplePage } });
+  await page.goto('/');
+  await expect(page.getByText('有一筆新增尚未確認結果')).toBeVisible();
+  await expect(page.getByText('歐陽陳美玲', { exact: true })).toBeVisible();
+  await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
+  await shot('create-reminder');
+});

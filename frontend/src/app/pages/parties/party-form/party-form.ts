@@ -24,6 +24,7 @@ import { NewParty, newPartyPhonesMax } from '../../../api/generated/zod/stdsApi.
 import { contractChecks } from '../../../core/contract-checks';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
+import { pageNames } from '../../../core/shared-text';
 import { RowList } from '../../../core/row-list';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
@@ -99,8 +100,9 @@ export class PartyForm implements OnInit {
       else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
     },
   );
-  private readonly creation = new IdempotentSubmission((details: NewParty, key: string) =>
-    this.api.createParty(details, { 'Idempotency-Key': key }),
+  private readonly creation = new IdempotentSubmission(
+    { name: pageNames.createParty, list: '/parties' },
+    (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
   );
   protected readonly submission = new FormSubmission({
     record: this.id,
