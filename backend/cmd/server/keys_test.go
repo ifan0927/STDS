@@ -36,6 +36,20 @@ func TestServerRejectsInvalidKeys(t *testing.T) {
 			})
 		}
 	}
+	for scenario, value := range map[string]string{"missing": "", "malformed": "!invalid!"} {
+		t.Run(token+"/"+scenario, func(t *testing.T) {
+			t.Setenv(token, value)
+			if err := run(slog.Default()); err == nil || err.Error() != token {
+				t.Errorf("expected only %s", token)
+			}
+		})
+	}
+	t.Run("equivalent identity keys", func(t *testing.T) {
+		t.Setenv(lookup, "\n"+key(2, 32))
+		if err := run(slog.Default()); err == nil || err.Error() != lookup {
+			t.Errorf("expected only %s", lookup)
+		}
+	})
 	t.Run("shared identity key", func(t *testing.T) {
 		t.Setenv(lookup, key(2, 32))
 		if err := run(slog.Default()); err == nil || err.Error() != lookup {
