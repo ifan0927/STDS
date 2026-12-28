@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
+import { DateInput } from '../../../templates/date-input/date-input';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { afterToday } from '../../../core/format';
 import { tap } from 'rxjs';
@@ -75,7 +75,7 @@ function deletion(name: string) {
     NzInputModule,
     NzModalModule,
     NzRadioModule,
-    NzDatePickerModule,
+    DateInput,
     NzGridModule,
     FormSection,
     FormFields,
@@ -122,6 +122,7 @@ export class PartyForm implements OnInit, OnDestroy {
     ...this.details.controls,
   });
   protected readonly afterToday = afterToday;
+  private readonly birthday = viewChild(DateInput);
   private readonly rows = viewChild(RepeatableRows);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   // Validate only the fields currently shown on the form.
@@ -184,7 +185,6 @@ export class PartyForm implements OnInit, OnDestroy {
       occupation: party.occupation ?? '',
       emergencyContact: party.emergencyContact ?? '',
     });
-    this.details.initBirthday(party.birthDate);
     this.identity.init(this.form.controls.category, party);
   }
 
@@ -200,7 +200,7 @@ export class PartyForm implements OnInit, OnDestroy {
 
   protected save() {
     if (this.deleting()) return;
-    if (!this.details.checkBirthday()) {
+    if (this.birthday()?.check() === false) {
       this.host.nativeElement.querySelector<HTMLInputElement>('#birthDate')?.focus();
       return;
     }

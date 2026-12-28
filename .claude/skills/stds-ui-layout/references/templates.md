@@ -398,6 +398,30 @@ control through `FormSubmission` for read-only, saving and unknown outcomes.
 For optional fields set `[allowClear]="true"`. With an empty search box, Backspace
 or Delete clears the ID to `null`. Use arrow keys and Enter to select.
 
+### Date input
+
+Import `DateInput` from `templates/date-input/date-input`. Give each field a unique
+`fieldId` and its own non-nullable `FormControl<string>` initialized before rendering.
+Use the page's error template and run contract checks on focus out as for other fields.
+
+```html
+<app-date-input
+  #birthday
+  fieldId="birthDate"
+  [label]="labels.birthDate"
+  [control]="form.controls.birthDate"
+  [errorTip]="tip"
+  [latest]="{ exceeded: afterToday, message: '生日不可晚於今天' }"
+  (focusout)="checks.blur('birthDate')"
+/>
+```
+
+Omit `latest` for an unrestricted date. Its predicate returns true for dates
+after the last allowed day. Use `afterToday` from `core/format` for today in Taiwan.
+Before saving, call `birthday.check()` and focus the input by ID if it returns false.
+The control holds `YYYY-MM-DD`, an empty string, or unrecognized text for contract
+validation. Disabling the control displays its value as read-only text.
+
 ### Repeatable rows
 
 Import `RepeatableRows`, `ReactiveFormsModule` and the field's widget module.
