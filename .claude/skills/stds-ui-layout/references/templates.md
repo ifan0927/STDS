@@ -431,6 +431,10 @@ calendar and clears the previous latest-date error. Leave value change events
 enabled so the component receives the update. Call `check()` before saving to
 validate the new date.
 
+When setting the value in code, use only `YYYY-MM-DD` or an empty string.
+If code sets unrecognized text, the control keeps it but the editable field
+does not display it.
+
 The control holds `YYYY-MM-DD`, an empty string, or unrecognized text for contract
 validation. Disabling the control displays its value as read-only text.
 

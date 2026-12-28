@@ -43,12 +43,13 @@ class TestForm {
 }
 
 describe('DateInput', () => {
-  async function open(limitSecond = false) {
+  async function open(limitSecond = false, beforeRender?: (page: TestForm) => void) {
     TestBed.configureTestingModule({
       providers: [provideNzDateFnsAdapter({ locale: zhTW })],
     });
     const fixture = TestBed.createComponent(TestForm);
     fixture.componentRef.setInput('limitSecond', limitSecond);
+    beforeRender?.(fixture.componentInstance);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
     const first = root.querySelector<HTMLInputElement>('#first')!;
@@ -117,6 +118,22 @@ describe('DateInput', () => {
     await fixture.whenStable();
     expect(first.value).toBe('');
     expect(firstDate.pickerControl.value).toBeNull();
+  });
+
+  it('keeps the final date when the page clamps a value inside valueChanges', async () => {
+    const latest = '2025-12-31';
+    const { fixture, form, first, firstDate } = await open(false, (page) => {
+      const control = page.form.controls.first;
+      control.valueChanges.subscribe((value) => {
+        if (value > latest) control.setValue(latest);
+      });
+    });
+
+    form.controls.first.setValue('2026-01-01');
+    await fixture.whenStable();
+    expect(form.controls.first.value).toBe(latest);
+    expect(firstDate.pickerControl.value).toEqual(new Date(2025, 11, 31));
+    expect(first.value).toBe(latest);
   });
 
   it('clears the bound limit error when the page sets an allowed date', async () => {

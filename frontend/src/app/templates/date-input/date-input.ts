@@ -83,7 +83,7 @@ export class DateInput implements OnInit {
     this.lastText = control.value;
     this.pickerControl.reset(typedPickerDate(control.value) ?? null, { emitEvent: false });
     control.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((text) => {
-      if (text === this.lastText) return;
+      if (text !== control.value || text === this.lastText) return;
       this.lastText = text;
       this.pickerControl.setValue(typedPickerDate(text) ?? null, { emitEvent: false });
       this.tooLate.set(false);
