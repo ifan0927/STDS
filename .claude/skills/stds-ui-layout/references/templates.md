@@ -421,6 +421,9 @@ In the page class, declare `private readonly birthday = viewChild(DateInput);`.
 Before saving, call `this.birthday()?.check()` and focus the input by ID if it
 returns false. To preserve a displayed limit error across conditional rendering,
 bind `[(tooLate)]` to a boolean signal on the page initialized to false.
+If the date component is not rendered when the page saves, the page must set
+the bound `tooLate` signal to false itself, as `party-form.ts` does, to prevent
+a stale error from appearing when the field is shown again.
 
 Keep the same `control` instance for the lifetime of the component. Changing its
 value programmatically or calling `reset()` after creation does not update the
