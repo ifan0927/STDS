@@ -20,6 +20,10 @@ func (h LeasingHandlers) ListWorkbenchRows(ctx context.Context, req apigen.ListW
 	f := application.WorkbenchFilter{
 		Page: valueOr(p.Page, 1), PageSize: valueOr(p.PageSize, 20), View: string(valueOr(p.View, "all")),
 	}
+	f.Query = valueOr(p.Q, "")
+	if p.RoomId != nil {
+		f.RoomID = p.RoomId.String()
+	}
 	if p.PropertyId != nil {
 		f.PropertyID = p.PropertyId.String()
 	}

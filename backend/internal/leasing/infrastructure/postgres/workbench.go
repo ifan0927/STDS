@@ -22,6 +22,7 @@ type LeaseStore struct {
 func (s LeaseStore) ListWorkbenchRows(ctx context.Context, f application.WorkbenchFilter, today time.Time) (application.WorkbenchPage, error) {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
 	params := queries.ListWorkbenchRowsParams{
+		RoomID: f.RoomID, Query: f.Query, Phone: f.PhoneDigits,
 		PropertyID: f.PropertyID, Mode: f.View, Today: pgtype.Date{Time: today, Valid: true},
 		PageSize: int64(f.PageSize), RowOffset: int64(f.Page-1) * int64(f.PageSize),
 	}

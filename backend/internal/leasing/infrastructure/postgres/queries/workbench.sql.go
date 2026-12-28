@@ -12,35 +12,48 @@ import (
 )
 
 const listWorkbenchRows = `-- name: ListWorkbenchRows :many
-WITH first_lease AS (
-    SELECT DISTINCT ON (l.room_id) l.room_id, l.id, l.tenant_id, l.start_date, l.end_date,
+WITH leases AS (
+    SELECT l.room_id, l.id, l.tenant_id, l.start_date, l.end_date,
+           row_number() OVER (PARTITION BY l.room_id ORDER BY l.start_date) AS seq,
            lead(l.start_date) OVER (PARTITION BY l.room_id ORDER BY l.start_date) IS NOT NULL AS has_next
     FROM leasing_lease l
-    ORDER BY l.room_id, l.start_date
 )
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
-       r.number, r.status, coalesce(first_lease.id::text, '')::text AS lease_id,
-       coalesce(t.name, '')::text AS tenant_name, first_lease.start_date, first_lease.end_date,
-       coalesce(first_lease.has_next, false)::boolean AS has_next, count(*) OVER () AS total
+       r.number, r.status, coalesce(leases.id::text, '')::text AS lease_id,
+       coalesce(t.name, '')::text AS tenant_name, leases.start_date, leases.end_date,
+       coalesce(leases.has_next, false)::boolean AS has_next, count(*) OVER () AS total
 FROM leasing_room r
 CROSS JOIN (SELECT $1::date AS today) d
 JOIN leasing_property p ON p.id = r.property_id
-LEFT JOIN first_lease ON first_lease.room_id = r.id
-LEFT JOIN leasing_party t ON t.id = first_lease.tenant_id
+LEFT JOIN leases ON leases.room_id = r.id
+LEFT JOIN leasing_party t ON t.id = leases.tenant_id
 WHERE ($2::text = '' OR r.property_id = nullif($2::text, '')::uuid)
-  AND ($3::text = 'all'
-       OR ($3::text = 'expiring' AND first_lease.end_date <= d.today + 60)
-       OR ($3::text = 'vacant' AND first_lease.id IS NULL AND r.status = 'rentable' AND p.status = 'managed'))
-ORDER BY CASE WHEN $3::text = 'expiring' THEN first_lease.end_date < d.today - 90 END,
-         CASE WHEN $3::text = 'expiring' THEN first_lease.end_date END,
+  AND ($3::text = '' OR r.id = nullif($3::text, '')::uuid)
+  AND ($3::text <> '' OR $4::text <> '' OR leases.seq = 1 OR leases.id IS NULL)
+  AND ($4::text = ''
+       OR strpos(lower(r.number), lower($4::text)) > 0
+       OR strpos(lower(t.name), lower(($4::text) COLLATE leasing_party_stroke)) > 0
+       OR ($5::text <> '' AND EXISTS (
+           SELECT 1 FROM leasing_party_phone ph
+           WHERE ph.party_id = t.id
+             AND strpos(translate(ph.number, '-# ', ''), $5::text) > 0
+       )))
+  AND ($6::text = 'all'
+       OR ($6::text = 'expiring' AND leases.end_date <= d.today + 60)
+       OR ($6::text = 'vacant' AND leases.id IS NULL AND r.status = 'rentable' AND p.status = 'managed'))
+ORDER BY CASE WHEN $6::text = 'expiring' THEN leases.end_date < d.today - 90 END,
+         CASE WHEN $6::text = 'expiring' THEN leases.end_date END,
          coalesce(p.short_name, p.name) COLLATE leasing_party_stroke, p.id,
-         r.number COLLATE leasing_room_number, r.id, first_lease.start_date
-LIMIT $5::bigint OFFSET $4::bigint
+         r.number COLLATE leasing_room_number, r.id, leases.start_date
+LIMIT $8::bigint OFFSET $7::bigint
 `
 
 type ListWorkbenchRowsParams struct {
 	Today      pgtype.Date
 	PropertyID string
+	RoomID     string
+	Query      string
+	Phone      string
 	Mode       string
 	RowOffset  int64
 	PageSize   int64
@@ -65,6 +78,9 @@ func (q *Queries) ListWorkbenchRows(ctx context.Context, arg ListWorkbenchRowsPa
 	rows, err := q.db.Query(ctx, listWorkbenchRows,
 		arg.Today,
 		arg.PropertyID,
+		arg.RoomID,
+		arg.Query,
+		arg.Phone,
 		arg.Mode,
 		arg.RowOffset,
 		arg.PageSize,
