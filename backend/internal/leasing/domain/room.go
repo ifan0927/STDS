@@ -19,6 +19,8 @@ const (
 var (
 	ErrRoomNotFound        = platform.Define("leasing.room_not_found", platform.KindNotFound, "找不到此房間")
 	ErrRoomState           = platform.Define("leasing.room_state", platform.KindConflict, "房間目前的狀態不允許此操作")
+	ErrRoomInUse           = platform.Define("leasing.room_in_use", platform.KindConflict, "此房間有租約，不能刪除")
+	ErrRoomLeased          = platform.Define("leasing.room_leased", platform.KindConflict, "此房間有租約，不能停用")
 	ErrRoomNumberRequired  = platform.Define("leasing.room_number_required", platform.KindInvalid, "請輸入房號")
 	ErrRoomNumberInvalid   = platform.Define("leasing.room_number_invalid", platform.KindInvalid, "房號含有無法使用的字元")
 	ErrRoomNumberTooLong   = platform.Define("leasing.room_number_too_long", platform.KindInvalid, "房號最多 20 個字")
@@ -114,6 +116,23 @@ func (s RoomStatus) Known() bool {
 
 func (s RoomStatus) CanTransitionTo(next RoomStatus) bool {
 	return slices.Contains(roomTransitions[s], next)
+}
+
+func ValidateRoomTransition(next RoomStatus, canTransition, hasLeases bool) *platform.Error {
+	if !canTransition {
+		return platform.New(ErrRoomState)
+	}
+	if next == RoomInactive && hasLeases {
+		return platform.New(ErrRoomLeased)
+	}
+	return nil
+}
+
+func ValidateRoomDeletion(hasLeases bool) *platform.Error {
+	if hasLeases {
+		return platform.New(ErrRoomInUse)
+	}
+	return nil
 }
 
 type RentCycle string

@@ -44,7 +44,7 @@ func (h LeasingHandlers) ListRooms(ctx context.Context, req apigen.ListRoomsRequ
 		}
 		item.Status = apigen.RoomStatus(row.Status)
 		item.AllowedActions = row.AllowedActions
-		item.BlockedActions = []apigen.BlockedAction{}
+		item.BlockedActions = toBlockedActions(row.BlockedActions)
 	}
 	return out, nil
 }
@@ -162,7 +162,8 @@ func toRoom(row application.Room) (apigen.Room, error) {
 		Floor: row.Floor, Status: apigen.RoomStatus(row.Status), Note: row.Note,
 		Rents:          make([]apigen.RoomRent, len(row.Rents)),
 		Facilities:     make([]apigen.PropertyFacility, len(row.Facilities)),
-		AllowedActions: row.AllowedActions, BlockedActions: []apigen.BlockedAction{},
+		AllowedActions: row.AllowedActions,
+		BlockedActions: toBlockedActions(row.BlockedActions),
 	}
 	if err := out.Id.UnmarshalText([]byte(row.ID)); err != nil {
 		return out, fmt.Errorf("api: invalid room ID: %w", err)
