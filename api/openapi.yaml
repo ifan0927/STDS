@@ -294,6 +294,38 @@ paths:
           $ref: "#/components/responses/ChangedProperty"
         default:
           $ref: "#/components/responses/Problem"
+  /workbench-rows:
+    get:
+      operationId: listWorkbenchRows
+      tags: [leasing]
+      summary: 工作台清單
+      description: 每間房間只列起租日最早的租約。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: propertyId
+          in: query
+          description: 只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        - name: view
+          in: query
+          description: 全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。
+          schema:
+            type: string
+            enum: [all, expiring, vacant]
+            default: all
+      responses:
+        "200":
+          description: 一頁工作台清單
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchList"
+        default:
+          $ref: "#/components/responses/Problem"
   /rooms:
     get:
       operationId: listRooms
@@ -1194,6 +1226,84 @@ components:
       type: string
       enum: [suite, shared, apartment, house, parking]
       description: 套房、雅房、公寓、透天、車位
+    WorkbenchRoom:
+      type: object
+      additionalProperties: false
+      required: [id, propertyId, propertyDisplayName, number, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        propertyId:
+          type: string
+          format: uuid
+        propertyDisplayName:
+          type: string
+          description: 物業有簡稱時顯示簡稱，否則顯示名稱
+          minLength: 1
+          maxLength: 50
+        number:
+          type: string
+          description: 房號
+          minLength: 1
+          maxLength: 20
+        status:
+          $ref: "#/components/schemas/RoomStatus"
+    WorkbenchLease:
+      type: object
+      additionalProperties: false
+      required: [id, tenantName, startDate, endDate, status, daysToEnd, hasNext]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantName:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [upcoming, active, expired]
+          description: 以台北日期判斷，起租日與到期日都算租用中
+        daysToEnd:
+          type: integer
+          description: 到期日減台北今天的天數，到期當天為零，已到期為負數
+        hasNext:
+          type: boolean
+          description: 同房間另有起租日更晚的租約
+    WorkbenchRow:
+      type: object
+      additionalProperties: false
+      required: [room, allowedActions]
+      properties:
+        room:
+          $ref: "#/components/schemas/WorkbenchRoom"
+        lease:
+          $ref: "#/components/schemas/WorkbenchLease"
+        allowedActions:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+    WorkbenchList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkbenchRow"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
     RoomStatus:
       type: string
       enum: [rentable, inactive]

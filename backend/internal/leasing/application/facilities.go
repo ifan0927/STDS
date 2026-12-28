@@ -60,6 +60,7 @@ type Service struct {
 	RestoreRoom    usecase.UseCase[string, Room]
 	DeleteRoom     usecase.UseCase[string, struct{}]
 
+	ListWorkbenchRows  usecase.UseCase[WorkbenchFilter, WorkbenchPage]
 	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
 
 	ListParties       usecase.UseCase[PartyFilter, PartyPage]
@@ -97,7 +98,7 @@ func describeFacility(actor usecase.Actor, item Facility) Facility {
 	return item
 }
 
-func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, properties PropertyStore, rooms RoomStore, identities IdentityProtector) *Service {
+func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, properties PropertyStore, rooms RoomStore, leases LeaseStore, identities IdentityProtector) *Service {
 	property := propertyCases{store: properties, parties: parties}
 	auditProperty := usecase.AuditTarget(func(_ NewProperty, out Property) (string, string) {
 		return "property", out.ID
@@ -221,6 +222,8 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		RestoreRoom:    usecase.New(deps, roomStatusActions[domain.Rentable], auditRoomStatus, room.restoreRoom),
 		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
 
+		ListWorkbenchRows: usecase.New(deps, usecase.ActionWorkbenchList,
+			usecase.NoAudit[WorkbenchFilter, WorkbenchPage](), leaseCases{leases}.listWorkbenchRows),
 		PreviewRentPeriods: usecase.New(deps, usecase.ActionLeasePreviewRentPeriods,
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
 

@@ -24,6 +24,7 @@ import type {
   ListPartiesParams,
   ListPropertiesParams,
   ListRoomsParams,
+  ListWorkbenchRowsParams,
   NewFacility,
   NewParty,
   NewProperty,
@@ -38,6 +39,7 @@ import type {
   Room,
   RoomList,
   RoomUpdate,
+  WorkbenchList,
 } from '../model';
 
 import { HttpHeaders } from '@angular/common/http';
@@ -518,6 +520,53 @@ export class LeasingService {
     return this.http.post<TData>(`/api/v1/properties/${id}/restore`, undefined, {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
+    });
+  }
+  /**
+   * 每間房間只列起租日最早的租約。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+   * @summary 工作台清單
+   */
+  listWorkbenchRows<TData = WorkbenchList>(
+    params?: ListWorkbenchRowsParams,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  listWorkbenchRows<TData = WorkbenchList>(
+    params?: ListWorkbenchRowsParams,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  listWorkbenchRows<TData = WorkbenchList>(
+    params?: ListWorkbenchRowsParams,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  listWorkbenchRows<TData = WorkbenchList>(
+    params?: ListWorkbenchRowsParams,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    const filteredParams = filterParams(
+      { ...params, ...paramsToObject(options?.params) },
+      new Set<string>([]),
+    );
+
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/workbench-rows`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        params: filteredParams,
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/workbench-rows`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        params: filteredParams,
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/workbench-rows`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      params: filteredParams,
     });
   }
   /**
@@ -1546,6 +1595,7 @@ export type UpdatePropertyClientResult = NonNullable<Property>;
 export type DeletePropertyClientResult = NonNullable<void>;
 export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
+export type ListWorkbenchRowsClientResult = NonNullable<WorkbenchList>;
 export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;
 export type GetRoomClientResult = NonNullable<Room>;

@@ -104,6 +104,7 @@ func run(logger *slog.Logger) error {
 		IdentityNumbers: identityNumbers,
 		Properties:      leasingpg.PropertyStore{Pool: pool},
 		Rooms:           leasingpg.RoomStore{Pool: pool},
+		Leases:          leasingpg.LeaseStore{Pool: pool},
 		Users:           postgres.UserStore{Pool: pool},
 		Ready:           pool.Ping,
 		Login: &server.LoginConfig{

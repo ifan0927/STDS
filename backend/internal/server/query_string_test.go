@@ -47,6 +47,7 @@ func newQueryServer(t *testing.T, parties *recordingParties, rooms *recordingRoo
 		Parties:        parties,
 		Properties:     sampleProperties{},
 		Rooms:          rooms,
+		Leases:         sampleLeases{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 	})

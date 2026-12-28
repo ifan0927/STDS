@@ -26,6 +26,7 @@ import {
   Room,
   RoomList,
   RoomUpdate,
+  WorkbenchList,
 } from '../stdsApi.schemas.zod';
 
 /**
@@ -134,6 +135,51 @@ export const RestorePropertyParams = zod.object({
 });
 
 export const RestorePropertyResponse = Property;
+
+/**
+ * 每間房間只列起租日最早的租約。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+ * @summary 工作台清單
+ */
+export const listWorkbenchRowsQueryPageDefault = 1;
+export const listWorkbenchRowsQueryPageMin = 1;
+export const listWorkbenchRowsQueryPageMax = 100000;
+
+export const listWorkbenchRowsQueryPageSizeDefault = 20;
+export const listWorkbenchRowsQueryPageSizeMin = 1;
+export const listWorkbenchRowsQueryPageSizeMax = 100;
+
+export const listWorkbenchRowsQueryPropertyIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const listWorkbenchRowsQueryViewDefault = `all`;
+
+export const ListWorkbenchRowsQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listWorkbenchRowsQueryPageMin)
+    .max(listWorkbenchRowsQueryPageMax)
+    .default(listWorkbenchRowsQueryPageDefault)
+    .describe('頁碼，從 1 開始'),
+  pageSize: zod
+    .int()
+    .min(listWorkbenchRowsQueryPageSizeMin)
+    .max(listWorkbenchRowsQueryPageSizeMax)
+    .default(listWorkbenchRowsQueryPageSizeDefault)
+    .describe('每頁筆數'),
+  propertyId: zod
+    .uuid()
+    .regex(listWorkbenchRowsQueryPropertyIdRegExp)
+    .optional()
+    .describe('只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間'),
+  view: zod
+    .enum(['all', 'expiring', 'vacant'])
+    .default(listWorkbenchRowsQueryViewDefault)
+    .describe(
+      '全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。',
+    ),
+});
+
+export const ListWorkbenchRowsResponse = WorkbenchList;
 
 /**
  * 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。
