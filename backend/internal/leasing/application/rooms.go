@@ -78,6 +78,7 @@ type RoomStore interface {
 	InsertRoom(context.Context, NewRoom) (string, error)
 	ListRooms(context.Context, RoomFilter) (RoomPage, error)
 	RoomByID(context.Context, string) (Room, error)
+	RoomRentsByID(context.Context, string) ([]domain.RoomRent, error)
 	RoomPropertyID(context.Context, string) (string, error)
 	LockRoomByID(context.Context, string) (Room, error)
 	UpdateRoom(context.Context, Room) error

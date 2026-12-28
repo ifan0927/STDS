@@ -294,6 +294,38 @@ paths:
           $ref: "#/components/responses/ChangedProperty"
         default:
           $ref: "#/components/responses/Problem"
+  /workbench-rows:
+    get:
+      operationId: listWorkbenchRows
+      tags: [leasing]
+      summary: 工作台清單
+      description: 每間房間只列起租日最早的租約。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: propertyId
+          in: query
+          description: 只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        - name: view
+          in: query
+          description: 全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。
+          schema:
+            type: string
+            enum: [all, expiring, vacant]
+            default: all
+      responses:
+        "200":
+          description: 一頁工作台清單
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchList"
+        default:
+          $ref: "#/components/responses/Problem"
   /rooms:
     get:
       operationId: listRooms
@@ -393,6 +425,61 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /rooms/{id}/rent-periods:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      operationId: previewRentPeriods
+      tags: [leasing]
+      summary: 儲存前試算租約的各期應繳
+      description: |
+        管理員與租賃員工可試算，包含已停用的房間與已結束代管物業的房間。試算不儲存租約。
+        起訖日都計入租期，最長 20 年。繳法須有房間定價，計費月數依房間定價，月租金可調整。
+        房間不存在回傳 404，該繳法未定價回傳 409，租期不符或每期應繳非整數元回傳 422。
+        同時有多個欄位錯誤時，回應的狀態碼與代碼依第一個錯誤決定，errors 列出所有欄位錯誤。租期不符且繳法未定價時，回傳 422 與租期錯誤代碼，errors 也列出 cycle 的 leasing.lease_cycle_not_priced。
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          description: 起租日
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: true
+          description: 到期日
+          schema:
+            type: string
+            format: date
+        - name: cycle
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/RentCycle"
+        - name: monthlyRent
+          in: query
+          required: true
+          description: 租約月租金，整數元
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+      responses:
+        "200":
+          description: 依期別排列的租金試算結果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RentPreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -1139,6 +1226,84 @@ components:
       type: string
       enum: [suite, shared, apartment, house, parking]
       description: 套房、雅房、公寓、透天、車位
+    WorkbenchRoom:
+      type: object
+      additionalProperties: false
+      required: [id, propertyId, propertyDisplayName, number, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        propertyId:
+          type: string
+          format: uuid
+        propertyDisplayName:
+          type: string
+          description: 物業有簡稱時顯示簡稱，否則顯示名稱
+          minLength: 1
+          maxLength: 50
+        number:
+          type: string
+          description: 房號
+          minLength: 1
+          maxLength: 20
+        status:
+          $ref: "#/components/schemas/RoomStatus"
+    WorkbenchLease:
+      type: object
+      additionalProperties: false
+      required: [id, tenantName, startDate, endDate, status, daysToEnd, hasNext]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantName:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [upcoming, active, expired]
+          description: 以台北日期判斷，起租日與到期日都算租用中
+        daysToEnd:
+          type: integer
+          description: 到期日減台北今天的天數，到期當天為零，已到期為負數
+        hasNext:
+          type: boolean
+          description: 同房間另有起租日更晚的租約
+    WorkbenchRow:
+      type: object
+      additionalProperties: false
+      required: [room, allowedActions]
+      properties:
+        room:
+          $ref: "#/components/schemas/WorkbenchRoom"
+        lease:
+          $ref: "#/components/schemas/WorkbenchLease"
+        allowedActions:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+    WorkbenchList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkbenchRow"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
     RoomStatus:
       type: string
       enum: [rentable, inactive]
@@ -1205,6 +1370,53 @@ components:
       type: string
       enum: [annual, semiannual, quarterly, monthly]
       description: 年繳、半年繳、季繳、月繳
+    RentPreview:
+      type: object
+      additionalProperties: false
+      required: [billingHalfMonths, periods, totalAmount, allowedActions]
+      properties:
+        billingHalfMonths:
+          type: integer
+          description: 房間此繳法的計費月數，單位半個月
+          minimum: 1
+          maximum: 24
+        periods:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RentPeriod"
+        totalAmount:
+          type: integer
+          description: 全部期別的應繳總額，整數元
+          minimum: 0
+        allowedActions:
+          type: array
+          description: 試算結果固定為空陣列
+          maxItems: 0
+          items:
+            type: string
+    RentPeriod:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate, dueDate, amountDue, partial]
+      properties:
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+          description: 應繳日，與本期起日相同
+        amountDue:
+          type: integer
+          description: 本期應繳金額，整數元
+          minimum: 0
+        partial:
+          type: boolean
+          description: 本期是否不滿一期，即使金額已達完整一期的上限仍依日期判斷
     NewRoomRent:
       type: object
       additionalProperties: false

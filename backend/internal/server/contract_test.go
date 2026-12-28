@@ -175,6 +175,9 @@ func contractCases() []contractCase {
 		{name: "LEASE-015 delete property scrivener", req: deleteProperty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
+		// listWorkbenchRows
+		{name: "LEASE-038 workbench staff", req: contractRequest{method: "GET", path: "/workbench-rows", actor: asStaff}, status: 200},
+		{name: "LEASE-038 workbench scrivener", req: contractRequest{method: "GET", path: "/workbench-rows", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
 		// listRooms
 		{name: "rooms admin", req: contractRequest{method: "GET", path: "/rooms", actor: asAdmin}, status: 200},
 		{name: "rooms leasing", req: contractRequest{method: "GET", path: "/rooms?propertyId=" + activeID, actor: asStaff}, status: 200},
@@ -219,6 +222,11 @@ func contractCases() []contractCase {
 		{name: "view room scrivener", req: viewRoom(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
+
+		// previewRentPeriods
+		{name: "LEASE-032 preview rent periods", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-11", "monthly", 5800), status: 200},
+		{name: "LEASE-032 preview unpriced cycle", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-31", "quarterly", 5800),
+			status: 409, code: "leasing.lease_cycle_not_priced", field: "cycle"},
 
 		// deleteRoom
 		{name: "LEASE-025 delete room admin", req: deleteRoom(asAdmin, activeID), status: 204, check: wantEmptyDelete},
@@ -502,6 +510,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Parties:        contractParties{identities: identities},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
+		Leases:         sampleLeases{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 

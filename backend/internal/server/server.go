@@ -42,6 +42,7 @@ type Config struct {
 	IdentityNumbers *identitynumber.Protector
 	Properties      leasingapp.PropertyStore
 	Rooms           leasingapp.RoomStore
+	Leases          leasingapp.LeaseStore
 	// Ready reports whether dependencies (the database) are reachable.
 	Ready func(ctx context.Context) error
 	// Login serves /auth/login, /auth/callback, and /auth/logout and
@@ -120,6 +121,9 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Properties == nil {
 		return nil, errors.New("server: no property store configured")
 	}
+	if cfg.Leases == nil {
+		return nil, errors.New("server: no lease store configured")
+	}
 	if cfg.Rooms == nil {
 		return nil, errors.New("server: no room store configured")
 	}
@@ -154,7 +158,7 @@ func New(cfg Config) (http.Handler, error) {
 	strict := apigen.NewStrictHandlerWithOptions(
 		handlers{
 			Handlers:        platformapi.Handlers{App: platformapp.NewService(cfg.Deps, cfg.AllowedDomains, cfg.Users)},
-			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties, cfg.Properties, cfg.Rooms, identities)},
+			LeasingHandlers: leasingapi.LeasingHandlers{App: leasingapp.NewService(cfg.Deps, cfg.Facilities, cfg.Parties, cfg.Properties, cfg.Rooms, cfg.Leases, identities)},
 		},
 		nil,
 		apigen.StrictHTTPServerOptions{

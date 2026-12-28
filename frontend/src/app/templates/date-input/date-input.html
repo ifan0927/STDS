@@ -1,0 +1,22 @@
+<nz-form-item>
+  <nz-form-label [nzFor]="fieldId()">{{ label() }}</nz-form-label>
+  <nz-form-control
+    [nzValidateStatus]="tooLate() ? 'error' : control()"
+    [nzErrorTip]="tooLate() ? latest()!.message : errorTip()"
+  >
+    @if (control().disabled) {
+      <input nz-input [id]="fieldId()" disabled [value]="control().value" />
+    } @else {
+      <nz-date-picker
+        #picker
+        [nzId]="fieldId()"
+        (focusout)="check(picker)"
+        (input)="typeDate($event)"
+        (keydown.enter)="$event.preventDefault()"
+        nzFormat="yyyy-MM-dd"
+        [nzDisabledDate]="afterLatest"
+        [formControl]="pickerControl"
+      />
+    }
+  </nz-form-control>
+</nz-form-item>

@@ -437,6 +437,63 @@ export const RoomStatus = zod.enum(['rentable', 'inactive']).describe('可出租
 export type RoomStatus = zod.input<typeof RoomStatus>;
 export type RoomStatusOutput = zod.output<typeof RoomStatus>;
 
+export const workbenchRoomPropertyDisplayNameMin = 1;
+export const workbenchRoomPropertyDisplayNameMax = 50;
+
+export const workbenchRoomNumberMin = 1;
+export const workbenchRoomNumberMax = 20;
+
+export const WorkbenchRoom = zod.object({
+  id: zod.uuid(),
+  propertyId: zod.uuid(),
+  propertyDisplayName: zod
+    .string()
+    .min(workbenchRoomPropertyDisplayNameMin)
+    .max(workbenchRoomPropertyDisplayNameMax)
+    .describe('物業有簡稱時顯示簡稱，否則顯示名稱'),
+  number: zod.string().min(workbenchRoomNumberMin).max(workbenchRoomNumberMax).describe('房號'),
+  status: RoomStatus,
+});
+
+export type WorkbenchRoom = zod.input<typeof WorkbenchRoom>;
+export type WorkbenchRoomOutput = zod.output<typeof WorkbenchRoom>;
+
+export const WorkbenchLease = zod.object({
+  id: zod.uuid(),
+  tenantName: zod.string(),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  status: zod
+    .enum(['upcoming', 'active', 'expired'])
+    .describe('以台北日期判斷，起租日與到期日都算租用中'),
+  daysToEnd: zod.int().describe('到期日減台北今天的天數，到期當天為零，已到期為負數'),
+  hasNext: zod.boolean().describe('同房間另有起租日更晚的租約'),
+});
+
+export type WorkbenchLease = zod.input<typeof WorkbenchLease>;
+export type WorkbenchLeaseOutput = zod.output<typeof WorkbenchLease>;
+
+export const workbenchRowAllowedActionsMax = 0;
+
+export const WorkbenchRow = zod.object({
+  room: WorkbenchRoom,
+  lease: WorkbenchLease.optional(),
+  allowedActions: zod.array(zod.string()).max(workbenchRowAllowedActionsMax),
+});
+
+export type WorkbenchRow = zod.input<typeof WorkbenchRow>;
+export type WorkbenchRowOutput = zod.output<typeof WorkbenchRow>;
+
+export const WorkbenchList = zod.object({
+  items: zod.array(WorkbenchRow),
+  page: zod.int(),
+  pageSize: zod.int(),
+  total: zod.int(),
+});
+
+export type WorkbenchList = zod.input<typeof WorkbenchList>;
+export type WorkbenchListOutput = zod.output<typeof WorkbenchList>;
+
 export const roomListItemPropertyDisplayNameMin = 1;
 export const roomListItemPropertyDisplayNameMax = 50;
 
@@ -484,6 +541,45 @@ export const RoomList = zod.object({
 
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
+
+export const rentPeriodAmountDueMin = 0;
+
+export const RentPeriod = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date().describe('應繳日，與本期起日相同'),
+  amountDue: zod.int().min(rentPeriodAmountDueMin).describe('本期應繳金額，整數元'),
+  partial: zod.boolean().describe('本期是否不滿一期，即使金額已達完整一期的上限仍依日期判斷'),
+});
+
+export type RentPeriod = zod.input<typeof RentPeriod>;
+export type RentPeriodOutput = zod.output<typeof RentPeriod>;
+
+export const rentPreviewBillingHalfMonthsMin = 1;
+export const rentPreviewBillingHalfMonthsMax = 24;
+
+export const rentPreviewPeriodsMin = 1;
+
+export const rentPreviewTotalAmountMin = 0;
+
+export const rentPreviewAllowedActionsMax = 0;
+
+export const RentPreview = zod.object({
+  billingHalfMonths: zod
+    .int()
+    .min(rentPreviewBillingHalfMonthsMin)
+    .max(rentPreviewBillingHalfMonthsMax)
+    .describe('房間此繳法的計費月數，單位半個月'),
+  periods: zod.array(RentPeriod).min(rentPreviewPeriodsMin),
+  totalAmount: zod.int().min(rentPreviewTotalAmountMin).describe('全部期別的應繳總額，整數元'),
+  allowedActions: zod
+    .array(zod.string())
+    .max(rentPreviewAllowedActionsMax)
+    .describe('試算結果固定為空陣列'),
+});
+
+export type RentPreview = zod.input<typeof RentPreview>;
+export type RentPreviewOutput = zod.output<typeof RentPreview>;
 
 export const roomRentMonthlyRentMin = 1;
 

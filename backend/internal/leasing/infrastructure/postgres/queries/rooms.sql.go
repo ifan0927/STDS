@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countRooms = `-- name: CountRooms :one
@@ -313,6 +315,40 @@ func (q *Queries) RoomPropertyID(ctx context.Context, id string) (string, error)
 	var property_id string
 	err := row.Scan(&property_id)
 	return property_id, err
+}
+
+const roomRentsByID = `-- name: RoomRentsByID :many
+SELECT rr.cycle, rr.monthly_rent, rr.billing_half_months
+FROM leasing_room r
+LEFT JOIN leasing_room_rent rr ON rr.room_id = r.id
+WHERE r.id = $1
+`
+
+type RoomRentsByIDRow struct {
+	Cycle             pgtype.Text
+	MonthlyRent       pgtype.Int4
+	BillingHalfMonths pgtype.Int4
+}
+
+// Keep a room without any prices distinct from a missing room.
+func (q *Queries) RoomRentsByID(ctx context.Context, id string) ([]RoomRentsByIDRow, error) {
+	rows, err := q.db.Query(ctx, roomRentsByID, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoomRentsByIDRow
+	for rows.Next() {
+		var i RoomRentsByIDRow
+		if err := rows.Scan(&i.Cycle, &i.MonthlyRent, &i.BillingHalfMonths); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateRoom = `-- name: UpdateRoom :exec

@@ -70,6 +70,7 @@ func newLoginServer(t *testing.T, pool *pgxpool.Pool, bootstrapAdmins []string) 
 		Parties:        sampleParties{},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
+		Leases:         sampleLeases{},
 		Users:          postgres.UserStore{Pool: pool},
 		Login: &server.LoginConfig{
 			BaseURL: "http://localhost:4200", BootstrapAdmins: bootstrapAdmins,

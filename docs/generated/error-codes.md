@@ -10,7 +10,10 @@
 | `leasing.facility_name_too_long` | 輸入不符規則 | 設施名稱最多 20 個字 |
 | `leasing.facility_not_found` | 找不到 | 找不到設施項目 |
 | `leasing.facility_state` | 目前狀態不允許 | 設施項目目前的狀態不允許此操作 |
+| `leasing.lease_cycle_not_priced` | 目前狀態不允許 | 此房間沒有這個繳法的定價，請重新選擇 |
+| `leasing.lease_due_not_whole` | 輸入不符規則 | 每期應繳必須是整數元，請調整月租金 |
 | `leasing.lease_end_before_start` | 輸入不符規則 | 到期日不可早於起租日 |
+| `leasing.lease_too_long` | 輸入不符規則 | 租期最長 20 年 |
 | `leasing.party_birth_date_in_future` | 輸入不符規則 | 生日不可晚於今天 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
 | `leasing.party_emergency_contact_too_long` | 輸入不符規則 | 緊急聯絡人最多 100 個字 |

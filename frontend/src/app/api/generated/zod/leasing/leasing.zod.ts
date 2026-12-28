@@ -21,9 +21,12 @@ import {
   Property,
   PropertyList,
   PropertyStatus,
+  RentCycle,
+  RentPreview,
   Room,
   RoomList,
   RoomUpdate,
+  WorkbenchList,
 } from '../stdsApi.schemas.zod';
 
 /**
@@ -134,6 +137,51 @@ export const RestorePropertyParams = zod.object({
 export const RestorePropertyResponse = Property;
 
 /**
+ * 每間房間只列起租日最早的租約。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+ * @summary 工作台清單
+ */
+export const listWorkbenchRowsQueryPageDefault = 1;
+export const listWorkbenchRowsQueryPageMin = 1;
+export const listWorkbenchRowsQueryPageMax = 100000;
+
+export const listWorkbenchRowsQueryPageSizeDefault = 20;
+export const listWorkbenchRowsQueryPageSizeMin = 1;
+export const listWorkbenchRowsQueryPageSizeMax = 100;
+
+export const listWorkbenchRowsQueryPropertyIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const listWorkbenchRowsQueryViewDefault = `all`;
+
+export const ListWorkbenchRowsQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listWorkbenchRowsQueryPageMin)
+    .max(listWorkbenchRowsQueryPageMax)
+    .default(listWorkbenchRowsQueryPageDefault)
+    .describe('頁碼，從 1 開始'),
+  pageSize: zod
+    .int()
+    .min(listWorkbenchRowsQueryPageSizeMin)
+    .max(listWorkbenchRowsQueryPageSizeMax)
+    .default(listWorkbenchRowsQueryPageSizeDefault)
+    .describe('每頁筆數'),
+  propertyId: zod
+    .uuid()
+    .regex(listWorkbenchRowsQueryPropertyIdRegExp)
+    .optional()
+    .describe('只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間'),
+  view: zod
+    .enum(['all', 'expiring', 'vacant'])
+    .default(listWorkbenchRowsQueryViewDefault)
+    .describe(
+      '全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。',
+    ),
+});
+
+export const ListWorkbenchRowsResponse = WorkbenchList;
+
+/**
  * 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。
  * @summary 房間清單
  */
@@ -230,6 +278,33 @@ export const DeleteRoomParams = zod.object({
 });
 
 export const DeleteRoomResponse = zod.void();
+
+/**
+ * 管理員與租賃員工可試算，包含已停用的房間與已結束代管物業的房間。試算不儲存租約。
+ * 起訖日都計入租期，最長 20 年。繳法須有房間定價，計費月數依房間定價，月租金可調整。
+ * 房間不存在回傳 404，該繳法未定價回傳 409，租期不符或每期應繳非整數元回傳 422。
+ * 同時有多個欄位錯誤時，回應的狀態碼與代碼依第一個錯誤決定，errors 列出所有欄位錯誤。租期不符且繳法未定價時，回傳 422 與租期錯誤代碼，errors 也列出 cycle 的 leasing.lease_cycle_not_priced。
+ * @summary 儲存前試算租約的各期應繳
+ */
+export const PreviewRentPeriodsParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const previewRentPeriodsQueryMonthlyRentMin = 1;
+export const previewRentPeriodsQueryMonthlyRentMax = 2147483647;
+
+export const PreviewRentPeriodsQueryParams = zod.object({
+  startDate: zod.iso.date().describe('起租日'),
+  endDate: zod.iso.date().describe('到期日'),
+  cycle: RentCycle,
+  monthlyRent: zod
+    .int()
+    .min(previewRentPeriodsQueryMonthlyRentMin)
+    .max(previewRentPeriodsQueryMonthlyRentMax)
+    .describe('租約月租金，整數元'),
+});
+
+export const PreviewRentPeriodsResponse = RentPreview;
 
 /**
  * @summary 停用房間

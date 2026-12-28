@@ -51,6 +51,7 @@ func staticConfig(dir string) server.Config {
 		Parties:    sampleParties{},
 		Properties: sampleProperties{},
 		Rooms:      sampleRooms{},
+		Leases:     sampleLeases{},
 
 		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Deps:      usecase.NewDeps(passTx{}, nopAudit{}, nil, time.Now),

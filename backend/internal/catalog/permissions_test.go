@@ -140,3 +140,12 @@ func isCode(err error, code domain.Code) bool {
 	errs := domain.AsErrors(err)
 	return len(errs) == 1 && errs[0].Code == code
 }
+
+func TestLEASE_032_RentPreviewPermission(t *testing.T) {
+	const action usecase.Action = "leasing.lease.preview_rent_periods"
+	p, ok := usecase.Matrix()[action]
+	if !ok || p.AllActors || p.Audit != usecase.NotAudited || len(p.Roles) != 2 ||
+		!slices.Contains(p.Roles, usecase.RoleAdmin) || !slices.Contains(p.Roles, usecase.RoleLeasingStaff) {
+		t.Errorf("%s = %+v, want an unaudited read for admin and leasing_staff only", action, p)
+	}
+}

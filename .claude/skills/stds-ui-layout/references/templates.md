@@ -398,6 +398,46 @@ control through `FormSubmission` for read-only, saving and unknown outcomes.
 For optional fields set `[allowClear]="true"`. With an empty search box, Backspace
 or Delete clears the ID to `null`. Use arrow keys and Enter to select.
 
+### Date input
+
+Import `DateInput` from `templates/date-input/date-input`. Give each field a unique
+`fieldId` and its own non-nullable `FormControl<string>` initialized before rendering.
+Use the page's error template and run contract checks on focus out as for other fields.
+
+```html
+<app-date-input
+  fieldId="birthDate"
+  [label]="labels.birthDate"
+  [control]="form.controls.birthDate"
+  [errorTip]="tip"
+  [latest]="{ exceeded: afterToday, message: '生日不可晚於今天' }"
+  (focusout)="checks.blur('birthDate')"
+/>
+```
+
+Omit `latest` for an unrestricted date. Its predicate returns true for dates
+after the last allowed day. Use `afterToday` from `core/format` for today in Taiwan.
+In the page class, declare `private readonly birthday = viewChild(DateInput);`.
+Before saving, call `this.birthday()?.check()` and focus the input by ID if it
+returns false. To preserve a displayed limit error across conditional rendering,
+bind `[(tooLate)]` to a boolean signal on the page initialized to false.
+If the date component is not rendered when the page saves, the page must set
+the bound `tooLate` signal to false itself, as `party-form.ts` does, to prevent
+a stale error from appearing when the field is shown again.
+
+Keep the same `control` instance for the lifetime of the component. Changing the
+value in code with `setValue()`, `patchValue()` or `reset()` updates the field and
+calendar and clears the previous latest-date error. Leave value change events
+enabled so the component receives the update. Call `check()` before saving to
+validate the new date.
+
+When setting the value in code, use only `YYYY-MM-DD` or an empty string.
+If code sets unrecognized text, the control keeps it but the editable field
+does not display it.
+
+The control holds `YYYY-MM-DD`, an empty string, or unrecognized text for contract
+validation. Disabling the control displays its value as read-only text.
+
 ### Repeatable rows
 
 Import `RepeatableRows`, `ReactiveFormsModule` and the field's widget module.

@@ -221,3 +221,27 @@ func replaceRoomFacilities(ctx context.Context, q *queries.Queries, id string, i
 	}
 	return nil
 }
+
+func (s RoomStore) RoomRentsByID(ctx context.Context, id string) ([]domain.RoomRent, error) {
+	rows, err := queries.New(postgres.Conn(ctx, s.Pool)).RoomRentsByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: read room prices: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, platform.New(domain.ErrRoomNotFound)
+	}
+	var prices []domain.RoomRent
+	for _, row := range rows {
+		if !row.Cycle.Valid {
+			continue // LEFT JOIN on a room without prices
+		}
+		cycle := domain.RentCycle(row.Cycle.String)
+		if !cycle.Known() {
+			return nil, errors.New("postgres: unknown rent cycle")
+		}
+		prices = append(prices, domain.RoomRent{
+			Cycle: cycle, MonthlyRent: int(row.MonthlyRent.Int32), BillingHalfMonths: int(row.BillingHalfMonths.Int32),
+		})
+	}
+	return prices, nil
+}
