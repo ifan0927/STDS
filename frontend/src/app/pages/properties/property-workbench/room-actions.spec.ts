@@ -130,6 +130,7 @@ describe('room actions', () => {
           (room) => (!owner || room.propertyId === owner) && room.number.includes(q),
         );
         if (req.url === roomsUrl) return reply(page(matches.map(listItem)));
+        if (req.params.get('view') === 'vacant') return next(req);
         return reply(
           page(
             matches.map(({ id, number, propertyId, propertyDisplayName, status }) => ({
@@ -207,6 +208,25 @@ describe('room actions', () => {
     input.value = value;
     input.dispatchEvent(new Event('input'));
   }
+
+  it('reloads vacancies and the count after deactivation', async () => {
+    const vacant = () =>
+      http.expectOne(
+        (req) => req.url === '/api/v1/workbench-rows' && req.params.get('view') === 'vacant',
+      );
+    await harness.navigateByUrl(at('203') + '&view=vacant');
+    (await vi.waitFor(vacant)).flush(page([{ room: listItem(rooms[0]), allowedActions: [] }]));
+    await stable();
+    expect(root().textContent).toContain('空房 1 筆');
+    await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    http
+      .expectOne({ method: 'POST', url: roomsUrl + '/' + id('203') + '/deactivate' })
+      .flush({ ...rooms[0], status: 'inactive', allowedActions: [restore] });
+    (await vi.waitFor(vacant)).flush(page([]));
+    await stable();
+    expect(root().querySelectorAll('[role=option]')).toHaveLength(0);
+    expect(root().textContent).toContain('空房 0 筆');
+  });
 
   it('updates both panels under search and shares the selection with edit', async () => {
     await harness.navigateByUrl(at('203'));

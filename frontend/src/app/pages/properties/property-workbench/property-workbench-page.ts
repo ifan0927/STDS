@@ -63,7 +63,7 @@ export class PropertyWorkbenchPage extends WorkbenchList {
 
   protected acceptRoom(room: RoomListItem): void {
     this.scopeRooms.accept(room);
-    this.filteredRooms.accept(room);
+    this.filteredRooms.refresh();
     this.searchRooms.accept(room);
   }
 }

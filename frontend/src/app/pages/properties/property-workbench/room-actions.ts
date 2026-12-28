@@ -35,8 +35,9 @@ export function roomListResource<T>(
     },
     stream: ({ params }) => load(params.criteria),
   });
+  const refresh = () => revision.update((value) => value + 1);
   function accept(updated: RoomListItem) {
-    if (list.isLoading()) revision.update((value) => value + 1);
+    if (list.isLoading()) refresh();
     else if (list.hasValue()) {
       list.set(
         list
@@ -45,7 +46,7 @@ export function roomListResource<T>(
       );
     }
   }
-  return { list, accept };
+  return { list, accept, refresh };
 }
 
 export function roomAction(

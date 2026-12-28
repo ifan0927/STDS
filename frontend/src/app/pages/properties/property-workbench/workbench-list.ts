@@ -136,7 +136,9 @@ export abstract class WorkbenchList {
     // A number search can finish before the unfiltered room list.
     if (this.current().value === 'all') {
       const indexed = new Map(rows.map((row) => [row.room.id, row]));
-      return search.value().map((found) => indexed.get(found.room.id) ?? found);
+      return search
+        .value()
+        .map((found) => indexed.get(found.room.id) ?? { ...found, searchOnly: true });
     }
     const matches = new Set(search.value().map(({ room }) => room.id));
     return rows.filter(({ room }) => matches.has(room.id));
@@ -160,7 +162,7 @@ export abstract class WorkbenchList {
     if (rooms.error()) return { ...none, error: readProblem(rooms.error()).message };
     return {
       items: this.roomList().map((room) => roomItem(room, this.current().value, this.allShown())),
-      emptyText: this.q() && this.current().value === 'all' ? noMatch : this.current().empty,
+      emptyText: this.q() ? noMatch : this.current().empty,
     };
   });
 

@@ -376,10 +376,10 @@ test.describe('LEASE-038 walkthrough', () => {
       await expect(options.nth(2)).toHaveCSS('height', '54px');
       await capture('expiring-property', '快到期 6 筆');
       await list.getByPlaceholder('房號').fill('Z99');
-      await expect(list.getByText('沒有符合條件的房間或房客')).toBeVisible();
+      await expect(list.getByText('沒有符合條件的房間')).toBeVisible();
       await capture('expiring-empty', '快到期 0 筆');
       await toggle('空房');
-      await expect(list.getByText('沒有空房')).toBeVisible();
+      await expect(list.getByText('沒有符合條件的房間')).toBeVisible();
       await capture('vacant-empty', '空房 0 筆');
     });
   }
