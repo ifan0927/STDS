@@ -115,17 +115,18 @@ func TestLEASE_038_WorkbenchExpiring(t *testing.T) {
 		addWorkbenchLease(t, tx, addRoom(t, tx, pendingID, tc.number), -180, tc.end)
 	}
 	addWorkbenchLease(t, tx, addRoom(t, tx, activeID, "H"), 1, 30)
+	addWorkbenchLease(t, tx, addRoom(t, tx, activeID, "A1"), -180, 60)
 	addRoom(t, tx, pendingID, "empty")
-	page := workbench(t, s, asStaff, "?view=expiring", 8, "D", "G", "C", "H", "A2", "A10", "F", "E")
-	for i, days := range []int{-90, -1, 0, 30, 60, 60, -120, -91} {
+	page := workbench(t, s, asStaff, "?view=expiring", 9, "D", "G", "C", "H", "A2", "A10", "A1", "F", "E")
+	for i, days := range []int{-90, -1, 0, 30, 60, 60, 60, -120, -91} {
 		l := page.Items[i].Lease
-		want := []apigen.WorkbenchLeaseStatus{"expired", "expired", "active", "upcoming", "active", "active", "expired", "expired"}
+		want := []apigen.WorkbenchLeaseStatus{"expired", "expired", "active", "upcoming", "active", "active", "active", "expired", "expired"}
 		if l == nil || l.DaysToEnd != days || l.Status != want[i] || l.HasNext {
 			t.Errorf("row %d got %+v, want %s, %d days without successor", i, l, want[i], days)
 		}
 	}
 	workbench(t, s, asAdmin, "?view=expiring&propertyId="+pendingID, 7, "D", "G", "C", "A2", "A10", "F", "E")
-	workbench(t, s, asStaff, "?view=expiring&pageSize=3&page=4", 8)
+	workbench(t, s, asStaff, "?view=expiring&pageSize=3&page=4", 9)
 }
 
 func TestLEASE_038_WorkbenchVacant(t *testing.T) {

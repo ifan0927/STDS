@@ -6,6 +6,7 @@ import (
 
 	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/platform/application/usecase"
+	platform "stds/backend/internal/platform/domain"
 )
 
 type LeaseStore interface {
@@ -41,6 +42,9 @@ type leaseCases struct {
 }
 
 func (l leaseCases) listWorkbenchRows(ctx context.Context, c usecase.Call, f WorkbenchFilter) (WorkbenchPage, error) {
+	if f.View != "all" && f.View != "expiring" && f.View != "vacant" {
+		return WorkbenchPage{}, platform.AtField(platform.ErrInvalidRequest, "view")
+	}
 	today := domain.TaipeiDate(c.Now)
 	page, err := l.store.ListWorkbenchRows(ctx, f, midnightUTC(today))
 	if err != nil {
