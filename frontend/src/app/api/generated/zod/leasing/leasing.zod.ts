@@ -137,7 +137,7 @@ export const RestorePropertyParams = zod.object({
 export const RestorePropertyResponse = Property;
 
 /**
- * 每間房間只列起租日最早的租約。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+ * 未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
  * @summary 工作台清單
  */
 export const listWorkbenchRowsQueryPageDefault = 1;
@@ -151,6 +151,11 @@ export const listWorkbenchRowsQueryPageSizeMax = 100;
 export const listWorkbenchRowsQueryPropertyIdRegExp = new RegExp(
   '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
+export const listWorkbenchRowsQueryRoomIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const listWorkbenchRowsQueryQMax = 100;
+
 export const listWorkbenchRowsQueryViewDefault = `all`;
 
 export const ListWorkbenchRowsQueryParams = zod.object({
@@ -171,6 +176,18 @@ export const ListWorkbenchRowsQueryParams = zod.object({
     .regex(listWorkbenchRowsQueryPropertyIdRegExp)
     .optional()
     .describe('只列出這個物業的房間；沒給時列出所有物業（含已結束代管）的房間'),
+  roomId: zod
+    .uuid()
+    .regex(listWorkbenchRowsQueryRoomIdRegExp)
+    .optional()
+    .describe('列出這間房間的全部租約，沒有租約時只列房間'),
+  q: zod
+    .string()
+    .max(listWorkbenchRowsQueryQMax)
+    .optional()
+    .describe(
+      '不分大小寫比對房號或房客名稱的任一部分，% _ \\ 都當成一般文字，不接受控制字元。 只有數字、連字號、# 與空格且至少有四碼數字時，也比對房客任一電話的一部分，雙方都忽略連字號、# 與空格。',
+    ),
   view: zod
     .enum(['all', 'expiring', 'vacant'])
     .default(listWorkbenchRowsQueryViewDefault)

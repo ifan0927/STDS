@@ -24,6 +24,16 @@ export type ListWorkbenchRowsParams = {
    * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
    */
   propertyId?: string;
+  /**
+   * 列出這間房間的全部租約，沒有租約時只列房間
+   * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+   */
+  roomId?: string;
+  /**
+   * 不分大小寫比對房號或房客名稱的任一部分，% _ \ 都當成一般文字，不接受控制字元。 只有數字、連字號、# 與空格且至少有四碼數字時，也比對房客任一電話的一部分，雙方都忽略連字號、# 與空格。
+   * @maxLength 100
+   */
+  q?: string;
   /** 全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。 */
   view?: ListWorkbenchRowsView;
 };
