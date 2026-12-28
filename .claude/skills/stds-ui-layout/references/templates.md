@@ -403,6 +403,7 @@ or Delete clears the ID to `null`. Use arrow keys and Enter to select.
 Import `DateInput` from `templates/date-input/date-input`. Give each field a unique
 `fieldId` and its own non-nullable `FormControl<string>` initialized before rendering.
 Use the page's error template and run contract checks on focus out as for other fields.
+Set `[requiredMark]="true"` to show the required asterisk on the label (off by default).
 
 ```html
 <app-date-input

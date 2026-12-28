@@ -1,8 +1,40 @@
-import { adminMe, loggedIn } from './fixtures';
-import { expect, test } from './harness';
+import { adminMe, loggedIn, problem } from './fixtures';
+import { leaseData, roomId, result } from './lease-data';
+import { expect, test, type ApiMap } from './harness';
 
 const me = { ...adminMe, allowedActions: ['leasing.lease.preview_rent_periods'] };
 const session = { ...loggedIn, 'GET /api/v1/me': { json: me } };
+function answers(key: string): ApiMap {
+  const { room, property, rows } = leaseData(key);
+  const url = 'GET /api/v1/rooms/' + roomId;
+  return {
+    ...session,
+    [url]: key === 'unknown' ? problem(404, '找不到此房間', 'not_found') : { json: room },
+    ['GET /api/v1/properties/' + room.propertyId]: { json: property },
+    'GET /api/v1/workbench-rows': (query) => {
+      expect(query.get('roomId')).toBe(roomId);
+      return { json: rows };
+    },
+    [url + '/rent-periods']: (query) => {
+      if (key === 'loading') return 'pending';
+      if (key === 'failure') return problem(500, '系統發生錯誤', 'internal');
+      const start = query.get('startDate')!;
+      if (query.get('cycle') === 'annual') return { json: result(1, 60500, start, false, true) };
+      switch (query.get('endDate')) {
+        case '2026-12-26':
+          return problem(400, '請檢查租期', 'invalid', [
+            { field: 'endDate', message: '到期日不可早於起租日', code: 'invalid' },
+          ]);
+        case '2027-01-27':
+          return { json: result(2, 5993, start, true) };
+        case '2029-12-26':
+          return { json: result(36, 208800, start) };
+        default:
+          return { json: result(12, 69600, start) };
+      }
+    },
+  };
+}
 const path = '/workbench/leases/new';
 test.use({ timezoneId: 'America/Los_Angeles' });
 
@@ -17,10 +49,10 @@ for (const width of [1200, 1280, 1920]) {
   ]) {
     if (width === 1200 && state !== 'normal') continue;
     test(`lease ${state} ${width}`, async ({ page, api, shot }) => {
-      api(session);
+      api(answers(room));
       await page.setViewportSize({ width, height: 720 });
       await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
-      await page.goto(path + '?room=' + room);
+      await page.goto(path + '?room=' + roomId);
       const preview = page.locator('app-grid-item').last();
       if (end) {
         const input = page.locator('#endDate');
@@ -31,6 +63,7 @@ for (const width of [1200, 1280, 1920]) {
       await expect(page.getByText(expected, { exact: false }).first()).toBeVisible();
       await expect(preview.getByRole('status')).toHaveCount(0);
       if (state === 'normal') {
+        await expect(preview.locator('strong')).toHaveText(['共 12 期', '$69,600', '期別', '應繳']);
         await expect(page.locator('#startDate')).toHaveValue('2026-12-27');
         await expect(preview).toContainText('2026-12-27至 2027-01-26');
         await expect(preview).toContainText('$69,600');
@@ -53,8 +86,8 @@ for (const [room, reason] of [
   ['loading', '載入中'],
 ]) {
   test('lease ' + reason, async ({ page, api, shot }) => {
-    api(room === 'forbidden' ? loggedIn : session);
-    await page.goto(room ? path + '?room=' + room : path);
+    api(room === 'forbidden' ? loggedIn : answers(room));
+    await page.goto(room ? path + '?room=' + roomId : path);
     await expect(page.getByText(reason, { exact: true })).toBeVisible();
     if (room !== 'loading') await expect(page.locator('app-page-frame form')).toHaveCount(0);
     if (!['loading', 'forbidden'].includes(room))
@@ -62,7 +95,7 @@ for (const [room, reason] of [
     if (room === '6')
       await expect(page.getByRole('link', { name: '編輯房間' })).toHaveAttribute(
         'href',
-        '/workbench/rooms/6/edit',
+        '/workbench/rooms/' + roomId + '/edit',
       );
     await shot('lease-' + (room || 'missing'));
   });
@@ -73,8 +106,8 @@ test('lease calendar dates survive edits outside Taipei and leaving needs no con
   api,
   shot,
 }) => {
-  api(session);
-  await page.goto(path + '?room=1');
+  api(answers('1'));
+  await page.goto(path + '?room=' + roomId);
   const start = page.locator('#startDate');
   await start.fill('2027-02-28');
   await start.press('Enter');
@@ -88,5 +121,5 @@ test('lease calendar dates survive edits outside Taipei and leaving needs no con
   await expect(preview).toContainText('填妥租期與月租金後顯示');
   await shot('lease-incomplete');
   await page.getByText('返回清單').click();
-  await expect(page).toHaveURL(/\/workbench\?room=1$/);
+  await expect(page).toHaveURL('https://stds.test/workbench?room=' + roomId);
 });

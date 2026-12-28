@@ -9,7 +9,30 @@ import { DateInput } from '../../../templates/date-input/date-input';
 import { GridItem } from '../../../templates/grid/grid-item';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { LeaseFormPage } from './lease-form-page';
-import { LeaseSource } from './lease.walkthrough';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { LeasingService } from '../../../api/generated/client';
+import { leaseData, roomId, result } from '../../../../../e2e/ui-shots/lease-data';
+
+function rejected(end: string) {
+  const errors = [
+    { field: 'endDate', message: end, code: 'invalid' },
+    { field: 'monthlyRent', message: '每期應繳必須是整數元，請調整月租金', code: 'fraction' },
+  ];
+  return throwError(
+    () =>
+      new HttpErrorResponse({
+        status: 400,
+        headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
+        error: {
+          type: 'about:blank',
+          status: 400,
+          title: '請檢查租約欄位',
+          code: 'invalid',
+          errors,
+        },
+      }),
+  );
+}
 
 describe('LeaseFormPage', () => {
   beforeEach(() => {
@@ -24,10 +47,19 @@ describe('LeaseFormPage', () => {
   });
 
   function open(room = '1') {
+    const data = leaseData(room);
+    const preview = vi.fn(() => of(result(12, 69600)));
+    const api = {
+      getRoom: vi.fn(() => of(data.room)),
+      getProperty: vi.fn(() => of(data.property)),
+      listWorkbenchRows: vi.fn(() => of(data.rows)),
+      previewRentPeriods: preview,
+    };
+
+    TestBed.overrideProvider(LeasingService, { useValue: api });
     vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(
-      of(convertToParamMap({ room })),
+      of(convertToParamMap({ room: roomId })),
     );
-    const preview = vi.spyOn(TestBed.inject(LeaseSource), 'preview');
     const fixture = TestBed.createComponent(LeaseFormPage);
     const root: HTMLElement = fixture.nativeElement;
     const page = fixture.componentInstance;
@@ -37,6 +69,9 @@ describe('LeaseFormPage', () => {
       return root.textContent;
     }
     render();
+    expect(api.getRoom).toHaveBeenCalledWith(roomId);
+    expect(api.getProperty).toHaveBeenCalledWith(data.room.propertyId);
+    expect(api.listWorkbenchRows).toHaveBeenCalledWith(expect.objectContaining({ roomId }));
     function fill(selector: string, value: string) {
       const input = root.querySelector<HTMLInputElement>(selector)!;
       input.value = value;
@@ -46,7 +81,7 @@ describe('LeaseFormPage', () => {
     return { fixture, root, page, preview, render, fill };
   }
 
-  it('shows a single form with two shared calendar inputs, a static tenant and deposit and inert save', () => {
+  it('shows a single form with two shared calendar inputs, no static tenant or deposit and inert save', () => {
     const { fixture, root, preview, render } = open();
     const debug = fixture.debugElement;
     expect(debug.query(By.directive(PageFrame)).componentInstance.width()).toBe('formWithResult');
@@ -57,14 +92,20 @@ describe('LeaseFormPage', () => {
     expect(root.querySelector('h1')?.textContent).toBe('新增租約');
     expect(root.textContent).toContain('和安大樓 A01');
     expect(root.querySelectorAll('form')).toHaveLength(1);
-    expect(root.querySelectorAll('input:disabled')).toHaveLength(2);
-    expect(root.textContent).toContain('房客');
-    expect(root.textContent).toContain('押金');
+    expect(root.querySelectorAll('input:disabled')).toHaveLength(0);
+    expect(root.textContent).not.toContain('房客');
+    expect(root.textContent).not.toContain('押金');
     render(300);
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     render(300);
     expect(preview).toHaveBeenCalledTimes(1);
     expect(root.querySelector('form a')?.getAttribute('href')).toContain('/workbench');
+  });
+
+  it('marks all four required labels with asterisks', () => {
+    const { root } = open();
+    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(4);
+    expect(root.textContent).not.toContain('（必填）');
   });
 
   it('uses Taiwan today, accepts past dates and keeps an edited end', () => {
@@ -77,7 +118,7 @@ describe('LeaseFormPage', () => {
     fill('#endDate', '2027-03-01');
     fill('#startDate', '2024-02-29');
     render(300);
-    expect(preview).toHaveBeenCalledWith('1', {
+    expect(preview).toHaveBeenCalledWith(roomId, {
       startDate: '2024-02-29',
       endDate: '2027-03-01',
       cycle: 'monthly',
@@ -104,7 +145,10 @@ describe('LeaseFormPage', () => {
   });
 
   it('updates untouched rent only and displays fixed billing months', () => {
-    const { page, root, render, fill } = open();
+    const { page, root, render, fill, preview } = open();
+    preview
+      .mockReturnValueOnce(of(result(1, 60500, undefined, false, true)))
+      .mockReturnValueOnce(of(result(12, 60000)));
     expect(root.textContent).toContain('房間定價 $5,800');
     page.fields.cycle.setValue('annual');
     expect(render(300)).toContain('每期收 11 個月租金');
@@ -128,12 +172,36 @@ describe('LeaseFormPage', () => {
     const { fill, render, preview, root } = open();
     fill('#' + name, value);
     expect(render(300)).toContain('填妥租期與月租金後顯示');
+    expect(root.textContent).not.toContain(message);
+    root.querySelector('#' + name)!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    if (!value) {
+      expect(render()).not.toContain(message);
+      root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    }
+    render();
     expect(root.querySelector('#' + name)?.closest('nz-form-item')?.textContent).toContain(message);
     expect(preview).not.toHaveBeenCalled();
+    fill('#' + name, name === 'monthlyRent' ? '5800' : '2026-12-27');
+    expect(render()).not.toContain(message);
+  });
+
+  it.each(['startDate', 'endDate'])('waits for blur before showing malformed %s', (name) => {
+    const { fill, root, render, preview } = open();
+    fill('#' + name, '2026-12-');
+    expect(render(300)).not.toContain('格式不正確');
+    expect(preview).not.toHaveBeenCalled();
+    root.querySelector('#' + name)!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(render()).toContain('格式不正確');
+    fill('#' + name, '2026-12-27');
+    expect(render()).not.toContain('格式不正確');
   });
 
   it('maps both errors and retries after correction', () => {
-    const { page, fill, render, root } = open('2');
+    const { page, fill, render, root, preview } = open('2');
+    preview
+      .mockReturnValueOnce(rejected('到期日不可早於起租日'))
+      .mockReturnValueOnce(rejected('租期最長 20 年'))
+      .mockReturnValueOnce(of(result(2, 60500)));
     page.fields.cycle.setValue('semiannual');
     fill('#monthlyRent', '5501');
     fill('#endDate', '2026-12-26');
@@ -157,13 +225,15 @@ describe('LeaseFormPage', () => {
     ['2029-12-26', 36],
     ['2046-12-26', 240],
   ])('renders through %s', (end, count) => {
-    const { fill, render } = open();
+    const { fill, render, preview } = open();
+    preview.mockReturnValueOnce(of(result(count, count * 5800)));
     fill('#endDate', end);
     expect(render(300)).toContain('共 ' + count + ' 期');
   });
 
   it('adds one partial day after a full year', () => {
-    const { fill, render, root } = open();
+    const { fill, render, root, preview } = open();
+    preview.mockReturnValueOnce(of(result(13, 69793, undefined, true)));
     fill('#endDate', '2027-12-27');
     expect(render(300)).toContain('共 13 期');
     expect(root.textContent).toContain('不滿一期');
@@ -210,6 +280,7 @@ describe('LeaseFormPage', () => {
     fill('#monthlyRent', '5300');
     expect(panel(300)).toContain('系統發生錯誤');
     expect(panel(0)).not.toContain('$');
+    preview.mockReturnValueOnce(of(result(12, 64800)));
     fill('#monthlyRent', '5400');
     expect(panel(300)).toContain('$64,800');
   });

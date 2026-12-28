@@ -9,9 +9,19 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
-import { catchError, EMPTY, startWith, switchMap, timer } from 'rxjs';
-import type { RentCycle, RentPreview, RoomRent } from '../../../api/generated/client/model';
-import { PreviewRentPeriodsQueryParams } from '../../../api/generated/zod/leasing/leasing.zod';
+import { catchError, forkJoin, of, EMPTY, startWith, switchMap, timer } from 'rxjs';
+import type {
+  RentCycle,
+  RentPreview,
+  Room,
+  WorkbenchLease,
+  RoomRent,
+} from '../../../api/generated/client/model';
+import {
+  GetRoomParams,
+  listWorkbenchRowsQueryPageSizeMax,
+  PreviewRentPeriodsQueryParams,
+} from '../../../api/generated/zod/leasing/leasing.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import {
   calendarDate,
@@ -32,15 +42,18 @@ import { GridItem } from '../../../templates/grid/grid-item';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
-import { LeaseSource, RoomData } from './lease.walkthrough';
+import { LeasingService } from '../../../api/generated/client';
+import { checkedQueryParam } from '../../../core/list-query';
+import { loadAllPages } from '../../../core/load-all-pages';
+import { ViewState } from '../../../core/view-state';
 
 const labels = { startDate: '起租日', endDate: '到期日', cycle: '繳法', monthlyRent: '月租金' };
 
-function blocked(id: string, room?: RoomData) {
+function blocked(id: string, room?: Room, ended = false) {
   if (!id) return '請先從工作台選擇房間';
   if (!room) return '找不到此房間';
   if (room.status === 'inactive') return '此房間已停用，不能新增租約';
-  if (room.ended) return '此物業已結束代管，不能新增租約';
+  if (ended) return '此物業已結束代管，不能新增租約';
   return room.rents.length ? '' : '此房間尚無繳法定價，請先編輯房間';
 }
 
@@ -71,17 +84,17 @@ function blocked(id: string, room?: RoomData) {
 })
 export class LeaseFormPage {
   private readonly route = inject(ActivatedRoute);
-  private readonly source = inject(LeaseSource);
-  readonly forbidden = this.route.snapshot.data['forbidden'] === true;
+  private readonly api = inject(LeasingService);
+  readonly state = signal<ViewState>({ kind: 'loading' });
   readonly pageNames = pageNames;
   readonly common = common;
   readonly cycles = cycles;
   readonly money = formatMoney;
   readonly date = formatDate;
-  readonly room = signal<RoomData | undefined>(undefined);
+  readonly room = signal<Room | undefined>(undefined);
   readonly reason = signal('');
   readonly price = signal<RoomRent | undefined>(undefined);
-  readonly last = signal<RoomData['leases'][number] | undefined>(undefined);
+  readonly last = signal<WorkbenchLease | undefined>(undefined);
   readonly result = signal<RentPreview | undefined>(undefined);
   readonly loading = signal(false);
   readonly failure = signal('');
@@ -100,27 +113,60 @@ export class LeaseFormPage {
   });
   readonly fields = this.form.controls;
 
-  private readonly checks = contractChecks(
+  readonly checks = contractChecks(
     PreviewRentPeriodsQueryParams,
     this.fields,
     labels,
     () => undefined,
   );
 
+  validate() {
+    this.checks.save(() => undefined);
+  }
+
   constructor() {
-    if (this.forbidden) return;
+    if (this.route.snapshot.data['forbidden']) {
+      this.state.set({ kind: 'forbidden' });
+      return;
+    }
     this.route.queryParamMap
       .pipe(
         switchMap((params) => {
-          const id = params.get('room') ?? '';
+          const raw = params.getAll('room');
+          const id = checkedQueryParam(raw.length === 1 ? raw[0] : raw, GetRoomParams.shape.id);
           this.room.set(undefined);
           this.result.set(undefined);
-          return this.source.room(id).pipe(
-            switchMap((room) => {
+          if (!id) {
+            this.reason.set(blocked(raw.join()));
+            this.state.set({ kind: 'ready' });
+            return EMPTY;
+          }
+          this.state.set({ kind: 'loading' });
+          return this.api.getRoom(id).pipe(
+            switchMap((room) =>
+              forkJoin({
+                room: of(room),
+                property: this.api.getProperty(room.propertyId),
+                rows: loadAllPages((page) =>
+                  this.api.listWorkbenchRows({
+                    roomId: id,
+                    page,
+                    pageSize: listWorkbenchRowsQueryPageSizeMax,
+                  }),
+                ),
+              }),
+            ),
+            catchError((error) => {
+              this.reason.set(error.status === 404 ? blocked(id) : readProblem(error).message);
+              this.state.set({ kind: 'ready' });
+              return EMPTY;
+            }),
+            switchMap(({ room, property, rows }) => {
+              this.state.set({ kind: 'ready' });
               this.room.set(room);
-              this.reason.set(blocked(id, room));
-              if (!room || this.reason()) return EMPTY;
-              const last = room.leases.find((lease) => !lease.hasNext);
+              this.reason.set(blocked(id, room, property.status === 'ended'));
+              if (this.reason()) return EMPTY;
+              const last = rows.find((row) => row.lease && !row.lease.hasNext)?.lease;
               this.last.set(last);
               const startDate = last
                 ? calendarDate(addDays(pickerDate(last.endDate)!, 1))
@@ -143,7 +189,7 @@ export class LeaseFormPage {
       });
   }
 
-  private request(room: RoomData) {
+  private request(room: Room) {
     const { startDate, endDate, cycle, monthlyRent } = this.fields;
     const price = room.rents.find((r) => r.cycle === cycle.value)!;
     this.price.set(price);
@@ -157,15 +203,14 @@ export class LeaseFormPage {
       if (field.hasError('server')) field.updateValueAndValidity({ onlySelf: true });
     }
     this.failure.set('');
-    this.loading.set(false);
-    this.checks.save(() => this.loading.set(true));
+    this.loading.set(this.checks.canSubmit());
     if (!this.loading()) {
       this.result.set(undefined);
       return EMPTY;
     }
     const params = this.form.getRawValue();
     return timer(300).pipe(
-      switchMap(() => this.source.preview(room.id, params)),
+      switchMap(() => this.api.previewRentPeriods(room.id, params)),
       catchError((error) => {
         const problem = readProblem(error);
         showProblemOnForm(this.form, problem);

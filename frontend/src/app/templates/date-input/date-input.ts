@@ -23,6 +23,7 @@ import { calendarDate, typedPickerDate } from '../../core/format';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DateInput implements OnInit {
+  readonly requiredMark = input(false);
   readonly fieldId = input.required<string>();
   readonly label = input.required<string>();
   readonly control = input.required<FormControl<string>>();

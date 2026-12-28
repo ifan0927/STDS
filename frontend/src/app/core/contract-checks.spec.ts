@@ -126,6 +126,15 @@ function setup() {
 const valid = { title: ' ', category: 'room', count: 0, date: '2024-02-29' };
 
 describe('contractChecks', () => {
+  it('checks readiness without showing errors or touching fields', () => {
+    const { checks, form } = setup();
+    expect(checks.canSubmit()).toBe(false);
+    expect(form.valid).toBe(true);
+    expect(form.touched).toBe(false);
+    form.patchValue(valid);
+    expect(checks.canSubmit()).toBe(true);
+  });
+
   it('rejects a page-defined schema even when it copies a generated shape', () => {
     const controls = { email: new FormControl(''), displayName: new FormControl('') };
     const copy = UserDetails.extend({ email: z.string() });

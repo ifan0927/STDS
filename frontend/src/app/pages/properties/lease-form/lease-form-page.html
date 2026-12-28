@@ -2,7 +2,7 @@
   width="formWithResult"
   [title]="pageNames.createLease"
   [subtitle]="room() ? room()?.propertyDisplayName + ' ' + room()?.number : ''"
-  [state]="{ kind: forbidden ? 'forbidden' : 'ready' }"
+  [state]="state()"
 >
   <ng-container *appPageBody>
     @let data = room();
@@ -19,6 +19,7 @@
         <app-grid-item [span]="16">
           <app-form-page
             [form]="form"
+            (save)="validate()"
             [submission]="submission"
             [canSave]="true"
             [recovery]="null"
@@ -31,7 +32,9 @@
                 <div nz-col [nzSpan]="12">
                   <app-date-input
                     fieldId="startDate"
-                    label="起租日（必填）"
+                    (focusout)="checks.blur('startDate')"
+                    label="起租日"
+                    [requiredMark]="true"
                     [control]="fields.startDate"
                     [errorTip]="tip"
                   />
@@ -42,7 +45,9 @@
                 <div nz-col [nzSpan]="12">
                   <app-date-input
                     fieldId="endDate"
-                    label="到期日（必填）"
+                    (focusout)="checks.blur('endDate')"
+                    label="到期日"
+                    [requiredMark]="true"
                     [control]="fields.endDate"
                     [errorTip]="tip"
                   />
@@ -72,22 +77,13 @@
                       <input
                         nz-input
                         id="monthlyRent"
+                        (focusout)="checks.blur('monthlyRent')"
                         type="number"
                         formControlName="monthlyRent"
                       />
                     </nz-form-control>
                   </nz-form-item>
                 </div>
-              </div>
-              <div nz-row [nzGutter]="24">
-                @for (label of ['房客', '押金（元）']; track label) {
-                  <div nz-col [nzSpan]="12">
-                    <nz-form-item>
-                      <nz-form-label>{{ label }}</nz-form-label>
-                      <nz-form-control><input nz-input disabled /></nz-form-control>
-                    </nz-form-item>
-                  </div>
-                }
               </div>
             </ng-container>
           </app-form-page>
@@ -98,6 +94,10 @@
               <span role="status">{{ common.loading }}</span>
             }
             @if (result(); as preview) {
+              <div nz-flex nzJustify="space-between">
+                <strong>共 {{ preview.periods.length }} 期</strong>
+                <strong>{{ money(preview.totalAmount) }}</strong>
+              </div>
               <div nz-flex nzJustify="space-between">
                 <strong>期別</strong><strong>應繳</strong>
               </div>
@@ -112,10 +112,6 @@
                   <span>{{ money(period.amountDue) }}</span>
                 </div>
               }
-              <div nz-flex nzJustify="space-between">
-                <strong>共 {{ preview.periods.length }} 期</strong>
-                <strong>{{ money(preview.totalAmount) }}</strong>
-              </div>
             } @else if (failure()) {
               <nz-alert nzType="error" nzShowIcon [nzMessage]="failure()" />
             } @else if (!loading()) {
