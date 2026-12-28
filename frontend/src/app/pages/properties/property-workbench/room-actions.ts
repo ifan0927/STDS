@@ -6,7 +6,7 @@ import type { RoomListItem } from '../../../api/generated/client/model';
 import { common } from '../../../core/shared-text';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import type { roomDetails } from './room-details';
-import { roomTitle } from './workbench-items';
+import { roomTitle, type WorkbenchRow } from './workbench-items';
 
 const changes = [
   {
@@ -25,7 +25,7 @@ const changes = [
 // response cannot undo a status change made while searching.
 export function roomListResource<T>(
   query: () => T | undefined,
-  load: (params: T) => Observable<RoomListItem[]>,
+  load: (params: T) => Observable<WorkbenchRow[]>,
 ) {
   const revision = signal(0);
   const list = rxResource({
@@ -38,7 +38,11 @@ export function roomListResource<T>(
   function accept(updated: RoomListItem) {
     if (list.isLoading()) revision.update((value) => value + 1);
     else if (list.hasValue()) {
-      list.set(list.value().map((item) => (item.id === updated.id ? updated : item)));
+      list.set(
+        list
+          .value()
+          .map((item) => (item.room.id === updated.id ? { ...item, room: updated } : item)),
+      );
     }
   }
   return { list, accept };

@@ -74,6 +74,7 @@ async function serveDist(
 }
 
 interface Fixtures {
+  roomFixtures: boolean;
   /** Sets the backend's answers; call before page.goto. */
   api: (map: ApiMap) => void;
   /** Waits for the fonts, then saves `ui-shots/latest/<name>.png`. */
@@ -81,8 +82,10 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  api: async ({ page, baseURL }, use) => {
+  roomFixtures: [true, { option: true }],
+  api: async ({ page, baseURL, roomFixtures }, use) => {
     const problems: string[] = [];
+    if (roomFixtures) await page.addInitScript(() => sessionStorage.setItem('roomFixtures', '1'));
     let map: ApiMap = {};
     const dist = `${projectDir()}/${DIST}`;
     page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));

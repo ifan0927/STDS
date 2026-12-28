@@ -20,7 +20,7 @@ import { PanelActions } from '../../../templates/panel/panel-actions';
 import { Panel } from '../../../templates/panel/panel';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomStatuses, roomTypes } from '../room-labels';
-import { roomTitle } from './workbench-items';
+import { roomTitle, type WorkbenchRow } from './workbench-items';
 import { roomAction } from './room-actions';
 import { roomDetailImports, roomDetails } from './room-details';
 
@@ -46,7 +46,7 @@ export class RoomPanel {
   // Render directly in the grid item so the panel stretches to the full row height.
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
   readonly roomId = input.required<UrlValue>();
-  readonly selected = input.required<RoomListItem | null>();
+  readonly selected = input.required<WorkbenchRow['room'] | null>();
   readonly listLoading = input.required<boolean>();
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();

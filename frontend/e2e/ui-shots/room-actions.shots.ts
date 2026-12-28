@@ -96,7 +96,7 @@ for (const width of [1280, 1920]) {
     await shot(`room-action-deactivate-${width}`);
     await dialog.getByText('停用', { exact: true }).click();
     await expect(button('恢復')).toBeVisible();
-    await expect(page.locator('[aria-selected=true]')).toContainText('已停用');
+    await expect(page.locator('[role=option][aria-selected=true]')).toContainText('已停用');
     await expect(page.locator('.ant-message')).toHaveCount(0, { timeout: 10000 });
     await shot(`room-action-inactive-${width}`);
     await button('恢復').click();

@@ -42,6 +42,7 @@ test('form page layout', async ({ page, people }) => {
 test.describe('property workbench', () => {
   test.beforeEach(async ({ page }) => {
     const property = properties[2];
+    await page.addInitScript(() => sessionStorage.setItem('roomFixtures', '1'));
     const rooms: RoomListItem[] = Array.from({ length: 10 }, (_, index) => ({
       id: `0193f0b0-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
       propertyId: property.id,
