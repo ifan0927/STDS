@@ -174,7 +174,7 @@ for (const width of [1280, 1920]) {
     await capture('filled');
     respond([suite]);
     await save.click();
-    await expect(chosen).toHaveText(`601 空房${hill.displayName}`);
+    await expect(chosen).toHaveText('601 空房');
     await expect(chosen).toBeInViewport({ ratio: 1 });
     await add.click();
     await fill('101', '車位');
@@ -197,7 +197,7 @@ for (const width of [1280, 1920]) {
     await number.fill('車位3');
     respond([suite, parking]);
     await save.click();
-    await expect(chosen).toHaveText(`車位3 空房${hill.displayName}`);
+    await expect(chosen).toHaveText('車位3 空房');
     await expect(page.getByText('$92,000')).toBeVisible();
     await page.locator('nz-select').click();
     await page.locator('nz-option-item').getByText('全部物業').click();

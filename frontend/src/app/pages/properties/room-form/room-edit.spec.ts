@@ -215,7 +215,7 @@ describe('editing a room', () => {
       expect(success).toHaveBeenCalledWith('已儲存');
       await workbench(updated);
       expect(router.url).toBe('/workbench' + query);
-      expect(field('[aria-selected=true]').textContent).toContain('205');
+      expect(field('[role=option][aria-selected=true]').textContent).toContain('205');
       expect(field('app-grid-item:last-child').textContent).toContain('新備註');
     });
   }

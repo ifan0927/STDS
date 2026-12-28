@@ -225,7 +225,7 @@ for (const width of [1280, 1440, 1920]) {
         // The page itself never scrolls; only the list of rooms does.
         if (width === 1280) expect(layout.overflow).toBeLessThanOrEqual(0);
         expect(layout.overflowX).toBeLessThanOrEqual(0);
-        expect(layout.selectedText).toBe(`505 空房${fifty.displayName}`);
+        expect(layout.selectedText).toBe('505 空房');
         expect(layout.selectedInList).toBe(true);
         expect(layout.listScrolled).toBe(true);
       }
@@ -364,6 +364,10 @@ test.describe('LEASE-038 walkthrough', () => {
       await list.locator('nz-select').click();
       await page.locator('nz-option-item').getByText('和安大樓').click();
       await expect(list.getByText('快到期 6 筆')).toBeVisible();
+      await expect(options.locator('.secondary')).toHaveText(['已簽新約']);
+      await expect(options.first()).toHaveCSS('height', '36px');
+      await expect(options.nth(2)).toHaveCSS('height', '54px');
+      await capture('expiring-property', '快到期 6 筆');
       await list.getByPlaceholder('房號').fill('Z99');
       await expect(list.getByText('沒有符合條件的房間或房客')).toBeVisible();
       await capture('expiring-empty', '快到期 0 筆');

@@ -80,6 +80,17 @@ describe('LEASE-038 workbench headings', () => {
     );
   });
 
+  it('shows the property only for expiring leases across all properties', () => {
+    const item = row('active', 12);
+    expect(roomItem(item, 'expiring', true).secondary).toBe('和安大樓');
+    expect(roomItem(item, 'expiring', false).secondary).toBeUndefined();
+    expect(roomItem(item, 'all', false).secondary).toBeUndefined();
+    expect(roomItem(item, 'all', true).secondary).toBeUndefined();
+    delete item.lease;
+    expect(roomItem(item, 'vacant', false).secondary).toBeUndefined();
+    expect(roomItem(item, 'vacant', true).secondary).toBeUndefined();
+  });
+
   it('omits the repeated property but keeps the next lease', () => {
     const item = row('expired', -3);
     item.lease!.hasNext = true;
@@ -89,5 +100,7 @@ describe('LEASE-038 workbench headings', () => {
       group: { name: '和安大樓' },
     });
     expect(roomItem(item, 'expiring', true).secondary).toBe('和安大樓 已簽新約');
+    expect(roomItem(item, 'expiring', false).secondary).toBe('已簽新約');
+    expect(roomItem(item, 'all', false).secondary).toBe('已簽新約');
   });
 });

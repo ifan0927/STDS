@@ -42,7 +42,10 @@ const overdue = { id: 'overdue', name: '到期超過 90 天，尚未處理' };
 export function roomItem(row: WorkbenchRow, view: View, allProperties: boolean): SelectableItem {
   const { room, lease } = row;
   const grouped = view !== 'expiring' && allProperties;
-  const secondary = [grouped ? '' : room.propertyDisplayName, lease?.hasNext ? '已簽新約' : '']
+  const secondary = [
+    allProperties && view === 'expiring' ? room.propertyDisplayName : '',
+    lease?.hasNext ? '已簽新約' : '',
+  ]
     .filter(Boolean)
     .join(' ');
   const item: SelectableItem = {
