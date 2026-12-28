@@ -12,6 +12,8 @@ import (
 	"stds/backend/internal/platform/application/usecase"
 )
 
+const leasedRoomID = "00000000-0000-4000-8000-000000000317"
+
 func (sampleRooms) RoomByID(_ context.Context, id string) (leasing.Room, error) {
 	status := domain.Rentable
 	if id == inactiveID {
@@ -19,6 +21,7 @@ func (sampleRooms) RoomByID(_ context.Context, id string) (leasing.Room, error) 
 	}
 	return leasing.Room{
 		ID: id, PropertyID: pendingID, PropertyDisplayName: "河岸", Number: "101", Type: domain.Suite, Status: status,
+		HasLeases: id == leasedRoomID,
 	}, nil
 }
 
