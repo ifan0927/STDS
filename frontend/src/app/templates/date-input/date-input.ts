@@ -35,6 +35,15 @@ export class DateInput implements OnInit {
   readonly pickerControl = new FormControl<Date | null>(null);
 
   readonly tooLate = model(false);
+  private lastText = '';
+
+  // Remember local writes before valueChanges fires so typing never resets the picker.
+  private writeText(text: string) {
+    const control = this.control();
+    this.lastText = text;
+    control.markAsDirty();
+    control.setValue(text);
+  }
 
   // The picker only recognizes its display format and may revert the input on blur.
   // Keep the latest text in the request control so save never uses an older date.
@@ -43,9 +52,7 @@ export class DateInput implements OnInit {
     const text = event.target.value;
     const date = typedPickerDate(text);
     const normalized = date ? calendarDate(date) : text;
-    const control = this.control();
-    control.markAsDirty();
-    control.setValue(normalized);
+    this.writeText(normalized);
     this.tooLate.set(false);
     if (date !== undefined && normalized === text) {
       this.pickerControl.setValue(date, { emitEvent: false });
@@ -73,11 +80,17 @@ export class DateInput implements OnInit {
     control.statusChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.changeDetector.markForCheck());
+    this.lastText = control.value;
     this.pickerControl.reset(typedPickerDate(control.value) ?? null, { emitEvent: false });
+    control.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((text) => {
+      if (text === this.lastText) return;
+      this.lastText = text;
+      this.pickerControl.setValue(typedPickerDate(text) ?? null, { emitEvent: false });
+      this.tooLate.set(false);
+    });
     this.pickerControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((date) => {
       this.tooLate.set(false);
-      control.markAsDirty();
-      control.setValue(date ? calendarDate(date) : '');
+      this.writeText(date ? calendarDate(date) : '');
     });
   }
 }

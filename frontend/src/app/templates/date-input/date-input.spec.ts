@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
@@ -14,6 +14,7 @@ import { DateInput } from './date-input';
     <form [formGroup]="form">
       <app-date-input
         fieldId="first"
+        [(tooLate)]="firstTooLate"
         label="First"
         [control]="form.controls.first"
         errorTip="Invalid date"
@@ -32,6 +33,7 @@ import { DateInput } from './date-input';
   `,
 })
 class TestForm {
+  readonly firstTooLate = signal(false);
   readonly limitSecond = input(false);
   readonly afterToday = afterToday;
   readonly form = new FormGroup({
@@ -60,7 +62,16 @@ describe('DateInput', () => {
     const secondPicker = fixture.debugElement
       .queryAll(By.directive(NzDatePickerComponent))[1]
       .injector.get(NzDatePickerComponent);
-    return { secondPicker, form: fixture.componentInstance.form, first, second, type };
+    const firstDate = fixture.debugElement.query(By.directive(DateInput)).injector.get(DateInput);
+    return {
+      fixture,
+      firstDate,
+      secondPicker,
+      form: fixture.componentInstance.form,
+      first,
+      second,
+      type,
+    };
   }
 
   it('accepts a future date without a latest date', async () => {
@@ -93,5 +104,68 @@ describe('DateInput', () => {
     await type(second, '2099-01-02');
     expect(second.closest('nz-form-item')!.textContent).toContain('Second limit exceeded');
     expect(first.closest('nz-form-item')!.textContent).toBe('First');
+  });
+
+  it('updates the field and calendar when the page changes the date', async () => {
+    const { fixture, form, first, firstDate } = await open();
+    form.patchValue({ first: '2026-11-01' });
+    await fixture.whenStable();
+    expect(first.value).toBe('2026-11-01');
+    expect(firstDate.pickerControl.value).toEqual(new Date(2026, 10, 1));
+
+    form.controls.first.setValue('');
+    await fixture.whenStable();
+    expect(first.value).toBe('');
+    expect(firstDate.pickerControl.value).toBeNull();
+  });
+
+  it('clears the bound limit error when the page sets an allowed date', async () => {
+    const { fixture, form, first, firstDate, type } = await open();
+    const item = first.closest('nz-form-item')!;
+    await type(first, '2099-01-02');
+    expect(item.textContent).toContain('Too late');
+    expect(fixture.componentInstance.firstTooLate()).toBe(true);
+
+    form.controls.first.setValue('2000-02-29');
+    await fixture.whenStable();
+    expect(item.textContent).not.toContain('Too late');
+    expect(fixture.componentInstance.firstTooLate()).toBe(false);
+    expect(first.value).toBe('2000-02-29');
+
+    form.controls.first.setValue('2099-01-02');
+    await fixture.whenStable();
+    expect(fixture.componentInstance.firstTooLate()).toBe(false);
+    expect(firstDate.check()).toBe(false);
+    expect(fixture.componentInstance.firstTooLate()).toBe(true);
+  });
+
+  it('empties the field and calendar on reset to blank', async () => {
+    const { fixture, form, first, firstDate } = await open();
+    expect(firstDate.pickerControl.value).toEqual(new Date(2000, 1, 29));
+    form.controls.first.reset('');
+    await fixture.whenStable();
+    expect(first.value).toBe('');
+    expect(firstDate.pickerControl.value).toBeNull();
+  });
+
+  it('preserves each keystroke after a programmatic date change', async () => {
+    const { fixture, form, first, firstDate } = await open();
+    form.controls.first.setValue('2026-11-01');
+    await fixture.whenStable();
+    first.value = '';
+    let typed = '';
+    for (const character of '1985/1/12') {
+      typed += character;
+      first.value += character;
+      first.dispatchEvent(new Event('input', { bubbles: true }));
+      await fixture.whenStable();
+      expect(first.value).toBe(typed);
+      expect(firstDate.pickerControl.value).toEqual(new Date(2026, 10, 1));
+    }
+    expect(form.value.first).toBe('1985-01-12');
+    first.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await fixture.whenStable();
+    expect(first.value).toBe('1985-01-12');
+    expect(firstDate.pickerControl.value).toEqual(new Date(1985, 0, 12));
   });
 });

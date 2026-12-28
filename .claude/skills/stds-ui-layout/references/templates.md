@@ -425,9 +425,11 @@ If the date component is not rendered when the page saves, the page must set
 the bound `tooLate` signal to false itself, as `party-form.ts` does, to prevent
 a stale error from appearing when the field is shown again.
 
-Keep the same `control` instance for the lifetime of the component. Changing its
-value programmatically or calling `reset()` after creation does not update the
-calendar. Recreate the component to display the new value.
+Keep the same `control` instance for the lifetime of the component. Changing the
+value in code with `setValue()`, `patchValue()` or `reset()` updates the field and
+calendar and clears the previous latest-date error. Leave value change events
+enabled so the component receives the update. Call `check()` before saving to
+validate the new date.
 
 The control holds `YYYY-MM-DD`, an empty string, or unrecognized text for contract
 validation. Disabling the control displays its value as read-only text.
