@@ -29,6 +29,8 @@ import type {
   PropertyStatus,
   Room,
   RoomList,
+  WorkbenchList,
+  WorkbenchRow,
   RoomListItem,
   RoomRent,
   RoomType,
@@ -129,7 +131,17 @@ describe('PropertyWorkbenchPage', () => {
   // The backend's order for every property.
   const everyRoom = [hill, park, sky, bay, tower].flatMap(({ id }) => rooms[id]);
 
-  // Answers GET /rooms the way the backend pages it; a test may answer otherwise.
+  function workbenchRow({
+    id,
+    number,
+    propertyId,
+    propertyDisplayName,
+    status,
+  }: RoomListItem): WorkbenchRow {
+    return { room: { id, number, propertyId, propertyDisplayName, status }, allowedActions: [] };
+  }
+
+  // Only room-number searches use the rooms collection.
   const backend: HttpInterceptorFn = (request, next) => {
     const one = /^\/api\/v1\/rooms\/(.+)$/.exec(request.url)?.[1];
     if (one !== undefined) {
@@ -138,7 +150,9 @@ describe('PropertyWorkbenchPage', () => {
       const item = everyRoom.find(({ id }) => id === one)!;
       return of(new HttpResponse({ status: 200, body: detail(item) }));
     }
-    if (request.url !== '/api/v1/rooms') return next(request);
+    const rows = request.url === '/api/v1/workbench-rows';
+    if (!rows && (request.url !== '/api/v1/rooms' || !request.params.has('q')))
+      return next(request);
     const params = request.params;
     roomRequests.push(Object.fromEntries(params.keys().map((key) => [key, params.get(key)])));
     roomUrls.push(request.urlWithParams);
@@ -150,7 +164,9 @@ describe('PropertyWorkbenchPage', () => {
       number.toLowerCase().includes(q),
     );
     const items = all.slice((page - 1) * pageSize, page * pageSize);
-    const body: RoomList = { items, page, pageSize, total: all.length };
+    const body: RoomList | WorkbenchList = rows
+      ? { items: items.map(workbenchRow), page, pageSize, total: all.length }
+      : { items, page, pageSize, total: all.length };
     return of(new HttpResponse({ status: 200, body }));
   };
 
@@ -499,7 +515,7 @@ describe('PropertyWorkbenchPage', () => {
       answers.push({ q: request.params.get('q'), reply: new Subject() });
       return answers.at(-1)!.reply;
     };
-    const answer = (items: RoomListItem[]) =>
+    const answer = (items: RoomListItem[] | WorkbenchRow[]) =>
       new HttpResponse({
         status: 200,
         body: { items, page: 1, pageSize: 100, total: items.length },
@@ -521,7 +537,7 @@ describe('PropertyWorkbenchPage', () => {
       expect(options()).toEqual(['120 空房']);
     });
     expect(right()).not.toContain('找不到此房間');
-    whole.reply.next(answer([a2, a10, space, skyRoom, bayA2]));
+    whole.reply.next(answer([a2, a10, space, skyRoom, bayA2].map(workbenchRow)));
     whole.reply.complete();
     await stable();
     expect(options()).toEqual(['120 空房']);
@@ -660,6 +676,24 @@ describe('PropertyWorkbenchPage', () => {
     expect(options()).toEqual(['301 空房']);
   });
 
+  it.each([
+    ['快到期', 'expiring'],
+    ['空房', 'vacant'],
+  ])('requests %s after a list failure', async (label, view) => {
+    const error = problem('無法載入房間清單。');
+    roomReply = () =>
+      throwError(() => new HttpErrorResponse({ status: 500, error, headers: problemHeaders }));
+    await open(at(hill));
+    expect(left()).toContain(error.title);
+    expect(right()).not.toContain(error.title);
+    roomReply = undefined;
+    const buttons = Array.from(root.querySelectorAll<HTMLElement>('nz-segmented label'));
+    buttons.find((button) => button.textContent.trim() === label)!.click();
+    await stable();
+    expect(roomUrls.at(-1)?.split('?')[0]).toBe('/api/v1/workbench-rows');
+    expect(roomRequests.at(-1)).toEqual({ propertyId: hill.id, view, page: '1', pageSize: '100' });
+  });
+
   it('shows only the rooms of the last property chosen', async () => {
     const answers = new Map<string, Subject<HttpEvent<unknown>>>();
     roomReply = (request) => {
@@ -667,7 +701,10 @@ describe('PropertyWorkbenchPage', () => {
       return answers.get(request.params.get('propertyId')!)!;
     };
     const answer = (items: RoomListItem[]) =>
-      new HttpResponse({ status: 200, body: { items, page: 1, pageSize: 100, total: 1 } });
+      new HttpResponse({
+        status: 200,
+        body: { items: items.map(workbenchRow), page: 1, pageSize: 100, total: 1 },
+      });
     // Nothing waits for stability while rooms are loading: it would wait for them.
     await open(at(hill), [list], false);
     await properties([hill, park, sky, tower]);

@@ -1,4 +1,3 @@
-import { walkthroughProvider } from './pages/properties/property-workbench/walkthrough-data';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -23,7 +22,6 @@ import { unauthorizedInterceptor } from './core/unauthorized-interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    walkthroughProvider,
     provideBrowserGlobalErrorListeners(),
     // Component input binding hands query parameters to page inputs. Pages
     // read path parameters with pathParam instead; core/path-param.ts says why.

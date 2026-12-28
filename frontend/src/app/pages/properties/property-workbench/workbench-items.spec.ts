@@ -1,4 +1,5 @@
-import { roomItem, rowStatus, type WorkbenchRow } from './workbench-items';
+import type { WorkbenchRow } from '../../../api/generated/client/model';
+import { roomItem, rowStatus } from './workbench-items';
 
 function row(
   status: NonNullable<WorkbenchRow['lease']>['status'],

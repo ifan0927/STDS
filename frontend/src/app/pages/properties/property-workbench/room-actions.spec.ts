@@ -121,6 +121,7 @@ describe('room actions', () => {
         return reply(page([]));
       case '/api/v1/properties':
         return reply(page(properties));
+      case '/api/v1/workbench-rows':
       case roomsUrl: {
         const q = req.params.get('q') ?? '';
         if (q && pauseSearch) return next(req);
@@ -128,7 +129,15 @@ describe('room actions', () => {
         const matches = rooms.filter(
           (room) => (!owner || room.propertyId === owner) && room.number.includes(q),
         );
-        return reply(page(matches.map(listItem)));
+        if (req.url === roomsUrl) return reply(page(matches.map(listItem)));
+        return reply(
+          page(
+            matches.map(({ id, number, propertyId, propertyDisplayName, status }) => ({
+              room: { id, number, propertyId, propertyDisplayName, status },
+              allowedActions: [],
+            })),
+          ),
+        );
       }
       default: {
         const room = rooms.find((item) => req.url === roomsUrl + '/' + item.id);

@@ -1,19 +1,24 @@
+import type {
+  WorkbenchRow,
+  ListWorkbenchRowsView as View,
+} from '../../../api/generated/client/model';
 import { Directive, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { workbenchApi } from './walkthrough-data';
+import { LeasingService } from '../../../api/generated/client';
 import { map } from 'rxjs';
 import {
   listPropertiesQueryPageSizeMax,
   listRoomsQueryPageSizeMax,
   listRoomsQueryQMax,
+  listWorkbenchRowsQueryPageSizeMax,
 } from '../../../api/generated/zod/leasing/leasing.zod';
 import { UrlValue } from '../../../core/list-query';
 import { common } from '../../../core/shared-text';
 import { loadAllPages } from '../../../core/load-all-pages';
 import { readProblem } from '../../../core/problem';
 import { SelectableItem } from '../../../templates/selectable-list/selectable-list';
-import { propertyOption, roomItem, type View, type WorkbenchRow } from './workbench-items';
+import { propertyOption, roomItem } from './workbench-items';
 import { roomListResource } from './room-actions';
 
 const views = [
@@ -60,7 +65,7 @@ export abstract class WorkbenchList {
   readonly room = input<UrlValue>();
 
   readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
-  private readonly api = inject(workbenchApi);
+  private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
 
   readonly properties = rxResource({
@@ -200,9 +205,9 @@ export abstract class WorkbenchList {
     return loadAllPages((page) =>
       this.api.listWorkbenchRows({
         ...(propertyId ? { propertyId } : {}),
-        view,
+        ...(view === 'all' ? {} : { view }),
         page,
-        pageSize: listRoomsQueryPageSizeMax,
+        pageSize: listWorkbenchRowsQueryPageSizeMax,
       }),
     );
   }

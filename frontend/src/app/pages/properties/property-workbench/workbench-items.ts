@@ -1,24 +1,13 @@
-import type { PropertyListItem, RoomListItem } from '../../../api/generated/client/model';
+import type {
+  PropertyListItem,
+  WorkbenchRow,
+  ListWorkbenchRowsView as View,
+} from '../../../api/generated/client/model';
 import type { SelectableItem } from '../../../templates/selectable-list/selectable-list';
 import { roomStatuses } from '../room-labels';
 
 export function propertyOption({ id, displayName, status }: PropertyListItem) {
   return { value: id, label: status === 'ended' ? `${displayName}（已結束代管）` : displayName };
-}
-
-export type View = 'all' | 'expiring' | 'vacant';
-export interface WorkbenchRow {
-  room: Pick<RoomListItem, 'id' | 'number' | 'propertyId' | 'propertyDisplayName' | 'status'>;
-  lease?: {
-    id: string;
-    tenantName: string;
-    startDate: string;
-    endDate: string;
-    status: 'upcoming' | 'active' | 'expired';
-    daysToEnd: number;
-    hasNext: boolean;
-  };
-  allowedActions: string[];
 }
 
 export function rowStatus({ room, lease }: WorkbenchRow): SelectableItem['status'] {

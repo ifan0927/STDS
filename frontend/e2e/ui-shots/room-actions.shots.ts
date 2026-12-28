@@ -3,7 +3,7 @@ import type {
   RoomListItem,
   PropertyListItem,
 } from '../../src/app/api/generated/client/model';
-import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
+import { workbenchPage, adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test } from './harness';
 import { properties } from './property-list-data';
 
@@ -69,7 +69,7 @@ function session(staff = false) {
     'GET /api/v1/properties': {
       json: { items: [ended], page: 1, pageSize: 100, total: 1 },
     },
-    'GET /api/v1/rooms': { json: { items, page: 1, pageSize: 100, total: items.length } },
+    'GET /api/v1/workbench-rows': { json: workbenchPage(items) },
     ...Object.fromEntries(rooms.map((item) => ['GET ' + roomsUrl + item.id, { json: item }])),
     ['POST ' + roomsUrl + room('203') + '/deactivate']: { json: inactive },
     ['POST ' + roomsUrl + room('203') + '/restore']: { json: rooms[0] },

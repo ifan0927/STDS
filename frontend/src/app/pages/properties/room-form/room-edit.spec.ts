@@ -184,7 +184,15 @@ describe('editing a room', () => {
     (await list('properties')).flush(
       page([{ id: propertyId, displayName: room.propertyDisplayName, status: 'ended' }]),
     );
-    (await list('rooms')).flush(page([record]));
+    const { id, number, propertyId: owner, propertyDisplayName, status } = record;
+    (await list('workbench-rows')).flush(
+      page([
+        {
+          room: { id, number, propertyId: owner, propertyDisplayName, status },
+          allowedActions: [],
+        },
+      ]),
+    );
     (await get()).flush(record);
     await harness.fixture.whenStable();
   }

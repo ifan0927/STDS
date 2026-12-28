@@ -1,5 +1,6 @@
 import { Room, RoomListItem, User, UserDetails } from '../src/app/api/generated/client/model';
 import { expect, PeopleApi, peopleListOf, rowOf, test } from './fixtures';
+import { workbenchPage } from './ui-shots/fixtures';
 import { properties } from './ui-shots/property-list-data';
 
 // One screenshot per page layout (docs/adr/0017), compared with the
@@ -42,7 +43,6 @@ test('form page layout', async ({ page, people }) => {
 test.describe('property workbench', () => {
   test.beforeEach(async ({ page }) => {
     const property = properties[2];
-    await page.addInitScript(() => sessionStorage.setItem('roomFixtures', '1'));
     const rooms: RoomListItem[] = Array.from({ length: 10 }, (_, index) => ({
       id: `0193f0b0-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
       propertyId: property.id,
@@ -64,8 +64,8 @@ test.describe('property workbench', () => {
     await page.route('**/api/v1/properties?*', (route) =>
       route.fulfill({ json: { items: [property], total: 1, page: 1, pageSize: 100 } }),
     );
-    await page.route('**/api/v1/rooms?*', (route) =>
-      route.fulfill({ json: { items: rooms, total: rooms.length, page: 1, pageSize: 100 } }),
+    await page.route('**/api/v1/workbench-rows?*', (route) =>
+      route.fulfill({ json: workbenchPage(rooms) }),
     );
     await page.route(`**/api/v1/rooms/${selected.id}`, (route) =>
       route.fulfill({ json: selected }),

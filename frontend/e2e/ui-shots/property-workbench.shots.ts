@@ -7,7 +7,7 @@ import type {
   RoomListItem,
   RoomType,
 } from '../../src/app/api/generated/client/model';
-import { adminMe, loggedIn, problem } from './fixtures';
+import { workbenchPage, workbenchReplies, adminMe, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiMap, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
@@ -28,6 +28,10 @@ type Sample = [number: string, type: RoomType, floor: string, area?: number, ina
 const reply = (items: RoomListItem[]): ApiReply => ({
   json: { items, page: 1, pageSize: 100, total: items.length } satisfies RoomList,
 });
+function rowsReply(reply: ApiReply): ApiReply {
+  if (reply === 'pending' || reply.status) return reply;
+  return { json: workbenchPage((reply.json as RoomList).items) };
+}
 function rooms(property: PropertyListItem, samples: Sample[]): ApiReply {
   return reply(roomItems(property, samples));
 }
@@ -190,7 +194,7 @@ for (const width of [1280, 1440, 1920]) {
               ...loggedIn,
               'GET /api/v1/me': { json: me },
               'GET /api/v1/properties': propertyReply,
-              'GET /api/v1/rooms': roomReply,
+              'GET /api/v1/workbench-rows': rowsReply(roomReply),
               ...details(roomReply, room),
             },
       );
@@ -256,7 +260,7 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
     ...loggedIn,
     'GET /api/v1/me': { json: me },
     'GET /api/v1/properties': ok,
-    'GET /api/v1/rooms': mixedRooms,
+    'GET /api/v1/workbench-rows': rowsReply(mixedRooms),
     ...details(mixedRooms),
   });
   await page.goto(at(mixed, 3));
@@ -274,7 +278,11 @@ for (const width of [1280, 1440, 1920]) {
     test(`property workbench ${state} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
       const replies = { ...loggedIn, 'GET /api/v1/me': { json: me }, 'GET /api/v1/properties': ok };
-      api({ ...replies, 'GET /api/v1/rooms': reply(everyRoom), ...details(reply(everyRoom)) });
+      api({
+        ...replies,
+        'GET /api/v1/workbench-rows': rowsReply(reply(everyRoom)),
+        ...details(reply(everyRoom)),
+      });
       await page.goto(`/workbench?room=${room(properties.indexOf(mixed), 0)}`);
       await expect(page.locator('.ant-descriptions').first()).toBeVisible();
       api({ ...replies, 'GET /api/v1/rooms': reply(found), ...details(reply(everyRoom)) });
@@ -288,11 +296,10 @@ for (const width of [1280, 1440, 1920]) {
 }
 
 test.describe('LEASE-038 walkthrough', () => {
-  test.use({ roomFixtures: false });
   for (const width of [1280, 1920]) {
     test(`filters, history and long labels at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
-      api({ ...loggedIn, 'GET /api/v1/me': { json: me } });
+      api({ ...loggedIn, ...workbenchReplies, 'GET /api/v1/me': { json: me } });
       await page.goto('/workbench?view=unknown');
       const list = page.locator('app-selectable-list');
       const options = list.getByRole('option');

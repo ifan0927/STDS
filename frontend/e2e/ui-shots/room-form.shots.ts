@@ -1,5 +1,5 @@
 import type { Room } from '../../src/app/api/generated/client/model';
-import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
+import { workbenchPage, adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
@@ -79,7 +79,7 @@ for (const width of [1280, 1920]) {
         api({
           ...readOnly,
           'GET /api/v1/properties': { json: list },
-          'GET /api/v1/rooms': { json: { items: initial, page: 1, pageSize: 100, total: 50 } },
+          'GET /api/v1/workbench-rows': { json: workbenchPage(initial) },
         });
         await page.goto('/workbench');
         await expect(page.locator('app-selectable-list [role=option]')).toHaveCount(50);
@@ -101,7 +101,7 @@ for (const width of [1280, 1920]) {
         'GET /api/v1/me': { json: me },
         'GET /api/v1/properties': { json: list },
         'GET /api/v1/facilities': facilities,
-        'GET /api/v1/rooms': { json: { items, total: items.length, page: 1, pageSize: 100 } },
+        'GET /api/v1/workbench-rows': { json: workbenchPage(items) },
         ...Object.fromEntries(
           added.map((item) => ['GET /api/v1/rooms/' + item.id, { json: item }]),
         ),

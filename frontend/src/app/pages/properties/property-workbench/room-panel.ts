@@ -11,7 +11,7 @@ import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzTagModule } from 'ng-zorro-antd/tag';
-import type { RoomListItem } from '../../../api/generated/client/model';
+import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/model';
 import { formatArea, missing } from '../../../core/format';
 import { UrlValue } from '../../../core/list-query';
 import { common } from '../../../core/shared-text';
@@ -20,7 +20,7 @@ import { PanelActions } from '../../../templates/panel/panel-actions';
 import { Panel } from '../../../templates/panel/panel';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomStatuses, roomTypes } from '../room-labels';
-import { roomTitle, type WorkbenchRow } from './workbench-items';
+import { roomTitle } from './workbench-items';
 import { roomAction } from './room-actions';
 import { roomDetailImports, roomDetails } from './room-details';
 

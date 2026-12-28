@@ -17,7 +17,7 @@ const SHOTS = 'ui-shots/latest';
 /** 'pending' never answers, for the loading state. */
 export type ApiReply = { status?: number; contentType?: string; json: unknown } | 'pending';
 /** Keys are "METHOD path" without the query string, e.g. "GET /api/v1/users". */
-export type ApiMap = Readonly<Record<string, ApiReply>>;
+export type ApiMap = Readonly<Record<string, ApiReply | ((query: URLSearchParams) => ApiReply)>>;
 
 /** The directory of the configuration file, i.e. the frontend project. */
 function projectDir(): string {
@@ -74,7 +74,6 @@ async function serveDist(
 }
 
 interface Fixtures {
-  roomFixtures: boolean;
   /** Sets the backend's answers; call before page.goto. */
   api: (map: ApiMap) => void;
   /** Waits for the fonts, then saves `ui-shots/latest/<name>.png`. */
@@ -82,10 +81,8 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  roomFixtures: [true, { option: true }],
-  api: async ({ page, baseURL, roomFixtures }, use) => {
+  api: async ({ page, baseURL }, use) => {
     const problems: string[] = [];
-    if (roomFixtures) await page.addInitScript(() => sessionStorage.setItem('roomFixtures', '1'));
     let map: ApiMap = {};
     const dist = `${projectDir()}/${DIST}`;
     page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
@@ -103,7 +100,8 @@ export const test = base.extend<Fixtures>({
         return;
       }
       const key = `${request.method()} ${url.pathname}`;
-      const reply = map[key];
+      const entry = map[key];
+      const reply = typeof entry === 'function' ? entry(url.searchParams) : entry;
       if (reply === undefined) {
         problems.push(`no fixture: ${key}`);
         await route.abort();
