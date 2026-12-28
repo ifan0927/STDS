@@ -5,6 +5,7 @@ package server_test
 import (
 	"encoding/json"
 	"log/slog"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -185,16 +186,38 @@ func TestLEASE_037_WorkbenchSearchLeases(t *testing.T) {
 	}
 }
 
+func TestLEASE_037_WorkbenchEmptyQuery(t *testing.T) {
+	tx, s := workbenchServer(t)
+	room := addRoom(t, tx, pendingID, "101")
+	addWorkbenchLease(t, tx, room, -30, -1)
+	addWorkbenchLease(t, tx, room, 1, 90)
+	addRoom(t, tx, pendingID, "102")
+
+	want := workbench(t, s, asStaff, "", 2, "101", "102")
+	got := workbench(t, s, asStaff, "?q=", 2, "101", "102")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("empty query returned %+v, want %+v", got, want)
+	}
+}
+
 func TestLEASE_037_WorkbenchPhoneSearch(t *testing.T) {
 	tx, s := workbenchServer(t)
-	addWorkbenchLease(t, tx, addRoom(t, tx, pendingID, "101"), 0, 60)
+	room := addRoom(t, tx, pendingID, "101")
+	previous := addWorkbenchLease(t, tx, room, -30, -1)
+	if _, err := tx.Exec(t.Context(), "UPDATE leasing_lease SET tenant_id=$1 WHERE id=$2", adminID, previous); err != nil {
+		t.Fatal(err)
+	}
+	matching := addWorkbenchLease(t, tx, room, 0, 60)
 	addRoom(t, tx, pendingID, "102")
 	if _, err := tx.Exec(t.Context(), `INSERT INTO leasing_party_phone(party_id, position, number)
 		VALUES ($1, 1, '02-12345678#90'), ($1, 2, '0912-345-678')`, inactiveID); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{"02-1234", "021234", "7890", "67+8%2390", "5678", "0912"} {
-		workbench(t, s, asStaff, "?q="+q, 1, "101")
+		page := workbench(t, s, asStaff, "?q="+q, 1, "101")
+		if lease := page.Items[0].Lease; lease == nil || lease.Id.String() != matching {
+			t.Errorf("q=%s: got %+v, want lease %s", q, lease, matching)
+		}
 	}
 	for _, q := range []string{"678", "6-78", "x5678", "56.78", "---%23"} {
 		workbench(t, s, asStaff, "?q="+q, 0)
