@@ -122,6 +122,7 @@ export class PartyForm implements OnInit, OnDestroy {
     ...this.details.controls,
   });
   protected readonly afterToday = afterToday;
+  protected readonly futureBirthday = signal(false);
   private readonly birthday = viewChild(DateInput);
   private readonly rows = viewChild(RepeatableRows);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -200,7 +201,9 @@ export class PartyForm implements OnInit, OnDestroy {
 
   protected save() {
     if (this.deleting()) return;
-    if (this.birthday()?.check() === false) {
+    const birthday = this.birthday();
+    if (!birthday) this.futureBirthday.set(false);
+    else if (!birthday.check()) {
       this.host.nativeElement.querySelector<HTMLInputElement>('#birthDate')?.focus();
       return;
     }

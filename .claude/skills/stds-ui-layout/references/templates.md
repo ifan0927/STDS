@@ -406,7 +406,6 @@ Use the page's error template and run contract checks on focus out as for other 
 
 ```html
 <app-date-input
-  #birthday
   fieldId="birthDate"
   [label]="labels.birthDate"
   [control]="form.controls.birthDate"
@@ -418,7 +417,15 @@ Use the page's error template and run contract checks on focus out as for other 
 
 Omit `latest` for an unrestricted date. Its predicate returns true for dates
 after the last allowed day. Use `afterToday` from `core/format` for today in Taiwan.
-Before saving, call `birthday.check()` and focus the input by ID if it returns false.
+In the page class, declare `private readonly birthday = viewChild(DateInput);`.
+Before saving, call `this.birthday()?.check()` and focus the input by ID if it
+returns false. To preserve a displayed limit error across conditional rendering,
+bind `[(tooLate)]` to a boolean signal on the page initialized to false.
+
+Keep the same `control` instance for the lifetime of the component. Changing its
+value programmatically or calling `reset()` after creation does not update the
+calendar. Recreate the component to display the new value.
+
 The control holds `YYYY-MM-DD`, an empty string, or unrecognized text for contract
 validation. Disabling the control displays its value as read-only text.
 

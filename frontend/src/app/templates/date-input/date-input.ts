@@ -5,8 +5,8 @@ import {
   DestroyRef,
   inject,
   input,
+  model,
   OnInit,
-  signal,
   TemplateRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -34,7 +34,7 @@ export class DateInput implements OnInit {
   // The picker uses Date, while contract checks and requests use calendar strings.
   readonly pickerControl = new FormControl<Date | null>(null);
 
-  readonly tooLate = signal(false);
+  readonly tooLate = model(false);
 
   // The picker only recognizes its display format and may revert the input on blur.
   // Keep the latest text in the request control so save never uses an older date.

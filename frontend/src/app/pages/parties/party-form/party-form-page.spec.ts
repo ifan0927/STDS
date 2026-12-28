@@ -798,6 +798,37 @@ describe('PartyFormPage', () => {
     }
   });
 
+  it('LEASE-028 keeps a future birthday error across category changes until company save', async () => {
+    const { root, harness, click } = await open();
+    const switchTo = async (category: string) => {
+      root.querySelector<HTMLElement>(`[nzValue="${category}"]`)!.click();
+      await harness.fixture.whenStable();
+    };
+    typeBirthday(root, '2099-01-01');
+    root.querySelector('#birthDate')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await harness.fixture.whenStable();
+    expect(root.textContent).toContain('生日不可晚於今天');
+
+    await switchTo('company');
+    expect(root.querySelector('#birthDate')).toBeNull();
+    await switchTo('person');
+    expect(root.querySelector<HTMLInputElement>('#birthDate')!.value).toBe('2099-01-01');
+    expect(root.textContent).toContain('生日不可晚於今天');
+
+    await switchTo('company');
+    await click('儲存');
+    await switchTo('person');
+    expect(root.textContent).not.toContain('生日不可晚於今天');
+  });
+
+  it('LEASE-028 waits for validation before showing a loaded future birthday error', async () => {
+    const { root, click } = await open({ ...party, birthDate: '2099-01-01' });
+    expect(root.querySelector<HTMLInputElement>('#birthDate')!.value).toBe('2099-01-01');
+    expect(root.textContent).not.toContain('生日不可晚於今天');
+    await click('儲存');
+    expect(root.textContent).toContain('生日不可晚於今天');
+  });
+
   it('LEASE-028 omits cleared birthday and occupation on update', async () => {
     const { root, fill, click, save } = await open({ ...party, ...otherDetails });
     const birthday = root.querySelector<HTMLInputElement>('#birthDate')!;

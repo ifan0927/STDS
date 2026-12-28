@@ -132,6 +132,7 @@
         <div nz-col [nzSpan]="12">
           <app-date-input
             fieldId="birthDate"
+            [(tooLate)]="futureBirthday"
             [label]="labels.birthDate"
             [control]="form.controls.birthDate"
             [errorTip]="tip"
