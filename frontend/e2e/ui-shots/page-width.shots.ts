@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Room } from '../../src/app/api/generated/client/model';
-import { adminMe, facilityPage, loggedIn, people, problem } from './fixtures';
+import { workbenchPage, adminMe, facilityPage, loggedIn, people, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
@@ -118,7 +118,7 @@ test('the workbench centres its header and panel together', async ({ page, api }
       },
     },
     'GET /api/v1/properties': { json: { items: [property], page: 1, pageSize: 100, total: 1 } },
-    'GET /api/v1/rooms': { json: { items: [room], page: 1, pageSize: 100, total: 1 } },
+    'GET /api/v1/workbench-rows': { json: workbenchPage([room]) },
     [`GET /api/v1/rooms/${room.id}`]: { json: room },
   });
   await page.goto(`/workbench?property=${property.id}&room=${room.id}`);

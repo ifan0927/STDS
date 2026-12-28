@@ -2,7 +2,7 @@ import { computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { finalize, tap, type Observable } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
-import type { RoomListItem } from '../../../api/generated/client/model';
+import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/model';
 import { common } from '../../../core/shared-text';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import type { roomDetails } from './room-details';
@@ -25,7 +25,7 @@ const changes = [
 // response cannot undo a status change made while searching.
 export function roomListResource<T>(
   query: () => T | undefined,
-  load: (params: T) => Observable<RoomListItem[]>,
+  load: (params: T) => Observable<WorkbenchRow[]>,
 ) {
   const revision = signal(0);
   const list = rxResource({
@@ -35,13 +35,18 @@ export function roomListResource<T>(
     },
     stream: ({ params }) => load(params.criteria),
   });
+  const refresh = () => revision.update((value) => value + 1);
   function accept(updated: RoomListItem) {
-    if (list.isLoading()) revision.update((value) => value + 1);
+    if (list.isLoading()) refresh();
     else if (list.hasValue()) {
-      list.set(list.value().map((item) => (item.id === updated.id ? updated : item)));
+      list.set(
+        list
+          .value()
+          .map((item) => (item.room.id === updated.id ? { ...item, room: updated } : item)),
+      );
     }
   }
-  return { list, accept };
+  return { list, accept, refresh };
 }
 
 export function roomAction(

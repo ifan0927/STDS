@@ -1,5 +1,6 @@
 import { Room, RoomListItem, User, UserDetails } from '../src/app/api/generated/client/model';
 import { expect, PeopleApi, peopleListOf, rowOf, test } from './fixtures';
+import { workbenchPage } from './ui-shots/fixtures';
 import { properties } from './ui-shots/property-list-data';
 
 // One screenshot per page layout (docs/adr/0017), compared with the
@@ -63,8 +64,8 @@ test.describe('property workbench', () => {
     await page.route('**/api/v1/properties?*', (route) =>
       route.fulfill({ json: { items: [property], total: 1, page: 1, pageSize: 100 } }),
     );
-    await page.route('**/api/v1/rooms?*', (route) =>
-      route.fulfill({ json: { items: rooms, total: rooms.length, page: 1, pageSize: 100 } }),
+    await page.route('**/api/v1/workbench-rows?*', (route) =>
+      route.fulfill({ json: workbenchPage(rooms) }),
     );
     await page.route(`**/api/v1/rooms/${selected.id}`, (route) =>
       route.fulfill({ json: selected }),

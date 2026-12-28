@@ -1,5 +1,11 @@
 import type {
   FacilityList,
+  PropertyListItem,
+  Room,
+  WorkbenchRoom,
+  WorkbenchLease as Lease,
+  WorkbenchRow,
+  WorkbenchList,
   Me,
   Problem,
   RoleList,
@@ -135,4 +141,111 @@ export const facilityPage: FacilityList = {
           : ['leasing.facility.rename', 'leasing.facility.deactivate'],
     }),
   ),
+};
+
+const names = ['和安大樓', '明德公寓', '東園大樓', '南山華廈', '春日社區', '海景公寓', '陽光大廈'];
+const uuid = (n: number) => '0193f0a0-0000-7000-8000-' + String(n).padStart(12, '0');
+const properties = names.map((displayName, i): PropertyListItem => ({
+  id: uuid(i),
+  displayName,
+  status: 'managed',
+  address: '示範路 1 號',
+  landlordId: uuid(500 + i),
+  landlordName: '安居置業',
+  allowedActions: ['leasing.room.create'],
+  blockedActions: [],
+}));
+
+// Snapshot on 2026-12-28. Membership and order are fixture data.
+const longTenant =
+  '三和國際不動產租賃住宅包租代管與社區營運維護管理顧問股份有限公司臺北市信義區市政府捷運站前營業分公司';
+function lease(
+  n: number,
+  tenantName: string,
+  status: Lease['status'],
+  endDate: string,
+  daysToEnd: number,
+  hasNext = false,
+): Lease {
+  return {
+    id: uuid(1000 + n),
+    tenantName,
+    status,
+    startDate: status === 'upcoming' ? '2027-01-01' : '2026-01-01',
+    endDate,
+    daysToEnd,
+    hasNext,
+  };
+}
+const leases: Record<number, Lease[]> = {
+  1: [
+    lease(1, '王小明', 'expired', '2026-12-25', -3, true),
+    lease(181, '張文心', 'upcoming', '2027-12-31', 368),
+  ],
+  2: [lease(2, longTenant, 'expired', '2026-11-28', -30)],
+  3: [lease(3, '林美月', 'expired', '2026-11-27', -31)],
+  4: [lease(4, '徐國華', 'active', '2026-12-28', 0)],
+  5: [lease(5, '陳小華', 'active', '2027-01-09', 12)],
+  6: [lease(6, '何文清', 'active', '2027-02-26', 60)],
+  7: [lease(7, '楊雅雯', 'active', '2027-02-27', 61)],
+  8: [lease(8, '黃建成', 'upcoming', '2027-12-31', 368)],
+  27: [lease(27, '郭明華', 'expired', '2026-08-30', -120)],
+  53: [lease(53, '劉佳慧', 'active', '2027-01-18', 21)],
+};
+const rooms = Array.from({ length: 180 }, (_, index): Room => {
+  const place = Math.floor(index / 26);
+  const property = properties[place];
+  const number = String.fromCharCode(65 + place) + String((index % 26) + 1).padStart(2, '0');
+  return {
+    id: uuid(100 + index),
+    number: index === 2 ? 'A03景觀露台套房附獨立儲藏室及洗衣空間' : number,
+    propertyId: property.id,
+    propertyDisplayName: property.displayName,
+    status: index === 8 ? 'inactive' : 'rentable',
+    type: 'suite',
+    floor: '2 樓',
+    areaHundredths: 825,
+    rents: [{ cycle: 'monthly', monthlyRent: 12800, billingHalfMonths: 2, amountDue: 12800 }],
+    facilities: [],
+    note: '',
+    allowedActions: [],
+    blockedActions: [],
+  };
+});
+
+export function workbenchPage(rooms: WorkbenchRoom[], page = 1): WorkbenchList {
+  return {
+    items: rooms
+      .slice((page - 1) * 100, page * 100)
+      .map(({ id, number, propertyId, propertyDisplayName, status }): WorkbenchRow => ({
+        room: { id, number, propertyId, propertyDisplayName, status },
+        allowedActions: [],
+      })),
+    page,
+    pageSize: 100,
+    total: rooms.length,
+  };
+}
+
+const expiring = [3, 2, 1, 4, 5, 53, 6, 27].map((n) => rooms[n - 1]);
+const vacant = rooms.filter((_, i) => i >= 9 && i !== 26 && i !== 52);
+
+export const workbenchReplies = {
+  'GET /api/v1/properties': {
+    json: { items: properties, total: properties.length, page: 1, pageSize: 100 },
+  },
+  ['GET /api/v1/rooms/' + rooms[4].id]: { json: rooms[4] },
+  'GET /api/v1/rooms': { json: { items: [], total: 0, page: 1, pageSize: 100 } },
+  'GET /api/v1/workbench-rows': (query: URLSearchParams) => {
+    const view = query.get('view');
+    const property = query.get('propertyId');
+    const ordered = view === 'expiring' ? expiring : view === 'vacant' ? vacant : rooms;
+    const selected = ordered.filter((room) => !property || room.propertyId === property);
+    const page = workbenchPage(selected, Number(query.get('page')));
+    for (const row of page.items) {
+      const current = leases[rooms.findIndex((room) => room.id === row.room.id) + 1]?.[0];
+      if (current) row.lease = current;
+    }
+    return { json: page };
+  },
 };

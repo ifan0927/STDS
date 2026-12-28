@@ -29,6 +29,8 @@ import type {
   PropertyStatus,
   Room,
   RoomList,
+  WorkbenchList,
+  WorkbenchRow,
   RoomListItem,
   RoomRent,
   RoomType,
@@ -129,7 +131,17 @@ describe('PropertyWorkbenchPage', () => {
   // The backend's order for every property.
   const everyRoom = [hill, park, sky, bay, tower].flatMap(({ id }) => rooms[id]);
 
-  // Answers GET /rooms the way the backend pages it; a test may answer otherwise.
+  function workbenchRow({
+    id,
+    number,
+    propertyId,
+    propertyDisplayName,
+    status,
+  }: RoomListItem): WorkbenchRow {
+    return { room: { id, number, propertyId, propertyDisplayName, status }, allowedActions: [] };
+  }
+
+  // Only room-number searches use the rooms collection.
   const backend: HttpInterceptorFn = (request, next) => {
     const one = /^\/api\/v1\/rooms\/(.+)$/.exec(request.url)?.[1];
     if (one !== undefined) {
@@ -138,7 +150,9 @@ describe('PropertyWorkbenchPage', () => {
       const item = everyRoom.find(({ id }) => id === one)!;
       return of(new HttpResponse({ status: 200, body: detail(item) }));
     }
-    if (request.url !== '/api/v1/rooms') return next(request);
+    const rows = request.url === '/api/v1/workbench-rows';
+    if (!rows && (request.url !== '/api/v1/rooms' || !request.params.has('q')))
+      return next(request);
     const params = request.params;
     roomRequests.push(Object.fromEntries(params.keys().map((key) => [key, params.get(key)])));
     roomUrls.push(request.urlWithParams);
@@ -150,7 +164,9 @@ describe('PropertyWorkbenchPage', () => {
       number.toLowerCase().includes(q),
     );
     const items = all.slice((page - 1) * pageSize, page * pageSize);
-    const body: RoomList = { items, page, pageSize, total: all.length };
+    const body: RoomList | WorkbenchList = rows
+      ? { items: items.map(workbenchRow), page, pageSize, total: all.length }
+      : { items, page, pageSize, total: all.length };
     return of(new HttpResponse({ status: 200, body }));
   };
 
@@ -258,10 +274,10 @@ describe('PropertyWorkbenchPage', () => {
     await stable();
   }
 
-  async function pickRoom(number: string) {
+  async function pickRoom(number: string, text = `${number} 空房`) {
     const rows = root.querySelectorAll<HTMLElement>('app-selectable-list [role=option]');
     Array.from(rows)
-      .find((row) => row.firstElementChild!.textContent.trim() === number)!
+      .find((row) => row.firstElementChild!.textContent.trim() === text)!
       .click();
     await stable();
   }
@@ -283,7 +299,9 @@ describe('PropertyWorkbenchPage', () => {
     expect(roomRequests).toEqual(everyPage);
     expect(headings()).toEqual(['山景大樓', '天晴大廈', '海灣大樓', '中庭一期']);
     expect(options()).toEqual(
-      everyRoom.map(({ number, status }) => (status === 'inactive' ? `${number} 已停用` : number)),
+      everyRoom.map(({ number, status }) =>
+        status === 'inactive' ? `${number} 空房 已停用` : `${number} 空房`,
+      ),
     );
     expect(right()).toContain('請從左側選擇房間');
     expect(root.querySelector('h1')?.textContent).toBe('物業工作台');
@@ -322,7 +340,7 @@ describe('PropertyWorkbenchPage', () => {
       ...everyPage,
       { propertyId: hill.id, page: '1', pageSize: '100' },
     ]);
-    expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
+    expect(options()).toEqual(['A2 空房', 'A10 空房 已停用', '車位2 空房']);
     expect(headings()).toEqual([]);
     expect(right()).toContain('請從左側選擇房間');
   });
@@ -333,7 +351,7 @@ describe('PropertyWorkbenchPage', () => {
       { propertyId: tower.id, page: '1', pageSize: '100' },
       { propertyId: tower.id, page: '2', pageSize: '100' },
     ]);
-    expect(options()).toEqual(towerRooms.map(({ number }) => number));
+    expect(options()).toEqual(towerRooms.map(({ number }) => `${number} 空房`));
     const named = [];
     // The last one comes from the second page.
     for (const number of ['1', '2', '3', '4', '5', '120']) {
@@ -354,7 +372,7 @@ describe('PropertyWorkbenchPage', () => {
     await open(at(hill));
     await pickRoom('A10');
     expect(url()).toBe(at(hill, a10));
-    expect(root.querySelector('[aria-selected=true]')?.textContent).toContain('A10');
+    expect(root.querySelector('[role=option][aria-selected=true]')?.textContent).toContain('A10');
     expect(root.querySelector('.ant-card-head-title')?.textContent.trim()).toBe('山景大樓 A10');
     expect(details()).toEqual([
       '狀態 已停用',
@@ -372,7 +390,7 @@ describe('PropertyWorkbenchPage', () => {
     await open(at(hill, a2));
     await pickProperty('天晴大廈（已結束代管）');
     expect(url()).toBe(at(sky));
-    expect(options()).toEqual(['301']);
+    expect(options()).toEqual(['301 空房']);
     expect(right()).toContain('請從左側選擇房間');
   });
 
@@ -407,7 +425,7 @@ describe('PropertyWorkbenchPage', () => {
     expect(url()).toBe(`/workbench?room=${skyRoom.id}`);
     expect(chosenProperty()).toBe('全部物業');
     expect(options()).toEqual(before);
-    expect(root.querySelector('[aria-selected=true]')?.textContent).toContain('301');
+    expect(root.querySelector('[role=option][aria-selected=true]')?.textContent).toContain('301');
     expect(right()).toContain('天晴大廈 301');
     // Leaving drops the page; opening the address again reads everything anew.
     await harness.navigateByUrl('/properties');
@@ -418,7 +436,7 @@ describe('PropertyWorkbenchPage', () => {
     await stable();
     expect(roomRequests).toEqual(everyPage);
     expect(chosenProperty()).toBe('全部物業');
-    expect(root.querySelector('[aria-selected=true]')?.textContent).toContain('301');
+    expect(root.querySelector('[role=option][aria-selected=true]')?.textContent).toContain('301');
     expect(right()).toContain('天晴大廈 301');
   });
 
@@ -427,7 +445,7 @@ describe('PropertyWorkbenchPage', () => {
     expect(searchBox().placeholder).toBe('房號');
     await type('301');
     expect(roomRequests.at(-1)).toEqual({ q: '301', page: '1', pageSize: '100' });
-    expect(options()).toEqual(['301']);
+    expect(options()).toEqual(['301 空房']);
     await pickRoom('301');
     expect(right()).toContain('天晴大廈 301');
     expect(details()).toEqual([
@@ -449,7 +467,7 @@ describe('PropertyWorkbenchPage', () => {
     await type(' a2 ');
     expect(roomRequests.at(-1)).toEqual({ q: 'a2', page: '1', pageSize: '100' });
     expect(headings()).toEqual(['山景大樓', '海灣大樓']);
-    expect(options()).toEqual(['A2', 'A2']);
+    expect(options()).toEqual(['A2 空房', 'A2 空房']);
     root.querySelectorAll<HTMLElement>('[role=option]')[1].click();
     await stable();
     expect(url()).toBe(`/workbench?room=${bayA2.id}`);
@@ -464,7 +482,7 @@ describe('PropertyWorkbenchPage', () => {
       pageSize: '100',
     });
     expect(headings()).toEqual([]);
-    expect(options()).toEqual(['A2']);
+    expect(options()).toEqual(['A2 空房']);
     expect(right()).toContain('請從左側選擇房間');
   });
 
@@ -472,8 +490,8 @@ describe('PropertyWorkbenchPage', () => {
     await open(at(hill));
     await pickRoom('A10');
     await type('車位');
-    expect(options()).toEqual(['車位2']);
-    expect(root.querySelector('[aria-selected=true]')).toBeNull();
+    expect(options()).toEqual(['車位2 空房']);
+    expect(root.querySelector('[role=option][aria-selected=true]')).toBeNull();
     expect(url()).toBe(at(hill, a10));
     expect(right()).toContain('山景大樓 A10');
     expect(details()[0]).toBe('狀態 已停用');
@@ -497,7 +515,7 @@ describe('PropertyWorkbenchPage', () => {
       answers.push({ q: request.params.get('q'), reply: new Subject() });
       return answers.at(-1)!.reply;
     };
-    const answer = (items: RoomListItem[]) =>
+    const answer = (items: RoomListItem[] | WorkbenchRow[]) =>
       new HttpResponse({
         status: 200,
         body: { items, page: 1, pageSize: 100, total: items.length },
@@ -519,7 +537,7 @@ describe('PropertyWorkbenchPage', () => {
       expect(options()).toEqual(['120']);
     });
     expect(right()).not.toContain('找不到此房間');
-    whole.reply.next(answer([a2, a10, space, skyRoom, bayA2]));
+    whole.reply.next(answer([a2, a10, space, skyRoom, bayA2].map(workbenchRow)));
     whole.reply.complete();
     await stable();
     expect(options()).toEqual(['120']);
@@ -547,7 +565,7 @@ describe('PropertyWorkbenchPage', () => {
     await open('/workbench');
     expect(left()).toContain('無法載入房間清單。');
     await type('301');
-    await pickRoom('301');
+    await pickRoom('301', '301');
     expect(url()).toBe(`/workbench?room=${skyRoom.id}`);
     expect(right()).toContain('天晴大廈 301');
     await type('a2');
@@ -589,12 +607,12 @@ describe('PropertyWorkbenchPage', () => {
     answers.get('10')!.complete();
     answers.get('1')!.next(answer([a2, a10, skyRoom]));
     await stable();
-    expect(options()).toEqual(['A10 已停用']);
+    expect(options()).toEqual(['A10 空房 已停用']);
   });
 
   it('opens an address with a property and a room on that room', async () => {
     await open(at(hill, space));
-    expect(root.querySelector('[aria-selected=true]')?.textContent).toContain('車位2');
+    expect(root.querySelector('[role=option][aria-selected=true]')?.textContent).toContain('車位2');
     expect(right()).toContain('山景大樓 車位2');
     expect(root.querySelector('nz-select')?.textContent).toContain('山景大樓');
   });
@@ -627,8 +645,8 @@ describe('PropertyWorkbenchPage', () => {
   ])('shows 找不到此房間 for %s room and keeps the list usable', async (_, id) => {
     await open(`/workbench?property=${hill.id}&room=${id}`);
     expect(right()).toContain('找不到此房間');
-    expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
-    expect(root.querySelector('[aria-selected=true]')).toBeNull();
+    expect(options()).toEqual(['A2 空房', 'A10 空房 已停用', '車位2 空房']);
+    expect(root.querySelector('[role=option][aria-selected=true]')).toBeNull();
     expect(detailRequests).toEqual([]);
     await pickRoom('A2');
     expect(right()).toContain('山景大樓 A2');
@@ -655,7 +673,110 @@ describe('PropertyWorkbenchPage', () => {
     expect(right()).toContain('請從左側選擇房間');
     roomReply = undefined;
     await pickProperty('天晴大廈（已結束代管）');
-    expect(options()).toEqual(['301']);
+    expect(options()).toEqual(['301 空房']);
+  });
+
+  it.each([
+    ['快到期', 'expiring'],
+    ['空房', 'vacant'],
+  ])('requests %s after a list failure', async (label, view) => {
+    const error = problem('無法載入房間清單。');
+    roomReply = () =>
+      throwError(() => new HttpErrorResponse({ status: 500, error, headers: problemHeaders }));
+    await open(at(hill));
+    expect(left()).toContain(error.title);
+    expect(right()).not.toContain(error.title);
+    roomReply = undefined;
+    const buttons = Array.from(root.querySelectorAll<HTMLElement>('nz-segmented label'));
+    buttons.find((button) => button.textContent.trim() === label)!.click();
+    await stable();
+    expect(roomUrls.at(-1)?.split('?')[0]).toBe('/api/v1/workbench-rows');
+    expect(roomRequests.at(-1)).toEqual({ propertyId: hill.id, view, page: '1', pageSize: '100' });
+  });
+
+  function leased(room: RoomListItem, daysToEnd: number): WorkbenchRow {
+    return {
+      ...workbenchRow(room),
+      lease: {
+        id: room.id,
+        tenantName: '陳小華',
+        status: 'expired',
+        daysToEnd,
+        hasNext: false,
+        startDate: '2025-01-01',
+        endDate: '2026-01-01',
+      },
+    };
+  }
+
+  it('shows only the number until the lease arrives', async () => {
+    const pending = new Subject<HttpEvent<unknown>>();
+    const reply = (items: unknown[]) =>
+      new HttpResponse({ body: { items, page: 1, pageSize: 100, total: 1 } });
+    roomReply = (req) => (req.params.has('q') ? of(reply([a2])) : pending);
+    await open(at(hill), [list], false);
+    await properties([hill]);
+    searchBox().value = 'A2';
+    searchBox().dispatchEvent(new InputEvent('input'));
+    await vi.waitFor(() => {
+      harness.fixture.detectChanges();
+      expect(options()).toEqual(['A2']);
+    });
+    pending.next(reply([leased(a2, -3)]));
+    pending.complete();
+    await stable();
+    expect(options()).toEqual(['A2 陳小華 已到期 3 天']);
+  });
+
+  it('keeps the filtered view on back and reload and defaults unknown views to all', async () => {
+    TestBed.inject(Router).setUpLocationChangeListener();
+    await open(at(park) + '&view=unknown');
+    expect(left()).toContain('全部 0 筆');
+    expect(left()).toContain('尚無房間');
+    const buttons = root.querySelectorAll<HTMLElement>('nz-segmented label');
+    buttons[0].click();
+    await stable();
+    const address = at(park) + '&view=expiring';
+    expect(url()).toBe(address);
+    buttons[1].click();
+    await stable();
+    expect(left()).toContain('空房 0 筆');
+    expect(left()).toContain('沒有空房');
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(url()).toBe(address));
+    await stable();
+    expect(left()).toContain('快到期 0 筆');
+    await harness.navigateByUrl('/properties');
+    await harness.navigateByUrl(address);
+    await properties([park]);
+    await stable();
+    expect(left()).toContain('快到期 0 筆');
+    expect(left()).toContain('沒有符合條件的房間或房客');
+  });
+
+  it.each(['vacant', 'expiring'])('shows no number match in %s', async (view) => {
+    await open(at(hill) + '&view=' + view);
+    await type('Z99');
+    expect(left()).toContain('沒有符合條件的房間');
+    expect(left()).not.toContain(view === 'vacant' ? '沒有空房' : '沒有符合條件的房間或房客');
+    expect(left()).toContain(view === 'vacant' ? '空房 0 筆' : '快到期 0 筆');
+  });
+
+  it('keeps view on the next page and groups expiring leases in backend order', async () => {
+    roomReply = (req) => {
+      const page = Number(req.params.get('page'));
+      const items = [towerRooms[1], towerRooms[0], ...towerRooms.slice(2)]
+        .slice((page - 1) * 100, page * 100)
+        .map((room) => leased(room, page === 1 ? -90 : -91));
+      return of(new HttpResponse({ body: { items, page, pageSize: 100, total: 120 } }));
+    };
+    await open(at(tower) + '&view=expiring');
+    expect(roomRequests.filter((req) => req['view'])).toEqual(
+      everyPage.map((params) => ({ ...params, view: 'expiring', propertyId: tower.id })),
+    );
+    expect(left()).toContain('快到期 120 筆');
+    expect(options().slice(0, 3)).toEqual([2, 1, 3].map((n) => `${n} 陳小華 已到期 90 天`));
+    expect(headings()).toEqual(['已到期或 60 天內到期', '到期超過 90 天，尚未處理']);
   });
 
   it('shows only the rooms of the last property chosen', async () => {
@@ -665,7 +786,10 @@ describe('PropertyWorkbenchPage', () => {
       return answers.get(request.params.get('propertyId')!)!;
     };
     const answer = (items: RoomListItem[]) =>
-      new HttpResponse({ status: 200, body: { items, page: 1, pageSize: 100, total: 1 } });
+      new HttpResponse({
+        status: 200,
+        body: { items: items.map(workbenchRow), page: 1, pageSize: 100, total: 1 },
+      });
     // Nothing waits for stability while rooms are loading: it would wait for them.
     await open(at(hill), [list], false);
     await properties([hill, park, sky, tower]);
@@ -679,7 +803,7 @@ describe('PropertyWorkbenchPage', () => {
     answers.get(sky.id)!.complete();
     answers.get(hill.id)!.next(answer([a2]));
     await stable();
-    expect(options()).toEqual(['301']);
+    expect(options()).toEqual(['301 空房']);
   });
 
   it('keeps the address, hides the entry and shows the forbidden screen', async () => {
@@ -709,7 +833,7 @@ describe('PropertyWorkbenchPage', () => {
   // Clicks a room while its record may still be loading, so nothing waits for stability.
   async function select(number: string, item: RoomListItem) {
     Array.from(root.querySelectorAll<HTMLElement>('app-selectable-list [role=option]'))
-      .find((row) => row.firstElementChild!.textContent.trim() === number)!
+      .find((row) => row.firstElementChild!.textContent.trim() === `${number} 空房`)!
       .click();
     await vi.waitFor(() => {
       harness.fixture.detectChanges();
@@ -807,7 +931,7 @@ describe('PropertyWorkbenchPage', () => {
     expect(right()).toContain('您沒有檢視此頁的權限');
     expect(cycles()).toEqual([]);
     expect(root.querySelector('app-selectable-list')).not.toBeNull();
-    expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
+    expect(options()).toEqual(['A2 空房', 'A10 空房 已停用', '車位2 空房']);
     await pickRoom('A10');
     expect(url()).toBe(at(hill, a10));
     expect(cycles()).toEqual(['月繳 $12,800 $12,800 × 1']);
@@ -819,7 +943,7 @@ describe('PropertyWorkbenchPage', () => {
     await select('A2', a2);
     expect(right()).toContain('山景大樓 A2');
     expect(right()).toContain('載入中');
-    expect(options()).toEqual(['A2', 'A10 已停用', '車位2']);
+    expect(options()).toEqual(['A2 空房', 'A10 空房 已停用', '車位2 空房']);
     await select('A10', a10);
     answers.get(a10.id)!.error(failure(500, '無法載入房間資料。', 'internal'));
     await stable();
@@ -855,7 +979,7 @@ describe('PropertyWorkbenchPage', () => {
   it('shows the chosen room when a search leaves it out, and again after reloading', async () => {
     await open(at(hill, a2));
     await type('車位');
-    expect(options()).toEqual(['車位2']);
+    expect(options()).toEqual(['車位2 空房']);
     expect(cycles()).toHaveLength(4);
     await harness.navigateByUrl('/properties');
     detailRequests = [];

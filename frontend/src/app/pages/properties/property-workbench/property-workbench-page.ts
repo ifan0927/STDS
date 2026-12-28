@@ -1,3 +1,4 @@
+import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -33,6 +34,7 @@ import { WorkbenchList } from './workbench-list';
     NzIconModule,
     FormsModule,
     NzSelectModule,
+    NzSegmentedModule,
     Grid,
     GridItem,
     PageBody,
@@ -61,6 +63,7 @@ export class PropertyWorkbenchPage extends WorkbenchList {
 
   protected acceptRoom(room: RoomListItem): void {
     this.scopeRooms.accept(room);
+    this.filteredRooms.refresh();
     this.searchRooms.accept(room);
   }
 }
