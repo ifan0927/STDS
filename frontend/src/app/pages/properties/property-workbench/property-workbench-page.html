@@ -22,15 +22,15 @@
         <app-panel>
           <app-selectable-list
             label="房間清單"
-            searchLabel="房號"
+            searchLabel="房號、房客或電話"
             [items]="left().items"
-            [selectedId]="selected()?.id ?? null"
+            [selectedId]="selectedId()"
             [loading]="left().loading !== undefined"
             [loadingText]="left().loading ?? ''"
             [emptyText]="left().emptyText"
             [error]="left().error"
             (selectedIdChange)="selectRoom($event)"
-            (searchChange)="search.set($event)"
+            (searchChange)="selectSearch($event)"
           >
             <nz-select
               listFilters
@@ -46,11 +46,13 @@
               listFilters
               nzBlock
               [nzOptions]="views"
-              [ngModel]="current().value"
+              [ngModel]="search() ? null : current().value"
               (ngModelChange)="selectView($event)"
             />
             @if (!left().loading && !left().error) {
-              <span listFilters>{{ current().label }} {{ left().items.length }} 筆</span>
+              <span listFilters
+                >{{ search() ? '搜尋結果' : current().label }} {{ left().items.length }} 筆</span
+              >
             }
           </app-selectable-list>
         </app-panel>
@@ -60,7 +62,7 @@
           hidden
           #panel
           [roomId]="room()"
-          [selected]="selected()"
+          [selected]="selected()?.room ?? null"
           [listLoading]="listLoading()"
           [listFailed]="listFailed()"
           (changed)="acceptRoom($event)"
