@@ -37,21 +37,30 @@ type RentPeriod struct {
 	EndDate   Date
 	DueDate   Date
 	AmountDue int
+	Partial   bool
+}
+
+func validateRentDates(startDate, endDate Date) platform.Errors {
+	start, end := startDate.midnightUTC(), endDate.midnightUTC()
+	var errs platform.Errors
+	// time.Date normalizes invalid calendar dates into a different month.
+	if dateFromTime(start) != startDate {
+		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "startDate"))
+	}
+	if dateFromTime(end) != endDate {
+		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "endDate"))
+	}
+	if len(errs) == 0 && end.Before(start) {
+		errs = append(errs, platform.AtField(ErrLeaseEndBeforeStart, "endDate"))
+	}
+	return errs
 }
 
 // CalculateRentPeriods returns the rent due for each period of an inclusive
 // lease, in chronological order (LEASE-029, LEASE-030).
 func CalculateRentPeriods(startDate, endDate Date, rent RoomRent) ([]RentPeriod, error) {
-	start, end := startDate.midnightUTC(), endDate.midnightUTC()
-	// time.Date normalizes invalid calendar dates into a different month.
-	if dateFromTime(start) != startDate {
-		return nil, platform.AtField(platform.ErrInvalidRequest, "startDate")
-	}
-	if dateFromTime(end) != endDate {
-		return nil, platform.AtField(platform.ErrInvalidRequest, "endDate")
-	}
-	if end.Before(start) {
-		return nil, platform.AtField(ErrLeaseEndBeforeStart, "endDate")
+	if err := validateRentDates(startDate, endDate).OrNil(); err != nil {
+		return nil, err
 	}
 	if err := ValidateRoomRents([]RoomRent{rent}); err != nil {
 		return nil, err
@@ -63,12 +72,14 @@ func CalculateRentPeriods(startDate, endDate Date, rent RoomRent) ([]RentPeriod,
 
 	months := rent.Cycle.maxHalfMonths() / 2
 	// Use exclusive boundaries internally, including for the last day of the lease.
-	until := end.AddDate(0, 0, 1)
+	start := startDate.midnightUTC()
+	until := endDate.midnightUTC().AddDate(0, 0, 1)
 	var periods []RentPeriod
 	for offset := 0; start.Before(until); offset += months {
 		next := startDate.monthBoundary(offset + months)
 		amount := full
-		if next.After(until) {
+		partial := next.After(until)
+		if partial {
 			next = until
 			amount = partialRent(startDate, offset, until, rent.MonthlyRent, full)
 		}
@@ -78,6 +89,7 @@ func CalculateRentPeriods(startDate, endDate Date, rent RoomRent) ([]RentPeriod,
 			EndDate:   dateFromTime(next.AddDate(0, 0, -1)),
 			DueDate:   first,
 			AmountDue: amount,
+			Partial:   partial,
 		})
 		start = next
 	}

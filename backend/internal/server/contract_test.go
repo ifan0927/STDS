@@ -220,6 +220,11 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// previewRentPeriods
+		{name: "LEASE-032 preview rent periods", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-11", "monthly", 5800), status: 200},
+		{name: "LEASE-032 preview unpriced cycle", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-31", "quarterly", 5800),
+			status: 409, code: "leasing.lease_cycle_not_priced", field: "cycle"},
+
 		// deleteRoom
 		{name: "LEASE-025 delete room admin", req: deleteRoom(asAdmin, activeID), status: 204, check: wantEmptyDelete},
 		{name: "LEASE-025 delete room leasing", req: deleteRoom(asStaff, activeID), status: 403, code: "platform.forbidden"},
