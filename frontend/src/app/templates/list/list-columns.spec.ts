@@ -5,6 +5,7 @@ import { NzTableModule } from 'ng-zorro-antd/table';
 import { Subject } from 'rxjs';
 
 import { PanelTable } from '../panel-table/panel-table';
+import { List } from './list';
 import { ListColumn, ListColumns } from './list-columns';
 import { ListTable } from './list-table';
 
@@ -79,6 +80,35 @@ class PanelTableHost {}
 class PopulatedPanelTableHost {}
 
 @Component({
+  imports: [List, ListTable, ListColumns, ListColumn, NzTableModule],
+  template: `
+    <app-list
+      [rows]="[1]"
+      [total]="1"
+      [page]="1"
+      [pageSize]="10"
+      [loading]="false"
+      [error]="undefined"
+      emptyText="No records"
+    >
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="name">Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Office</td>
+          </tr>
+        </tbody>
+      </ng-container>
+    </app-list>
+  `,
+})
+class ListHost {}
+
+@Component({
   imports: [ListColumn, ListColumns],
   template: `
     <table>
@@ -114,6 +144,16 @@ describe('ListColumns', () => {
     fixture.componentInstance.actions.set(false);
     await fixture.whenStable();
     expect(widths()).toEqual(['200px', '']);
+  });
+
+  it('leaves the app-list header in normal flow without sticky styles', async () => {
+    const fixture = TestBed.createComponent(ListHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const header = root.querySelector<HTMLElement>('app-list thead tr[appListColumns]')!;
+    expect(header.style.position).toBe('');
+    expect(header.style.top).toBe('');
+    expect(header.style.zIndex).toBe('');
   });
 
   it('applies widths through app-panel-table and leaves the last projected column flexible', async () => {
@@ -292,6 +332,7 @@ describe('column dragging', () => {
     const header = root.querySelector<HTMLElement>('thead tr')!;
     expect(header.style.position).toBe('sticky');
     expect(header.style.top).toBe('0px');
+    expect(header.style.zIndex).toBe('1');
     const widths = () => Array.from(header.querySelectorAll('th'), (th) => th.style.width);
     expect(widths()).toEqual(['320px', '200px', '']);
     drag(root, [320, 200, 180], 0, 40);
