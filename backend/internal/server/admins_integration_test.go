@@ -123,6 +123,7 @@ func TestConcurrentRemovalsKeepAnAdmin(t *testing.T) {
 				Parties:        sampleParties{},
 				Properties:     sampleProperties{},
 				Rooms:          sampleRooms{},
+				Leases:         sampleLeases{},
 				Users:          store,
 				Ready:          pool.Ping,
 				Authenticate:   authenticateFromHeader,

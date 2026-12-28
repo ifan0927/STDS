@@ -175,6 +175,9 @@ func contractCases() []contractCase {
 		{name: "LEASE-015 delete property scrivener", req: deleteProperty(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
+		// listWorkbenchRows
+		{name: "LEASE-038 workbench staff", req: contractRequest{method: "GET", path: "/workbench-rows", actor: asStaff}, status: 200},
+		{name: "LEASE-038 workbench scrivener", req: contractRequest{method: "GET", path: "/workbench-rows", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
 		// listRooms
 		{name: "rooms admin", req: contractRequest{method: "GET", path: "/rooms", actor: asAdmin}, status: 200},
 		{name: "rooms leasing", req: contractRequest{method: "GET", path: "/rooms?propertyId=" + activeID, actor: asStaff}, status: 200},
@@ -507,6 +510,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Parties:        contractParties{identities: identities},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
+		Leases:         sampleLeases{},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 

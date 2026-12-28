@@ -39,6 +39,7 @@ func TestFacilityList(t *testing.T) {
 		Parties:    leasing.PartyStore{Pool: pool},
 		Properties: leasing.PropertyStore{Pool: pool},
 		Rooms:      leasing.RoomStore{Pool: pool},
+		Leases:     leasing.LeaseStore{Pool: pool},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +133,7 @@ func facilityServer(t *testing.T, pool *pgxpool.Pool, db postgres.Beginner) cont
 		Parties:    leasing.PartyStore{Pool: pool},
 		Properties: leasing.PropertyStore{Pool: pool},
 		Rooms:      leasing.RoomStore{Pool: pool},
+		Leases:     leasing.LeaseStore{Pool: pool},
 	})
 	if err != nil {
 		t.Fatal(err)

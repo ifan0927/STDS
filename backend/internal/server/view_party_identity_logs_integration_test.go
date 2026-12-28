@@ -35,6 +35,7 @@ func TestLEASE_027_ViewIdentityLogs(t *testing.T) {
 		IdentityNumbers: testIdentityProtector(t),
 		Users:           newMemUsers(), Facilities: sampleFacilities{}, Parties: leasing.PartyStore{Pool: pool},
 		Properties: sampleProperties{}, Rooms: sampleRooms{},
+		Leases: sampleLeases{},
 	})
 	if err != nil {
 		t.Fatal(err)

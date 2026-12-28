@@ -32,6 +32,7 @@
 | `leasing.room.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.view` | `admin`、`leasing_staff` | 否 |
+| `leasing.workbench.list` | `admin`、`leasing_staff` | 否 |
 | `platform.profile.view` | 所有登入者 | 否 |
 | `platform.role.list` | `admin` | 否 |
 | `platform.user.assign_roles` | `admin` | 是 |

@@ -36,6 +36,7 @@ func newTestLoginServer(t *testing.T, pool *pgxpool.Pool, appEnv string, testLog
 		Parties:        sampleParties{},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
+		Leases:         sampleLeases{},
 		Users:          postgres.UserStore{Pool: pool},
 		Login: &server.LoginConfig{
 			BaseURL:  "http://localhost:4200",
