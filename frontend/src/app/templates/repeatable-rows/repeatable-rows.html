@@ -1,5 +1,5 @@
 <nz-form-item role="group" [attr.aria-label]="label()">
-  <nz-form-label>{{ label() }}</nz-form-label>
+  <nz-form-label [nzRequired]="showRequired()">{{ label() }}</nz-form-label>
   <div class="rows">
     @for (row of rows().controls; track row; let i = $index) {
       <nz-form-item class="row">
@@ -25,6 +25,9 @@
           {{ common.remove }}
         </button>
       </nz-form-item>
+    }
+    @if (rows().getError('contract'); as hint) {
+      <span nz-typography nzType="danger" role="alert">{{ hint }}</span>
     }
     @for (message of serverErrors(rows()); track $index) {
       <span nz-typography nzType="danger" role="alert">{{ message }}</span>
