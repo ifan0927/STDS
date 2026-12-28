@@ -28,22 +28,26 @@ export function rowStatus({ room, lease }: WorkbenchRow): SelectableItem['status
 const recent = { id: 'recent', name: '已到期或 60 天內到期' };
 const overdue = { id: 'overdue', name: '到期超過 90 天，尚未處理' };
 
+export function rowId({ room, lease }: WorkbenchRow) {
+  return lease ? room.id + '/' + lease.id : room.id;
+}
+
 export function roomItem(
-  row: WorkbenchRow & { searchOnly?: boolean },
-  view: View,
+  row: WorkbenchRow,
+  view: View | 'search',
   allProperties: boolean,
 ): SelectableItem {
   const { room, lease } = row;
-  const grouped = view !== 'expiring' && allProperties;
+  const grouped = view !== 'search' && view !== 'expiring' && allProperties;
   const secondary = [
-    allProperties && view === 'expiring' ? room.propertyDisplayName : '',
+    view === 'search' || (allProperties && view === 'expiring') ? room.propertyDisplayName : '',
     lease?.hasNext ? '已簽新約' : '',
   ]
     .filter(Boolean)
     .join(' ');
   const item: SelectableItem = {
-    id: room.id,
-    text: row.searchOnly ? room.number : `${room.number} ${lease?.tenantName ?? '空房'}`,
+    id: rowId(row),
+    text: `${room.number} ${lease?.tenantName ?? '空房'}`,
   };
   if (secondary) item.secondary = secondary;
   const status = rowStatus(row);

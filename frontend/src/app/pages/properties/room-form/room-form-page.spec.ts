@@ -578,4 +578,16 @@ describe('RoomFormPage', () => {
     await stable();
     expect([...fields].every((field) => field.disabled)).toBe(true);
   });
+
+  it('returns from creation with the view and without the previous lease', async () => {
+    const { fill, save, create, navigate } = await open(
+      '?property=' + hill + '&view=expiring&lease=' + park + '&room=' + hill,
+    );
+    fill();
+    save();
+    create().flush(saved, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith(['/workbench'], {
+      queryParams: { property: hill, view: 'expiring', room: saved.id, lease: undefined },
+    });
+  });
 });

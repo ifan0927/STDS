@@ -227,4 +227,16 @@ describe('editing a room', () => {
       expect(field('app-grid-item:last-child').textContent).toContain('新備註');
     });
   }
+
+  it('returns from editing with the view and lease', async () => {
+    const query = '?property=' + propertyId + '&view=expiring&lease=' + air.id + '&room=' + id;
+    await harness.navigateByUrl(edit + query);
+    await fill();
+    change('#number', '205');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    save().flush({ ...room, number: '205' });
+    expect(navigate).toHaveBeenCalledWith(['/workbench'], {
+      queryParams: { property: propertyId, view: 'expiring', lease: air.id, room: id },
+    });
+  });
 });

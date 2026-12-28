@@ -268,10 +268,10 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
   await shot('property-workbench-room-1000');
 });
 
-// Searching every property: the room chosen first stays on the right.
+// Searching every property: keep the chosen room only if it matches.
 const searches: readonly [string, string, RoomListItem[], string][] = [
   ['search', '2f', everyRoom.filter(({ number }) => number.startsWith('2F')), '[role=listbox]'],
-  ['search-no-match', 'B12', [], 'text=沒有符合條件的房間'],
+  ['search-no-match', 'B12', [], 'text=沒有符合條件的房間或房客'],
 ];
 for (const width of [1280, 1440, 1920]) {
   for (const [state, text, found, waitFor] of searches) {
@@ -285,8 +285,12 @@ for (const width of [1280, 1440, 1920]) {
       });
       await page.goto(`/workbench?room=${room(properties.indexOf(mixed), 0)}`);
       await expect(page.locator('.ant-descriptions').first()).toBeVisible();
-      api({ ...replies, 'GET /api/v1/rooms': reply(found), ...details(reply(everyRoom)) });
-      await page.getByPlaceholder('房號').fill(text);
+      api({
+        ...replies,
+        'GET /api/v1/workbench-rows': rowsReply(reply(found)),
+        ...details(reply(everyRoom)),
+      });
+      await page.getByPlaceholder('房號、房客或電話').fill(text);
       await expect(page.locator('[role=option]')).toHaveCount(found.length);
       await expect(page.locator(waitFor).first()).toBeVisible();
       await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);

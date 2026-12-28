@@ -112,6 +112,15 @@ export class SelectableList {
     });
   }
 
+  private readonly query = viewChild<ElementRef<HTMLInputElement>>('query');
+
+  setSearch(value: string): void {
+    clearTimeout(this.timer);
+    this.lastSearch = value.trim();
+    const query = this.query();
+    if (query) query.nativeElement.value = value;
+  }
+
   protected type(value: string, event?: Event): void {
     clearTimeout(this.timer);
     if (event instanceof InputEvent && event.isComposing) return;

@@ -303,7 +303,7 @@ describe('room actions', () => {
       .flush(changed);
     const second = await vi.waitFor(search);
     expect(first.cancelled).toBe(true);
-    second.flush(page([listItem(changed)]));
+    second.flush(page([{ room: listItem(changed), allowedActions: [] }]));
     await stable();
     expect(field('[role=option][aria-selected=true]').textContent).toContain('已停用');
     expect(button('停用')).toBeUndefined();
@@ -432,4 +432,18 @@ describe('room actions', () => {
       expect(root().querySelector('[aria-label="新增房間"]')).toBeNull();
     },
   );
+
+  it('returns from deletion with property and view only', async () => {
+    const query = scope + '&view=all';
+    await harness.navigateByUrl(edit('203') + query + '&lease=' + id('204') + '&room=' + id('203'));
+    await stable();
+    await confirm('刪除', '203', '刪除後無法復原。');
+    rooms = rooms.filter((room) => room.number !== '203');
+    http
+      .expectOne({ method: 'DELETE', url: roomsUrl + '/' + id('203') })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await vi.waitFor(() => expect(url()).toBe('/workbench' + query));
+    await stable();
+    expect(root().textContent).toContain('請從左側選擇房間');
+  });
 });
