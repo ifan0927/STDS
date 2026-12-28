@@ -87,34 +87,24 @@ describe('PanelTable', () => {
     expect(rows[11].querySelector('td')?.textContent).toBe('ROOM 11');
   });
 
-  it('limits scrolling to 480px only when rows are present', async () => {
-    const host = fixture.componentInstance;
-    const table = fixture.debugElement.query(By.directive(NzTableComponent))
-      .componentInstance as NzTableComponent<unknown>;
-    expect(table.nzScroll.y).toBe('480px');
-    host.rows.set([]);
-    await fixture.whenStable();
-    expect(table.nzScroll.y).toBeUndefined();
-    host.loading.set(true);
-    await fixture.whenStable();
-    expect(table.nzScroll.y).toBeUndefined();
-    host.rows.set(rooms);
-    await fixture.whenStable();
-    expect(table.nzScroll.y).toBe('480px');
+  it('lets one table grow to 535px before its outer container scrolls', () => {
+    const panel = element.querySelector<HTMLElement>('app-panel-table')!;
+    expect(panel.style.maxHeight).toBe('535px');
+    expect(panel.style.height).toBe('');
+    expect(panel.style.overflowY).toBe('auto');
+    expect(panel.querySelectorAll('table')).toHaveLength(1);
   });
 
   it('keeps list density, fixed layout, numeric alignment and status tags', () => {
     expect(element.querySelector('.ant-table-middle table')?.getAttribute('style')).toContain(
       'table-layout: fixed',
     );
-    for (const cell of ['th', 'tr.ant-table-row td']) {
+    for (const cell of ['th', 'td']) {
       expect(element.querySelector<HTMLElement>(cell + ':nth-child(2)')?.style.textAlign).toBe(
         'right',
       );
     }
-    expect(
-      element.querySelector('tr.ant-table-row td nz-tag.ant-tag-success')?.textContent,
-    ).toContain('有效');
+    expect(element.querySelector('td nz-tag.ant-tag-success')?.textContent).toContain('有效');
   });
 
   it('keeps three row actions bound to their row', () => {

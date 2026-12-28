@@ -14,7 +14,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NzResizeObserver } from 'ng-zorro-antd/cdk/resize-observer';
 import { NzResizableDirective, NzResizeHandleComponent } from 'ng-zorro-antd/resizable';
-import { NzThMeasureDirective } from 'ng-zorro-antd/table';
 
 import { PanelTable } from '../panel-table/panel-table';
 import { List } from './list';
@@ -61,19 +60,6 @@ export class ListColumn {
   });
 
   constructor() {
-    const panel = inject(PanelTable, { optional: true });
-    if (panel) {
-      // Scrolling splits the table. Both colgroups need the same widths as the headers.
-      const measure = inject(NzThMeasureDirective, { self: true });
-      effect(() => {
-        const width = panel.rows().length ? this.width() : null;
-        const value = width === null ? null : `${width}px`;
-        if (measure.nzWidth === value) return;
-        measure.nzWidth = value;
-        measure.changes$.next();
-      });
-    }
-
     const container = inject(ViewContainerRef);
     const resize = inject(NzResizableDirective);
     effect((cleanup) => {
@@ -110,8 +96,17 @@ export class ListColumn {
  *
  * <tr appListColumns><th appColumn="name">...</th><th appColumn="status">...</th></tr>
  */
-@Directive({ selector: 'tr[appListColumns]', host: { '(window:resize)': 'checkWindowWidth()' } })
+@Directive({
+  selector: 'tr[appListColumns]',
+  host: {
+    '(window:resize)': 'checkWindowWidth()',
+    '[style.position]': "panel ? 'sticky' : null",
+    '[style.top.px]': 'panel ? 0 : null',
+    '[style.z-index]': 'panel ? 1 : null',
+  },
+})
 export class ListColumns {
+  protected readonly panel = inject(PanelTable, { optional: true });
   private readonly columns = contentChildren(ListColumn);
   readonly lastFlexible = computed((): ListColumn | undefined => {
     const columns = this.columns();
@@ -146,7 +141,7 @@ export class ListColumns {
         });
     });
 
-    const table = inject(List, { optional: true }) ?? inject(PanelTable, { optional: true });
+    const table = inject(List, { optional: true }) ?? this.panel;
     // Row-dependent actions can disappear temporarily while loading or on an empty page.
     effect(() => {
       if (table?.loading() || table?.rows().length === 0) return;

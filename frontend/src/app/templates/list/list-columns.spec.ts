@@ -285,20 +285,18 @@ describe('column dragging', () => {
     ]);
   });
 
-  it('applies defaults, overrides and dragging to both populated panel table colgroups', async () => {
+  it('keeps a sticky header with default, overridden and resized widths in a populated panel', async () => {
     const fixture = TestBed.createComponent(PopulatedPanelTableHost);
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
-    const widths = () =>
-      Array.from(root.querySelectorAll('colgroup'), (group) =>
-        Array.from(group.querySelectorAll('col'), (col) => col.style.width),
-      );
-    const initial = ['320px', '200px', ''];
-    expect(widths()).toEqual([initial, initial]);
+    const header = root.querySelector<HTMLElement>('thead tr')!;
+    expect(header.style.position).toBe('sticky');
+    expect(header.style.top).toBe('0px');
+    const widths = () => Array.from(header.querySelectorAll('th'), (th) => th.style.width);
+    expect(widths()).toEqual(['320px', '200px', '']);
     drag(root, [320, 200, 180], 0, 40);
     await fixture.whenStable();
-    const resized = ['360px', '200px', '140px'];
-    expect(widths()).toEqual([resized, resized]);
+    expect(widths()).toEqual(['360px', '200px', '140px']);
   });
 
   it('resizes the projected panel table and protects the action button', async () => {

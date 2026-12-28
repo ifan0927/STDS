@@ -113,7 +113,7 @@ For blocks side by side. A row of 24 columns with 24px between items in both dir
 | Sorting | only columns the backend sorts; `nzSortFn`, `nzSortOrder`, `nzSortOrderChange` on `th`. |
 | Actions | last column, header `操作`, inside `app-row-actions`. Use default bordered buttons with `nzSize="small"` and no `nzType`. Keep up to three on one line with 8px gaps and the first border aligned with the header text; from the fourth on, a `更多` dropdown (`NzDropdownModule`). Place destructive actions last. Use `nzDanger` only for irreversible actions or those that immediately affect others. Keep reversible deactivation neutral. Show only actions listed in the backend's `allowedActions` or `blockedActions` for that row. Use `app-action-button` with `size="small"` for actions that other records can block (ADR 0035). |
 | Empty | `emptyText` says what was looked for: `沒有符合條件的人員`. |
-| Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows and scrolls inside the panel beyond 480px, with the header fixed. |
+| Pagination | Server-side at the bottom right for `app-list` only. `app-panel-table` shows all rows and scrolls inside the panel beyond 535px, with the header fixed. |
 
 A column squeezed until Chinese text stands one character per line means the column types and available space need checking.
 
