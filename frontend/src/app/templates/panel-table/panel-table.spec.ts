@@ -87,6 +87,14 @@ describe('PanelTable', () => {
     expect(rows[11].querySelector('td')?.textContent).toBe('ROOM 11');
   });
 
+  it('lets one table grow to 535px before its outer container scrolls', () => {
+    const panel = element.querySelector<HTMLElement>('app-panel-table')!;
+    expect(panel.style.maxHeight).toBe('535px');
+    expect(panel.style.height).toBe('');
+    expect(panel.style.overflowY).toBe('auto');
+    expect(panel.querySelectorAll('table')).toHaveLength(1);
+  });
+
   it('keeps list density, fixed layout, numeric alignment and status tags', () => {
     expect(element.querySelector('.ant-table-middle table')?.getAttribute('style')).toContain(
       'table-layout: fixed',

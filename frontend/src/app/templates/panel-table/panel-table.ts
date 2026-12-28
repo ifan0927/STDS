@@ -18,6 +18,7 @@ import { ListTable } from '../list/list-table';
 @Component({
   selector: 'app-panel-table',
   imports: [NgTemplateOutlet, NzTableModule, ViewStateDisplay],
+  host: { style: 'display: block; max-height: 535px; overflow-y: auto' },
   templateUrl: './panel-table.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

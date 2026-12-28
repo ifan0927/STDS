@@ -96,8 +96,17 @@ export class ListColumn {
  *
  * <tr appListColumns><th appColumn="name">...</th><th appColumn="status">...</th></tr>
  */
-@Directive({ selector: 'tr[appListColumns]', host: { '(window:resize)': 'checkWindowWidth()' } })
+@Directive({
+  selector: 'tr[appListColumns]',
+  host: {
+    '(window:resize)': 'checkWindowWidth()',
+    '[style.position]': "panel ? 'sticky' : null",
+    '[style.top.px]': 'panel ? 0 : null',
+    '[style.z-index]': 'panel ? 1 : null',
+  },
+})
 export class ListColumns {
+  protected readonly panel = inject(PanelTable, { optional: true });
   private readonly columns = contentChildren(ListColumn);
   readonly lastFlexible = computed((): ListColumn | undefined => {
     const columns = this.columns();
@@ -132,7 +141,7 @@ export class ListColumns {
         });
     });
 
-    const table = inject(List, { optional: true }) ?? inject(PanelTable, { optional: true });
+    const table = inject(List, { optional: true }) ?? this.panel;
     // Row-dependent actions can disappear temporarily while loading or on an empty page.
     effect(() => {
       if (table?.loading() || table?.rows().length === 0) return;

@@ -5,6 +5,7 @@ import { NzTableModule } from 'ng-zorro-antd/table';
 import { Subject } from 'rxjs';
 
 import { PanelTable } from '../panel-table/panel-table';
+import { List } from './list';
 import { ListColumn, ListColumns } from './list-columns';
 import { ListTable } from './list-table';
 
@@ -52,6 +53,62 @@ class Host {
 class PanelTableHost {}
 
 @Component({
+  imports: [PanelTable, ListTable, ListColumn, ListColumns, NzTableModule],
+  template: `
+    <app-panel-table [rows]="[1]" [loading]="false" [error]="undefined" emptyText="No records">
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="name">Name</th>
+            <th appColumn="code" [appColumnWidth]="200" appColumnReason="Includes site prefix">
+              Code
+            </th>
+            <th appColumn="freeText">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Office</td>
+            <td>HQ-1</td>
+            <td>Open</td>
+          </tr>
+        </tbody>
+      </ng-container>
+    </app-panel-table>
+  `,
+})
+class PopulatedPanelTableHost {}
+
+@Component({
+  imports: [List, ListTable, ListColumns, ListColumn, NzTableModule],
+  template: `
+    <app-list
+      [rows]="[1]"
+      [total]="1"
+      [page]="1"
+      [pageSize]="10"
+      [loading]="false"
+      [error]="undefined"
+      emptyText="No records"
+    >
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="name">Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Office</td>
+          </tr>
+        </tbody>
+      </ng-container>
+    </app-list>
+  `,
+})
+class ListHost {}
+
+@Component({
   imports: [ListColumn, ListColumns],
   template: `
     <table>
@@ -87,6 +144,16 @@ describe('ListColumns', () => {
     fixture.componentInstance.actions.set(false);
     await fixture.whenStable();
     expect(widths()).toEqual(['200px', '']);
+  });
+
+  it('leaves the app-list header in normal flow without sticky styles', async () => {
+    const fixture = TestBed.createComponent(ListHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const header = root.querySelector<HTMLElement>('app-list thead tr[appListColumns]')!;
+    expect(header.style.position).toBe('');
+    expect(header.style.top).toBe('');
+    expect(header.style.zIndex).toBe('');
   });
 
   it('applies widths through app-panel-table and leaves the last projected column flexible', async () => {
@@ -256,6 +323,21 @@ describe('column dragging', () => {
       '240px',
       '150px',
     ]);
+  });
+
+  it('keeps a sticky header with default, overridden and resized widths in a populated panel', async () => {
+    const fixture = TestBed.createComponent(PopulatedPanelTableHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const header = root.querySelector<HTMLElement>('thead tr')!;
+    expect(header.style.position).toBe('sticky');
+    expect(header.style.top).toBe('0px');
+    expect(header.style.zIndex).toBe('1');
+    const widths = () => Array.from(header.querySelectorAll('th'), (th) => th.style.width);
+    expect(widths()).toEqual(['320px', '200px', '']);
+    drag(root, [320, 200, 180], 0, 40);
+    await fixture.whenStable();
+    expect(widths()).toEqual(['360px', '200px', '140px']);
   });
 
   it('resizes the projected panel table and protects the action button', async () => {
