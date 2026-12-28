@@ -4,6 +4,36 @@
 
 主鍵、唯一與排除限制自帶的索引不另外列出。資料表之間的關聯見 [ER 圖](er-diagram.md)。
 
+## leasing_charge
+
+租約的收款項目，每期租金與押金分別記錄
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 收款項目識別碼 |
+| `lease_id` | `uuid` | 否 |  | 所屬租約識別碼 |
+| `kind` | `text` | 否 |  | 收款項目種類，rent 為租金、deposit 為押金 |
+| `period_start_date` | `date` | 是 |  | 租金期別起日，含當天，押金為 NULL |
+| `period_end_date` | `date` | 是 |  | 租金期別訖日，含當天，押金為 NULL |
+| `due_date` | `date` | 否 |  | 應繳日 |
+| `amount` | `bigint` | 否 |  | 應繳金額，整數元 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 收款項目在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_charge_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_charge_lease_id_fkey` | 外鍵 | `FOREIGN KEY (lease_id) REFERENCES leasing_lease(id)` |
+| `leasing_charge_rent_period_excl` | 排除 | `EXCLUDE USING gist (lease_id WITH =, daterange(period_start_date, period_end_date, '[]'::text) WITH &&) WHERE ((kind = 'rent'::text))` |
+| `leasing_charge_amount_check` | CHECK | `CHECK ((amount > 0))` |
+| `leasing_charge_kind_check` | CHECK | `CHECK ((kind = ANY (ARRAY['rent'::text, 'deposit'::text])))` |
+| `leasing_charge_period_check` | CHECK | `CHECK ((((kind = 'rent'::text) AND (period_start_date IS NOT NULL) AND (period_end_date IS NOT NULL) AND (period_end_date >= period_start_date)) OR ((kind = 'deposit'::text) AND (period_start_date IS NULL) AND (period_end_date IS NULL))))` |
+
+索引：
+
+- `CREATE INDEX leasing_charge_lease_id_idx ON public.leasing_charge USING btree (lease_id)`
+- `CREATE UNIQUE INDEX leasing_charge_one_deposit_key ON public.leasing_charge USING btree (lease_id) WHERE (kind = 'deposit'::text)`
+
 ## leasing_facility
 
 設施項目，同一份清單內名稱唯一
@@ -27,6 +57,39 @@
 索引：
 
 - `CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_facility USING btree (category, lower(name))`
+
+## leasing_lease
+
+房間租約，保留簽約時的租金與繳法
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 租約識別碼 |
+| `room_id` | `uuid` | 否 |  | 承租的房間識別碼 |
+| `tenant_id` | `uuid` | 否 |  | 房客的客戶識別碼 |
+| `start_date` | `date` | 否 |  | 起租日，當天計入租期 |
+| `end_date` | `date` | 否 |  | 到期日，當天仍在租期內 |
+| `cycle` | `text` | 否 |  | 繳法，annual 為年繳、semiannual 為半年繳、quarterly 為季繳、monthly 為月繳 |
+| `monthly_rent` | `integer` | 否 |  | 月租金，整數元 |
+| `billing_half_months` | `integer` | 否 |  | 計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 租約在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_lease_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_lease_room_id_fkey` | 外鍵 | `FOREIGN KEY (room_id) REFERENCES leasing_room(id)` |
+| `leasing_lease_tenant_id_fkey` | 外鍵 | `FOREIGN KEY (tenant_id) REFERENCES leasing_party(id)` |
+| `leasing_lease_room_period_excl` | 排除 | `EXCLUDE USING gist (room_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&)` |
+| `leasing_lease_billing_half_months_check` | CHECK | `CHECK (((billing_half_months >= 1) AND (billing_half_months <= CASE cycle     WHEN 'annual'::text THEN 24     WHEN 'semiannual'::text THEN 12     WHEN 'quarterly'::text THEN 6     WHEN 'monthly'::text THEN 2     ELSE NULL::integer END)))` |
+| `leasing_lease_cycle_check` | CHECK | `CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text])))` |
+| `leasing_lease_dates_check` | CHECK | `CHECK ((end_date >= start_date))` |
+| `leasing_lease_monthly_rent_check` | CHECK | `CHECK ((monthly_rent > 0))` |
+| `leasing_lease_whole_yuan_check` | CHECK | `CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))` |
+
+索引：
+
+- `CREATE INDEX leasing_lease_tenant_id_idx ON public.leasing_lease USING btree (tenant_id)`
 
 ## leasing_party
 
@@ -137,6 +200,35 @@
 索引：
 
 - `CREATE INDEX leasing_property_facility_facility_id_idx ON public.leasing_property_facility USING btree (facility_id)`
+
+## leasing_receipt
+
+租賃收款紀錄，只能新增
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 收款紀錄識別碼 |
+| `charge_id` | `uuid` | 否 |  | 對應的收款項目識別碼 |
+| `amount` | `bigint` | 否 |  | 實收金額，整數元 |
+| `received_date` | `date` | 否 |  | 實際收款日期 |
+| `method` | `text` | 否 |  | 收款方式，transfer 為轉帳、cash 為現金 |
+| `handled_by` | `uuid` | 否 |  | 收款經手人的使用者識別碼 |
+| `recorded_at` | `timestamp with time zone` | 否 |  | 登記時間（UTC） |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 收款紀錄在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_receipt_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_receipt_charge_id_fkey` | 外鍵 | `FOREIGN KEY (charge_id) REFERENCES leasing_charge(id)` |
+| `leasing_receipt_handled_by_fkey` | 外鍵 | `FOREIGN KEY (handled_by) REFERENCES platform_user(id)` |
+| `leasing_receipt_amount_check` | CHECK | `CHECK ((amount > 0))` |
+| `leasing_receipt_method_check` | CHECK | `CHECK ((method = ANY (ARRAY['transfer'::text, 'cash'::text])))` |
+
+索引：
+
+- `CREATE INDEX leasing_receipt_charge_id_idx ON public.leasing_receipt USING btree (charge_id)`
+- `CREATE INDEX leasing_receipt_handled_by_idx ON public.leasing_receipt USING btree (handled_by)`
 
 ## leasing_room
 
