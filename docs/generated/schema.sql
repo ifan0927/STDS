@@ -62,6 +62,13 @@ $$;
 
 
 --
+-- Name: FUNCTION leasing_reject_payment_change(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄';
+
+
+--
 -- Name: platform_reject_modification(); Type: FUNCTION; Schema: public; Owner: -
 --
 

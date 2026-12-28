@@ -107,6 +107,8 @@ END;
 $$;
 -- +goose StatementEnd
 
+COMMENT ON FUNCTION leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄';
+
 CREATE TRIGGER leasing_receipt_append_only
     BEFORE UPDATE OR DELETE OR TRUNCATE ON leasing_receipt
     FOR EACH STATEMENT EXECUTE FUNCTION leasing_reject_payment_change();
