@@ -10,6 +10,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// 租約的收款項目，每期租金與押金分別記錄
+type LeasingCharge struct {
+	// 收款項目識別碼
+	ID string
+	// 所屬租約識別碼
+	LeaseID string
+	// 收款項目種類，rent 為租金、deposit 為押金
+	Kind string
+	// 租金期別起日，含當天，押金為 NULL
+	PeriodStartDate pgtype.Date
+	// 租金期別訖日，含當天，押金為 NULL
+	PeriodEndDate pgtype.Date
+	// 應繳日
+	DueDate pgtype.Date
+	// 應繳金額，整數元
+	Amount int64
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 收款項目在舊系統的編號
+	LegacyID *string
+}
+
 // 設施項目，同一份清單內名稱唯一
 type LeasingFacility struct {
 	// 設施項目識別碼
@@ -23,6 +45,30 @@ type LeasingFacility struct {
 	// 搬遷資料的來源系統
 	SourceSystem *string
 	// 項目在舊系統的編號
+	LegacyID *string
+}
+
+// 房間租約，保留簽約時的租金與繳法
+type LeasingLease struct {
+	// 租約識別碼
+	ID string
+	// 承租的房間識別碼
+	RoomID string
+	// 房客的客戶識別碼
+	TenantID string
+	// 起租日，當天計入租期
+	StartDate pgtype.Date
+	// 到期日，當天仍在租期內
+	EndDate pgtype.Date
+	// 繳法，annual 為年繳、semiannual 為半年繳、quarterly 為季繳、monthly 為月繳
+	Cycle string
+	// 月租金，整數元
+	MonthlyRent int32
+	// 計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月
+	BillingHalfMonths int32
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 租約在舊系統的編號
 	LegacyID *string
 }
 
@@ -103,6 +149,28 @@ type LeasingPropertyFacility struct {
 	// 搬遷資料的來源系統
 	SourceSystem *string
 	// 對照資料在舊系統的編號
+	LegacyID *string
+}
+
+// 租賃收款紀錄，只能新增
+type LeasingReceipt struct {
+	// 收款紀錄識別碼
+	ID string
+	// 對應的收款項目識別碼
+	ChargeID string
+	// 實收金額，整數元
+	Amount int64
+	// 實際收款日期
+	ReceivedDate pgtype.Date
+	// 收款方式，transfer 為轉帳、cash 為現金
+	Method string
+	// 收款經手人的使用者識別碼
+	HandledBy string
+	// 登記時間（UTC）
+	RecordedAt time.Time
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 收款紀錄在舊系統的編號
 	LegacyID *string
 }
 

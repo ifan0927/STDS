@@ -34,6 +34,34 @@ CREATE COLLATION public.leasing_room_number (provider = icu, locale = 'und-u-kn'
 
 
 --
+-- Name: btree_gist; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION btree_gist; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
+
+
+--
+-- Name: leasing_reject_payment_change(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leasing_reject_payment_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    RAISE EXCEPTION '% is not allowed on %', TG_OP, TG_TABLE_NAME
+        USING CONSTRAINT = TG_NAME;
+END;
+$$;
+
+
+--
 -- Name: platform_reject_modification(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -56,6 +84,96 @@ COMMENT ON FUNCTION public.platform_reject_modification() IS '觸發函式：拒
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: leasing_charge; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_charge (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    lease_id uuid NOT NULL,
+    kind text NOT NULL,
+    period_start_date date,
+    period_end_date date,
+    due_date date NOT NULL,
+    amount bigint NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_charge_amount_check CHECK ((amount > 0)),
+    CONSTRAINT leasing_charge_kind_check CHECK ((kind = ANY (ARRAY['rent'::text, 'deposit'::text]))),
+    CONSTRAINT leasing_charge_period_check CHECK ((((kind = 'rent'::text) AND (period_start_date IS NOT NULL) AND (period_end_date IS NOT NULL) AND (period_end_date >= period_start_date)) OR ((kind = 'deposit'::text) AND (period_start_date IS NULL) AND (period_end_date IS NULL))))
+);
+
+
+--
+-- Name: TABLE leasing_charge; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_charge IS '租約的收款項目，每期租金與押金分別記錄';
+
+
+--
+-- Name: COLUMN leasing_charge.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.id IS '收款項目識別碼';
+
+
+--
+-- Name: COLUMN leasing_charge.lease_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.lease_id IS '所屬租約識別碼';
+
+
+--
+-- Name: COLUMN leasing_charge.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.kind IS '收款項目種類，rent 為租金、deposit 為押金';
+
+
+--
+-- Name: COLUMN leasing_charge.period_start_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.period_start_date IS '租金期別起日，含當天，押金為 NULL';
+
+
+--
+-- Name: COLUMN leasing_charge.period_end_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.period_end_date IS '租金期別訖日，含當天，押金為 NULL';
+
+
+--
+-- Name: COLUMN leasing_charge.due_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.due_date IS '應繳日';
+
+
+--
+-- Name: COLUMN leasing_charge.amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.amount IS '應繳金額，整數元';
+
+
+--
+-- Name: COLUMN leasing_charge.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_charge.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.legacy_id IS '收款項目在舊系統的編號';
+
 
 --
 -- Name: leasing_facility; Type: TABLE; Schema: public; Owner: -
@@ -121,6 +239,113 @@ COMMENT ON COLUMN public.leasing_facility.source_system IS '搬遷資料的來�
 --
 
 COMMENT ON COLUMN public.leasing_facility.legacy_id IS '項目在舊系統的編號';
+
+
+--
+-- Name: leasing_lease; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_lease (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    room_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    start_date date NOT NULL,
+    end_date date NOT NULL,
+    cycle text NOT NULL,
+    monthly_rent integer NOT NULL,
+    billing_half_months integer NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_lease_billing_half_months_check CHECK (((billing_half_months >= 1) AND (billing_half_months <=
+CASE cycle
+    WHEN 'annual'::text THEN 24
+    WHEN 'semiannual'::text THEN 12
+    WHEN 'quarterly'::text THEN 6
+    WHEN 'monthly'::text THEN 2
+    ELSE NULL::integer
+END))),
+    CONSTRAINT leasing_lease_cycle_check CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text]))),
+    CONSTRAINT leasing_lease_dates_check CHECK ((end_date >= start_date)),
+    CONSTRAINT leasing_lease_monthly_rent_check CHECK ((monthly_rent > 0)),
+    CONSTRAINT leasing_lease_whole_yuan_check CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))
+);
+
+
+--
+-- Name: TABLE leasing_lease; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_lease IS '房間租約，保留簽約時的租金與繳法';
+
+
+--
+-- Name: COLUMN leasing_lease.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.id IS '租約識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease.room_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.room_id IS '承租的房間識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease.tenant_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.tenant_id IS '房客的客戶識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease.start_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.start_date IS '起租日，當天計入租期';
+
+
+--
+-- Name: COLUMN leasing_lease.end_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.end_date IS '到期日，當天仍在租期內';
+
+
+--
+-- Name: COLUMN leasing_lease.cycle; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.cycle IS '繳法，annual 為年繳、semiannual 為半年繳、quarterly 為季繳、monthly 為月繳';
+
+
+--
+-- Name: COLUMN leasing_lease.monthly_rent; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.monthly_rent IS '月租金，整數元';
+
+
+--
+-- Name: COLUMN leasing_lease.billing_half_months; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.billing_half_months IS '計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月';
+
+
+--
+-- Name: COLUMN leasing_lease.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_lease.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.legacy_id IS '租約在舊系統的編號';
 
 
 --
@@ -454,6 +679,95 @@ COMMENT ON COLUMN public.leasing_property_facility.source_system IS '搬遷資�
 --
 
 COMMENT ON COLUMN public.leasing_property_facility.legacy_id IS '對照資料在舊系統的編號';
+
+
+--
+-- Name: leasing_receipt; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_receipt (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    charge_id uuid NOT NULL,
+    amount bigint NOT NULL,
+    received_date date NOT NULL,
+    method text NOT NULL,
+    handled_by uuid NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_receipt_amount_check CHECK ((amount > 0)),
+    CONSTRAINT leasing_receipt_method_check CHECK ((method = ANY (ARRAY['transfer'::text, 'cash'::text])))
+);
+
+
+--
+-- Name: TABLE leasing_receipt; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_receipt IS '租賃收款紀錄，只能新增';
+
+
+--
+-- Name: COLUMN leasing_receipt.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.id IS '收款紀錄識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt.charge_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.charge_id IS '對應的收款項目識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt.amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.amount IS '實收金額，整數元';
+
+
+--
+-- Name: COLUMN leasing_receipt.received_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.received_date IS '實際收款日期';
+
+
+--
+-- Name: COLUMN leasing_receipt.method; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.method IS '收款方式，transfer 為轉帳、cash 為現金';
+
+
+--
+-- Name: COLUMN leasing_receipt.handled_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.handled_by IS '收款經手人的使用者識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt.recorded_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.recorded_at IS '登記時間（UTC）';
+
+
+--
+-- Name: COLUMN leasing_receipt.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_receipt.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.legacy_id IS '收款紀錄在舊系統的編號';
 
 
 --
@@ -1203,11 +1517,43 @@ COMMENT ON COLUMN public.platform_user_role.granted_at IS '指派時間（UTC）
 
 
 --
+-- Name: leasing_charge leasing_charge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge
+    ADD CONSTRAINT leasing_charge_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_charge leasing_charge_rent_period_excl; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge
+    ADD CONSTRAINT leasing_charge_rent_period_excl EXCLUDE USING gist (lease_id WITH =, daterange(period_start_date, period_end_date, '[]'::text) WITH &&) WHERE ((kind = 'rent'::text));
+
+
+--
 -- Name: leasing_facility leasing_facility_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.leasing_facility
     ADD CONSTRAINT leasing_facility_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_lease leasing_lease_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease
+    ADD CONSTRAINT leasing_lease_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_lease leasing_lease_room_period_excl; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease
+    ADD CONSTRAINT leasing_lease_room_period_excl EXCLUDE USING gist (room_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&);
 
 
 --
@@ -1248,6 +1594,14 @@ ALTER TABLE ONLY public.leasing_property_facility
 
 ALTER TABLE ONLY public.leasing_property
     ADD CONSTRAINT leasing_property_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_receipt leasing_receipt_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt
+    ADD CONSTRAINT leasing_receipt_pkey PRIMARY KEY (id);
 
 
 --
@@ -1371,10 +1725,31 @@ ALTER TABLE ONLY public.platform_user
 
 
 --
+-- Name: leasing_charge_lease_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_charge_lease_id_idx ON public.leasing_charge USING btree (lease_id);
+
+
+--
+-- Name: leasing_charge_one_deposit_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX leasing_charge_one_deposit_key ON public.leasing_charge USING btree (lease_id) WHERE (kind = 'deposit'::text);
+
+
+--
 -- Name: leasing_facility_category_lower_name_key; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_facility USING btree (category, lower(name));
+
+
+--
+-- Name: leasing_lease_tenant_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_lease_tenant_id_idx ON public.leasing_lease USING btree (tenant_id);
 
 
 --
@@ -1413,6 +1788,20 @@ CREATE UNIQUE INDEX leasing_property_lower_short_name_key ON public.leasing_prop
 
 
 --
+-- Name: leasing_receipt_charge_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_receipt_charge_id_idx ON public.leasing_receipt USING btree (charge_id);
+
+
+--
+-- Name: leasing_receipt_handled_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_receipt_handled_by_idx ON public.leasing_receipt USING btree (handled_by);
+
+
+--
 -- Name: leasing_room_facility_facility_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1448,6 +1837,20 @@ CREATE INDEX platform_session_user_idx ON public.platform_session USING btree (u
 
 
 --
+-- Name: leasing_charge leasing_charge_no_update; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leasing_charge_no_update BEFORE UPDATE ON public.leasing_charge FOR EACH STATEMENT EXECUTE FUNCTION public.leasing_reject_payment_change();
+
+
+--
+-- Name: leasing_receipt leasing_receipt_append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leasing_receipt_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON public.leasing_receipt FOR EACH STATEMENT EXECUTE FUNCTION public.leasing_reject_payment_change();
+
+
+--
 -- Name: platform_audit_log platform_audit_log_no_truncate; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -1459,6 +1862,30 @@ CREATE TRIGGER platform_audit_log_no_truncate BEFORE TRUNCATE ON public.platform
 --
 
 CREATE TRIGGER platform_audit_log_no_update_delete BEFORE DELETE OR UPDATE ON public.platform_audit_log FOR EACH ROW EXECUTE FUNCTION public.platform_reject_modification();
+
+
+--
+-- Name: leasing_charge leasing_charge_lease_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge
+    ADD CONSTRAINT leasing_charge_lease_id_fkey FOREIGN KEY (lease_id) REFERENCES public.leasing_lease(id);
+
+
+--
+-- Name: leasing_lease leasing_lease_room_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease
+    ADD CONSTRAINT leasing_lease_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.leasing_room(id);
+
+
+--
+-- Name: leasing_lease leasing_lease_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease
+    ADD CONSTRAINT leasing_lease_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.leasing_party(id);
 
 
 --
@@ -1499,6 +1926,22 @@ ALTER TABLE ONLY public.leasing_property_facility
 
 ALTER TABLE ONLY public.leasing_property
     ADD CONSTRAINT leasing_property_landlord_id_fkey FOREIGN KEY (landlord_id) REFERENCES public.leasing_party(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: leasing_receipt leasing_receipt_charge_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt
+    ADD CONSTRAINT leasing_receipt_charge_id_fkey FOREIGN KEY (charge_id) REFERENCES public.leasing_charge(id);
+
+
+--
+-- Name: leasing_receipt leasing_receipt_handled_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt
+    ADD CONSTRAINT leasing_receipt_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES public.platform_user(id);
 
 
 --
