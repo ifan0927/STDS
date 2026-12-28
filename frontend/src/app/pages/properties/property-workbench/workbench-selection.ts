@@ -30,14 +30,14 @@ export function workbenchSelection(
     );
   }
   // Unfiltered rows contain only the earliest lease. An address copied from
-  // search may name a later lease, including one at a different property.
+  // search may name a later lease or a room at a different property.
   const known = computed(() => {
     const previous = picked();
     return match(scope() ?? []) ?? (previous && match([previous])) ?? match(shown());
   });
   const other = rxResource({
     params: () => {
-      if (known() || !scope() || typeof lease() !== 'string') return undefined;
+      if (known() || !scope()) return undefined;
       return checkedQueryParam(room(), ListWorkbenchRowsQueryParams.shape.roomId);
     },
     stream: ({ params: roomId }) =>

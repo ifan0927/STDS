@@ -636,7 +636,6 @@ describe('PropertyWorkbenchPage', () => {
   it.each([
     ['a malformed', 'not-an-id'],
     ['an unknown', '0193f0b0-0000-7000-8000-00000000ffff'],
-    ["another property's", skyRoom.id],
   ])('shows 找不到此房間 for %s room and keeps the list usable', async (_, id) => {
     await open(`/workbench?property=${hill.id}&room=${id}`);
     expect(right()).toContain('找不到此房間');
@@ -645,6 +644,49 @@ describe('PropertyWorkbenchPage', () => {
     expect(detailRequests).toEqual([]);
     await pickRoom('A2');
     expect(right()).toContain('山景大樓 A2');
+  });
+
+  it("shows another property's room on the right and keeps the list usable", async () => {
+    await open(at(hill, skyRoom));
+    expect(roomRequests).toContainEqual({ roomId: skyRoom.id, page: '1', pageSize: '100' });
+    expect(right()).toContain('天晴大廈 301');
+    expect(options()).toEqual(['A2 空房', 'A10 空房 已停用', '車位2 空房']);
+    expect(root.querySelector('[role=option][aria-selected=true]')).toBeNull();
+    expect(detailRequests).toEqual([skyRoom.id]);
+    await pickRoom('A2');
+    expect(right()).toContain('山景大樓 A2');
+  });
+
+  it("reopens another property's vacant room selected from search after rebuilding the page", async () => {
+    await open(at(hill));
+    await type('301');
+    expect(options()).toEqual(['301 空房 天晴大廈']);
+    await pickRoom('301');
+    const address = url();
+    expect(address).toBe(at(hill, skyRoom));
+    expect(right()).toContain('天晴大廈 301');
+
+    await harness.navigateByUrl('/properties');
+    roomRequests = [];
+    detailRequests = [];
+    roomReply = (request) => {
+      const items = request.params.get('roomId') === skyRoom.id ? [skyRoom] : rooms[hill.id];
+      return response(items.map(workbenchRow));
+    };
+    const reopened = harness.navigateByUrl(address);
+    await properties([hill, park, sky, tower]);
+    await reopened;
+    await stable();
+    expect(roomRequests).toEqual([
+      { propertyId: hill.id, page: '1', pageSize: '100' },
+      { roomId: skyRoom.id, page: '1', pageSize: '100' },
+    ]);
+    expect(chosenProperty()).toBe('山景大樓');
+    expect(searchBox().value).toBe('');
+    expect(selectedText()).toBeUndefined();
+    expect(detailRequests).toEqual([skyRoom.id]);
+    expect(right()).toContain('天晴大廈 301');
+    expect(details()[0]).toBe('狀態 可出租');
   });
 
   it('shows the property list failure on the left and keeps the page', async () => {
