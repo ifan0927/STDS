@@ -21,6 +21,8 @@ import {
   Property,
   PropertyList,
   PropertyStatus,
+  RentCycle,
+  RentPreview,
   Room,
   RoomList,
   RoomUpdate,
@@ -230,6 +232,33 @@ export const DeleteRoomParams = zod.object({
 });
 
 export const DeleteRoomResponse = zod.void();
+
+/**
+ * 管理員與租賃員工可試算，包含已停用的房間與已結束代管物業的房間。試算不儲存租約。
+ * 起訖日都計入租期，最長 20 年。繳法須有房間定價，計費月數依房間定價，月租金可調整。
+ * 房間不存在回傳 404，該繳法未定價回傳 409，租期不符或每期應繳非整數元回傳 422。
+ * 同時有多個欄位錯誤時，回應的狀態碼與代碼依第一個錯誤決定，errors 列出所有欄位錯誤。租期不符且繳法未定價時，回傳 422 與租期錯誤代碼，errors 也列出 cycle 的 leasing.lease_cycle_not_priced。
+ * @summary 儲存前試算租約的各期應繳
+ */
+export const PreviewRentPeriodsParams = zod.object({
+  id: zod.uuid().describe('房間識別碼'),
+});
+
+export const previewRentPeriodsQueryMonthlyRentMin = 1;
+export const previewRentPeriodsQueryMonthlyRentMax = 2147483647;
+
+export const PreviewRentPeriodsQueryParams = zod.object({
+  startDate: zod.iso.date().describe('起租日'),
+  endDate: zod.iso.date().describe('到期日'),
+  cycle: RentCycle,
+  monthlyRent: zod
+    .int()
+    .min(previewRentPeriodsQueryMonthlyRentMin)
+    .max(previewRentPeriodsQueryMonthlyRentMax)
+    .describe('租約月租金，整數元'),
+});
+
+export const PreviewRentPeriodsResponse = RentPreview;
 
 /**
  * @summary 停用房間
