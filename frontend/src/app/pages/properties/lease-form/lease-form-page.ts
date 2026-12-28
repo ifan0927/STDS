@@ -121,7 +121,7 @@ export class LeaseFormPage {
   );
 
   validate() {
-    this.checks.save(() => undefined);
+    this.checks.save(() => undefined, { recheckMissing: false });
   }
 
   constructor() {
@@ -143,6 +143,11 @@ export class LeaseFormPage {
           }
           this.state.set({ kind: 'loading' });
           return this.api.getRoom(id).pipe(
+            catchError((error) => {
+              this.reason.set(error.status === 404 ? blocked(id) : readProblem(error).message);
+              this.state.set({ kind: 'ready' });
+              return EMPTY;
+            }),
             switchMap((room) =>
               forkJoin({
                 room: of(room),
@@ -157,7 +162,7 @@ export class LeaseFormPage {
               }),
             ),
             catchError((error) => {
-              this.reason.set(error.status === 404 ? blocked(id) : readProblem(error).message);
+              this.reason.set(readProblem(error).message);
               this.state.set({ kind: 'ready' });
               return EMPTY;
             }),

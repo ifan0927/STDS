@@ -88,6 +88,8 @@ for (const [room, reason] of [
   test('lease ' + reason, async ({ page, api, shot }) => {
     api(room === 'forbidden' ? loggedIn : answers(room));
     await page.goto(room ? path + '?room=' + roomId : path);
+    if (room === 'loading')
+      await expect(page.locator('app-grid-item [role="status"]')).toBeVisible();
     await expect(page.getByText(reason, { exact: true })).toBeVisible();
     if (room !== 'loading') await expect(page.locator('app-page-frame form')).toHaveCount(0);
     if (!['loading', 'forbidden'].includes(room))

@@ -151,10 +151,10 @@ export function contractChecks<
         show(field, false);
       }
     },
-    save(send: () => void): void {
+    save(send: () => void, { recheckMissing = true } = {}): void {
       const invalid = names.flatMap(fields).filter((field) => show(field, true));
-      saveBlocked = invalid.length > 0;
-      if (saveBlocked) {
+      saveBlocked = recheckMissing && invalid.length > 0;
+      if (invalid.length) {
         const { name, index } = invalid[0];
         focus(name, index);
         return;

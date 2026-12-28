@@ -183,6 +183,10 @@ describe('LeaseFormPage', () => {
     expect(preview).not.toHaveBeenCalled();
     fill('#' + name, name === 'monthlyRent' ? '5800' : '2026-12-27');
     expect(render()).not.toContain(message);
+    if (!value) {
+      fill('#' + name, '');
+      expect(render()).not.toContain(message);
+    }
   });
 
   it.each(['startDate', 'endDate'])('waits for blur before showing malformed %s', (name) => {
