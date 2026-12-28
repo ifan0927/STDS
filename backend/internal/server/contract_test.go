@@ -176,6 +176,8 @@ func contractCases() []contractCase {
 		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
 		// listWorkbenchRows
+		{name: "LEASE-037 workbench long query", req: contractRequest{method: "GET", path: "/workbench-rows?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+		{name: "LEASE-037 workbench control character", req: contractRequest{method: "GET", path: "/workbench-rows?q=a%00b", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "LEASE-038 workbench staff", req: contractRequest{method: "GET", path: "/workbench-rows", actor: asStaff}, status: 200},
 		{name: "LEASE-038 workbench scrivener", req: contractRequest{method: "GET", path: "/workbench-rows", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
 		// listRooms
