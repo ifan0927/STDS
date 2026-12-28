@@ -60,7 +60,10 @@ for (const [room, reason] of [
     if (!['loading', 'forbidden'].includes(room))
       await expect(page.getByText('返回工作台')).toHaveAttribute('href', '/workbench');
     if (room === '6')
-      await expect(page.getByText('編輯房間')).toHaveAttribute('href', '/workbench/rooms/6/edit');
+      await expect(page.getByRole('link', { name: '編輯房間' })).toHaveAttribute(
+        'href',
+        '/workbench/rooms/6/edit',
+      );
     await shot('lease-' + (room || 'missing'));
   });
 }
