@@ -299,7 +299,8 @@ test.describe('LEASE-038 walkthrough', () => {
   for (const width of [1280, 1920]) {
     test(`filters, history and long labels at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
-      api({ ...loggedIn, ...workbenchReplies, 'GET /api/v1/me': { json: me } });
+      const replies = { ...loggedIn, ...workbenchReplies, 'GET /api/v1/me': { json: me } };
+      api(replies);
       await page.goto('/workbench?view=unknown');
       const list = page.locator('app-selectable-list');
       const options = list.getByRole('option');
@@ -375,11 +376,12 @@ test.describe('LEASE-038 walkthrough', () => {
       await expect(options.first()).toHaveCSS('height', '36px');
       await expect(options.nth(2)).toHaveCSS('height', '54px');
       await capture('expiring-property', '快到期 6 筆');
-      await list.getByPlaceholder('房號').fill('Z99');
-      await expect(list.getByText('沒有符合條件的房間')).toBeVisible();
+      api({ ...replies, 'GET /api/v1/workbench-rows': { json: workbenchPage([]) } });
+      await page.goto('/workbench?view=expiring');
+      await expect(list.getByText('沒有符合條件的房間或房客')).toBeVisible();
       await capture('expiring-empty', '快到期 0 筆');
       await toggle('空房');
-      await expect(list.getByText('沒有符合條件的房間')).toBeVisible();
+      await expect(list.getByText('沒有空房')).toBeVisible();
       await capture('vacant-empty', '空房 0 筆');
     });
   }

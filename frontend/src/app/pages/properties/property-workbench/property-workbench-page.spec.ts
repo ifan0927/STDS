@@ -754,10 +754,18 @@ describe('PropertyWorkbenchPage', () => {
     expect(left()).toContain('沒有符合條件的房間或房客');
   });
 
+  it.each(['vacant', 'expiring'])('shows no number match in %s', async (view) => {
+    await open(at(hill) + '&view=' + view);
+    await type('Z99');
+    expect(left()).toContain('沒有符合條件的房間');
+    expect(left()).not.toContain(view === 'vacant' ? '沒有空房' : '沒有符合條件的房間或房客');
+    expect(left()).toContain(view === 'vacant' ? '空房 0 筆' : '快到期 0 筆');
+  });
+
   it('keeps view on the next page and groups expiring leases in backend order', async () => {
     roomReply = (req) => {
       const page = Number(req.params.get('page'));
-      const items = towerRooms
+      const items = [towerRooms[1], towerRooms[0], ...towerRooms.slice(2)]
         .slice((page - 1) * 100, page * 100)
         .map((room) => leased(room, page === 1 ? -90 : -91));
       return of(new HttpResponse({ body: { items, page, pageSize: 100, total: 120 } }));
@@ -767,6 +775,7 @@ describe('PropertyWorkbenchPage', () => {
       everyPage.map((params) => ({ ...params, view: 'expiring', propertyId: tower.id })),
     );
     expect(left()).toContain('快到期 120 筆');
+    expect(options().slice(0, 3)).toEqual([2, 1, 3].map((n) => `${n} 陳小華 已到期 90 天`));
     expect(headings()).toEqual(['已到期或 60 天內到期', '到期超過 90 天，尚未處理']);
   });
 
