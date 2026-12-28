@@ -34,6 +34,7 @@ import { FieldErrors } from '../field-errors/field-errors';
 })
 export class RepeatableRows<T> {
   readonly rows = input.required<RowList<T>>();
+  readonly showRequired = input(false);
   readonly label = input.required<string>();
   readonly addText = input.required<string>();
   readonly max = input.required<number>();

@@ -1,5 +1,5 @@
 import type { Room } from '../../src/app/api/generated/client/model';
-import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
+import { workbenchPage, adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
@@ -79,7 +79,7 @@ for (const width of [1280, 1920]) {
         api({
           ...readOnly,
           'GET /api/v1/properties': { json: list },
-          'GET /api/v1/rooms': { json: { items: initial, page: 1, pageSize: 100, total: 50 } },
+          'GET /api/v1/workbench-rows': { json: workbenchPage(initial) },
         });
         await page.goto('/workbench');
         await expect(page.locator('app-selectable-list [role=option]')).toHaveCount(50);
@@ -101,7 +101,7 @@ for (const width of [1280, 1920]) {
         'GET /api/v1/me': { json: me },
         'GET /api/v1/properties': { json: list },
         'GET /api/v1/facilities': facilities,
-        'GET /api/v1/rooms': { json: { items, total: items.length, page: 1, pageSize: 100 } },
+        'GET /api/v1/workbench-rows': { json: workbenchPage(items) },
         ...Object.fromEntries(
           added.map((item) => ['GET /api/v1/rooms/' + item.id, { json: item }]),
         ),
@@ -156,7 +156,7 @@ for (const width of [1280, 1920]) {
       await page.locator('nz-option-item').getByText(type, { exact: true }).click();
       await rent.fill('8000');
     }
-    const chosen = page.locator('app-selectable-list [aria-selected=true]');
+    const chosen = page.locator('app-selectable-list [role=option][aria-selected=true]');
     await fill('601', '套房');
     await page.locator('#floor').fill('6');
     const area = page.locator('#areaHundredths');
@@ -174,7 +174,7 @@ for (const width of [1280, 1920]) {
     await capture('filled');
     respond([suite]);
     await save.click();
-    await expect(chosen).toHaveText('601');
+    await expect(chosen).toHaveText('601 空房');
     await expect(chosen).toBeInViewport({ ratio: 1 });
     await add.click();
     await fill('101', '車位');
@@ -197,11 +197,11 @@ for (const width of [1280, 1920]) {
     await number.fill('車位3');
     respond([suite, parking]);
     await save.click();
-    await expect(chosen).toHaveText('車位3');
+    await expect(chosen).toHaveText('車位3 空房');
     await expect(page.getByText('$92,000')).toBeVisible();
     await page.locator('nz-select').click();
     await page.locator('nz-option-item').getByText('全部物業').click();
-    await expect(page).toHaveURL('/workbench');
+    await expect(page).toHaveURL(`/workbench?room=${parking.id}`);
     await add.click();
     await page.locator('nz-select').first().click();
     await page.locator('nz-option-item').getByText(hill.displayName).click();
@@ -212,12 +212,12 @@ for (const width of [1280, 1920]) {
     await capture('outcome-unknown');
     respond([suite, parking, last]);
     await page.locator('.ant-alert button').click();
-    await expect(chosen).toHaveText('602');
+    await expect(chosen).toHaveText('602 空房');
     await expect(page).toHaveURL(/\/workbench\?room=/);
     await expect(rows).toHaveCount(53);
     await page.reload();
     await expect(rows).toHaveCount(53);
-    await expect(chosen).toHaveText('602');
+    await expect(chosen).toHaveText('602 空房');
   });
 }
 

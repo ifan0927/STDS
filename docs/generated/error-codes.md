@@ -57,6 +57,8 @@
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |
 | `leasing.room_floor_too_long` | 輸入不符規則 | 樓層最多 10 個字 |
+| `leasing.room_in_use` | 目前狀態不允許 | 此房間有租約，不能刪除 |
+| `leasing.room_leased` | 目前狀態不允許 | 此房間有租約，不能停用 |
 | `leasing.room_not_found` | 找不到 | 找不到此房間 |
 | `leasing.room_note_invalid` | 輸入不符規則 | 備註含有無法使用的字元 |
 | `leasing.room_note_too_long` | 輸入不符規則 | 備註最多 2,000 個字 |

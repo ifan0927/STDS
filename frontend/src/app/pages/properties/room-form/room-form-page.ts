@@ -32,6 +32,8 @@ const invalidAddress = { title: '找不到此房間', description: '網址中的
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RoomFormPage {
+  readonly view = input<UrlValue>();
+  readonly lease = input<UrlValue>();
   readonly property = input<UrlValue>();
   protected readonly pageNames = pageNames;
   private readonly user = inject(CurrentUser);
@@ -110,7 +112,9 @@ export class RoomFormPage {
   });
 
   protected deleted() {
-    void this.router.navigate(['/workbench'], { queryParams: { property: this.property() } });
+    void this.router.navigate(['/workbench'], {
+      queryParams: { property: this.property(), view: this.view() },
+    });
   }
 
   protected saved(room: Room) {
@@ -118,6 +122,8 @@ export class RoomFormPage {
     void this.router.navigate(['/workbench'], {
       queryParams: {
         property: this.property() === undefined ? null : room.propertyId,
+        view: this.view(),
+        lease: this.isNew() ? undefined : this.lease(),
         room: room.id,
       },
     });

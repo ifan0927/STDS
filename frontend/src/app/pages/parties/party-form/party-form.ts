@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  ElementRef,
   inject,
   input,
   OnInit,
@@ -11,47 +10,26 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DateInput } from '../../../templates/date-input/date-input';
-import { NzGridModule } from 'ng-zorro-antd/grid';
-import { afterToday } from '../../../core/format';
 import { tap } from 'rxjs';
 import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { NzFormModule } from 'ng-zorro-antd/form';
-import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzModalModule } from 'ng-zorro-antd/modal';
-import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { LeasingService } from '../../../api/generated/client';
 import type { Party } from '../../../api/generated/client/model';
-import { NewParty, newPartyPhonesMax } from '../../../api/generated/zod/stdsApi.schemas.zod';
-import { contractChecks } from '../../../core/contract-checks';
+import { NewParty } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { pageNames } from '../../../core/shared-text';
-import { RowList } from '../../../core/row-list';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
-import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
-import { RepeatableRows } from '../../../templates/repeatable-rows/repeatable-rows';
+import { FormFields, FormPage } from '../../../templates/form-page/form-page-frame';
 
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
-import { NzSelectModule } from 'ng-zorro-antd/select';
-import { PartyDetails } from './party-details';
-import { PartyIdentity } from './party-identity';
+import { PartyFields, labels } from '../../../party-fields/party-fields';
+import { PartyFieldsModel } from '../../../party-fields/party-fields-model';
+import { ExistingIdentity } from './existing-identity';
 
-const labels = {
-  category: '類別',
-  name: '名稱',
-  identityType: '證號類別',
-  identityNumber: '證號',
-  phones: '電話',
-  birthDate: '生日',
-  occupation: '職業',
-  registeredAddress: '戶籍地址',
-  emergencyContact: '緊急聯絡人',
-};
 const recoveryText = '客戶可能已新增。請以相同內容重新送出，或回到清單確認。';
 function deletion(name: string) {
   return {
@@ -67,20 +45,13 @@ function deletion(name: string) {
   imports: [
     NzButtonModule,
     NzFlexModule,
-    NzSelectModule,
+    PartyFields,
     FieldErrors,
-    ReactiveFormsModule,
     ActionButton,
     NzFormModule,
-    NzInputModule,
     NzModalModule,
-    NzRadioModule,
-    DateInput,
-    NzGridModule,
-    FormSection,
     FormFields,
     FormPage,
-    RepeatableRows,
   ],
   providers: [ConfirmDialog],
   templateUrl: './party-form.html',
@@ -96,7 +67,7 @@ export class PartyForm implements OnInit, OnDestroy {
   readonly deleted = output<void>();
   private readonly id = computed(() => this.party()?.id);
   protected readonly labels = labels;
-  protected readonly max = newPartyPhonesMax;
+
   private readonly api = inject(LeasingService);
   private readonly dialog = inject(ConfirmDialog);
   protected readonly deleting = signal(false);
@@ -110,32 +81,10 @@ export class PartyForm implements OnInit, OnDestroy {
       !this.submission.outcomeUnknown(),
   );
 
-  protected readonly phones = new RowList(() => new FormControl('', { nonNullable: true }), true);
-  protected readonly identity = new PartyIdentity();
-  protected readonly details = new PartyDetails();
-  protected readonly form = new FormGroup({
-    identityType: this.identity.type,
-    identityNumber: this.identity.number,
-    category: new FormControl<NewParty['category']>('person', { nonNullable: true }),
-    name: new FormControl('', { nonNullable: true }),
-    phones: this.phones,
-    ...this.details.controls,
-  });
-  protected readonly afterToday = afterToday;
-  protected readonly futureBirthday = signal(false);
-  private readonly birthday = viewChild(DateInput);
-  private readonly rows = viewChild(RepeatableRows);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  // Validate only the fields currently shown on the form.
-  protected readonly checks = contractChecks<Pick<typeof NewParty.shape, keyof typeof labels>>(
-    NewParty,
-    this.form.controls,
-    labels,
-    (name, index) => {
-      if (index !== undefined) this.rows()?.focus(index);
-      else this.host.nativeElement.querySelector<HTMLInputElement>('#' + name)?.focus();
-    },
-  );
+  protected readonly identity = new ExistingIdentity();
+  protected readonly model = new PartyFieldsModel(this.identity);
+  protected readonly form = this.model.form;
+  private readonly fields = viewChild.required(PartyFields);
   private readonly creation = new IdempotentSubmission(
     { name: pageNames.createParty, listName: pageNames.parties, list: '/parties' },
     (details: NewParty, key: string) => this.api.createParty(details, { 'Idempotency-Key': key }),
@@ -147,7 +96,7 @@ export class PartyForm implements OnInit, OnDestroy {
     idempotent: this.creation,
     applyEditable: (editable) => {
       setEditable(this.form, editable);
-      if (editable) this.details.togglePersonFields(this.form.controls.category.value);
+      if (editable) this.model.details.togglePersonFields(this.form.controls.category.value);
     },
   });
   protected readonly busy = computed(() => this.deleting() || this.submission.saving());
@@ -159,34 +108,9 @@ export class PartyForm implements OnInit, OnDestroy {
   };
   protected readonly recovery = { description: recoveryText, saved: () => this.finish() };
 
-  constructor() {
-    this.form.controls.category.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (this.form.controls.category.enabled)
-        this.details.togglePersonFields(this.form.controls.category.value);
-    });
-  }
-
   ngOnInit() {
     const party = this.party();
-    if (!party) {
-      this.identity.init(this.form.controls.category);
-      this.phones.push(this.phones.createRow());
-      return;
-    }
-    const { name, category, phones } = party;
-    for (const number of phones.length ? phones : ['']) {
-      this.phones.push(new FormControl(number, { nonNullable: true }));
-    }
-    this.form.reset({
-      name,
-      category,
-      phones: this.phones.getRawValue(),
-      birthDate: party.birthDate ?? '',
-      registeredAddress: party.registeredAddress ?? '',
-      occupation: party.occupation ?? '',
-      emergencyContact: party.emergencyContact ?? '',
-    });
-    this.identity.init(this.form.controls.category, party);
+    if (party) this.model.load(party);
   }
 
   ngOnDestroy() {
@@ -201,23 +125,10 @@ export class PartyForm implements OnInit, OnDestroy {
 
   protected save() {
     if (this.deleting()) return;
-    const birthday = this.birthday();
-    if (!birthday) this.futureBirthday.set(false);
-    else if (!birthday.check()) {
-      this.host.nativeElement.querySelector<HTMLInputElement>('#birthDate')?.focus();
-      return;
-    }
-    this.checks.save(() =>
+
+    this.fields().save((details) =>
       this.submission.send(
         () => {
-          const { category, name } = this.form.getRawValue();
-          const details = {
-            category,
-            name,
-            ...this.identity.fields(),
-            phones: this.phones.requestValues(),
-            ...this.details.fields(),
-          };
           const party = this.party();
           return party ? this.api.updateParty(party.id, details) : this.creation.submit(details);
         },

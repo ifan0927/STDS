@@ -4,7 +4,8 @@
 -- only positive areas.
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
-       coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status
+       coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases
 FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE (@property_id::text = '' OR r.property_id = nullif(@property_id::text, '')::uuid)
@@ -25,6 +26,7 @@ SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_dis
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
        coalesce(r.notes, '')::text AS note,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object('cycle', rr.cycle, 'monthlyRent', rr.monthly_rent,
                                                'billingHalfMonths', rr.billing_half_months)

@@ -176,6 +176,8 @@ func contractCases() []contractCase {
 		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
 		// listWorkbenchRows
+		{name: "LEASE-037 workbench long query", req: contractRequest{method: "GET", path: "/workbench-rows?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
+		{name: "LEASE-037 workbench control character", req: contractRequest{method: "GET", path: "/workbench-rows?q=a%00b", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "LEASE-038 workbench staff", req: contractRequest{method: "GET", path: "/workbench-rows", actor: asStaff}, status: 200},
 		{name: "LEASE-038 workbench scrivener", req: contractRequest{method: "GET", path: "/workbench-rows", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
 		// listRooms
@@ -229,12 +231,14 @@ func contractCases() []contractCase {
 			status: 409, code: "leasing.lease_cycle_not_priced", field: "cycle"},
 
 		// deleteRoom
+		{name: "LEASE-025 delete room with lease", req: deleteRoom(asAdmin, leasedRoomID), status: 409, code: "leasing.room_in_use"},
 		{name: "LEASE-025 delete room admin", req: deleteRoom(asAdmin, activeID), status: 204, check: wantEmptyDelete},
 		{name: "LEASE-025 delete room leasing", req: deleteRoom(asStaff, activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-025 delete room scrivener", req: deleteRoom(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-025 delete room no role", req: deleteRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
 		// deactivateRoom and restoreRoom
+		{name: "LEASE-024 deactivate room with lease", req: roomCommand(asStaff, leasedRoomID, "deactivate"), status: 409, code: "leasing.room_leased"},
 		{name: "LEASE-024 deactivate available room", req: roomCommand(asStaff, activeID, "deactivate"), status: 200},
 		{name: "LEASE-024 deactivate inactive room", req: roomCommand(asStaff, inactiveID, "deactivate"), status: 409, code: "leasing.room_state"},
 		{name: "LEASE-024 restore inactive room", req: roomCommand(asAdmin, inactiveID, "restore"), status: 200},

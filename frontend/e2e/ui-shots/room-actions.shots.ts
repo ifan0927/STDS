@@ -3,7 +3,7 @@ import type {
   RoomListItem,
   PropertyListItem,
 } from '../../src/app/api/generated/client/model';
-import { adminMe, facilityPage, loggedIn, problem } from './fixtures';
+import { workbenchPage, adminMe, facilityPage, loggedIn, problem } from './fixtures';
 import { expect, test } from './harness';
 import { properties } from './property-list-data';
 
@@ -69,7 +69,7 @@ function session(staff = false) {
     'GET /api/v1/properties': {
       json: { items: [ended], page: 1, pageSize: 100, total: 1 },
     },
-    'GET /api/v1/rooms': { json: { items, page: 1, pageSize: 100, total: items.length } },
+    'GET /api/v1/workbench-rows': { json: workbenchPage(items) },
     ...Object.fromEntries(rooms.map((item) => ['GET ' + roomsUrl + item.id, { json: item }])),
     ['POST ' + roomsUrl + room('203') + '/deactivate']: { json: inactive },
     ['POST ' + roomsUrl + room('203') + '/restore']: { json: rooms[0] },
@@ -96,7 +96,7 @@ for (const width of [1280, 1920]) {
     await shot(`room-action-deactivate-${width}`);
     await dialog.getByText('停用', { exact: true }).click();
     await expect(button('恢復')).toBeVisible();
-    await expect(page.locator('[aria-selected=true]')).toContainText('已停用');
+    await expect(page.locator('[role=option][aria-selected=true]')).toContainText('已停用');
     await expect(page.locator('.ant-message')).toHaveCount(0, { timeout: 10000 });
     await shot(`room-action-inactive-${width}`);
     await button('恢復').click();

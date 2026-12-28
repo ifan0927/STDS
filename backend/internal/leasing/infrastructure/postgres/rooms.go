@@ -43,6 +43,7 @@ func (s RoomStore) ListRooms(ctx context.Context, f application.RoomFilter) (app
 		page.Items[i] = application.RoomListItem{
 			ID: row.ID, PropertyID: row.PropertyID, PropertyDisplayName: row.PropertyDisplayName,
 			Number: row.Number, Type: kind, Floor: row.Floor, AreaHundredths: int(row.AreaHundredths), Status: status,
+			HasLeases: row.HasLeases,
 		}
 	}
 	return page, nil
@@ -61,6 +62,7 @@ func (s RoomStore) RoomByID(ctx context.Context, id string) (application.Room, e
 		ID: row.ID, PropertyID: row.PropertyID, PropertyDisplayName: row.PropertyDisplayName,
 		Number: row.Number, Type: domain.RoomType(row.Type), Floor: row.Floor,
 		AreaHundredths: int(row.AreaHundredths), Status: domain.RoomStatus(row.Status), Note: row.Note,
+		HasLeases: row.HasLeases,
 	}
 	if !room.Type.Known() || !room.Status.Known() {
 		return application.Room{}, errors.New("postgres: unknown room type or status")
@@ -104,6 +106,7 @@ func (s RoomStore) LockRoomByID(ctx context.Context, id string) (application.Roo
 		}
 		return application.Room{}, fmt.Errorf("postgres: lock room: %w", err)
 	}
+	// A separate statement sees leases committed while waiting for the room lock.
 	return s.RoomByID(ctx, id)
 }
 

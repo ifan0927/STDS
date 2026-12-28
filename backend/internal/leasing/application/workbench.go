@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"stds/backend/internal/leasing/domain"
@@ -14,8 +15,17 @@ type LeaseStore interface {
 }
 
 type WorkbenchFilter struct {
-	PropertyID, View string
-	Page, PageSize   int
+	PropertyID, RoomID, View, Query string
+	PhoneDigits                     string
+	Page, PageSize                  int
+}
+
+func workbenchPhoneDigits(query string) string {
+	digits := strings.NewReplacer("-", "", "#", "", " ", "").Replace(query)
+	if len(digits) < 4 || strings.ContainsFunc(digits, func(r rune) bool { return r < '0' || r > '9' }) {
+		return ""
+	}
+	return digits
 }
 
 type WorkbenchPage struct {
@@ -45,6 +55,10 @@ func (l leaseCases) listWorkbenchRows(ctx context.Context, c usecase.Call, f Wor
 	if f.View != "all" && f.View != "expiring" && f.View != "vacant" {
 		return WorkbenchPage{}, platform.AtField(platform.ErrInvalidRequest, "view")
 	}
+	if platform.HasControlCharacter(f.Query) {
+		return WorkbenchPage{}, platform.AtField(platform.ErrInvalidRequest, "q")
+	}
+	f.PhoneDigits = workbenchPhoneDigits(f.Query)
 	today := domain.TaipeiDate(c.Now)
 	page, err := l.store.ListWorkbenchRows(ctx, f, midnightUTC(today))
 	if err != nil {

@@ -97,7 +97,8 @@ func (q *Queries) DeleteRoom(ctx context.Context, id string) (int64, error) {
 const listRooms = `-- name: ListRooms :many
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
-       coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status
+       coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases
 FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE ($1::text = '' OR r.property_id = nullif($1::text, '')::uuid)
@@ -123,6 +124,7 @@ type ListRoomsRow struct {
 	Floor               string
 	AreaHundredths      int32
 	Status              string
+	HasLeases           bool
 }
 
 // An empty property_id lists the rooms of every property; an empty query
@@ -151,6 +153,7 @@ func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoo
 			&i.Floor,
 			&i.AreaHundredths,
 			&i.Status,
+			&i.HasLeases,
 		); err != nil {
 			return nil, err
 		}
@@ -230,6 +233,7 @@ SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_dis
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
        coalesce(r.notes, '')::text AS note,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object('cycle', rr.cycle, 'monthlyRent', rr.monthly_rent,
                                                'billingHalfMonths', rr.billing_half_months)
@@ -259,6 +263,7 @@ type RoomByIDRow struct {
 	AreaHundredths      int32
 	Status              string
 	Note                string
+	HasLeases           bool
 	Rents               []byte
 	Facilities          []byte
 }
@@ -278,6 +283,7 @@ func (q *Queries) RoomByID(ctx context.Context, id string) (RoomByIDRow, error) 
 		&i.AreaHundredths,
 		&i.Status,
 		&i.Note,
+		&i.HasLeases,
 		&i.Rents,
 		&i.Facilities,
 	)

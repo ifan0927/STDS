@@ -121,6 +121,7 @@ describe('room actions', () => {
         return reply(page([]));
       case '/api/v1/properties':
         return reply(page(properties));
+      case '/api/v1/workbench-rows':
       case roomsUrl: {
         const q = req.params.get('q') ?? '';
         if (q && pauseSearch) return next(req);
@@ -128,7 +129,16 @@ describe('room actions', () => {
         const matches = rooms.filter(
           (room) => (!owner || room.propertyId === owner) && room.number.includes(q),
         );
-        return reply(page(matches.map(listItem)));
+        if (req.url === roomsUrl) return reply(page(matches.map(listItem)));
+        if (req.params.has('view')) return next(req);
+        return reply(
+          page(
+            matches.map(({ id, number, propertyId, propertyDisplayName, status }) => ({
+              room: { id, number, propertyId, propertyDisplayName, status },
+              allowedActions: [],
+            })),
+          ),
+        );
       }
       default: {
         const room = rooms.find((item) => req.url === roomsUrl + '/' + item.id);
@@ -199,6 +209,26 @@ describe('room actions', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  it.each(['vacant', 'expiring'])('reloads %s and count after deactivation', async (view) => {
+    const label = view === 'vacant' ? '空房' : '快到期';
+    const filtered = () =>
+      http.expectOne(
+        (req) => req.url === '/api/v1/workbench-rows' && req.params.get('view') === view,
+      );
+    await harness.navigateByUrl(at('203') + '&view=' + view);
+    (await vi.waitFor(filtered)).flush(page([{ room: listItem(rooms[0]), allowedActions: [] }]));
+    await stable();
+    expect(root().textContent).toContain(`${label} 1 筆`);
+    await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    http
+      .expectOne({ method: 'POST', url: roomsUrl + '/' + id('203') + '/deactivate' })
+      .flush({ ...rooms[0], status: 'inactive', allowedActions: [restore] });
+    (await vi.waitFor(filtered)).flush(page([]));
+    await stable();
+    expect(root().querySelectorAll('[role=option]')).toHaveLength(0);
+    expect(root().textContent).toContain(`${label} 0 筆`);
+  });
+
   it('updates both panels under search and shares the selection with edit', async () => {
     await harness.navigateByUrl(at('203'));
     const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
@@ -218,7 +248,7 @@ describe('room actions', () => {
     await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).toBeNull());
     await stable();
     expect(url()).toBe(at('203'));
-    expect(field('[aria-selected=true]').textContent).toContain('已停用');
+    expect(field('[role=option][aria-selected=true]').textContent).toContain('已停用');
     expect(field('nz-descriptions').textContent).toContain('已停用');
     expect(button('停用')).toBeUndefined();
     field('a[href*="/edit"]').click();
@@ -233,7 +263,7 @@ describe('room actions', () => {
       .flush(record('203'));
     await vi.waitFor(() => expect(success).toHaveBeenCalledWith('已恢復 山景大樓 203'));
     await stable();
-    expect(field('[aria-selected=true]').textContent).not.toContain('已停用');
+    expect(field('[role=option][aria-selected=true]').textContent).not.toContain('已停用');
     expect(field('nz-descriptions').textContent).toContain('可出租');
     expect(url()).toBe(at('203'));
   });
@@ -273,9 +303,9 @@ describe('room actions', () => {
       .flush(changed);
     const second = await vi.waitFor(search);
     expect(first.cancelled).toBe(true);
-    second.flush(page([listItem(changed)]));
+    second.flush(page([{ room: listItem(changed), allowedActions: [] }]));
     await stable();
-    expect(field('[aria-selected=true]').textContent).toContain('已停用');
+    expect(field('[role=option][aria-selected=true]').textContent).toContain('已停用');
     expect(button('停用')).toBeUndefined();
     expect(button('恢復')).toBeUndefined();
   });
@@ -286,7 +316,7 @@ describe('room actions', () => {
     await confirm('停用', '205', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
     reject('POST', id('205') + '/deactivate');
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith(failed));
-    expect(field('[aria-selected=true]').textContent.trim()).toBe('205');
+    expect(field('[role=option][aria-selected=true]').textContent.trim()).toBe('205 空房');
     expect(field('nz-descriptions').textContent).toContain('可出租');
     expect(button('恢復')).toBeUndefined();
   });
@@ -300,7 +330,7 @@ describe('room actions', () => {
     reject('POST', id('203') + '/restore');
     await stable();
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith(failed));
-    expect(field('[aria-selected=true]').textContent).toContain('已停用');
+    expect(field('[role=option][aria-selected=true]').textContent).toContain('已停用');
     expect(field('nz-descriptions').textContent).toContain('已停用');
     expect(button('恢復')).toBeDefined();
     expect(button('恢復')!.disabled).toBe(false);
@@ -402,4 +432,18 @@ describe('room actions', () => {
       expect(root().querySelector('[aria-label="新增房間"]')).toBeNull();
     },
   );
+
+  it('returns from deletion with property and view only', async () => {
+    const query = scope + '&view=all';
+    await harness.navigateByUrl(edit('203') + query + '&lease=' + id('204') + '&room=' + id('203'));
+    await stable();
+    await confirm('刪除', '203', '刪除後無法復原。');
+    rooms = rooms.filter((room) => room.number !== '203');
+    http
+      .expectOne({ method: 'DELETE', url: roomsUrl + '/' + id('203') })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await vi.waitFor(() => expect(url()).toBe('/workbench' + query));
+    await stable();
+    expect(root().textContent).toContain('請從左側選擇房間');
+  });
 });

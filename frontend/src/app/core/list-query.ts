@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod';
 import { Params } from '@angular/router';
 
 /**
@@ -111,4 +112,9 @@ export function lastPageIfPastEnd(
 // The readers each check one string (`atMost` would measure an array).
 function single(value: UrlValue): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+/** Validate a query parameter before forwarding it to the generated client. */
+export function checkedQueryParam<T>(value: UrlValue, schema: ZodType<T>): T | undefined {
+  return schema.safeParse(value).data;
 }

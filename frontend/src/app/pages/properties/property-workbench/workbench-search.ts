@@ -1,0 +1,27 @@
+import { inject, signal, type Signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { SelectableList } from '../../../templates/selectable-list/selectable-list';
+
+// Keep tenant names and phone numbers out of URLs and browser storage.
+// Back can restore a search only during this visit to the workbench.
+export function workbenchSearch(list: Signal<SelectableList | undefined>, cancel: () => void) {
+  const router = inject(Router);
+  const history = new Map<number, string>();
+  const search = signal('');
+  function restore(value: string) {
+    search.set(value);
+    list()?.setSearch(value);
+  }
+  router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+    if (event instanceof NavigationStart && event.navigationTrigger === 'popstate') {
+      cancel();
+      restore(history.get(event.restoredState?.navigationId ?? -1) ?? '');
+    }
+  });
+  function remember() {
+    const id = router.lastSuccessfulNavigation()?.id;
+    if (id !== undefined) history.set(id, search());
+  }
+  return { search, restore, remember };
+}

@@ -7,7 +7,7 @@ import type {
   RoomListItem,
   RoomType,
 } from '../../src/app/api/generated/client/model';
-import { adminMe, loggedIn, problem } from './fixtures';
+import { workbenchPage, workbenchReplies, adminMe, loggedIn, problem } from './fixtures';
 import { expect, test, type ApiMap, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
@@ -28,6 +28,10 @@ type Sample = [number: string, type: RoomType, floor: string, area?: number, ina
 const reply = (items: RoomListItem[]): ApiReply => ({
   json: { items, page: 1, pageSize: 100, total: items.length } satisfies RoomList,
 });
+function rowsReply(reply: ApiReply): ApiReply {
+  if (reply === 'pending' || reply.status) return reply;
+  return { json: workbenchPage((reply.json as RoomList).items) };
+}
 function rooms(property: PropertyListItem, samples: Sample[]): ApiReply {
   return reply(roomItems(property, samples));
 }
@@ -190,7 +194,7 @@ for (const width of [1280, 1440, 1920]) {
               ...loggedIn,
               'GET /api/v1/me': { json: me },
               'GET /api/v1/properties': propertyReply,
-              'GET /api/v1/rooms': roomReply,
+              'GET /api/v1/workbench-rows': rowsReply(roomReply),
               ...details(roomReply, room),
             },
       );
@@ -211,11 +215,13 @@ for (const width of [1280, 1440, 1920]) {
           const box = (selector: string) =>
             document.querySelector(selector)!.getBoundingClientRect();
           const list = box('[role=listbox]');
-          const selected = box('[aria-selected=true]');
+          const selected = box('[role=option][aria-selected=true]');
           return {
             overflow: root.scrollHeight - root.clientHeight,
             overflowX: root.scrollWidth - root.clientWidth,
-            selectedText: document.querySelector('[aria-selected=true]')!.textContent.trim(),
+            selectedText: document
+              .querySelector('[role=option][aria-selected=true]')!
+              .textContent.trim(),
             selectedInList: selected.top >= list.top && selected.bottom <= list.bottom,
             listScrolled: document.querySelector('[role=listbox]')!.scrollTop > 0,
           };
@@ -223,7 +229,7 @@ for (const width of [1280, 1440, 1920]) {
         // The page itself never scrolls; only the list of rooms does.
         if (width === 1280) expect(layout.overflow).toBeLessThanOrEqual(0);
         expect(layout.overflowX).toBeLessThanOrEqual(0);
-        expect(layout.selectedText).toBe('505');
+        expect(layout.selectedText).toBe('505 空房');
         expect(layout.selectedInList).toBe(true);
         expect(layout.listScrolled).toBe(true);
       }
@@ -254,7 +260,7 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
     ...loggedIn,
     'GET /api/v1/me': { json: me },
     'GET /api/v1/properties': ok,
-    'GET /api/v1/rooms': mixedRooms,
+    'GET /api/v1/workbench-rows': rowsReply(mixedRooms),
     ...details(mixedRooms),
   });
   await page.goto(at(mixed, 3));
@@ -262,21 +268,29 @@ test('property workbench room at 1000', async ({ page, api, shot }) => {
   await shot('property-workbench-room-1000');
 });
 
-// Searching every property: the room chosen first stays on the right.
+// Searching every property: keep the chosen room only if it matches.
 const searches: readonly [string, string, RoomListItem[], string][] = [
   ['search', '2f', everyRoom.filter(({ number }) => number.startsWith('2F')), '[role=listbox]'],
-  ['search-no-match', 'B12', [], 'text=沒有符合條件的房間'],
+  ['search-no-match', 'B12', [], 'text=沒有符合條件的房間或房客'],
 ];
 for (const width of [1280, 1440, 1920]) {
   for (const [state, text, found, waitFor] of searches) {
     test(`property workbench ${state} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
       const replies = { ...loggedIn, 'GET /api/v1/me': { json: me }, 'GET /api/v1/properties': ok };
-      api({ ...replies, 'GET /api/v1/rooms': reply(everyRoom), ...details(reply(everyRoom)) });
+      api({
+        ...replies,
+        'GET /api/v1/workbench-rows': rowsReply(reply(everyRoom)),
+        ...details(reply(everyRoom)),
+      });
       await page.goto(`/workbench?room=${room(properties.indexOf(mixed), 0)}`);
       await expect(page.locator('.ant-descriptions').first()).toBeVisible();
-      api({ ...replies, 'GET /api/v1/rooms': reply(found), ...details(reply(everyRoom)) });
-      await page.getByPlaceholder('房號').fill(text);
+      api({
+        ...replies,
+        'GET /api/v1/workbench-rows': rowsReply(reply(found)),
+        ...details(reply(everyRoom)),
+      });
+      await page.getByPlaceholder('房號、房客或電話').fill(text);
       await expect(page.locator('[role=option]')).toHaveCount(found.length);
       await expect(page.locator(waitFor).first()).toBeVisible();
       await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
@@ -284,3 +298,95 @@ for (const width of [1280, 1440, 1920]) {
     });
   }
 }
+
+test.describe('LEASE-038 walkthrough', () => {
+  for (const width of [1280, 1920]) {
+    test(`filters, history and long labels at ${width}`, async ({ page, api, shot }) => {
+      await page.setViewportSize({ width, height: 720 });
+      const replies = { ...loggedIn, ...workbenchReplies, 'GET /api/v1/me': { json: me } };
+      api(replies);
+      await page.goto('/workbench?view=unknown');
+      const list = page.locator('app-selectable-list');
+      const options = list.getByRole('option');
+      const toggle = (label: string) =>
+        list.locator('nz-segmented').getByText(label, { exact: true }).click();
+      async function capture(view: string, count: string) {
+        await expect(list.getByText(count, { exact: true })).toBeVisible();
+        await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+        await shot(`property-workbench-${view}-${width}`);
+      }
+      await expect(options).toHaveCount(180);
+      await expect(list.locator('.heading')).toHaveCount(7);
+      await capture('all', '全部 180 筆');
+      await toggle('快到期');
+      await expect(page).toHaveURL(/view=expiring/);
+      await page.reload();
+      await expect(list.locator('.heading')).toHaveText([
+        '已到期或 60 天內到期',
+        '到期超過 90 天，尚未處理',
+      ]);
+      await expect(options.last()).toContainText('已到期 120 天');
+      await expect(options.nth(2)).toContainText('和安大樓 已簽新約');
+      const firstLines = await options.evaluateAll((rows) =>
+        rows.slice(0, 2).map((row) =>
+          row
+            .querySelector('span')!
+            .title.split(' ')
+            .map((part) => part.length),
+        ),
+      );
+      expect(firstLines).toEqual([
+        [20, 3],
+        [3, 50],
+      ]);
+      const layout = await list.evaluate((element) => {
+        const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
+        const panels = Array.from(document.querySelectorAll('app-grid-item'), (node) =>
+          node.getBoundingClientRect(),
+        );
+        const [left, right] = panels;
+        return {
+          gap: right.left - left.right,
+          left: left.width,
+          right: right.width,
+          filterGap: box('nz-segmented').top - box('nz-select').bottom,
+          row: box('[role=option]').height,
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(layout).toEqual({
+        gap: 24,
+        left: width === 1280 ? 328 : 464,
+        right: width === 1280 ? 680 : 952,
+        filterGap: 8,
+        row: 54,
+        overflow: 0,
+      });
+      await capture('expiring', '快到期 8 筆');
+      await options.filter({ hasText: 'A05 陳小華' }).click();
+      await expect(page.locator('.ant-card-head-title')).toHaveText('和安大樓 A05');
+      await expect(page.locator('.ant-descriptions').first()).toBeVisible();
+      await toggle('空房');
+      await expect(options).toHaveCount(169);
+      await expect(list.locator('.heading')).toHaveCount(7);
+      await capture('vacant', '空房 169 筆');
+      await page.goBack();
+      await expect(list.getByText('快到期 8 筆')).toBeVisible();
+      await expect(list.locator('[role=option][aria-selected=true]')).toContainText('剩餘 12 天');
+      await list.locator('nz-select').click();
+      await page.locator('nz-option-item').getByText('和安大樓').click();
+      await expect(list.getByText('快到期 6 筆')).toBeVisible();
+      await expect(options.locator('.secondary')).toHaveText(['已簽新約']);
+      await expect(options.first()).toHaveCSS('height', '36px');
+      await expect(options.nth(2)).toHaveCSS('height', '54px');
+      await capture('expiring-property', '快到期 6 筆');
+      api({ ...replies, 'GET /api/v1/workbench-rows': { json: workbenchPage([]) } });
+      await page.goto('/workbench?view=expiring');
+      await expect(list.getByText('沒有符合條件的房間或房客')).toBeVisible();
+      await capture('expiring-empty', '快到期 0 筆');
+      await toggle('空房');
+      await expect(list.getByText('沒有空房')).toBeVisible();
+      await capture('vacant-empty', '空房 0 筆');
+    });
+  }
+});

@@ -5,6 +5,7 @@ package server_test
 import (
 	"encoding/json"
 	"log/slog"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -148,4 +149,92 @@ func TestLEASE_038_WorkbenchVacant(t *testing.T) {
 	workbench(t, s, asStaff, "?view=vacant", 3, "A2", "A10", "1")
 	workbench(t, s, asStaff, "?view=vacant&propertyId="+pendingID, 2, "A2", "A10")
 	workbench(t, s, asStaff, "?view=vacant&propertyId="+inactiveID, 0)
+}
+
+func TestLEASE_037_WorkbenchSearchLeases(t *testing.T) {
+	tx, s := workbenchServer(t)
+	room := addRoom(t, tx, pendingID, "A101")
+	old := addWorkbenchLease(t, tx, room, -30, -1)
+	next := addWorkbenchLease(t, tx, room, 1, 90)
+	if _, err := tx.Exec(t.Context(), "INSERT INTO leasing_party(id, category, name) VALUES ($1, 'person', 'Alice Chen')", activeID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), "UPDATE leasing_lease SET tenant_id=$1 WHERE id=$2", activeID, next); err != nil {
+		t.Fatal(err)
+	}
+	addWorkbenchLease(t, tx, addRoom(t, tx, pendingID, "B102"), 0, 60)
+
+	for _, query := range []string{"?q=a10", "?roomId=" + room} {
+		page := workbench(t, s, asStaff, query, 2, "A101", "A101")
+		first, second := page.Items[0].Lease, page.Items[1].Lease
+		if first == nil || first.Id.String() != old || first.Status != "expired" || !first.HasNext ||
+			second == nil || second.Id.String() != next || second.Status != "upcoming" || second.HasNext {
+			t.Errorf("%s: expected expired then upcoming, got %+v and %+v", query, first, second)
+		}
+	}
+	for query, total := range map[string]int{"?q=LiCe": 1, "?q=A101&pageSize=1&page=2": 2} {
+		page := workbench(t, s, asStaff, query, total, "A101")
+		if l := page.Items[0].Lease; l == nil || l.Id.String() != next {
+			t.Errorf("%s: expected new lease, got %+v", query, l)
+		}
+	}
+	workbench(t, s, asStaff, "?q=A101&pageSize=1&page=3", 2)
+	workbench(t, s, asStaff, "?q=王", 2, "A101", "B102")
+	page := workbench(t, s, asStaff, "?roomId="+room+"&q=王", 1, "A101")
+	if l := page.Items[0].Lease; l == nil || l.Id.String() != old || !l.HasNext {
+		t.Errorf("expected old lease with successor, got %+v", l)
+	}
+}
+
+func TestLEASE_037_WorkbenchEmptyQuery(t *testing.T) {
+	tx, s := workbenchServer(t)
+	room := addRoom(t, tx, pendingID, "101")
+	addWorkbenchLease(t, tx, room, -30, -1)
+	addWorkbenchLease(t, tx, room, 1, 90)
+	addRoom(t, tx, pendingID, "102")
+
+	want := workbench(t, s, asStaff, "", 2, "101", "102")
+	got := workbench(t, s, asStaff, "?q=", 2, "101", "102")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("empty query returned %+v, want %+v", got, want)
+	}
+}
+
+func TestLEASE_037_WorkbenchPhoneSearch(t *testing.T) {
+	tx, s := workbenchServer(t)
+	room := addRoom(t, tx, pendingID, "101")
+	previous := addWorkbenchLease(t, tx, room, -30, -1)
+	if _, err := tx.Exec(t.Context(), "UPDATE leasing_lease SET tenant_id=$1 WHERE id=$2", adminID, previous); err != nil {
+		t.Fatal(err)
+	}
+	matching := addWorkbenchLease(t, tx, room, 0, 60)
+	addRoom(t, tx, pendingID, "102")
+	if _, err := tx.Exec(t.Context(), `INSERT INTO leasing_party_phone(party_id, position, number)
+		VALUES ($1, 1, '02-12345678#90'), ($1, 2, '0912-345-678')`, inactiveID); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"02-1234", "021234", "7890", "67+8%2390", "5678", "0912"} {
+		page := workbench(t, s, asStaff, "?q="+q, 1, "101")
+		if lease := page.Items[0].Lease; lease == nil || lease.Id.String() != matching {
+			t.Errorf("q=%s: got %+v, want lease %s", q, lease, matching)
+		}
+	}
+	for _, q := range []string{"678", "6-78", "x5678", "56.78", "---%23"} {
+		workbench(t, s, asStaff, "?q="+q, 0)
+	}
+}
+
+func TestLEASE_038_WorkbenchSearchWithoutLease(t *testing.T) {
+	tx, s := workbenchServer(t)
+	room := addRoom(t, tx, pendingID, "A%1")
+	addRooms(t, tx, pendingID, "A_1", `A\1`, "A21")
+	for _, query := range []string{"?q=%25", "?roomId=" + room, "?view=vacant&q=%25"} {
+		page := workbench(t, s, asStaff, query, 1, "A%1")
+		if page.Items[0].Lease != nil {
+			t.Errorf("%s: unexpected lease %+v", query, page.Items[0].Lease)
+		}
+	}
+	workbench(t, s, asStaff, "?q=_", 1, "A_1")
+	workbench(t, s, asStaff, "?q=%5C", 1, `A\1`)
+	workbench(t, s, asStaff, "?roomId="+room+"&q=_", 0)
 }

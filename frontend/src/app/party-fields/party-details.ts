@@ -1,6 +1,6 @@
 import { FormControl } from '@angular/forms';
-import type { Party } from '../../../api/generated/client/model';
-import { setEditable } from '../../../core/form-submission';
+import type { Party } from '../api/generated/client/model';
+import { setEditable } from '../core/form-submission';
 
 export class PartyDetails {
   readonly controls = {
