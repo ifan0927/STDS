@@ -6,11 +6,14 @@
 
 ```mermaid
 erDiagram
+    leasing_charge
     leasing_facility
+    leasing_lease
     leasing_party
     leasing_party_phone
     leasing_property
     leasing_property_facility
+    leasing_receipt
     leasing_room
     leasing_room_facility
     leasing_room_rent
@@ -22,11 +25,16 @@ erDiagram
     platform_session
     platform_user
     platform_user_role
+    leasing_lease ||--o{ leasing_charge : "lease_id"
+    leasing_room ||--o{ leasing_lease : "room_id"
+    leasing_party ||--o{ leasing_lease : "tenant_id"
     leasing_party ||--o{ leasing_party_phone : "party_id"
     leasing_party |o--o{ leasing_property : "contact_id"
     leasing_party ||--o{ leasing_property : "landlord_id"
     leasing_facility ||--o{ leasing_property_facility : "facility_id"
     leasing_property ||--o{ leasing_property_facility : "property_id"
+    leasing_charge ||--o{ leasing_receipt : "charge_id"
+    platform_user ||--o{ leasing_receipt : "handled_by"
     leasing_property ||--o{ leasing_room : "property_id"
     leasing_facility ||--o{ leasing_room_facility : "facility_id"
     leasing_room ||--o{ leasing_room_facility : "room_id"
