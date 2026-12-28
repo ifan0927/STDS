@@ -1,0 +1,130 @@
+@let form = model().form;
+@let identity = model().identity;
+@let phones = model().phones;
+<ng-container [formGroup]="form">
+  <app-form-section>基本資料</app-form-section>
+  <nz-form-item (focusout)="checks().blur('category')">
+    <nz-form-label nzRequired>{{ labels.category }}</nz-form-label>
+    <nz-form-control [nzErrorTip]="tip">
+      <nz-radio-group
+        [id]="prefix() + 'category'"
+        formControlName="category"
+        [attr.aria-label]="labels.category"
+      >
+        <span nz-radio nzValue="person">個人</span>
+        <span nz-radio nzValue="company">公司</span>
+      </nz-radio-group>
+    </nz-form-control>
+  </nz-form-item>
+  <nz-form-item (focusout)="checks().blur('name')">
+    <nz-form-label nzRequired [nzFor]="prefix() + 'name'">{{ labels.name }}</nz-form-label>
+    <nz-form-control [nzErrorTip]="tip">
+      <input nz-input [id]="prefix() + 'name'" formControlName="name" />
+    </nz-form-control>
+  </nz-form-item>
+  <nz-form-item (focusout)="checks().blur('identityType')">
+    <nz-form-label [nzRequired]="requireContact()" [nzFor]="prefix() + 'identityType'">{{
+      labels.identityType
+    }}</nz-form-label>
+    <nz-form-control [nzErrorTip]="tip">
+      @if (readOnly()) {
+        <input
+          nz-input
+          [id]="prefix() + 'identityType'"
+          disabled
+          [value]="identity.selectedLabel(form.controls.category.value)"
+        />
+      } @else {
+        <nz-select [nzId]="prefix() + 'identityType'" formControlName="identityType">
+          <nz-option nzValue="" nzLabel="不填寫" />
+          @for (option of identity.options[form.controls.category.value]; track option.value) {
+            <nz-option [nzValue]="option.value" [nzLabel]="option.label" />
+          }
+        </nz-select>
+      }
+    </nz-form-control>
+  </nz-form-item>
+  @if (identity.type.value) {
+    @if (masked()) {
+      <ng-content select="nz-form-item" />
+    } @else {
+      <nz-form-item (focusout)="checks().blur('identityNumber')">
+        <nz-form-label [nzFor]="prefix() + 'identityNumber'" [nzRequired]="!replacing()">
+          {{ labels.identityNumber }}
+        </nz-form-label>
+        <nz-form-control [nzErrorTip]="tip">
+          <div nz-flex nzGap="small">
+            <input
+              nz-input
+              [id]="prefix() + 'identityNumber'"
+              autocomplete="off"
+              formControlName="identityNumber"
+            />
+            <ng-content />
+          </div>
+        </nz-form-control>
+      </nz-form-item>
+    }
+  }
+  <app-repeatable-rows
+    [rows]="phones"
+    [showRequired]="requireContact()"
+    [label]="labels.phones"
+    addText="新增電話"
+    [max]="max"
+    (rowBlur)="checks().blur('phones', $event)"
+  >
+    <ng-template let-row let-i="index">
+      <input
+        nz-input
+        type="tel"
+        [id]="prefix() + 'phones-' + i"
+        [attr.aria-label]="'第 ' + (i + 1) + ' 筆電話'"
+        [formControl]="row"
+      />
+    </ng-template>
+  </app-repeatable-rows>
+  <app-form-section>其他資料</app-form-section>
+  @if (form.controls.category.value === 'person') {
+    <div nz-row [nzGutter]="24">
+      <div nz-col [nzSpan]="12">
+        <app-date-input
+          [fieldId]="prefix() + 'birthDate'"
+          [(tooLate)]="futureBirthday"
+          [label]="labels.birthDate"
+          [control]="form.controls.birthDate"
+          [errorTip]="tip"
+          [latest]="{ exceeded: afterToday, message: '生日不可晚於今天' }"
+          (focusout)="checks().blur('birthDate')"
+        />
+      </div>
+      <div nz-col [nzSpan]="12">
+        <nz-form-item (focusout)="checks().blur('occupation')">
+          <nz-form-label [nzFor]="prefix() + 'occupation'">{{ labels.occupation }}</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <input nz-input [id]="prefix() + 'occupation'" formControlName="occupation" />
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    </div>
+    <nz-form-item (focusout)="checks().blur('registeredAddress')">
+      <nz-form-label [nzFor]="prefix() + 'registeredAddress'">{{
+        labels.registeredAddress
+      }}</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip">
+        <input nz-input [id]="prefix() + 'registeredAddress'" formControlName="registeredAddress" />
+      </nz-form-control>
+    </nz-form-item>
+  }
+  <nz-form-item (focusout)="checks().blur('emergencyContact')">
+    <nz-form-label [nzFor]="prefix() + 'emergencyContact'">{{
+      labels.emergencyContact
+    }}</nz-form-label>
+    <nz-form-control [nzErrorTip]="tip" nzExtra="例如：王大明 0912-345-678（父親）">
+      <input nz-input [id]="prefix() + 'emergencyContact'" formControlName="emergencyContact" />
+    </nz-form-control>
+  </nz-form-item>
+</ng-container>
+<ng-template #tip let-control>
+  <app-field-errors [control]="control" />
+</ng-template>
