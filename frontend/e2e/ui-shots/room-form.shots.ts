@@ -201,7 +201,7 @@ for (const width of [1280, 1920]) {
     await expect(page.getByText('$92,000')).toBeVisible();
     await page.locator('nz-select').click();
     await page.locator('nz-option-item').getByText('全部物業').click();
-    await expect(page).toHaveURL('/workbench');
+    await expect(page).toHaveURL(`/workbench?room=${parking.id}`);
     await add.click();
     await page.locator('nz-select').first().click();
     await page.locator('nz-option-item').getByText(hill.displayName).click();
