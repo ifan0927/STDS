@@ -10,7 +10,15 @@ const roomForm = () => import('./room-form/room-form-page').then((m) => m.RoomFo
 const workbench = () =>
   import('./property-workbench/property-workbench-page').then((m) => m.PropertyWorkbenchPage);
 
+const lease = {
+  path: 'workbench/leases/new',
+  title: `${pageNames.createLease} | STDS`,
+  loadComponent: () => import('./lease-form/lease-form-page').then((m) => m.LeaseFormPage),
+};
+
 export const workbenchRoutes: Routes = [
+  { ...lease, canMatch: [requireAction('leasing.lease.preview_rent_periods', 'tryNextRoute')] },
+  { ...lease, data: { forbidden: true } },
   {
     path: 'workbench/rooms/new',
     title: `${pageNames.createRoom} | STDS`,

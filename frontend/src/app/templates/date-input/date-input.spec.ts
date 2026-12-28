@@ -75,6 +75,11 @@ describe('DateInput', () => {
     };
   }
 
+  it('omits the required asterisk by default', async () => {
+    const { first } = await open();
+    expect(first.closest('nz-form-item')?.querySelector('.ant-form-item-required')).toBeNull();
+  });
+
   it('accepts a future date without a latest date', async () => {
     const { form, second, type, secondPicker } = await open();
     expect(secondPicker.nzDisabledDate?.(new Date(2099, 0, 2))).toBe(false);

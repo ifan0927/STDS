@@ -1,0 +1,338 @@
+import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
+import { zhTW } from 'date-fns/locale/zh-TW';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
+import type { FieldError, RentPreview } from '../../../api/generated/client/model';
+import { DateInput } from '../../../templates/date-input/date-input';
+import { GridItem } from '../../../templates/grid/grid-item';
+import { PageFrame } from '../../../templates/page-frame/page-frame';
+import { LeaseFormPage } from './lease-form-page';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { LeasingService } from '../../../api/generated/client';
+import { beforeStart, leaseData, roomId, result } from '../../../../../e2e/ui-shots/lease-data';
+
+function rejected(end: FieldError) {
+  const errors = [
+    end,
+    {
+      field: 'monthlyRent',
+      message: '每期應繳必須是整數元，請調整月租金',
+      code: 'leasing.lease_due_not_whole',
+    },
+  ];
+  return throwError(
+    () =>
+      new HttpErrorResponse({
+        status: 422,
+        headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
+        error: {
+          type: 'about:blank',
+          status: 422,
+          title: end.message,
+          code: end.code,
+          errors,
+        },
+      }),
+  );
+}
+
+describe('LeaseFormPage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-26T16:00:00Z'));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideNzDateFnsAdapter({ locale: zhTW })],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function open(room = '1', status = 200) {
+    const data = leaseData(room);
+    const preview = vi.fn(() => of(result(12, 69600)));
+    const api = {
+      getRoom: vi.fn(() =>
+        status === 200 ? of(data.room) : throwError(() => new HttpErrorResponse({ status })),
+      ),
+      getProperty: vi.fn(() => of(data.property)),
+      listWorkbenchRows: vi.fn(() => of(data.rows)),
+      previewRentPeriods: preview,
+    };
+
+    TestBed.overrideProvider(LeasingService, { useValue: api });
+    vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(
+      of(convertToParamMap(room ? { room: roomId } : {})),
+    );
+    const fixture = TestBed.createComponent(LeaseFormPage);
+    const root: HTMLElement = fixture.nativeElement;
+    const page = fixture.componentInstance;
+    function render(ms = 0) {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+      return root.textContent;
+    }
+    render();
+    if (room) expect(api.getRoom).toHaveBeenCalledWith(roomId);
+    else expect(api.getRoom).not.toHaveBeenCalled();
+    if (room && status === 200) {
+      expect(api.getProperty).toHaveBeenCalledWith(data.room.propertyId);
+      expect(api.listWorkbenchRows).toHaveBeenCalledWith(expect.objectContaining({ roomId }));
+    }
+    function fill(selector: string, value: string) {
+      const input = root.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      render();
+    }
+    return { fixture, root, page, preview, render, fill };
+  }
+
+  it.each([
+    ['', 200, '請先從工作台選擇房間'],
+    ['1', 404, '找不到此房間'],
+    ['4', 200, '此房間已停用，不能新增租約'],
+    ['5', 200, '此物業已結束代管，不能新增租約'],
+    ['6', 200, '此房間尚無繳法定價，請先編輯房間'],
+    ['1', 500, '系統發生錯誤，請稍後再試。'],
+    ['1', 0, '無法連線到伺服器，請確認網路後再試一次。'],
+  ] as const)('blocks the form for room %s and response %i: %s', (room, status, reason) => {
+    const { root } = open(room, status);
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.textContent).toContain(reason);
+    expect(root.querySelector('a[href="/workbench"]')?.textContent).toContain('返回工作台');
+    if (room === '6') {
+      expect(
+        root.querySelector(`a[href="/workbench/rooms/${roomId}/edit"]`)?.textContent,
+      ).toContain('編輯房間');
+    }
+  });
+
+  it('shows the count and total once above the period headings', () => {
+    const { root, render } = open();
+    render(300);
+    const headings = root.querySelectorAll('app-grid-item:last-child app-panel strong');
+    expect(Array.from(headings, (el) => el.textContent.trim())).toEqual([
+      '共 12 期',
+      '$69,600',
+      '期別',
+      '應繳',
+    ]);
+  });
+
+  it('shows a single form with two shared calendar inputs, no static tenant or deposit and inert save', () => {
+    const { fixture, root, preview, render } = open();
+    const debug = fixture.debugElement;
+    expect(debug.query(By.directive(PageFrame)).componentInstance.width()).toBe('formWithResult');
+    expect(debug.queryAll(By.directive(GridItem)).map((el) => el.componentInstance.span())).toEqual(
+      [16, 8],
+    );
+    expect(debug.queryAll(By.directive(DateInput))).toHaveLength(2);
+    expect(root.querySelector('h1')?.textContent).toBe('新增租約');
+    expect(root.textContent).toContain('和安大樓 A01');
+    expect(root.querySelectorAll('form')).toHaveLength(1);
+    expect(root.querySelectorAll('input:disabled')).toHaveLength(0);
+    expect(root.textContent).not.toContain('房客');
+    expect(root.textContent).not.toContain('押金');
+    render(300);
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    render(300);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('form a')?.getAttribute('href')).toContain('/workbench');
+  });
+
+  it('marks all four required labels with asterisks', () => {
+    const { root } = open();
+    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(4);
+    expect(root.textContent).not.toContain('（必填）');
+  });
+
+  it('uses Taiwan today, accepts past dates and keeps an edited end', () => {
+    const { fill, page, preview, render } = open();
+    const { startDate, endDate } = page.fields;
+    expect(startDate.value).toBe('2026-12-27');
+    expect(endDate.value).toBe('2027-12-26');
+    fill('#startDate', '2027-02-28');
+    expect(endDate.value).toBe('2028-02-27');
+    fill('#endDate', '2027-03-01');
+    fill('#startDate', '2024-02-29');
+    render(300);
+    expect(preview).toHaveBeenCalledWith(roomId, {
+      startDate: '2024-02-29',
+      endDate: '2027-03-01',
+      cycle: 'monthly',
+      monthlyRent: 5800,
+    });
+  });
+
+  it('uses the last of several leases and the sole price', () => {
+    const { page, root } = open('3');
+    expect(root.textContent).toContain('目前房客 王小明 的租約至 2027-12-26');
+    expect(page.fields.startDate.value).toBe('2027-12-27');
+    expect(page.fields.endDate.value).toBe('2028-12-26');
+    expect(root.querySelectorAll('[nz-radio]')).toHaveLength(1);
+    expect(page.fields.cycle.value).toBe('monthly');
+  });
+
+  it.each([
+    ['1', '年繳月繳', 'monthly'],
+    ['2', '年繳半年繳季繳月繳', 'monthly'],
+    ['7', '年繳半年繳季繳', 'annual'],
+  ])('preserves price order and selects the default for %s', (id, labels, selected) => {
+    const { page, root } = open(id);
+    expect(root.querySelector('nz-radio-group')?.textContent.replace(/\s/g, '')).toBe(labels);
+    expect(page.fields.cycle.value).toBe(selected);
+  });
+
+  it('updates untouched rent only and displays fixed billing months', () => {
+    const { page, root, render, fill, preview } = open();
+    preview
+      .mockReturnValueOnce(of(result(1, 60500, undefined, false, true)))
+      .mockReturnValueOnce(of(result(12, 60000)));
+    expect(root.textContent).toContain('房間定價 $5,800');
+    page.fields.cycle.setValue('annual');
+    expect(render(300)).toContain('每期收 11 個月租金');
+    expect(root.textContent).toContain('$60,500');
+    expect(page.fields.monthlyRent.value).toBe(5500);
+    fill('#monthlyRent', '5000');
+    page.fields.cycle.setValue('monthly');
+    expect(render(300)).toContain('每期收 1 個月租金');
+    expect(page.fields.monthlyRent.value).toBe(5000);
+    expect(root.textContent).toContain('$60,000');
+  });
+
+  it.each([
+    ['startDate', '', '請填寫起租日'],
+    ['endDate', '', '請填寫到期日'],
+    ['monthlyRent', '', '請填寫月租金'],
+    ['monthlyRent', '0', '不可小於 1'],
+    ['monthlyRent', '-1', '不可小於 1'],
+    ['monthlyRent', '1.5', '格式不正確'],
+  ])('does not send invalid %s (%s)', (name, value, message) => {
+    const { fill, render, preview, root } = open();
+    fill('#' + name, value);
+    expect(render(300)).toContain('填妥租期與月租金後顯示');
+    expect(root.textContent).not.toContain(message);
+    root.querySelector('#' + name)!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    if (!value) {
+      expect(render()).not.toContain(message);
+      root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+      expect(document.activeElement).toBe(root.querySelector('#' + name));
+    }
+    render();
+    expect(root.querySelector('#' + name)?.closest('nz-form-item')?.textContent).toContain(message);
+    expect(preview).not.toHaveBeenCalled();
+    fill('#' + name, name === 'monthlyRent' ? '5800' : '2026-12-27');
+    expect(render()).not.toContain(message);
+    if (!value) {
+      fill('#' + name, '');
+      expect(render()).toContain(message);
+    }
+  });
+
+  it.each(['startDate', 'endDate'])('waits for blur before showing malformed %s', (name) => {
+    const { fill, root, render, preview } = open();
+    fill('#' + name, '2026-12-');
+    expect(render(300)).not.toContain('格式不正確');
+    expect(preview).not.toHaveBeenCalled();
+    root.querySelector('#' + name)!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(render()).toContain('格式不正確');
+    fill('#' + name, '2026-12-27');
+    expect(render()).not.toContain('格式不正確');
+  });
+
+  it('maps both errors and retries after correction', () => {
+    const { page, fill, render, root, preview } = open('2');
+    preview
+      .mockReturnValueOnce(rejected(beforeStart))
+      .mockReturnValueOnce(
+        rejected({ field: 'endDate', message: '租期最長 20 年', code: 'leasing.lease_too_long' }),
+      )
+      .mockReturnValueOnce(of(result(2, 60500)));
+    page.fields.cycle.setValue('semiannual');
+    fill('#monthlyRent', '5501');
+    fill('#endDate', '2026-12-26');
+    render(300);
+    expect(root.querySelector('#endDate')?.closest('nz-form-item')?.textContent).toContain(
+      '到期日不可早於起租日',
+    );
+    expect(root.querySelector('#monthlyRent')?.closest('nz-form-item')?.textContent).toContain(
+      '每期應繳必須是整數元',
+    );
+    fill('#endDate', '2046-12-27');
+    expect(render(300)).toContain('租期最長 20 年');
+    fill('#endDate', '2027-12-26');
+    fill('#monthlyRent', '5500');
+    expect(render(300)).toContain('共 2 期');
+    expect(root.textContent).not.toContain('租期最長 20 年');
+    expect(root.textContent).not.toContain('每期應繳必須是整數元');
+  });
+
+  it.each([
+    ['2027-01-26', 1],
+    ['2027-12-26', 12],
+    ['2029-12-26', 36],
+    ['2046-12-26', 240],
+  ])('renders through %s', (end, count) => {
+    const { fill, render, preview } = open();
+    preview.mockReturnValueOnce(of(result(count, count * 5800)));
+    fill('#endDate', end);
+    expect(render(300)).toContain('共 ' + count + ' 期');
+  });
+
+  it('adds one partial day after a full year', () => {
+    const { fill, render, root, preview } = open();
+    preview.mockReturnValueOnce(of(result(13, 69793, undefined, true)));
+    fill('#endDate', '2027-12-27');
+    expect(render(300)).toContain('共 13 期');
+    expect(root.textContent).toContain('不滿一期');
+    expect(root.textContent).toContain('$69,793');
+  });
+
+  it('debounces, rejects late replies and keeps the titled panel read-only in every state', () => {
+    const { fill, preview, render, root } = open();
+    function panel(ms: number) {
+      render(ms);
+      const right = root.querySelector('app-grid-item:last-child app-panel')!;
+      expect(right.querySelector('.ant-card-head-title')?.textContent).toContain('各期應繳預覽');
+      expect(right.querySelector('button,input,form,select,textarea,nz-form-control')).toBeNull();
+      return right.textContent;
+    }
+    fill('#monthlyRent', '');
+    expect(panel(300)).toContain('填妥租期與月租金後顯示');
+    fill('#monthlyRent', '5800');
+    render(299);
+    expect(preview).not.toHaveBeenCalled();
+    expect(panel(1)).toContain('$69,600');
+    const late = new Subject<RentPreview>();
+    preview.mockReturnValueOnce(late);
+    fill('#monthlyRent', '5100');
+    expect(panel(300)).toContain('載入中');
+    expect(panel(0)).toContain('$69,600');
+    const period = {
+      startDate: '2026-12-27',
+      endDate: '2027-12-26',
+      dueDate: '2026-12-27',
+      partial: true,
+      amountDue: 123,
+    };
+    const reply = { periods: [period], totalAmount: 456, allowedActions: [], billingHalfMonths: 2 };
+    preview.mockReturnValueOnce(of(reply));
+    fill('#monthlyRent', '5200');
+    render(300);
+    late.next({ ...reply, totalAmount: 999 });
+    expect(panel(0)).toContain('$456');
+    expect(panel(0)).toContain('共 1 期');
+    expect(panel(0)).toContain('$123');
+    expect(panel(0)).toContain('不滿一期');
+    preview.mockReturnValueOnce(throwError(() => new Error()));
+    fill('#monthlyRent', '5300');
+    expect(panel(300)).toContain('系統發生錯誤');
+    expect(panel(0)).not.toContain('$');
+    preview.mockReturnValueOnce(of(result(12, 64800)));
+    fill('#monthlyRent', '5400');
+    expect(panel(300)).toContain('$64,800');
+  });
+});

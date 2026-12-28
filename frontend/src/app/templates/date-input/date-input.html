@@ -1,5 +1,5 @@
 <nz-form-item>
-  <nz-form-label [nzFor]="fieldId()">{{ label() }}</nz-form-label>
+  <nz-form-label [nzRequired]="requiredMark()" [nzFor]="fieldId()">{{ label() }}</nz-form-label>
   <nz-form-control
     [nzValidateStatus]="tooLate() ? 'error' : control()"
     [nzErrorTip]="tooLate() ? latest()!.message : errorTip()"

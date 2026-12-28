@@ -131,6 +131,9 @@ export function contractChecks<
   names.forEach(fields);
 
   return {
+    canSubmit(): boolean {
+      return names.flatMap(fields).every((field) => !field.check(true));
+    },
     // Clear the previous record's hints before form.reset runs validators.
     reset(): void {
       saveBlocked = false;

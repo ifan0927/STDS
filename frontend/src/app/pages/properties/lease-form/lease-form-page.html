@@ -1,0 +1,125 @@
+<app-page-frame
+  width="formWithResult"
+  [title]="pageNames.createLease"
+  [subtitle]="room() ? room()?.propertyDisplayName + ' ' + room()?.number : ''"
+  [state]="state()"
+>
+  <ng-container *appPageBody>
+    @let data = room();
+    @if (reason()) {
+      <app-panel>
+        <span>{{ reason() }}</span>
+        @if (data && !data.rents.length) {
+          <a [routerLink]="['/workbench/rooms', data.id, 'edit']">{{ pageNames.editRoom }}</a>
+        }
+        <a routerLink="/workbench">返回工作台</a>
+      </app-panel>
+    } @else if (data && price(); as selected) {
+      <app-grid>
+        <app-grid-item [span]="16">
+          <app-form-page
+            [form]="form"
+            (save)="validate()"
+            [submission]="submission"
+            [canSave]="true"
+            [recovery]="null"
+            listLink="/workbench"
+          >
+            <ng-container *appFormFields>
+              <app-form-section>租約</app-form-section>
+              <ng-template #tip let-control><app-field-errors [control]="control" /></ng-template>
+              <div nz-row [nzGutter]="24">
+                <div nz-col [nzSpan]="12">
+                  <app-date-input
+                    fieldId="startDate"
+                    (focusout)="checks.blur('startDate')"
+                    label="起租日"
+                    [requiredMark]="true"
+                    [control]="fields.startDate"
+                    [errorTip]="tip"
+                  />
+                  @if (last(); as lease) {
+                    <p>目前房客 {{ lease.tenantName }} 的租約至 {{ date(lease.endDate) }}</p>
+                  }
+                </div>
+                <div nz-col [nzSpan]="12">
+                  <app-date-input
+                    fieldId="endDate"
+                    (focusout)="checks.blur('endDate')"
+                    label="到期日"
+                    [requiredMark]="true"
+                    [control]="fields.endDate"
+                    [errorTip]="tip"
+                  />
+                </div>
+              </div>
+              <nz-form-item>
+                <nz-form-label nzRequired>繳法</nz-form-label>
+                <nz-form-control
+                  [nzErrorTip]="tip"
+                  [nzExtra]="'每期收 ' + selected.billingHalfMonths / 2 + ' 個月租金'"
+                >
+                  <nz-radio-group formControlName="cycle">
+                    @for (rent of data.rents; track rent.cycle) {
+                      <span nz-radio [nzValue]="rent.cycle">{{ cycles[rent.cycle] }}</span>
+                    }
+                  </nz-radio-group>
+                </nz-form-control>
+              </nz-form-item>
+              <div nz-row [nzGutter]="24">
+                <div nz-col [nzSpan]="12">
+                  <nz-form-item>
+                    <nz-form-label nzRequired nzFor="monthlyRent">月租金（元）</nz-form-label>
+                    <nz-form-control
+                      [nzErrorTip]="tip"
+                      [nzExtra]="'房間定價 ' + money(selected.monthlyRent)"
+                    >
+                      <input
+                        nz-input
+                        id="monthlyRent"
+                        (focusout)="checks.blur('monthlyRent')"
+                        type="number"
+                        formControlName="monthlyRent"
+                      />
+                    </nz-form-control>
+                  </nz-form-item>
+                </div>
+              </div>
+            </ng-container>
+          </app-form-page>
+        </app-grid-item>
+        <app-grid-item [span]="8">
+          <app-panel title="各期應繳預覽">
+            @if (loading()) {
+              <span role="status">{{ common.loading }}</span>
+            }
+            @if (result(); as preview) {
+              <div nz-flex nzJustify="space-between">
+                <strong>共 {{ preview.periods.length }} 期</strong>
+                <strong>{{ money(preview.totalAmount) }}</strong>
+              </div>
+              <div nz-flex nzJustify="space-between">
+                <strong>期別</strong><strong>應繳</strong>
+              </div>
+              @for (period of preview.periods; track period.startDate) {
+                <div nz-flex nzJustify="space-between" nzAlign="center">
+                  <span
+                    >{{ date(period.startDate) }}<br />至 {{ date(period.endDate) }}
+                    @if (period.partial) {
+                      <br />不滿一期
+                    }
+                  </span>
+                  <span>{{ money(period.amountDue) }}</span>
+                </div>
+              }
+            } @else if (failure()) {
+              <nz-alert nzType="error" nzShowIcon [nzMessage]="failure()" />
+            } @else if (!loading()) {
+              <span>填妥租期與月租金後顯示</span>
+            }
+          </app-panel>
+        </app-grid-item>
+      </app-grid>
+    }
+  </ng-container>
+</app-page-frame>
