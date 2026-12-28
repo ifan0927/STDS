@@ -68,9 +68,12 @@ describe('PartyFields in another form', () => {
     expect(phones.at(1).errors).toBeNull();
   });
 
-  it('LEASE-026 requires a type, number and nonblank phone only when requested', async () => {
+  it('requireContact requires a type, number and nonblank phone only when requested', async () => {
     const { root, host, controls, submit, fixture } = await mount();
     controls.name.setValue('林小華');
+    await submit();
+    expect(host.send).toHaveBeenCalledOnce();
+    host.send.mockClear();
     host.mandatory.set(true);
     await fixture.whenStable();
     controls.phones.at(0).setValue(' ');

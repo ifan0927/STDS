@@ -67,6 +67,7 @@ const missing = {
 export class PartyFields {
   readonly model = input.required<PartyFieldsModel>();
   readonly prefix = input('');
+  // For new parties only. Do not combine with masked or replacing.
   readonly requireContact = input(false);
   readonly readOnly = input(false);
   readonly masked = input(false);
@@ -77,7 +78,7 @@ export class PartyFields {
   protected readonly futureBirthday = signal(false);
   private readonly birthday = viewChild(DateInput);
   private readonly rows = viewChild(RepeatableRows);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   private readonly injector = inject(Injector);
   protected readonly checks = computed(() => {
@@ -102,7 +103,7 @@ export class PartyFields {
 
   private focus(name: keyof typeof labels, index?: number) {
     if (name === 'phones') this.rows()?.focus(index ?? 0);
-    else this.host.nativeElement.ownerDocument.getElementById(this.prefix() + name)?.focus();
+    else this.host.querySelector<HTMLElement>('#' + CSS.escape(this.prefix() + name))?.focus();
   }
 
   save(send: (details: NewParty) => void) {
