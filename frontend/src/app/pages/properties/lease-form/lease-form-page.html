@@ -81,10 +81,12 @@
               </div>
               <div nz-row [nzGutter]="24">
                 @for (label of ['房客', '押金（元）']; track label) {
-                  <nz-form-item nz-col [nzSpan]="12">
-                    <nz-form-label>{{ label }}</nz-form-label>
-                    <nz-form-control><input nz-input disabled /></nz-form-control>
-                  </nz-form-item>
+                  <div nz-col [nzSpan]="12">
+                    <nz-form-item>
+                      <nz-form-label>{{ label }}</nz-form-label>
+                      <nz-form-control><input nz-input disabled /></nz-form-control>
+                    </nz-form-item>
+                  </div>
                 }
               </div>
             </ng-container>
