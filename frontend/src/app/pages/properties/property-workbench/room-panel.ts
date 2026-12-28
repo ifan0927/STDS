@@ -11,7 +11,7 @@ import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzTagModule } from 'ng-zorro-antd/tag';
-import type { RoomListItem } from '../../../api/generated/client/model';
+import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/model';
 import { formatArea, missing } from '../../../core/format';
 import { UrlValue } from '../../../core/list-query';
 import { common } from '../../../core/shared-text';
@@ -46,7 +46,7 @@ export class RoomPanel {
   // Render directly in the grid item so the panel stretches to the full row height.
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
   readonly roomId = input.required<UrlValue>();
-  readonly selected = input.required<RoomListItem | null>();
+  readonly selected = input.required<WorkbenchRow['room'] | null>();
   readonly listLoading = input.required<boolean>();
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();

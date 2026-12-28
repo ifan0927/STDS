@@ -18,7 +18,7 @@
   }
   <ng-container *appPageBody>
     <app-grid>
-      <app-grid-item [span]="6">
+      <app-grid-item [span]="8">
         <app-panel>
           <app-selectable-list
             label="房間清單"
@@ -42,10 +42,20 @@
               [ngModel]="allShown() ? '' : propertyId()"
               (ngModelChange)="selectProperty($event)"
             />
+            <nz-segmented
+              listFilters
+              nzBlock
+              [nzOptions]="views"
+              [ngModel]="current().value"
+              (ngModelChange)="selectView($event)"
+            />
+            @if (!left().loading && !left().error) {
+              <span listFilters>{{ current().label }} {{ left().items.length }} 筆</span>
+            }
           </app-selectable-list>
         </app-panel>
       </app-grid-item>
-      <app-grid-item [span]="18">
+      <app-grid-item [span]="16">
         <app-room-panel
           hidden
           #panel
