@@ -60,6 +60,8 @@ type Service struct {
 	RestoreRoom    usecase.UseCase[string, Room]
 	DeleteRoom     usecase.UseCase[string, struct{}]
 
+	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
+
 	ListParties       usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty       usecase.UseCase[NewParty, Party]
 	ViewParty         usecase.UseCase[string, Party]
@@ -218,6 +220,9 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		DeactivateRoom: usecase.New(deps, roomStatusActions[domain.RoomInactive], auditRoomStatus, room.deactivateRoom),
 		RestoreRoom:    usecase.New(deps, roomStatusActions[domain.Rentable], auditRoomStatus, room.restoreRoom),
 		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
+
+		PreviewRentPeriods: usecase.New(deps, usecase.ActionLeasePreviewRentPeriods,
+			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
 
 		ListParties:       usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty:       usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),

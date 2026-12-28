@@ -43,6 +43,13 @@ FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE r.id = @id;
 
+-- name: RoomRentsByID :many
+-- Keep a room without any prices distinct from a missing room.
+SELECT rr.cycle, rr.monthly_rent, rr.billing_half_months
+FROM leasing_room r
+LEFT JOIN leasing_room_rent rr ON rr.room_id = r.id
+WHERE r.id = @id;
+
 -- name: RoomNumberTaken :one
 -- Run after locking the property, including inactive rooms in the check.
 SELECT EXISTS (

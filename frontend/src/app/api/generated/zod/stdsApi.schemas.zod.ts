@@ -485,6 +485,45 @@ export const RoomList = zod.object({
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
 
+export const rentPeriodAmountDueMin = 0;
+
+export const RentPeriod = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date().describe('應繳日，與本期起日相同'),
+  amountDue: zod.int().min(rentPeriodAmountDueMin).describe('本期應繳金額，整數元'),
+  partial: zod.boolean().describe('本期是否不滿一期，即使金額已達完整一期的上限仍依日期判斷'),
+});
+
+export type RentPeriod = zod.input<typeof RentPeriod>;
+export type RentPeriodOutput = zod.output<typeof RentPeriod>;
+
+export const rentPreviewBillingHalfMonthsMin = 1;
+export const rentPreviewBillingHalfMonthsMax = 24;
+
+export const rentPreviewPeriodsMin = 1;
+
+export const rentPreviewTotalAmountMin = 0;
+
+export const rentPreviewAllowedActionsMax = 0;
+
+export const RentPreview = zod.object({
+  billingHalfMonths: zod
+    .int()
+    .min(rentPreviewBillingHalfMonthsMin)
+    .max(rentPreviewBillingHalfMonthsMax)
+    .describe('房間此繳法的計費月數，單位半個月'),
+  periods: zod.array(RentPeriod).min(rentPreviewPeriodsMin),
+  totalAmount: zod.int().min(rentPreviewTotalAmountMin).describe('全部期別的應繳總額，整數元'),
+  allowedActions: zod
+    .array(zod.string())
+    .max(rentPreviewAllowedActionsMax)
+    .describe('試算結果固定為空陣列'),
+});
+
+export type RentPreview = zod.input<typeof RentPreview>;
+export type RentPreviewOutput = zod.output<typeof RentPreview>;
+
 export const roomRentMonthlyRentMin = 1;
 
 export const roomRentBillingHalfMonthsMin = 1;
