@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -113,15 +113,13 @@ export class LeaseFormPage {
   });
   readonly fields = this.form.controls;
 
-  readonly checks = contractChecks(
-    PreviewRentPeriodsQueryParams,
-    this.fields,
-    labels,
-    () => undefined,
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly checks = contractChecks(PreviewRentPeriodsQueryParams, this.fields, labels, (name) =>
+    this.host.nativeElement.querySelector<HTMLElement>('#' + name)?.focus(),
   );
 
   validate() {
-    this.checks.save(() => undefined, { recheckMissing: false });
+    this.checks.save(() => undefined);
   }
 
   constructor() {

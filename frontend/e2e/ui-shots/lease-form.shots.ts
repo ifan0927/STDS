@@ -1,5 +1,5 @@
 import { adminMe, loggedIn, problem } from './fixtures';
-import { leaseData, roomId, result } from './lease-data';
+import { beforeStart, leaseData, roomId, result } from './lease-data';
 import { expect, test, type ApiMap } from './harness';
 
 const me = { ...adminMe, allowedActions: ['leasing.lease.preview_rent_periods'] };
@@ -22,9 +22,7 @@ function answers(key: string): ApiMap {
       if (query.get('cycle') === 'annual') return { json: result(1, 60500, start, false, true) };
       switch (query.get('endDate')) {
         case '2026-12-26':
-          return problem(400, '請檢查租期', 'invalid', [
-            { field: 'endDate', message: '到期日不可早於起租日', code: 'invalid' },
-          ]);
+          return problem(422, beforeStart.message, beforeStart.code, [beforeStart]);
         case '2027-01-27':
           return { json: result(2, 5993, start, true) };
         case '2029-12-26':

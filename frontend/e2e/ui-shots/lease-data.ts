@@ -1,5 +1,11 @@
 import { addMonths, formatISO, parseISO, subDays } from 'date-fns';
-import type { RentPreview, RoomRent } from '../../src/app/api/generated/client/model';
+import type {
+  RentPreview,
+  RoomRent,
+  WorkbenchRoom,
+  WorkbenchRow,
+  FieldError,
+} from '../../src/app/api/generated/client/model';
 
 export const roomId = '0193f0a0-0000-7000-8000-000000000001';
 const prices: RoomRent[] = [
@@ -8,6 +14,32 @@ const prices: RoomRent[] = [
   { cycle: 'quarterly', monthlyRent: 5700, billingHalfMonths: 6, amountDue: 17100 },
   { cycle: 'monthly', monthlyRent: 5800, billingHalfMonths: 2, amountDue: 5800 },
 ];
+export const beforeStart: FieldError = {
+  field: 'endDate',
+  code: 'leasing.lease_end_before_start',
+  message: '到期日不可早於起租日',
+};
+function occupied(
+  room: WorkbenchRoom,
+  tenantName: string,
+  year: number,
+  daysToEnd: number,
+): WorkbenchRow {
+  return {
+    room,
+    allowedActions: [],
+    lease: {
+      id: '0193f0a0-0000-7000-8000-00000000' + year,
+      tenantName,
+      startDate: `${year - 1}-12-27`,
+      endDate: `${year}-12-26`,
+      daysToEnd,
+      status: daysToEnd < 0 ? 'expired' : 'active',
+      hasNext: year < 2027,
+    },
+  };
+}
+
 export function leaseData(key: string) {
   const options: Record<string, RoomRent[]> = {
     '1': [prices[0], prices[3]],
@@ -15,23 +47,23 @@ export function leaseData(key: string) {
     '6': [],
     '7': prices.slice(0, 3),
   };
-  const room = {
+  const room: WorkbenchRoom = {
     id: roomId,
     propertyId: '0193f0a0-0000-7000-8000-000000000002',
     propertyDisplayName: '和安大樓',
     number: 'A01',
     status: key === '4' ? 'inactive' : 'rentable',
-    rents: options[key] ?? prices,
   };
-  const items =
+  const items: WorkbenchRow[] =
     key === '3'
       ? [
-          { room, lease: { tenantName: '王小明', endDate: '2027-12-26', hasNext: false } },
-          { room, lease: { tenantName: '陳小華', endDate: '2026-12-26', hasNext: true } },
+          occupied(room, '林美月', 2025, -366),
+          occupied(room, '陳小華', 2026, -1),
+          occupied(room, '王小明', 2027, 364),
         ]
-      : [{ room }];
+      : [{ room, allowedActions: [] }];
   return {
-    room,
+    room: { ...room, rents: options[key] ?? prices },
     property: { status: key === '5' ? 'ended' : 'managed' },
     rows: { items, page: 1, pageSize: 100, total: items.length },
   };
