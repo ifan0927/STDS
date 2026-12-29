@@ -584,6 +584,8 @@ export class LeasingService {
    *
    * - 422 roomId 錯誤 leasing.lease_room_unknown「找不到此房間，請重新選擇」
    * - 422 tenantId 錯誤 leasing.lease_tenant_unknown「找不到此客戶，請重新選擇」
+   * - 422 tenantId 錯誤 leasing.lease_tenant_phone_required「此客戶沒有電話，請先補上客戶資料」
+   * - 422 tenantId 錯誤 leasing.lease_tenant_identity_required「此客戶沒有證號，請先補上客戶資料」
    * - 409 billingHalfMonths 錯誤 leasing.lease_billing_months_changed「此房間的計費月數已變更，請重新確認租金」
    * - 409 startDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
    * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
@@ -1363,6 +1365,12 @@ export class LeasingService {
    * 未送證號類別及號碼時清除證號。送原類別且未填號碼時保留原證號，填寫號碼時更換證號。
    * 更換證號類別卻未填號碼時回傳 422（leasing.party_identity_required），錯誤欄位為 identityNumber。
    * 依本次送出的客戶類別檢查證號。同類別的證號已有其他客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
+   *
+   * 有租約的客戶可以分次補上原本缺少的資料。原本有電話時，修改後仍須有至少一筆電話。原本有證號時，可以更換但不能清除。
+   * 兼任房東或聯絡人時，移除所有電話沿用房東或聯絡人的錯誤。
+   *
+   * - 422 phones 錯誤 leasing.party_tenant_phone_required「這位客戶有租約，至少要留一筆電話」
+   * - 422 identityType 錯誤 leasing.party_tenant_identity_required「這位客戶有租約，不能清除證號」
    * @summary 整筆取代租賃客戶資料
    */
   updateParty<TData = Party>(
@@ -1406,6 +1414,7 @@ export class LeasingService {
   }
   /**
    * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
+   * 有租約的客戶回傳 409（leasing.party_has_lease）「這位客戶有租約，不能刪除」，不標示欄位。兼任房東或聯絡人時只回傳 leasing.party_in_use。
    * @summary 刪除租賃客戶與全部電話
    */
   deleteParty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;

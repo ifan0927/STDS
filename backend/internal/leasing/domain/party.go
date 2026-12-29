@@ -85,14 +85,20 @@ func ValidateNewParty(category PartyCategory, name string, phones []string) (str
 	return name, numbers, errs.OrNil()
 }
 
-func ValidatePartyContactUpdate(phones []string, identityType string, usedByProperty, hasLeases bool) *platform.Error {
-	if len(phones) == 0 && usedByProperty {
+type PartyContact struct {
+	Phones       []string
+	IdentityType string
+}
+
+func ValidatePartyContactUpdate(before, after PartyContact, usedByProperty, hasLeases bool) *platform.Error {
+	if len(after.Phones) == 0 && usedByProperty {
 		return platform.AtField(ErrPartyPhoneRequired, "phones")
 	}
-	if len(phones) == 0 && hasLeases {
+	// Existing tenants may be missing either detail. Only reject removals.
+	if hasLeases && len(before.Phones) > 0 && len(after.Phones) == 0 {
 		return platform.AtField(ErrPartyTenantPhoneRequired, "phones")
 	}
-	if identityType == "" && hasLeases {
+	if hasLeases && before.IdentityType != "" && after.IdentityType == "" {
 		return platform.AtField(ErrPartyTenantIdentityRequired, "identityType")
 	}
 	return nil

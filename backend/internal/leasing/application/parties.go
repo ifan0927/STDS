@@ -279,11 +279,13 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 	if err != nil {
 		return Party{}, err
 	}
+	before := domain.PartyContact{Phones: item.Phones, IdentityType: item.IdentityType}
 	number, invalid := domain.ValidatePartyIdentityUpdate(domain.PartyCategory(in.Category), item.IdentityType, in.IdentityType, in.IdentityNumber)
 	if err := in.applyTo(&item, c.Now, invalid); err != nil {
 		return Party{}, err
 	}
-	if err := domain.ValidatePartyContactUpdate(item.Phones, in.IdentityType, item.InUse, item.HasLeases); err != nil {
+	after := domain.PartyContact{Phones: item.Phones, IdentityType: in.IdentityType}
+	if err := domain.ValidatePartyContactUpdate(before, after, item.InUse, item.HasLeases); err != nil {
 		return Party{}, err
 	}
 	item.IdentityType = in.IdentityType
