@@ -51,6 +51,7 @@ export class RoomPanel {
   readonly changed = output<RoomListItem>();
   readonly tab = input<UrlValue>();
   readonly tabChange = output<string | null>();
+  readonly leaseChange = output<string>();
   protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 1));
   protected readonly index = computed(() =>
     this.tab() === 'room' ? 1 : this.tab() === 'lease' ? 0 : this.defaultIndex(),

@@ -36,6 +36,76 @@
     <div>
       各期應繳　租金共 {{ data.rentCharges.length }} 期，合計 {{ money(data.rentTotalAmount) }}
     </div>
+    <div>
+      <button nz-button [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">
+        {{ expanded() ? '隱藏各期明細' : '顯示各期明細' }}
+      </button>
+    </div>
+    @if (expanded()) {
+      <app-panel-table
+        [rows]="data.rentCharges"
+        [loading]="false"
+        [error]="undefined"
+        emptyText="沒有各期應繳"
+      >
+        <ng-container *appListTable>
+          <thead>
+            <tr appListColumns>
+              <th appColumn="dateRange">期別</th>
+              <th appColumn="date">應繳日</th>
+              <th appColumn="amount" nzAlign="right">應繳</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (charge of data.rentCharges; track charge.startDate) {
+              <tr>
+                <td>{{ date(charge.startDate) }} 至 {{ date(charge.endDate) }}</td>
+                <td>{{ date(charge.dueDate) }}</td>
+                <td nzAlign="right">{{ money(charge.amountDue) }}</td>
+              </tr>
+            }
+          </tbody>
+        </ng-container>
+      </app-panel-table>
+    }
+    @if (data.otherLeases.length) {
+      <strong>此房間的其他租約</strong>
+      <app-panel-table
+        [rows]="data.otherLeases"
+        [loading]="false"
+        [error]="undefined"
+        emptyText="沒有其他租約"
+      >
+        <ng-container *appListTable>
+          <thead>
+            <tr appListColumns>
+              <th appColumn="person">房客</th>
+              <th appColumn="dateRange">租期</th>
+              <th appColumn="status">狀態</th>
+              <th appColumn="oneAction">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (other of data.otherLeases; track other.id) {
+              <tr>
+                <td nzEllipsis [title]="other.tenantName">{{ other.tenantName }}</td>
+                <td>{{ date(other.startDate) }} 至 {{ date(other.endDate) }}</td>
+                <td>
+                  <span nz-typography nzType="secondary">{{ labels[other.status] }}</span>
+                </td>
+                <td>
+                  <app-row-actions>
+                    <button nz-button nzSize="small" (click)="leaseChange.emit(other.id)">
+                      檢視
+                    </button>
+                  </app-row-actions>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </ng-container>
+      </app-panel-table>
+    }
   </div>
 } @else {
   <app-view-state [state]="state()" />

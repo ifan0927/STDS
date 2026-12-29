@@ -28,5 +28,13 @@ export function workbenchSearch(list: Signal<SelectableList | undefined>, cancel
     void router.navigate([], { queryParamsHandling: 'merge', queryParams: { tab } });
   }
 
-  return { search, restore, remember, selectTab };
+  function selectLease(lease: string): void {
+    remember();
+    void router.navigate([], {
+      queryParamsHandling: 'merge',
+      queryParams: { lease, tab: null },
+    });
+  }
+
+  return { search, restore, remember, selectTab, selectLease };
 }

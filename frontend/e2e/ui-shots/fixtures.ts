@@ -1,6 +1,7 @@
 import { addDays, addMonths, formatISO, parseISO, subDays } from 'date-fns';
 import type {
   LeaseDetails,
+  OtherLease,
   FacilityList,
   PropertyListItem,
   Room,
@@ -194,6 +195,23 @@ const leases: Record<number, Lease[]> = {
   27: [lease(27, '郭明華', 'expired', '2026-08-30', -120)],
   53: [lease(53, '劉佳慧', 'active', '2027-01-18', 21)],
 };
+const otherLeases: OtherLease[] = [
+  {
+    id: uuid(1182),
+    tenantName: longTenant,
+    startDate: '2024-12-26',
+    endDate: '2025-12-25',
+    status: 'expired',
+  },
+  {
+    id: leases[1][1].id,
+    tenantName: leases[1][1].tenantName,
+    startDate: leases[1][1].startDate,
+    endDate: leases[1][1].endDate,
+    status: leases[1][1].status,
+  },
+];
+
 export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
   const { id, startDate, endDate, status, daysToEnd, tenantName } = item;
   const long = id === uuid(1002);
@@ -207,7 +225,7 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
     endDate,
     status,
     daysToEnd,
-    otherLeases: [],
+    otherLeases: id === leases[1][0].id ? otherLeases : [],
     room: {
       id: room.id,
       number: room.number,

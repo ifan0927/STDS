@@ -185,6 +185,7 @@ export abstract class WorkbenchList {
   }
 
   protected readonly selectTab = this.history.selectTab;
+  protected readonly selectLease = this.history.selectLease;
 
   selectSearch(text: string) {
     if (text === this.search()) return;
