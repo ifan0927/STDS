@@ -14,6 +14,7 @@ import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { of } from 'rxjs';
+import { LeasingService } from '../../../api/generated/client';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import type { PropertyListItem, Room, RoomListItem } from '../../../api/generated/client/model';
 import { RoomForm } from '../room-form/room-form';
@@ -147,11 +148,12 @@ describe('room actions', () => {
     }
   };
 
-  function reject(method: string, path: string) {
+  function reject(method: string, path: string, status = 500, title = failed) {
+    const code = status === 409 ? 'leasing.room_leased' : 'internal';
     http.expectOne({ method, url: roomsUrl + '/' + path }).flush(
-      { type: 'about:blank', title: failed, status: 500, code: 'internal' },
+      { type: 'about:blank', title, status, code },
       {
-        status: 500,
+        status,
         statusText: 'Error',
         headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
       },
@@ -309,6 +311,85 @@ describe('room actions', () => {
     expect(button('停用')).toBeUndefined();
     expect(button('恢復')).toBeUndefined();
   });
+
+  const leaseReason = '後端回傳的停用限制（租約 A）';
+  function addLease() {
+    rooms[1] = {
+      ...rooms[1],
+      allowedActions: [update],
+      blockedActions: [...rooms[1].blockedActions, { action: deactivate, reason: leaseReason }],
+    };
+  }
+
+  it('shows the exact deactivation reason on hover and focus and blocks clicks', async () => {
+    addLease();
+    await harness.navigateByUrl(at('204'));
+    const control = field('app-action-button [aria-disabled=true][aria-label="停用"]');
+    expect(button('停用')!.disabled).toBe(true);
+    const tooltip = () => document.querySelector('.ant-tooltip-inner')?.textContent;
+    control.dispatchEvent(new MouseEvent('mouseenter'));
+    await stable();
+    expect(tooltip()).toBe(leaseReason);
+    control.dispatchEvent(new MouseEvent('mouseleave'));
+    await stable();
+    expect(tooltip()).toBeUndefined();
+    control.focus();
+    await stable();
+    expect(tooltip()).toBe(leaseReason);
+    control.click();
+    button('停用')!.click();
+    await stable();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    http.expectNone((req) => req.method !== 'GET');
+  });
+
+  it('hides both status actions without permission', async () => {
+    rooms[1].allowedActions = [update];
+    await harness.navigateByUrl(at('204'));
+    expect(field('nz-descriptions').textContent).toContain('可出租');
+    expect(button('停用')).toBeUndefined();
+    expect(button('恢復')).toBeUndefined();
+  });
+
+  it('shows the rejection and reloads the room when a lease is added during confirmation', async () => {
+    await harness.navigateByUrl(at('204'));
+    const error = vi.spyOn(TestBed.inject(NzMessageService), 'error');
+    const read = vi.spyOn(TestBed.inject(LeasingService), 'getRoom');
+    await confirm('停用', '204', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    addLease();
+    reject('POST', id('204') + '/deactivate', 409, '租約已新增');
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('租約已新增'));
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).toBeNull());
+    await stable();
+    expect(read).toHaveBeenCalledWith(id('204'));
+    expect(button('停用')!.disabled).toBe(true);
+    field('[aria-disabled=true][aria-label="停用"]').focus();
+    await stable();
+    expect(document.querySelector('.ant-tooltip-inner')?.textContent).toBe(leaseReason);
+  });
+
+  it.each([0, 409, 500])(
+    'does not reload after another deactivation failure (%s)',
+    async (status) => {
+      await harness.navigateByUrl(at('203'));
+      const read = vi.spyOn(TestBed.inject(LeasingService), 'getRoom');
+      await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+      const request = http.expectOne({
+        method: 'POST',
+        url: roomsUrl + '/' + id('203') + '/deactivate',
+      });
+      if (status === 0) request.error(new ProgressEvent('error'));
+      else
+        request.flush(
+          { type: 'about:blank', title: failed, status, code: 'other' },
+          { status, statusText: 'Error', headers: { 'Content-Type': 'application/problem+json' } },
+        );
+      await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).toBeNull());
+      await stable();
+      expect(read).not.toHaveBeenCalled();
+      expect(button('停用')!.disabled).toBe(false);
+    },
+  );
 
   it('keeps both panels unchanged on failure', async () => {
     await harness.navigateByUrl(at('205'));

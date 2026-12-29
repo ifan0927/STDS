@@ -16,6 +16,7 @@ import { ViewState } from '../../../core/view-state';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { LeaseData } from './lease-data';
+import { ActionButton } from '../../../templates/action-button/action-button';
 import { Panel } from '../../../templates/panel/panel';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomTitle } from './workbench-items';
@@ -31,6 +32,7 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
   imports: [
     RouterLink,
     NzButtonModule,
+    ActionButton,
     Panel,
     NzTabsModule,
     NzFlexModule,

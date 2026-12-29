@@ -33,10 +33,14 @@ function session(staff = false) {
     areaHundredths: 825,
     status: 'rentable',
     type: 'suite',
-    allowedActions: staff || number === '204' ? [update, deactivate] : [update, deactivate, remove],
+    allowedActions:
+      number === '204' ? [update] : staff ? [update, deactivate] : [update, deactivate, remove],
     blockedActions:
-      !staff && number === '204'
-        ? [{ action: remove, reason: '已有租約或抄表紀錄，不能刪除' }]
+      number === '204'
+        ? [
+            { action: deactivate, reason: '此房間有租約，不能停用' },
+            ...(staff ? [] : [{ action: remove, reason: '已有租約或抄表紀錄，不能刪除' }]),
+          ]
         : [],
   }));
   const rooms = items.map((item): Room => ({
@@ -104,6 +108,11 @@ for (const width of [1280, 1920]) {
     await shot(`room-action-restore-${width}`);
     await dialog.getByText('恢復', { exact: true }).click();
     await expect(button('停用')).toBeVisible();
+    await page.goto(at('204'));
+    await expect(button('停用')).toBeDisabled();
+    await button('停用').hover();
+    await expect(page.locator('.ant-tooltip-inner')).toHaveText('此房間有租約，不能停用');
+    await shot(`room-action-deactivate-blocked-${width}`);
     await page.goto(at('205'));
     const create = button('新增房間');
     await expect(create).toBeDisabled();
