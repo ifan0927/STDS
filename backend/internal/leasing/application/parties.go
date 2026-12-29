@@ -79,6 +79,7 @@ type PartyStore interface {
 	UpdateParty(context.Context, Party) error
 	DeleteParty(context.Context, string) error
 	CreateParty(context.Context, domain.PartyCategory, string, []string) (string, error)
+	CreatePartyWithDetails(ctx context.Context, item Party) (string, error)
 	ListParties(context.Context, PartyFilter) (PartyPage, error)
 }
 
@@ -86,10 +87,6 @@ type IdentityProtector interface {
 	Lookup(kind, number string) ([]byte, error)
 	Encrypt(number string) ([]byte, error)
 	Decrypt(ciphertext []byte) (string, error)
-}
-
-type partyDetailsCreator interface {
-	CreatePartyWithDetails(ctx context.Context, item Party) (string, error)
 }
 
 type partyCases struct {
@@ -212,28 +209,29 @@ func (p partyCases) createParty(ctx context.Context, c usecase.Call, in NewParty
 		return Party{}, err
 	}
 	var err error
-	if in.IdentityType == "" && item.PartyDetails == (PartyDetails{}) {
-		item.ID, err = p.store.CreateParty(ctx, item.Category, item.Name, item.Phones)
-	} else {
-		store, ok := p.store.(partyDetailsCreator)
-		if !ok {
-			return Party{}, errors.New("leasing: party store does not support party details")
-		}
-		if in.IdentityType != "" {
-			item.IdentityCiphertext, err = p.identities.Encrypt(in.IdentityNumber)
-			if err != nil {
-				return Party{}, err
-			}
-			item.IdentityLookup = in.IdentityLookup
-			item.IdentityDisplay = domain.PartyIdentityDisplay(in.IdentityType, in.IdentityNumber)
-		}
-		item.ID, err = store.CreatePartyWithDetails(ctx, item)
-		item.IdentityCiphertext, item.IdentityLookup = nil, nil
-	}
+	item.ID, err = p.insertParty(ctx, item, in)
 	if err != nil {
 		return Party{}, err
 	}
+	if in.IdentityType != "" {
+		item.IdentityDisplay = domain.PartyIdentityDisplay(in.IdentityType, in.IdentityNumber)
+	}
 	return describeParty(c.Actor, item), nil
+}
+
+// Keep ciphertext and lookup on the copy sent to the store only.
+func (p partyCases) insertParty(ctx context.Context, item Party, in NewParty) (string, error) {
+	if in.IdentityType == "" && item.PartyDetails == (PartyDetails{}) {
+		return p.store.CreateParty(ctx, item.Category, item.Name, item.Phones)
+	}
+	if in.IdentityType != "" {
+		ciphertext, err := p.identities.Encrypt(in.IdentityNumber)
+		if err != nil {
+			return "", err
+		}
+		item.IdentityCiphertext, item.IdentityLookup = ciphertext, in.IdentityLookup
+	}
+	return p.store.CreatePartyWithDetails(ctx, item)
 }
 
 func (p partyCases) findPartyByIdentity(ctx context.Context, c usecase.Call, in PartyIdentityQuery) (Party, error) {

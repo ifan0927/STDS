@@ -234,7 +234,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		PreviewRentPeriods: usecase.New(deps, usecase.ActionLeasePreviewRentPeriods,
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
 		ViewLease:   usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
-		CreateLease: usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease),
+		CreateLease: usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease, lease.prepareTenantIdentity),
 
 		ListParties:         usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty:         usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),

@@ -213,11 +213,13 @@ export const GetLeaseParams = zod.object({
 export const GetLeaseResponse = LeaseDetails;
 
 /**
- * 管理員與租賃員工可選擇既有客戶當房客。可以補登過去的租期，起訖日都計入，最長 20 年。
+ * 管理員與租賃員工可用 tenantId 選擇既有客戶，或用 newTenant 填寫新客戶，兩者擇一。
+ * 新客戶的欄位規則同新增客戶，另須提供至少一筆電話及證號類別與號碼。欄位錯誤加上 newTenant. 前綴。
+ * 可以補登過去的租期，起訖日都計入，最長 20 年。
  * 同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
  * 押金必填，金額大於 0 時建立一筆收款項目，應繳日為起租日。押金為 0 時不建立收款項目。
  * 押金已收時提供 deposit.receipt，按押金全額登記，經手人為登入者。收款日期不能晚於台北時間的今天。未收時省略 receipt。
- * 租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
+ * 新客戶、租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
  * 資料庫寫入失敗時整筆回滾，可用原鍵重試。
  *
  * 物業已結束代管與房間已停用的錯誤都和「找不到此房間」一樣，只單獨回傳 roomId 的錯誤。
@@ -227,6 +229,11 @@ export const GetLeaseResponse = LeaseDetails;
  * - 422 roomId 錯誤 leasing.lease_room_unknown「找不到此房間，請重新選擇」
  * - 409 roomId 錯誤 leasing.lease_property_ended「此物業已結束代管，不能新增租約」
  * - 409 roomId 錯誤 leasing.lease_room_inactive「此房間已停用，不能新增租約」
+ * - 422 tenantId 錯誤 platform.invalid_request（tenantId 與 newTenant 都沒送或都送）
+ * - 422 newTenant.phones 錯誤 leasing.new_tenant_phone_required「請填寫電話」
+ * - 422 newTenant.identityNumber 錯誤 leasing.party_identity_required「請填寫證號」
+ * - 422 newTenant.identityType 錯誤 platform.invalid_request（只送證號未送類別）
+ * - 409 newTenant.identityNumber 錯誤 leasing.party_identity_taken「此證號已有客戶」
  * - 422 tenantId 錯誤 leasing.lease_tenant_unknown「找不到此客戶，請重新選擇」
  * - 422 tenantId 錯誤 leasing.lease_tenant_phone_required「此客戶沒有電話，請先補上客戶資料」
  * - 422 tenantId 錯誤 leasing.lease_tenant_identity_required「此客戶沒有證號，請先補上客戶資料」

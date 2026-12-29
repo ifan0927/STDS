@@ -542,6 +542,83 @@ export const RoomList = zod.object({
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
 
+export const PartyIdentityType = zod
+  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
+  .describe('身分證字號、居留證號、護照號碼、統一編號');
+
+export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
+export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
+
+export const newPartyNameMin = 1;
+
+export const newPartyNameRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
+);
+export const newPartyRegisteredAddressRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
+);
+export const newPartyOccupationRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
+);
+export const newPartyEmergencyContactRegExp = new RegExp(
+  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
+);
+export const newPartyPhonesItemOneRegExp = new RegExp('^[ \\u3000]*[0-9#-]{1,20}[ \\u3000]*$');
+export const newPartyPhonesItemTwoRegExp = new RegExp('[0-9]');
+export const newPartyPhonesMax = 5;
+
+export const newPartyIdentityNumberMax = 40;
+
+export const NewParty = zod.object({
+  category: PartyCategory,
+  name: zod
+    .string()
+    .min(newPartyNameMin)
+    .regex(newPartyNameRegExp)
+    .describe('去掉首尾的一般空格與全形空格後必填且最多 50 字，允許同名'),
+  birthDate: zod.iso.date().optional().describe('個人客戶的生日，不可晚於台灣時間的今天'),
+  registeredAddress: zod
+    .string()
+    .regex(newPartyRegisteredAddressRegExp)
+    .optional()
+    .describe('個人客戶的戶籍地址，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填'),
+  occupation: zod
+    .string()
+    .regex(newPartyOccupationRegExp)
+    .optional()
+    .describe('個人客戶的職業，去掉首尾的一般空格與全形空格後最多 50 字，只有空白視為未填'),
+  emergencyContact: zod
+    .string()
+    .regex(newPartyEmergencyContactRegExp)
+    .optional()
+    .describe(
+      '個人或公司客戶的緊急聯絡人，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填',
+    ),
+  phones: zod
+    .array(
+      zod
+        .string()
+        .regex(newPartyPhonesItemOneRegExp)
+        .and(zod.string().regex(newPartyPhonesItemTwoRegExp))
+        .describe(
+          '去掉首尾的一般空格與全形空格後最多 20 字，只能用數字、連字號與井字號，至少要有一個數字',
+        ),
+    )
+    .max(newPartyPhonesMax)
+    .describe('依輸入順序儲存，允許重複，沒有電話時送空陣列'),
+  identityType: PartyIdentityType.optional(),
+  identityNumber: zod
+    .string()
+    .max(newPartyIdentityNumberMax)
+    .optional()
+    .describe(
+      '依證號類別檢查，純空白視為未填。只送號碼未送類別時回傳 422（platform.invalid_request），錯誤欄位為 identityType。',
+    ),
+});
+
+export type NewParty = zod.input<typeof NewParty>;
+export type NewPartyOutput = zod.output<typeof NewParty>;
+
 export const ReceiptMethod = zod
   .enum(['transfer', 'cash'])
   .describe('收款方式，transfer 為匯款，cash 為現金');
@@ -566,7 +643,8 @@ export const newLeaseDepositAmountMax = 2147483647;
 
 export const NewLease = zod.object({
   roomId: zod.uuid().regex(newLeaseRoomIdRegExp),
-  tenantId: zod.uuid().regex(newLeaseTenantIdRegExp),
+  newTenant: NewParty.optional(),
+  tenantId: zod.uuid().regex(newLeaseTenantIdRegExp).optional(),
   startDate: zod.iso.date(),
   endDate: zod.iso.date(),
   cycle: RentCycle,
@@ -676,13 +754,6 @@ export const Lease = zod.object({
 
 export type Lease = zod.input<typeof Lease>;
 export type LeaseOutput = zod.output<typeof Lease>;
-
-export const PartyIdentityType = zod
-  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
-  .describe('身分證字號、居留證號、護照號碼、統一編號');
-
-export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
-export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
 
 export const leaseDetailsTenantNameMin = 1;
 export const leaseDetailsTenantNameMax = 50;
@@ -918,76 +989,6 @@ export const PartyIdentityQuery = zod.object({
 
 export type PartyIdentityQuery = zod.input<typeof PartyIdentityQuery>;
 export type PartyIdentityQueryOutput = zod.output<typeof PartyIdentityQuery>;
-
-export const newPartyNameMin = 1;
-
-export const newPartyNameRegExp = new RegExp(
-  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
-);
-export const newPartyRegisteredAddressRegExp = new RegExp(
-  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
-);
-export const newPartyOccupationRegExp = new RegExp(
-  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,49}[ \\u3000]*)?$',
-);
-export const newPartyEmergencyContactRegExp = new RegExp(
-  '^[ \\u3000]*(([^\\uD800-\\uDFFF \\u3000]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])([^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){0,99}[ \\u3000]*)?$',
-);
-export const newPartyPhonesItemOneRegExp = new RegExp('^[ \\u3000]*[0-9#-]{1,20}[ \\u3000]*$');
-export const newPartyPhonesItemTwoRegExp = new RegExp('[0-9]');
-export const newPartyPhonesMax = 5;
-
-export const newPartyIdentityNumberMax = 40;
-
-export const NewParty = zod.object({
-  category: PartyCategory,
-  name: zod
-    .string()
-    .min(newPartyNameMin)
-    .regex(newPartyNameRegExp)
-    .describe('去掉首尾的一般空格與全形空格後必填且最多 50 字，允許同名'),
-  birthDate: zod.iso.date().optional().describe('個人客戶的生日，不可晚於台灣時間的今天'),
-  registeredAddress: zod
-    .string()
-    .regex(newPartyRegisteredAddressRegExp)
-    .optional()
-    .describe('個人客戶的戶籍地址，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填'),
-  occupation: zod
-    .string()
-    .regex(newPartyOccupationRegExp)
-    .optional()
-    .describe('個人客戶的職業，去掉首尾的一般空格與全形空格後最多 50 字，只有空白視為未填'),
-  emergencyContact: zod
-    .string()
-    .regex(newPartyEmergencyContactRegExp)
-    .optional()
-    .describe(
-      '個人或公司客戶的緊急聯絡人，去掉首尾的一般空格與全形空格後最多 100 字，只有空白視為未填',
-    ),
-  phones: zod
-    .array(
-      zod
-        .string()
-        .regex(newPartyPhonesItemOneRegExp)
-        .and(zod.string().regex(newPartyPhonesItemTwoRegExp))
-        .describe(
-          '去掉首尾的一般空格與全形空格後最多 20 字，只能用數字、連字號與井字號，至少要有一個數字',
-        ),
-    )
-    .max(newPartyPhonesMax)
-    .describe('依輸入順序儲存，允許重複，沒有電話時送空陣列'),
-  identityType: PartyIdentityType.optional(),
-  identityNumber: zod
-    .string()
-    .max(newPartyIdentityNumberMax)
-    .optional()
-    .describe(
-      '依證號類別檢查，純空白視為未填。只送號碼未送類別時回傳 422（platform.invalid_request），錯誤欄位為 identityType。',
-    ),
-});
-
-export type NewParty = zod.input<typeof NewParty>;
-export type NewPartyOutput = zod.output<typeof NewParty>;
 
 export const partyNameMin = 1;
 export const partyNameMax = 50;

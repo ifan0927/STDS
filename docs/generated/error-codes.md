@@ -25,6 +25,7 @@
 | `leasing.lease_tenant_phone_required` | 輸入不符規則 | 此客戶沒有電話，請先補上客戶資料 |
 | `leasing.lease_tenant_unknown` | 輸入不符規則 | 找不到此客戶，請重新選擇 |
 | `leasing.lease_too_long` | 輸入不符規則 | 租期最長 20 年 |
+| `leasing.new_tenant_phone_required` | 輸入不符規則 | 請填寫電話 |
 | `leasing.party_birth_date_in_future` | 輸入不符規則 | 生日不可晚於今天 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
 | `leasing.party_emergency_contact_too_long` | 輸入不符規則 | 緊急聯絡人最多 100 個字 |
