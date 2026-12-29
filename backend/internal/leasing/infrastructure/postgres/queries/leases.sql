@@ -19,3 +19,14 @@ SELECT @lease_id::uuid, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
 -- name: InsertDepositCharge :exec
 INSERT INTO leasing_charge (lease_id, kind, due_date, amount)
 VALUES (@lease_id, 'deposit', @due_date, @amount);
+
+-- name: InsertDepositReceipt :one
+WITH receipt AS (
+    INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at)
+    SELECT c.id, c.amount, @received_date::date, @method::text, @handled_by::uuid, @recorded_at::timestamptz
+    FROM leasing_charge c
+    WHERE c.lease_id = @lease_id AND c.kind = 'deposit'
+    RETURNING id, handled_by
+)
+SELECT r.id, u.display_name AS handler_name
+FROM receipt r JOIN platform_user u ON u.id = r.handled_by;

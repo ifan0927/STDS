@@ -70,3 +70,19 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 	}
 	return id, nil
 }
+
+func (s LeaseStore) InsertDepositReceipt(ctx context.Context, lease application.Lease, handlerID string, recordedAt time.Time) (string, string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", "", errors.New("postgres: deposit receipt write outside a transaction")
+	}
+	receipt := lease.DepositReceipt
+	row, err := queries.New(tx).InsertDepositReceipt(ctx, queries.InsertDepositReceiptParams{
+		LeaseID: lease.ID, Method: receipt.Method, ReceivedDate: leaseDate(receipt.ReceivedDate),
+		HandledBy: handlerID, RecordedAt: pgtype.Timestamptz{Time: recordedAt, Valid: true},
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("postgres: insert deposit receipt: %w", err)
+	}
+	return row.ID, row.HandlerName, nil
+}

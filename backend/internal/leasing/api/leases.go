@@ -17,12 +17,18 @@ func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLease
 		return nil, err
 	}
 	body := req.Body
-	lease, err := h.App.CreateLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, application.NewLease{
+	in := application.NewLease{
 		RoomID: body.RoomId.String(), TenantID: body.TenantId.String(),
 		StartDate: body.StartDate.Time, EndDate: body.EndDate.Time, Cycle: string(body.Cycle),
 		MonthlyRent: body.MonthlyRent, BillingHalfMonths: body.BillingHalfMonths,
 		DepositAmount: body.Deposit.Amount,
-	})
+	}
+	if receipt := body.Deposit.Receipt; receipt != nil {
+		in.DepositReceipt = &application.NewDepositReceipt{
+			Method: string(receipt.Method), ReceivedDate: receipt.ReceivedDate.Time,
+		}
+	}
+	lease, err := h.App.CreateLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
 	}
@@ -34,6 +40,18 @@ func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLease
 	}
 	out.Deposit.Amount = lease.DepositAmount
 	out.Deposit.DueDate = types.Date{Time: lease.DepositDueDate}
+	out.Deposit.ReceivedAmount = lease.DepositReceivedAmount
+	out.Deposit.Receipts = []apigen.DepositReceipt{}
+	if receipt := lease.DepositReceipt; receipt != nil {
+		item := apigen.DepositReceipt{
+			Amount: lease.DepositReceivedAmount, Method: apigen.ReceiptMethod(receipt.Method),
+			ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: lease.DepositHandlerName,
+		}
+		if err := item.Id.UnmarshalText([]byte(lease.DepositReceiptID)); err != nil {
+			return nil, fmt.Errorf("api: invalid deposit receipt ID: %w", err)
+		}
+		out.Deposit.Receipts = append(out.Deposit.Receipts, item)
+	}
 	if err := out.Id.UnmarshalText([]byte(lease.ID)); err != nil {
 		return nil, fmt.Errorf("api: invalid lease ID: %w", err)
 	}

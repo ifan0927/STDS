@@ -27,6 +27,44 @@ func (q *Queries) InsertDepositCharge(ctx context.Context, arg InsertDepositChar
 	return err
 }
 
+const insertDepositReceipt = `-- name: InsertDepositReceipt :one
+WITH receipt AS (
+    INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at)
+    SELECT c.id, c.amount, $1::date, $2::text, $3::uuid, $4::timestamptz
+    FROM leasing_charge c
+    WHERE c.lease_id = $5 AND c.kind = 'deposit'
+    RETURNING id, handled_by
+)
+SELECT r.id, u.display_name AS handler_name
+FROM receipt r JOIN platform_user u ON u.id = r.handled_by
+`
+
+type InsertDepositReceiptParams struct {
+	ReceivedDate pgtype.Date
+	Method       string
+	HandledBy    string
+	RecordedAt   pgtype.Timestamptz
+	LeaseID      string
+}
+
+type InsertDepositReceiptRow struct {
+	ID          string
+	HandlerName string
+}
+
+func (q *Queries) InsertDepositReceipt(ctx context.Context, arg InsertDepositReceiptParams) (InsertDepositReceiptRow, error) {
+	row := q.db.QueryRow(ctx, insertDepositReceipt,
+		arg.ReceivedDate,
+		arg.Method,
+		arg.HandledBy,
+		arg.RecordedAt,
+		arg.LeaseID,
+	)
+	var i InsertDepositReceiptRow
+	err := row.Scan(&i.ID, &i.HandlerName)
+	return i, err
+}
+
 const insertLease = `-- name: InsertLease :one
 INSERT INTO leasing_lease (room_id, tenant_id, start_date, end_date, cycle, monthly_rent, billing_half_months)
 VALUES ($1, $2, $3, $4, $5, $6::bigint, $7::bigint)

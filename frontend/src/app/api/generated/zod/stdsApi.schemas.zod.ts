@@ -542,6 +542,13 @@ export const RoomList = zod.object({
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
 
+export const ReceiptMethod = zod
+  .enum(['transfer', 'cash'])
+  .describe('收款方式，transfer 為匯款，cash 為現金');
+
+export type ReceiptMethod = zod.input<typeof ReceiptMethod>;
+export type ReceiptMethodOutput = zod.output<typeof ReceiptMethod>;
+
 export const newLeaseRoomIdRegExp = new RegExp(
   '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
@@ -579,11 +586,35 @@ export const NewLease = zod.object({
       .min(newLeaseDepositAmountMin)
       .max(newLeaseDepositAmountMax)
       .describe('押金金額，整數元'),
+    receipt: zod
+      .object({
+        method: ReceiptMethod,
+        receivedDate: zod.iso.date(),
+      })
+      .optional(),
   }),
 });
 
 export type NewLease = zod.input<typeof NewLease>;
 export type NewLeaseOutput = zod.output<typeof NewLease>;
+
+export const depositReceiptAmountMin = 1;
+export const depositReceiptAmountMax = 2147483647;
+
+export const DepositReceipt = zod.object({
+  id: zod.uuid(),
+  amount: zod
+    .int()
+    .min(depositReceiptAmountMin)
+    .max(depositReceiptAmountMax)
+    .describe('實收金額，整數元'),
+  method: ReceiptMethod,
+  receivedDate: zod.iso.date(),
+  handlerName: zod.string().describe('登記收款時的經手人姓名'),
+});
+
+export type DepositReceipt = zod.input<typeof DepositReceipt>;
+export type DepositReceiptOutput = zod.output<typeof DepositReceipt>;
 
 export const rentChargeAmountDueMin = 1;
 
@@ -605,6 +636,9 @@ export const leaseBillingHalfMonthsMax = 24;
 
 export const leaseDepositAmountMin = 0;
 export const leaseDepositAmountMax = 2147483647;
+
+export const leaseDepositReceivedAmountMin = 0;
+export const leaseDepositReceivedAmountMax = 2147483647;
 
 export const leaseRentChargesMin = 1;
 
@@ -628,6 +662,12 @@ export const Lease = zod.object({
   deposit: zod.object({
     amount: zod.int().min(leaseDepositAmountMin).max(leaseDepositAmountMax),
     dueDate: zod.iso.date().describe('押金應繳日，即起租日。押金為 0 時仍回傳起租日。'),
+    receivedAmount: zod
+      .int()
+      .min(leaseDepositReceivedAmountMin)
+      .max(leaseDepositReceivedAmountMax)
+      .describe('已收押金，整數元。未收或押金為 0 時為 0。'),
+    receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
   }),
   rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
   allowedActions: zod.array(zod.string()).max(leaseAllowedActionsMax),
