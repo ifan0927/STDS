@@ -233,18 +233,19 @@ func TestLEASE_031_OtherLeasesInSameRoom(t *testing.T) {
 	active := summary{current, "王明", "2026-01-02", "2026-01-02", "active"}
 	upcoming := summary{future, "林青", "2026-01-03", "2026-01-31", "upcoming"}
 	for _, tc := range []struct {
+		name   string
 		main   summary
 		others []summary
 	}{
-		{expired, []summary{active, upcoming}},
-		{active, []summary{expired, upcoming}},
-		{upcoming, []summary{expired, active}},
+		{"LEASE-037 other leases when viewing expired", expired, []summary{active, upcoming}},
+		{"LEASE-037 other leases when viewing active", active, []summary{expired, upcoming}},
+		{"LEASE-037 other leases when viewing upcoming", upcoming, []summary{expired, active}},
 	} {
 		details, _ := readDetails(t, s, tc.main.id)
 		if len(details.OtherLeases) != len(tc.others) {
 			t.Fatalf("lease %s: got other leases %+v", tc.main.id, details.OtherLeases)
 		}
-		t.Run("LEASE-037 other leases when viewing "+string(tc.main.status), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			if details.Status != tc.main.status {
 				t.Errorf("main status = %s, want %s", details.Status, tc.main.status)
 			}
