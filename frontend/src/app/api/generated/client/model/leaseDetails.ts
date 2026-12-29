@@ -7,6 +7,7 @@ import type { LeaseDetailsDeposit } from './leaseDetailsDeposit';
 import type { LeaseDetailsRoom } from './leaseDetailsRoom';
 import type { LeaseDetailsStatus } from './leaseDetailsStatus';
 import type { LeaseDetailsTenant } from './leaseDetailsTenant';
+import type { OtherLease } from './otherLease';
 import type { RentCharge } from './rentCharge';
 import type { RentCycle } from './rentCycle';
 
@@ -24,7 +25,8 @@ export interface LeaseDetails {
    * @minimum 1
    */
   rentTotalAmount: number;
-  /** 以台北日期判斷，起租日與到期日都算租用中 */
+  /** 同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列 */
+  otherLeases: OtherLease[];
   status: LeaseDetailsStatus;
   /** 到期日減台北今天的天數，到期當天為零，已到期為負數 */
   daysToEnd: number;

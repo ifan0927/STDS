@@ -238,3 +238,48 @@ func (q *Queries) LeasePeriodOverlaps(ctx context.Context, arg LeasePeriodOverla
 	err := row.Scan(&exists)
 	return exists, err
 }
+
+const otherLeases = `-- name: OtherLeases :many
+SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date
+FROM leasing_lease l
+JOIN leasing_party t ON t.id = l.tenant_id
+WHERE l.room_id = $1 AND l.id <> $2
+ORDER BY l.start_date
+`
+
+type OtherLeasesParams struct {
+	RoomID string
+	ID     string
+}
+
+type OtherLeasesRow struct {
+	ID         string
+	TenantName string
+	StartDate  pgtype.Date
+	EndDate    pgtype.Date
+}
+
+func (q *Queries) OtherLeases(ctx context.Context, arg OtherLeasesParams) ([]OtherLeasesRow, error) {
+	rows, err := q.db.Query(ctx, otherLeases, arg.RoomID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OtherLeasesRow
+	for rows.Next() {
+		var i OtherLeasesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantName,
+			&i.StartDate,
+			&i.EndDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

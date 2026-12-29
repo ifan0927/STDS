@@ -755,6 +755,27 @@ export const Lease = zod.object({
 export type Lease = zod.input<typeof Lease>;
 export type LeaseOutput = zod.output<typeof Lease>;
 
+export const LeaseDetailsStatus = zod
+  .enum(['upcoming', 'active', 'expired'])
+  .describe('以台北日期判斷，起租日與到期日都算租用中');
+
+export type LeaseDetailsStatus = zod.input<typeof LeaseDetailsStatus>;
+export type LeaseDetailsStatusOutput = zod.output<typeof LeaseDetailsStatus>;
+
+export const otherLeaseTenantNameMin = 1;
+export const otherLeaseTenantNameMax = 50;
+
+export const OtherLease = zod.object({
+  id: zod.uuid(),
+  tenantName: zod.string().min(otherLeaseTenantNameMin).max(otherLeaseTenantNameMax),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  status: LeaseDetailsStatus,
+});
+
+export type OtherLease = zod.input<typeof OtherLease>;
+export type OtherLeaseOutput = zod.output<typeof OtherLease>;
+
 export const leaseDetailsTenantNameMin = 1;
 export const leaseDetailsTenantNameMax = 50;
 
@@ -814,9 +835,10 @@ export const LeaseDetails = zod.object({
     .int()
     .min(leaseDetailsRentTotalAmountMin)
     .describe('各期租金應繳合計，不含押金'),
-  status: zod
-    .enum(['upcoming', 'active', 'expired'])
-    .describe('以台北日期判斷，起租日與到期日都算租用中'),
+  otherLeases: zod
+    .array(OtherLease)
+    .describe('同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列'),
+  status: LeaseDetailsStatus,
   daysToEnd: zod.int().describe('到期日減台北今天的天數，到期當天為零，已到期為負數'),
   startDate: zod.iso.date(),
   endDate: zod.iso.date(),

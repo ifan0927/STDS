@@ -49,3 +49,10 @@ LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = @id
 ORDER BY c.period_start_date, d.received_date, d.id;
+
+-- name: OtherLeases :many
+SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date
+FROM leasing_lease l
+JOIN leasing_party t ON t.id = l.tenant_id
+WHERE l.room_id = @room_id AND l.id <> @id
+ORDER BY l.start_date;

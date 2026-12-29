@@ -1,4 +1,3 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-# 目前沒有前端使用 POST /leases，可以在回應加入必填的押金收款紀錄與已收金額。
-POST /leases added the required property `deposit/receipts` to the response with the `201` status
-POST /leases added the required property `deposit/receivedAmount` to the response with the `201` status
+# 查詢租約一律回傳同房間的其他租約，沒有時回傳空陣列。前後端合約同步更新。
+GET /leases/{id} added the required property `otherLeases` to the response with the `200` status

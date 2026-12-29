@@ -30,6 +30,10 @@ func (s sampleLeases) LeaseByID(ctx context.Context, id string) (application.Lea
 			},
 			RentCharges: []application.RentPeriod{{StartDate: start, EndDate: end, DueDate: start, AmountDue: 5800}},
 		},
+		OtherLeases: []application.OtherLease{{
+			ID: inactiveID, TenantName: "李華",
+			StartDate: start.AddDate(0, -1, 0), EndDate: start.AddDate(0, 0, -1),
+		}},
 		Tenant: tenant, RoomNumber: "101", PropertyID: adminID, PropertyDisplayName: "大明",
 	}, nil
 }
