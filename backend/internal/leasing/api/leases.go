@@ -109,6 +109,17 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 		Status: apigen.LeaseDetailsStatus(lease.Status), DaysToEnd: lease.DaysToEnd,
 		AmountDue: lease.AmountDue, RentTotalAmount: lease.RentTotalAmount,
 	}
+	out.OtherLeases = make([]apigen.OtherLease, len(lease.OtherLeases))
+	for i, other := range lease.OtherLeases {
+		item := apigen.OtherLease{
+			TenantName: other.TenantName, Status: apigen.LeaseDetailsStatus(other.Status),
+			StartDate: types.Date{Time: other.StartDate}, EndDate: types.Date{Time: other.EndDate},
+		}
+		if err := item.Id.UnmarshalText([]byte(other.ID)); err != nil {
+			return nil, fmt.Errorf("api: invalid other lease ID: %w", err)
+		}
+		out.OtherLeases[i] = item
+	}
 	out.Room.Id, out.Room.Number = base.RoomId, lease.RoomNumber
 	out.Room.PropertyDisplayName = lease.PropertyDisplayName
 	if err := out.Room.PropertyId.UnmarshalText([]byte(lease.PropertyID)); err != nil {

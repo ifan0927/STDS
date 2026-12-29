@@ -175,7 +175,14 @@ type DepositReceipt struct {
 	Amount                  int
 }
 
+type OtherLease struct {
+	ID, TenantName     string
+	StartDate, EndDate time.Time
+	Status             domain.LeaseStatus
+}
+
 type LeaseDetails struct {
+	OtherLeases     []OtherLease
 	DepositReceipts []DepositReceipt
 	Lease
 	RoomNumber, PropertyID, PropertyDisplayName string
@@ -193,7 +200,12 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	if err != nil {
 		return LeaseDetails{}, err
 	}
-	lease.Status, lease.DaysToEnd = domain.LeaseState(domain.TaipeiDate(c.Now), calendarDate(lease.StartDate), calendarDate(lease.EndDate))
+	today := domain.TaipeiDate(c.Now)
+	lease.Status, lease.DaysToEnd = domain.LeaseState(today, calendarDate(lease.StartDate), calendarDate(lease.EndDate))
+	for i := range lease.OtherLeases {
+		other := &lease.OtherLeases[i]
+		other.Status, _ = domain.LeaseState(today, calendarDate(other.StartDate), calendarDate(other.EndDate))
+	}
 	lease.AmountDue, err = domain.AmountDue(lease.MonthlyRent, lease.BillingHalfMonths)
 	if err != nil {
 		return LeaseDetails{}, err

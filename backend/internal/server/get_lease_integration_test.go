@@ -198,3 +198,62 @@ func TestLEASE_037_ViewLeaseTaipeiDate(t *testing.T) {
 		})
 	}
 }
+
+func TestLEASE_031_OtherLeasesInSameRoom(t *testing.T) {
+	tx, s, in := receiptFixture(t)
+	newTenant := func(name string) string {
+		t.Helper()
+		id := insertLeaseRow(t, tx, "INSERT INTO leasing_party(category, name) VALUES ('person', $1) RETURNING id", name)
+		setTenantDetails(t, tx, id)
+		return id
+	}
+	add := func(room, tenant, start, end string) string {
+		t.Helper()
+		id := insertLeaseRow(t, tx, insertLease, room, tenant, start, end, "monthly", 5800, 2)
+		insertLeaseRow(t, tx, insertCharge, id, "rent", start, end, 5800)
+		return id
+	}
+
+	// Insert out of order. Taipei is already January 2 while UTC is still January 1.
+	future := add(in.RoomID, newTenant("林青"), "2026-01-03", "2026-01-31")
+	current := add(in.RoomID, in.TenantID, "2026-01-02", "2026-01-02")
+	past := add(in.RoomID, newTenant("李華"), "2025-12-01", "2026-01-01")
+	alone := add(addRoom(t, tx, pendingID, "102"), in.TenantID, "2026-01-01", "2026-01-31")
+
+	got, body := readDetails(t, s, alone)
+	if got.OtherLeases == nil || len(got.OtherLeases) != 0 {
+		t.Errorf("expected an empty array for room 102: %s", body)
+	}
+
+	type summary struct {
+		id, tenant, start, end string
+		status                 apigen.LeaseDetailsStatus
+	}
+	expired := summary{past, "李華", "2025-12-01", "2026-01-01", "expired"}
+	active := summary{current, "王明", "2026-01-02", "2026-01-02", "active"}
+	upcoming := summary{future, "林青", "2026-01-03", "2026-01-31", "upcoming"}
+	for _, tc := range []struct {
+		main   summary
+		others []summary
+	}{
+		{expired, []summary{active, upcoming}},
+		{active, []summary{expired, upcoming}},
+		{upcoming, []summary{expired, active}},
+	} {
+		details, _ := readDetails(t, s, tc.main.id)
+		if len(details.OtherLeases) != len(tc.others) {
+			t.Fatalf("lease %s: got other leases %+v", tc.main.id, details.OtherLeases)
+		}
+		t.Run("LEASE-037 other leases when viewing "+string(tc.main.status), func(t *testing.T) {
+			if details.Status != tc.main.status {
+				t.Errorf("main status = %s, want %s", details.Status, tc.main.status)
+			}
+			for i, other := range details.OtherLeases {
+				got := summary{other.Id.String(), other.TenantName, other.StartDate.String(), other.EndDate.String(), other.Status}
+				if got != tc.others[i] {
+					t.Errorf("otherLeases[%d] = %+v, want %+v", i, got, tc.others[i])
+				}
+			}
+		})
+	}
+}

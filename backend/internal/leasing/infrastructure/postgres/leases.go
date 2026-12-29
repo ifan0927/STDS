@@ -88,7 +88,8 @@ func (s LeaseStore) InsertDepositReceipt(ctx context.Context, lease application.
 }
 
 func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.LeaseDetails, error) {
-	rows, err := queries.New(postgres.Conn(ctx, s.Pool)).LeaseDetails(ctx, id)
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	rows, err := q.LeaseDetails(ctx, id)
 	if err != nil {
 		return application.LeaseDetails{}, fmt.Errorf("postgres: read lease: %w", err)
 	}
@@ -126,6 +127,16 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 				})
 			}
 		}
+	}
+	others, err := q.OtherLeases(ctx, queries.OtherLeasesParams{RoomID: r.RoomID, ID: r.ID})
+	if err != nil {
+		return application.LeaseDetails{}, fmt.Errorf("postgres: read other leases: %w", err)
+	}
+	for _, other := range others {
+		lease.OtherLeases = append(lease.OtherLeases, application.OtherLease{
+			ID: other.ID, TenantName: other.TenantName,
+			StartDate: other.StartDate.Time, EndDate: other.EndDate.Time,
+		})
 	}
 	return lease, nil
 }

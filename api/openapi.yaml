@@ -1621,10 +1621,34 @@ components:
           maxItems: 0
           items:
             $ref: "#/components/schemas/BlockedAction"
+    LeaseDetailsStatus:
+      type: string
+      enum: [upcoming, active, expired]
+      description: 以台北日期判斷，起租日與到期日都算租用中
+    OtherLease:
+      type: object
+      additionalProperties: false
+      required: [id, tenantName, startDate, endDate, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        status:
+          $ref: "#/components/schemas/LeaseDetailsStatus"
     LeaseDetails:
       type: object
       additionalProperties: false
-      required: [id, room, tenant, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, allowedActions, blockedActions]
+      required: [id, room, tenant, otherLeases, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, allowedActions, blockedActions]
       properties:
         id:
           type: string
@@ -1677,10 +1701,13 @@ components:
           type: integer
           minimum: 1
           description: 各期租金應繳合計，不含押金
+        otherLeases:
+          type: array
+          description: 同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列
+          items:
+            $ref: "#/components/schemas/OtherLease"
         status:
-          type: string
-          enum: [upcoming, active, expired]
-          description: 以台北日期判斷，起租日與到期日都算租用中
+          $ref: "#/components/schemas/LeaseDetailsStatus"
         daysToEnd:
           type: integer
           description: 到期日減台北今天的天數，到期當天為零，已到期為負數

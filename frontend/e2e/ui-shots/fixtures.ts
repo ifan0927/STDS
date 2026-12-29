@@ -207,6 +207,7 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
     endDate,
     status,
     daysToEnd,
+    otherLeases: [],
     room: {
       id: room.id,
       number: room.number,

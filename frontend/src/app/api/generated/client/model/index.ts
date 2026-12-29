@@ -49,6 +49,7 @@ export * from './newParty';
 export * from './newProperty';
 export * from './newRoom';
 export * from './newRoomRent';
+export * from './otherLease';
 export * from './pageParameter';
 export * from './pageSizeParameter';
 export * from './party';
