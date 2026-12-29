@@ -114,6 +114,9 @@ func contractCases() []contractCase {
 	room := func(name string) contractRequest {
 		return createFacility(asStaff, facilityKey, fmt.Sprintf(`{"category":"room","name":"%s"}`, name))
 	}
+	withReceipt := func(receipt map[string]string) contractRequest {
+		return monthlyLease(activeID).requestWithDeposit(asStaff, "lease", map[string]any{"amount": 9300, "receipt": receipt})
+	}
 	longestName := strings.Repeat("名", 100)
 	return []contractCase{
 		// getMe
@@ -226,6 +229,20 @@ func contractCases() []contractCase {
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
 		// createLease
+		{name: "LEASE-035 transfer receipt", req: withReceipt(map[string]string{"method": "transfer", "receivedDate": "2025-12-31"}),
+			status: 201, sendTwice: true, check: wantReceipt("transfer")},
+		{name: "LEASE-035 cash receipt", req: withReceipt(map[string]string{"method": "cash", "receivedDate": "2025-12-31"}),
+			status: 201, check: wantReceipt("cash")},
+		{name: "LEASE-035 receipt method only", req: withReceipt(map[string]string{"method": "cash"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.receivedDate"},
+		{name: "LEASE-035 receipt date only", req: withReceipt(map[string]string{"receivedDate": "2025-12-31"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.method"},
+		{name: "LEASE-035 empty receipt", req: withReceipt(map[string]string{}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.method"},
+		{name: "LEASE-035 unknown receipt method", req: withReceipt(map[string]string{"method": "card", "receivedDate": "2025-12-31"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.method"},
+		{name: "LEASE-035 malformed receipt date", req: withReceipt(map[string]string{"method": "cash", "receivedDate": "not-a-date"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.receivedDate"},
 		{name: "LEASE-035 positive deposit", req: leaseWithDeposit(11600), status: 201, check: wantDeposit(11600)},
 		{name: "LEASE-035 zero deposit", req: leaseWithDeposit(0), status: 201, check: wantDeposit(0)},
 		{name: "LEASE-035 missing deposit", req: monthlyLease(activeID).requestWithDeposit(asStaff, "lease", nil),
@@ -534,6 +551,16 @@ func (p contractParties) LockPartyByID(ctx context.Context, id string) (leasing.
 		item.IdentityCiphertext, err = p.identities.Encrypt("TESTLEASE")
 	}
 	return item, err
+}
+
+// The receipt insert returns its ID and the display name of the logged-in handler.
+func (sampleLeases) InsertDepositReceipt(_ context.Context, _ leasing.Lease, handlerID string, _ time.Time) (string, string, error) {
+	for _, person := range contractPeople() {
+		if person.ID == handlerID {
+			return "00000000-0000-4000-8000-000000000035", person.DisplayName, nil
+		}
+	}
+	return "", "", fmt.Errorf("unknown receipt handler %s", handlerID)
 }
 
 func newContractServer(t *testing.T) *contractServer {
