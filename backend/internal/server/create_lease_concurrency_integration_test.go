@@ -4,52 +4,14 @@ package server_test
 
 import (
 	"context"
-	"crypto/rand"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
 )
-
-// Both writes need real transactions. Drop their database afterwards because
-// even test audit records cannot be deleted from the append-only table.
-func isolatedLeaseDB(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	ctx, shared := t.Context(), openDB(t)
-	cfg := shared.Config()
-	cfg.ConnConfig.Database = "lease_test_" + rand.Text()[:20]
-	name := pgx.Identifier{cfg.ConnConfig.Database}.Sanitize()
-	if _, err := shared.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := shared.Exec(context.Background(), "DROP DATABASE "+name); err != nil {
-			t.Error(err)
-		}
-	})
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	db := stdlib.OpenDBFromPool(pool)
-	defer func() { _ = db.Close() }()
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, os.DirFS("../../migrations"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return pool
-}
 
 type leaseTrace struct{ statements []string }
 
@@ -84,23 +46,38 @@ func (tr *leaseTrace) check(t *testing.T, created bool) {
 }
 
 func TestLEASE_031_ConcurrentLeaseCreation(t *testing.T) {
-	pool := isolatedLeaseDB(t)
+	pool := openDB(t)
+	property := managedRoomProperty(t, pool)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO leasing_party(id, category, name) VALUES ($1, 'person', '王明'), ($2, 'person', '林青')`,
-		inactiveID, activeID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, "INSERT INTO leasing_property(id, name, address, landlord_id) VALUES ($1, '河岸', '一號', $2)", pendingID, activeID); err != nil {
-		t.Fatal(err)
-	}
 	var room string
-	if err := pool.QueryRow(ctx, "INSERT INTO leasing_room(property_id, number, type) VALUES ($1, '101', 'suite') RETURNING id", pendingID).Scan(&room); err != nil {
+	if err := pool.QueryRow(ctx, "INSERT INTO leasing_room(property_id, number, type) VALUES ($1, '101', 'suite') RETURNING id", property).Scan(&room); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, "INSERT INTO leasing_room_rent(room_id, cycle, monthly_rent, billing_half_months) VALUES ($1, 'monthly', 6500, 2)", room); err != nil {
 		t.Fatal(err)
+	}
+
+	var tenants []string
+	t.Cleanup(func() {
+		ctx := context.Background()
+		if _, err := pool.Exec(ctx, `DELETE FROM leasing_charge WHERE lease_id IN
+			(SELECT id FROM leasing_lease WHERE room_id = $1)`, room); err != nil {
+			t.Error(err)
+		}
+		if _, err := pool.Exec(ctx, "DELETE FROM leasing_lease WHERE room_id = $1", room); err != nil {
+			t.Error(err)
+		}
+		if _, err := pool.Exec(ctx, "DELETE FROM leasing_party WHERE id = ANY($1::uuid[])", tenants); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, name := range []string{"王明", "林青"} {
+		var id string
+		if err := pool.QueryRow(ctx, "INSERT INTO leasing_party(category, name) VALUES ('person', $1) RETURNING id", name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		tenants = append(tenants, id)
 	}
 
 	// Hold the room until both independent requests are inside PostgreSQL.
@@ -115,11 +92,12 @@ func TestLEASE_031_ConcurrentLeaseCreation(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := monthlyLease(room), monthlyLease(room)
-	b.StartDate, b.TenantID = "2026-02-01", activeID
+	a.TenantID, b.TenantID = tenants[0], tenants[1]
+	b.StartDate = "2026-02-01"
 	var traces [2]leaseTrace
 	var results [2]*httptest.ResponseRecorder
 	var pids []int32
-	for i, r := range []contractRequest{a.request(asStaff, "first"), b.request(asAdmin, "second")} {
+	for i, r := range []contractRequest{a.request(asStaff, "first-"+room), b.request(asAdmin, "second-"+room)} {
 		cfg := pool.Config().ConnConfig
 		cfg.Tracer = &traces[i]
 		conn, err := pgx.ConnectConfig(ctx, cfg)

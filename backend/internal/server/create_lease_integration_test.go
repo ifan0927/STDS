@@ -70,6 +70,17 @@ func TestLEASE_031_CreateLeaseErrors(t *testing.T) {
 		}
 	})
 	checkLeaseCounts(t, tx, in.RoomID, 0, 0)
+	t.Run("LEASE-031 overlap and unknown tenant", func(t *testing.T) {
+		addLease(t, tx, in.RoomID) // 2026-05-01 through 2027-04-30
+		bad := in
+		bad.TenantID, bad.EndDate = unknownID, "2026-05-31"
+		req, rec := s.send(bad.request(asStaff, t.Name()))
+		c.validate(t, req, rec)
+		p := decodeProblem(t, rec)
+		if p.Errors == nil || len(*p.Errors) != 2 || !slices.Contains(*p.Errors, tenant) || !slices.Contains(*p.Errors, overlapError) {
+			t.Errorf("want tenant and overlap errors together, got %d %s", rec.Code, rec.Body)
+		}
+	})
 }
 
 func checkLeaseCounts(t *testing.T, tx pgx.Tx, room string, leases, charges int) {
@@ -132,6 +143,10 @@ func TestLEASE_033_CreateLeasePreviewReplayAndAudit(t *testing.T) {
 	for _, actor := range []struct{ header, id string }{{asAdmin, adminID}, {asStaff, activeID}} {
 		t.Run(actor.header, func(t *testing.T) {
 			tx, s, in := leaseFixture(t)
+			var before int64
+			if err := tx.QueryRow(t.Context(), "SELECT coalesce(max(id), 0) FROM platform_audit_log").Scan(&before); err != nil {
+				t.Fatal(err)
+			}
 			// Include discounted full periods above int32 and a partial last period.
 			in.Cycle, in.MonthlyRent, in.BillingHalfMonths, in.EndDate = "semiannual", 500000000, 11, "2027-02-11"
 			_, rec := s.send(rentPreview(actor.header, in.RoomID, in.StartDate, in.EndDate, in.Cycle, in.MonthlyRent))
@@ -150,7 +165,7 @@ func TestLEASE_033_CreateLeasePreviewReplayAndAudit(t *testing.T) {
 			checkStoredLease(t, tx, first)
 			var total, matching int
 			err := tx.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE actor_id = $1 AND target_type = 'lease' AND target_id = $2)
-				FROM platform_audit_log WHERE action = 'leasing.lease.create'`, actor.id, first.ID).Scan(&total, &matching)
+				FROM platform_audit_log WHERE action = 'leasing.lease.create' AND id > $3`, actor.id, first.ID, before).Scan(&total, &matching)
 			if err != nil || total != 1 || matching != 1 {
 				t.Errorf("audits = %d, matching = %d, %v, want one targeting the lease", total, matching, err)
 			}
@@ -193,6 +208,10 @@ func TestLEASE_033_ZeroChargeBoundary(t *testing.T) {
 func TestLEASE_033_ChargeFailureRollsBackAndRetries(t *testing.T) {
 	tx, s, in := leaseFixture(t)
 	ctx := t.Context()
+	var before int64
+	if err := tx.QueryRow(ctx, "SELECT coalesce(max(id), 0) FROM platform_audit_log").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	// Reject only the second of three valid charges inside this test transaction.
 	if _, err := tx.Exec(ctx, `ALTER TABLE leasing_charge ADD CONSTRAINT reject_february
 		CHECK (period_start_date <> DATE '2026-02-01') NOT VALID`); err != nil {
@@ -205,8 +224,8 @@ func TestLEASE_033_ChargeFailureRollsBackAndRetries(t *testing.T) {
 	}
 	checkLeaseCounts(t, tx, in.RoomID, 0, 0)
 	var audits, keys int
-	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM platform_audit_log WHERE action = 'leasing.lease.create'),
-		(SELECT count(*) FROM platform_idempotency_key WHERE key = $1)`, in.RoomID).Scan(&audits, &keys)
+	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM platform_audit_log WHERE action = 'leasing.lease.create' AND id > $2),
+		(SELECT count(*) FROM platform_idempotency_key WHERE key = $1)`, in.RoomID, before).Scan(&audits, &keys)
 	if err != nil || audits != 0 || keys != 0 {
 		t.Fatalf("audits = %d, keys = %d, %v, want none", audits, keys, err)
 	}
