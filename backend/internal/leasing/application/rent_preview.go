@@ -37,17 +37,21 @@ func (r roomCases) previewRentPeriods(ctx context.Context, _ usecase.Call, in Re
 	if err != nil {
 		return RentPreview{}, err
 	}
-	out := RentPreview{
+	return RentPreview{
 		BillingHalfMonths: preview.BillingHalfMonths, TotalAmount: preview.TotalAmount,
-		Periods: make([]RentPeriod, len(preview.Periods)),
-	}
-	for i, p := range preview.Periods {
-		out.Periods[i] = RentPeriod{
+		Periods: rentPeriods(preview.Periods),
+	}, nil
+}
+
+func rentPeriods(periods []domain.RentPeriod) []RentPeriod {
+	out := make([]RentPeriod, len(periods))
+	for i, p := range periods {
+		out[i] = RentPeriod{
 			StartDate: midnightUTC(p.StartDate), EndDate: midnightUTC(p.EndDate), DueDate: midnightUTC(p.DueDate),
 			AmountDue: p.AmountDue, Partial: p.Partial,
 		}
 	}
-	return out, nil
+	return out
 }
 
 func calendarDate(t time.Time) domain.Date {

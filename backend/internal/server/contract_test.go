@@ -225,6 +225,11 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// createLease
+		{name: "LEASE-033 create lease", req: monthlyLease(activeID).request(asStaff, "lease"), status: 201, sendTwice: true},
+		{name: "LEASE-031 create lease without key", req: monthlyLease(activeID).request(asAdmin, ""),
+			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+
 		// previewRentPeriods
 		{name: "LEASE-032 preview rent periods", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-11", "monthly", 5800), status: 200},
 		{name: "LEASE-032 preview unpriced cycle", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-31", "quarterly", 5800),
