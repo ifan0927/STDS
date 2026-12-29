@@ -117,6 +117,32 @@ func contractCases() []contractCase {
 	withReceipt := func(receipt map[string]string) contractRequest {
 		return monthlyLease(activeID).requestWithDeposit(asStaff, "lease", map[string]any{"amount": 9300, "receipt": receipt})
 	}
+	terms := monthlyLease(activeID)
+	withTenant := func(actor string, tenant map[string]any) contractRequest {
+		return newTenantRequest(terms, actor, "tenant", tenant)
+	}
+	tenant := passportTenant("TENANT42")
+	noPhone := passportTenant("TENANT42")
+	noPhone["phones"] = []string{}
+	noIdentity := passportTenant("TENANT42")
+	delete(noIdentity, "identityType")
+	delete(noIdentity, "identityNumber")
+	typeOnly := passportTenant("TENANT42")
+	delete(typeOnly, "identityNumber")
+	numberOnly := passportTenant("TENANT42")
+	delete(numberOnly, "identityType")
+	invalid := func(field string) apigen.FieldError {
+		return apigen.FieldError{Field: field, Code: "platform.invalid_request", Message: "請求內容格式不正確"}
+	}
+	phoneRequired := apigen.FieldError{Field: "newTenant.phones", Code: "leasing.new_tenant_phone_required", Message: "請填寫電話"}
+	numberRequired := apigen.FieldError{Field: "newTenant.identityNumber", Code: "leasing.party_identity_required", Message: "請填寫證號"}
+	badRent, badDates := terms, terms
+	badRent.MonthlyRent = 0
+	badPhone := passportTenant("TENANT42")
+	badPhone["phones"] = []string{"ABC"}
+	badDates.EndDate = "2025-12-31"
+	badParty := passportTenant("BAD-123")
+	badParty["name"], badParty["birthDate"] = "　 ", "2999-01-01"
 	longestName := strings.Repeat("名", 100)
 	return []contractCase{
 		// getMe
@@ -233,6 +259,29 @@ func contractCases() []contractCase {
 		{name: "LEASE-031 missing lease", req: getLease(asAdmin, unknownID), status: 404, code: "leasing.lease_not_found"},
 
 		// createLease
+		{name: "LEASE-036 neither tenant", req: withTenant(asStaff, nil), status: 422, check: wantTenantFields(invalid("tenantId"))},
+		{name: "LEASE-036 both tenants", req: tenantRequest(terms, asStaff, "both", tenant), status: 422, check: wantTenantFields(invalid("tenantId"))},
+		{name: "LEASE-036 new tenant staff", req: withTenant(asStaff, tenant), status: 201, sendTwice: true},
+		{name: "LEASE-036 new tenant admin", req: withTenant(asAdmin, tenant), status: 201},
+		{name: "LEASE-036 new tenant scrivener", req: withTenant(activeID+":scrivener_staff", tenant), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-036 new tenant no role", req: withTenant(pendingID+":", tenant), status: 403, code: "platform.forbidden"},
+		{name: "LEASE-036 duplicate identity", req: withTenant(asStaff, passportTenant("TESTPASSPORT")),
+			status: 409, check: wantTenantFields(newTenantTaken)},
+		{name: "LEASE-036 new tenant no phone", req: withTenant(asStaff, noPhone), status: 422, check: wantTenantFields(phoneRequired)},
+		{name: "LEASE-036 new tenant no identity", req: withTenant(asStaff, noIdentity), status: 422, check: wantTenantFields(numberRequired)},
+		{name: "LEASE-036 new tenant type only", req: withTenant(asStaff, typeOnly), status: 422, check: wantTenantFields(numberRequired)},
+		{name: "LEASE-036 new tenant blank number", req: withTenant(asStaff, passportTenant(" 　 ")), status: 422, check: wantTenantFields(numberRequired)},
+		{name: "LEASE-036 new tenant number only", req: withTenant(asStaff, numberOnly), status: 422, check: wantTenantFields(invalid("newTenant.identityType"))},
+		{name: "LEASE-036 new tenant no phone or identity", req: withTenant(asStaff, map[string]any{"category": "person", "name": "測試", "phones": []string{}}),
+			status: 422, check: wantTenantFields(phoneRequired, numberRequired)},
+		{name: "LEASE-036 phone and rent errors", req: newTenantRequest(badRent, asStaff, "rent", badPhone),
+			status: 422, check: wantTenantFields(invalid("newTenant.phones[0]"), invalid("monthlyRent"))},
+		{name: "LEASE-036 tenant and date errors", req: newTenantRequest(badDates, asStaff, "dates", badParty),
+			status: 422, check: wantTenantFields(
+				apigen.FieldError{Field: "newTenant.name", Code: "leasing.party_name_required", Message: "請輸入客戶名稱"},
+				apigen.FieldError{Field: "newTenant.identityNumber", Code: "leasing.party_passport_invalid", Message: "護照號碼須為 5 到 20 個英文字母或數字"},
+				apigen.FieldError{Field: "newTenant.birthDate", Code: "leasing.party_birth_date_in_future", Message: "生日不可晚於今天"},
+				apigen.FieldError{Field: "endDate", Code: "leasing.lease_end_before_start", Message: "到期日不可早於起租日"})},
 		{name: "LEASE-035 transfer receipt", req: withReceipt(map[string]string{"method": "transfer", "receivedDate": "2025-12-31"}),
 			status: 201, sendTwice: true, check: wantReceipt("transfer")},
 		{name: "LEASE-035 cash receipt", req: withReceipt(map[string]string{"method": "cash", "receivedDate": "2025-12-31"}),

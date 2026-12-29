@@ -32,7 +32,10 @@ func TestLEASE_031_CreateLeaseContract(t *testing.T) {
 	}
 	input := op.RequestBody.Value.Content["application/json"].Schema.Value
 	fields := []string{"roomId", "tenantId", "startDate", "endDate", "cycle", "monthlyRent", "billingHalfMonths"}
-	require(input, fields...)
+	require(input, "roomId", "startDate", "endDate", "cycle", "monthlyRent", "billingHalfMonths")
+	if input.Properties["tenantId"] == nil || slices.Contains(input.Required, "tenantId") {
+		t.Fatal("tenantId must be optional on input")
+	}
 	for _, field := range []string{"roomId", "tenantId"} {
 		if input.Properties[field].Value.Format != "uuid" {
 			t.Errorf("%s must be a UUID", field)

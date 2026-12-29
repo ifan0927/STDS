@@ -3,13 +3,15 @@
  * Change the contract and run `make generate` instead.
  */
 import type { NewLeaseDeposit } from './newLeaseDeposit';
+import type { NewParty } from './newParty';
 import type { RentCycle } from './rentCycle';
 
 export interface NewLease {
   /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ */
   roomId: string;
+  newTenant?: NewParty;
   /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ */
-  tenantId: string;
+  tenantId?: string;
   startDate: string;
   endDate: string;
   cycle: RentCycle;

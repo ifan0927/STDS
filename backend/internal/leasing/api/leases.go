@@ -18,10 +18,17 @@ func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLease
 	}
 	body := req.Body
 	in := application.NewLease{
-		RoomID: body.RoomId.String(), TenantID: body.TenantId.String(),
+		RoomID:    body.RoomId.String(),
 		StartDate: body.StartDate.Time, EndDate: body.EndDate.Time, Cycle: string(body.Cycle),
 		MonthlyRent: body.MonthlyRent, BillingHalfMonths: body.BillingHalfMonths,
 		DepositAmount: body.Deposit.Amount,
+	}
+	if body.TenantId != nil {
+		in.TenantID = body.TenantId.String()
+	}
+	if body.NewTenant != nil {
+		tenant := partyInput(*body.NewTenant)
+		in.NewTenant = &tenant
 	}
 	if receipt := body.Deposit.Receipt; receipt != nil {
 		in.DepositReceipt = &application.NewDepositReceipt{

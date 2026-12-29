@@ -16,8 +16,9 @@ type NewLease struct {
 	Cycle                          string
 	MonthlyRent, BillingHalfMonths int
 	DepositAmount                  int
-	// Preserve the idempotency hash of requests made before receipts were supported.
+	// Omit absent inputs to preserve the idempotency hash of older requests.
 	DepositReceipt *NewDepositReceipt `json:",omitempty"`
+	NewTenant      *NewParty          `json:",omitempty"`
 }
 
 type NewDepositReceipt struct {
@@ -44,6 +45,26 @@ func leaseRoomLookupError(err error) error {
 	return err
 }
 
+func (l leaseCases) prepareTenantIdentity(in NewLease) (NewLease, error) {
+	if in.NewTenant == nil {
+		return in, nil
+	}
+	tenant, err := l.tenantDetails.preparePartyIdentity(*in.NewTenant)
+	if err != nil {
+		return NewLease{}, err
+	}
+	in.NewTenant = &tenant
+	return in, nil
+}
+
+func newTenantFields(fields platform.Errors) platform.Errors {
+	var errs platform.Errors
+	for _, field := range fields {
+		errs = append(errs, platform.AtField(field.Code, "newTenant."+field.Field))
+	}
+	return errs
+}
+
 func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease) (Lease, error) {
 	// Only the immutable property ID is safe to read before locking.
 	propertyID, err := l.rooms.RoomPropertyID(ctx, in.RoomID)
@@ -67,7 +88,16 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 	}
 
 	var errs platform.Errors
-	if tenant, err := l.parties.LockPartyByID(ctx, in.TenantID); err != nil {
+	var newTenant Party
+	if (in.TenantID == "") == (in.NewTenant == nil) {
+		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "tenantId"))
+	} else if tenant := in.NewTenant; tenant != nil {
+		newTenant.IdentityType = tenant.IdentityType
+		// The contact check includes any identity error from preparation.
+		fields := platform.AsErrors(tenant.applyTo(&newTenant, c.Now, nil))
+		fields = append(fields, domain.ValidateNewTenantContact(tenant.Phones, tenant.IdentityType, tenant.identityErr)...)
+		errs = append(errs, newTenantFields(fields)...)
+	} else if tenant, err := l.parties.LockPartyByID(ctx, in.TenantID); err != nil {
 		if cause := platform.AsErrors(err); len(cause) != 1 || cause[0].Code != domain.ErrPartyNotFound {
 			return Lease{}, err
 		}
@@ -106,6 +136,18 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 	}
 	if len(errs) > 0 {
 		return Lease{}, errs
+	}
+
+	if in.NewTenant != nil {
+		in.TenantID, err = l.tenantDetails.insertParty(ctx, newTenant, *in.NewTenant)
+		if err != nil {
+			if fields := platform.AsErrors(err); len(fields) == 1 && fields[0].Code == domain.ErrPartyIdentityTaken {
+				return Lease{}, newTenantFields(fields)
+			}
+			return Lease{}, err
+		}
+		// Only the assigned ID belongs in the lease and its saved replay result.
+		in.NewTenant = nil
 	}
 
 	deposit, charge := domain.LeaseDeposit(start, in.DepositAmount)
