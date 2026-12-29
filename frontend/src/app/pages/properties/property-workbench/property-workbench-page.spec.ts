@@ -1,3 +1,4 @@
+import { leaseDetails } from '../../../../../e2e/ui-shots/fixtures';
 import { Location } from '@angular/common';
 import {
   HttpErrorResponse,
@@ -143,6 +144,11 @@ describe('PropertyWorkbenchPage', () => {
 
   // Only room-number searches use the rooms collection.
   const backend: HttpInterceptorFn = (request, next) => {
+    const leaseId = /^\/api\/v1\/leases\/(.+)$/.exec(request.url)?.[1];
+    if (request.method === 'GET' && leaseId) {
+      const row = leaseId === second.lease!.id ? second : first;
+      return of(new HttpResponse({ body: leaseDetails(row.lease!, row.room) }));
+    }
     const one = /^\/api\/v1\/rooms\/(.+)$/.exec(request.url)?.[1];
     if (one !== undefined) {
       detailRequests.push(one);

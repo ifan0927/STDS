@@ -13,15 +13,19 @@ import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { of } from 'rxjs';
 import { workbenchReplies } from '../../../../../e2e/ui-shots/fixtures';
-import type { ViewState } from '../../../core/view-state';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { workbenchRoutes } from '../workbench.routes';
-import type { WalkthroughLease } from './lease-data';
+import type { LeaseDetails } from '../../../api/generated/client/model';
 import { PropertyWorkbenchPage } from './property-workbench-page';
 
 describe('workbench lease and room tabs', () => {
   let harness: RouterTestingHarness;
   let page: PropertyWorkbenchPage;
-  let change: (lease: WalkthroughLease) => void;
+  let http: HttpTestingController;
+  let hold: boolean;
+  let change: (lease: LeaseDetails) => void;
+  const leaseRequest = () =>
+    http.expectOne({ method: 'GET', url: '/api/v1/leases/' + page.selected()!.lease!.id });
   const root = () => harness.routeNativeElement!;
   const right = () => root().querySelector<HTMLElement>('app-grid-item:last-child')!;
   const text = () => right().textContent.replace(/\s+/g, ' ').trim();
@@ -47,7 +51,7 @@ describe('workbench lease and room tabs', () => {
     await stable();
   }
 
-  const backend: HttpInterceptorFn = (req) => {
+  const backend: HttpInterceptorFn = (req, next) => {
     const reply = (body: unknown) => of(new HttpResponse({ body }));
     if (req.url === '/api/v1/me')
       return reply({ allowedActions: ['leasing.room.list', 'leasing.room.view'] });
@@ -55,16 +59,23 @@ describe('workbench lease and room tabs', () => {
       const { json } = workbenchReplies['GET /api/v1/workbench-rows'](
         new URLSearchParams(req.params.toString()),
       );
-      for (const row of json.items) if (row.lease) change(row.lease);
+
       return reply(json);
     }
     const replies: Record<string, unknown> = workbenchReplies;
-    const response = replies['GET ' + req.url] as { json: unknown };
+    const response = replies[req.method + ' ' + req.url] as { json: unknown };
+    if (req.url.startsWith('/api/v1/leases/')) {
+      if (hold) return next(req);
+      const detail = structuredClone(response.json as LeaseDetails);
+      change(detail);
+      return reply(detail);
+    }
     if (!response) throw new Error(req.url);
     return reply(response.json);
   };
 
   beforeEach(async () => {
+    hold = false;
     change = vi.fn();
     TestBed.configureTestingModule({
       providers: [
@@ -72,11 +83,15 @@ describe('workbench lease and room tabs', () => {
         provideLocationMocks(),
         provideNzIcons([PlusOutline]),
         provideHttpClient(withInterceptors([backend])),
+        provideHttpClientTesting(),
       ],
     });
+    http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     TestBed.inject(Router).setUpLocationChangeListener();
   });
+
+  afterEach(() => http.verify());
 
   it('opens the lease, restores the room tab on reload and Back and omits defaults', async () => {
     await open();
@@ -176,14 +191,12 @@ describe('workbench lease and room tabs', () => {
   });
 
   it('uses supplied amounts, count, total and period rows and exposes only a masked ID', async () => {
-    change = ({ detail }) => {
-      Object.assign(detail!, {
-        monthlyRent: 7900,
-        amountDue: 12345,
-        periodCount: 7,
-        totalAmount: 81111,
-      });
-      detail!.periods[2].amountDue = 4567;
+    change = (detail) => {
+      detail.monthlyRent = 7900;
+      detail.amountDue = 12345;
+      detail.rentTotalAmount = 81111;
+      detail.rentCharges = detail.rentCharges.slice(0, 7);
+      detail.rentCharges[2].amountDue = 4567;
     };
     await open();
     await pick('A05');
@@ -198,11 +211,22 @@ describe('workbench lease and room tabs', () => {
     ])
       expect(text()).toContain(value);
     expect(right().querySelector('nz-descriptions button')).toBeNull();
-    expect(text()).not.toContain('2026-03-10');
-    right().querySelector<HTMLButtonElement>('button[aria-expanded=false]')!.click();
-    await stable();
-    expect(text()).toContain('2026-03-10');
-    expect(text()).toContain('$4,567');
+  });
+
+  it('never derives the amount due or rent total from the charges', async () => {
+    change = (detail) => {
+      detail.rentCharges = detail.rentCharges
+        .slice(0, 2)
+        .map((charge) => ({ ...charge, amountDue: 111 }));
+      detail.amountDue = 7654;
+      detail.rentTotalAmount = 9876;
+    };
+    await open();
+    await pick('A05');
+    expect(right().querySelectorAll('.ant-descriptions-item-content')[4].textContent.trim()).toBe(
+      '$7,654',
+    );
+    expect(text()).toContain('租金共 2 期，合計 $9,876');
   });
 
   it('shows a 50-character tenant, two phones and 240 periods', async () => {
@@ -211,53 +235,47 @@ describe('workbench lease and room tabs', () => {
     expect(title().split(' ').at(-1)).toHaveLength(50);
     expect(text()).toContain('0912-345-678、02-2345-6789');
     expect(text()).toContain('240 期，合計 $1,392,000');
-    right().querySelector<HTMLButtonElement>('button[aria-expanded=false]')!.click();
-    await stable();
-    expect(
-      right().querySelectorAll('app-panel-table:first-of-type tbody tr.ant-table-row'),
-    ).toHaveLength(240);
-  });
-
-  it('visits the next tenant and returns to the current one on Back', async () => {
-    await open();
-    await pick('A07');
-    const address = url();
-    expect(text()).toContain('周惠如');
-    expect(text()).toContain('林家安');
-    right().querySelectorAll<HTMLAnchorElement>('app-row-actions a')[1].click();
-    await stable();
-    expect(title()).toBe('和安大樓 A07 林家安');
-    expect(active()).toBe('租約');
-    TestBed.inject(Location).back();
-    await vi.waitFor(() => expect(url()).toBe(address));
-    await stable();
-    expect(title()).toBe('和安大樓 A07 楊雅雯');
   });
 
   it('displays only the final selection after rapid clicks', async () => {
     await open();
     await pick('A05');
+    hold = true;
     rows()[1].click();
+    await vi.waitFor(() => expect(text()).toContain('載入中'));
+    const earlier = leaseRequest();
+    expect(text()).not.toContain('匯款');
+    hold = false;
     rows()[5].click();
     await stable();
+    expect(earlier.cancelled).toBe(true);
     expect(title()).toBe('和安大樓 A06 何文清');
     expect(text()).toContain('現金');
     expect(text()).not.toMatch(/匯款|240 期|陳小華/);
   });
 
-  const states: [ViewState, string][] = [
-    [{ kind: 'loading' }, '載入中'],
-    [{ kind: 'error', message: '無法讀取租約' }, '無法讀取租約'],
-    [{ kind: 'forbidden' }, '您沒有檢視此頁的權限'],
-    [{ kind: 'notFound', title: '找不到此租約' }, '找不到此租約'],
-  ];
-  it.each(states)('keeps room data usable during %o', async (state, message) => {
-    change = (lease) => {
-      delete lease.detail;
-      lease.state = state;
-    };
+  it.each([
+    [0, '載入中'],
+    [500, '無法讀取租約'],
+    [403, '您沒有檢視此頁的權限'],
+    [404, '找不到此租約'],
+  ] as const)('keeps room data usable during %i', async (status, message) => {
+    hold = true;
     await open();
-    await pick('A05');
+    rows()[4].click();
+    await vi.waitFor(() => expect(text()).toContain('載入中'));
+    const request = leaseRequest();
+    if (status) {
+      request.flush(
+        { type: 'about:blank', title: status === 403 ? '禁止' : message, status, code: 'internal' },
+        {
+          status,
+          statusText: 'Error',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await stable();
+    }
     expect(text()).toContain(message);
     await tab('房間資料');
     expect(text()).toContain('冷氣、冰箱');

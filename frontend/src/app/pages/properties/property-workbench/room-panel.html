@@ -8,9 +8,9 @@
         [nzAnimated]="false"
       >
         <nz-tab nzTitle="租約">
-          @if (row.lease) {
-            <app-lease-data [lease]="row.lease" />
-          } @else {
+          @if (row.lease && index() === 0) {
+            <app-lease-data [leaseId]="row.lease.id" />
+          } @else if (!row.lease) {
             <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
           }
         </nz-tab>

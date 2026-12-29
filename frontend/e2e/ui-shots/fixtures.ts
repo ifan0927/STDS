@@ -1,6 +1,6 @@
-import { addMonths, formatISO, parseISO } from 'date-fns';
-import type { WalkthroughLease } from '../../src/app/pages/properties/property-workbench/lease-data';
+import { addMonths, formatISO, parseISO, subDays } from 'date-fns';
 import type {
+  LeaseDetails,
   FacilityList,
   PropertyListItem,
   Room,
@@ -171,8 +171,6 @@ const starts: Record<number, string> = {
   7: '2026-02-28',
   27: '2025-08-31',
   53: '2026-01-19',
-  182: '2025-01-10',
-  183: '2027-02-28',
 };
 function lease(
   n: number,
@@ -202,45 +200,69 @@ const leases: Record<number, Lease[]> = {
   4: [lease(4, '徐國華', 'active', '2026-12-28', 0)],
   5: [lease(5, '陳小華', 'active', '2027-01-09', 12)],
   6: [lease(6, '何文清', 'active', '2027-02-26', 60)],
-  7: [
-    lease(7, '楊雅雯', 'active', '2027-02-27', 61, true),
-    lease(182, '周惠如', 'expired', '2026-01-09', -353, true),
-    lease(183, '林家安', 'upcoming', '2028-02-27', 426),
-  ],
+  7: [lease(7, '楊雅雯', 'active', '2027-02-27', 61)],
   8: [lease(8, '黃建成', 'upcoming', '2027-12-31', 368)],
   27: [lease(27, '郭明華', 'expired', '2026-08-30', -120)],
   53: [lease(53, '劉佳慧', 'active', '2027-01-18', 21)],
 };
-// Walkthrough only. Supply the amounts and counts independently of the schedule.
-function walkthrough(item: Lease, group: Lease[]): WalkthroughLease {
-  const long = item.id === uuid(1002);
-  const cash = item.id === uuid(1006);
-  const periodCount = long ? 240 : 12;
+export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
+  const { id, startDate, endDate, status, daysToEnd, tenantName } = item;
+  const long = id === uuid(1002);
+  const amount = id === uuid(1007) ? 0 : 11600;
+  const paid = status === 'active' && amount > 0;
+  const date = (day: Date) => formatISO(day, { representation: 'date' });
+  const start = parseISO(startDate);
   return {
-    ...item,
-    detail: {
-      cycle: 'monthly',
-      monthlyRent: 5800,
-      amountDue: 5800,
-      deposit: item.id === uuid(1007) ? 0 : 11600,
-      receipt:
-        item.status === 'active' && item.id !== uuid(1007)
-          ? {
-              method: cash ? 'cash' : 'transfer',
-              date: item.startDate,
-              receivedBy: '林雅琪',
-            }
-          : undefined,
-      phones: long ? ['0912-345-678', '02-2345-6789'] : ['0912-345-678'],
-      maskedId: 'A12*****89',
-      periodCount,
-      totalAmount: long ? 1392000 : 69600,
-      periods: Array.from({ length: periodCount }, (_, i) => ({
-        dueDate: formatISO(addMonths(parseISO(item.startDate), i), { representation: 'date' }),
-        amountDue: 5800,
-      })),
-      others: group.filter((other) => other.id !== item.id),
+    id,
+    startDate,
+    endDate,
+    status,
+    daysToEnd,
+    room: {
+      id: room.id,
+      number: room.number,
+      propertyId: room.propertyId,
+      propertyDisplayName: room.propertyDisplayName,
     },
+    tenant: {
+      id: uuid(701),
+      name: tenantName,
+      identityType: 'national_id',
+      identityDisplay: 'A12*****89',
+      phones: long ? ['0912-345-678', '02-2345-6789'] : ['0912-345-678'],
+    },
+    cycle: 'monthly',
+    billingHalfMonths: 2,
+    monthlyRent: 5800,
+    amountDue: 5800,
+    rentTotalAmount: long ? 1392000 : 69600,
+    deposit: {
+      amount,
+      dueDate: startDate,
+      receivedAmount: paid ? amount : 0,
+      receipts: paid
+        ? [
+            {
+              id: uuid(702),
+              amount,
+              method: id === uuid(1006) ? 'cash' : 'transfer',
+              receivedDate: startDate,
+              handlerName: '林雅琪',
+            },
+          ]
+        : [],
+    },
+    rentCharges: Array.from({ length: long ? 240 : 12 }, (_, i) => {
+      const dueDate = date(addMonths(start, i));
+      return {
+        startDate: dueDate,
+        endDate: date(subDays(addMonths(start, i + 1), 1)),
+        dueDate,
+        amountDue: 5800,
+      };
+    }),
+    allowedActions: [],
+    blockedActions: [],
   };
 }
 
@@ -288,7 +310,16 @@ export function workbenchPage(rooms: WorkbenchRoom[], page = 1): WorkbenchList {
 const expiring = [3, 2, 1, 4, 5, 53, 6, 27].map((n) => rooms[n - 1]);
 const vacant = rooms.filter((_, i) => i >= 9 && i !== 26 && i !== 52);
 
+export const activeLeasePath = 'GET /api/v1/leases/' + leases[5][0].id;
 export const workbenchReplies = {
+  ...Object.fromEntries(
+    Object.entries(leases).flatMap(([number, group]) =>
+      group.map((item) => [
+        'GET /api/v1/leases/' + item.id,
+        { json: leaseDetails(item, rooms[Number(number) - 1]) },
+      ]),
+    ),
+  ),
   'GET /api/v1/properties': {
     json: { items: properties, total: properties.length, page: 1, pageSize: 100 },
   },
@@ -309,13 +340,9 @@ export const workbenchReplies = {
       const base = { room, allowedActions: [] };
       if (!choices.length) return !q || room.number.toLowerCase().includes(q) ? [base] : [];
       return choices
-        .map((item) => walkthrough(item, group))
         .filter(
           (item) =>
-            !q ||
-            [room.number, item.tenantName, ...item.detail!.phones].some((value) =>
-              value.toLowerCase().includes(q),
-            ),
+            !q || [room.number, item.tenantName].some((value) => value.toLowerCase().includes(q)),
         )
         .map((lease) => ({ ...base, lease }));
     });
