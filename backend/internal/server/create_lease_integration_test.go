@@ -20,6 +20,7 @@ func leaseFixture(t *testing.T) (pgx.Tx, contractServer, leaseTerms) {
 		VALUES ($1, 'monthly', 6500, 2), ($1, 'semiannual', 6000, 11)`, room); err != nil {
 		t.Fatal(err)
 	}
+	setTenantDetails(t, tx, inactiveID)
 	return tx, s, monthlyLease(room)
 }
 
