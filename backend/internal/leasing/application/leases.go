@@ -126,3 +126,41 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 	}
 	return lease, nil
 }
+
+type DepositReceipt struct {
+	ID, HandlerName, Method string
+	ReceivedDate            time.Time
+	Amount                  int
+}
+
+type LeaseDetails struct {
+	DepositReceipts []DepositReceipt
+	Lease
+	RoomNumber, PropertyID, PropertyDisplayName string
+	Tenant                                      Party
+	Status                                      domain.LeaseStatus
+	DaysToEnd, AmountDue, RentTotalAmount       int
+}
+
+func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (LeaseDetails, error) {
+	lease, err := l.store.LeaseByID(ctx, id)
+	if err != nil {
+		return LeaseDetails{}, err
+	}
+	lease.Tenant, err = l.tenantDetails.describeStoredParty(c.Actor, lease.Tenant)
+	if err != nil {
+		return LeaseDetails{}, err
+	}
+	lease.Status, lease.DaysToEnd = domain.LeaseState(domain.TaipeiDate(c.Now), calendarDate(lease.StartDate), calendarDate(lease.EndDate))
+	lease.AmountDue, err = domain.AmountDue(lease.MonthlyRent, lease.BillingHalfMonths)
+	if err != nil {
+		return LeaseDetails{}, err
+	}
+	for _, receipt := range lease.DepositReceipts {
+		lease.DepositReceivedAmount += receipt.Amount
+	}
+	for _, charge := range lease.RentCharges {
+		lease.RentTotalAmount += charge.AmountDue
+	}
+	return lease, nil
+}

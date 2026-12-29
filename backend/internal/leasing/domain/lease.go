@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	ErrLeaseNotFound               = platform.Define("leasing.lease_not_found", platform.KindNotFound, "找不到此租約")
 	ErrLeaseRoomUnknown            = platform.Define("leasing.lease_room_unknown", platform.KindInvalid, "找不到此房間，請重新選擇")
 	ErrLeasePropertyEnded          = platform.Define("leasing.lease_property_ended", platform.KindConflict, "此物業已結束代管，不能新增租約")
 	ErrLeaseRoomInactive           = platform.Define("leasing.lease_room_inactive", platform.KindConflict, "此房間已停用，不能新增租約")

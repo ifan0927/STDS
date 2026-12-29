@@ -62,6 +62,7 @@ type Service struct {
 
 	ListWorkbenchRows  usecase.UseCase[WorkbenchFilter, WorkbenchPage]
 	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
+	ViewLease          usecase.UseCase[string, LeaseDetails]
 	CreateLease        usecase.UseCase[NewLease, Lease]
 
 	ListParties         usecase.UseCase[PartyFilter, PartyPage]
@@ -127,11 +128,11 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	auditRoomDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
 		return "room", id
 	})
-	lease := leaseCases{store: leases, properties: properties, rooms: rooms, parties: parties}
+	p := partyCases{store: parties, identities: identities}
+	lease := leaseCases{tenantDetails: p, store: leases, properties: properties, rooms: rooms, parties: parties}
 	auditLease := usecase.AuditTarget(func(_ NewLease, out Lease) (string, string) {
 		return "lease", out.ID
 	})
-	p := partyCases{store: parties, identities: identities}
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
 		return "party", out.ID
 	})
@@ -232,6 +233,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 			usecase.NoAudit[WorkbenchFilter, WorkbenchPage](), lease.listWorkbenchRows),
 		PreviewRentPeriods: usecase.New(deps, usecase.ActionLeasePreviewRentPeriods,
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
+		ViewLease:   usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
 		CreateLease: usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease),
 
 		ListParties:         usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),

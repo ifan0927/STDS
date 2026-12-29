@@ -30,3 +30,22 @@ WITH receipt AS (
 )
 SELECT r.id, u.display_name AS handler_name
 FROM receipt r JOIN platform_user u ON u.id = r.handled_by;
+
+-- name: LeaseDetails :many
+SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
+       t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
+       c.kind, c.period_start_date, c.period_end_date, c.due_date, c.amount,
+       coalesce(d.id::text, '')::text AS receipt_id, coalesce(d.amount, 0)::bigint AS received_amount,
+       d.received_date, coalesce(d.method, '')::text AS method, coalesce(u.display_name, '')::text AS handler_name
+FROM leasing_lease l
+JOIN leasing_room r ON r.id = l.room_id
+JOIN leasing_property p ON p.id = r.property_id
+JOIN leasing_party t ON t.id = l.tenant_id
+JOIN leasing_charge c ON c.lease_id = l.id
+LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
+LEFT JOIN platform_user u ON u.id = d.handled_by
+WHERE l.id = @id
+ORDER BY c.period_start_date, d.received_date, d.id;

@@ -22,6 +22,7 @@ import type {
   FacilityList,
   FacilityRename,
   Lease,
+  LeaseDetails,
   ListFacilitiesParams,
   ListPartiesParams,
   ListPropertiesParams,
@@ -571,6 +572,42 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
       params: filteredParams,
+    });
+  }
+  /**
+   * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+   * @summary 查看單筆租約、押金與各期應繳
+   */
+  getLease<TData = LeaseDetails>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  getLease<TData = LeaseDetails>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getLease<TData = LeaseDetails>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getLease<TData = LeaseDetails>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/leases/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/leases/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/leases/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
     });
   }
   /**
@@ -1789,6 +1826,7 @@ export type DeletePropertyClientResult = NonNullable<void>;
 export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListWorkbenchRowsClientResult = NonNullable<WorkbenchList>;
+export type GetLeaseClientResult = NonNullable<LeaseDetails>;
 export type CreateLeaseClientResult = NonNullable<Lease>;
 export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;

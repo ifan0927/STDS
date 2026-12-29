@@ -16,6 +16,7 @@
 | `leasing.lease_due_not_whole` | 輸入不符規則 | 每期應繳必須是整數元，請調整月租金 |
 | `leasing.lease_due_zero` | 輸入不符規則 | 月租金太低，有一期的應繳是 0 元，請調整月租金 |
 | `leasing.lease_end_before_start` | 輸入不符規則 | 到期日不可早於起租日 |
+| `leasing.lease_not_found` | 找不到 | 找不到此租約 |
 | `leasing.lease_period_overlap` | 目前狀態不允許 | 此房間在這段期間已有租約 |
 | `leasing.lease_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增租約 |
 | `leasing.lease_room_inactive` | 目前狀態不允許 | 此房間已停用，不能新增租約 |
