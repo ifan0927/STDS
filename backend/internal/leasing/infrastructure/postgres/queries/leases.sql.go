@@ -121,6 +121,102 @@ func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesPa
 	return err
 }
 
+const leaseDetails = `-- name: LeaseDetails :many
+SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
+       t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
+       c.kind, c.period_start_date, c.period_end_date, c.due_date, c.amount,
+       coalesce(d.id::text, '')::text AS receipt_id, coalesce(d.amount, 0)::bigint AS received_amount,
+       d.received_date, coalesce(d.method, '')::text AS method, coalesce(u.display_name, '')::text AS handler_name
+FROM leasing_lease l
+JOIN leasing_room r ON r.id = l.room_id
+JOIN leasing_property p ON p.id = r.property_id
+JOIN leasing_party t ON t.id = l.tenant_id
+JOIN leasing_charge c ON c.lease_id = l.id
+LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
+LEFT JOIN platform_user u ON u.id = d.handled_by
+WHERE l.id = $1
+ORDER BY c.period_start_date
+`
+
+type LeaseDetailsRow struct {
+	ID                  string
+	RoomID              string
+	TenantID            string
+	StartDate           pgtype.Date
+	EndDate             pgtype.Date
+	Cycle               string
+	MonthlyRent         int32
+	BillingHalfMonths   int32
+	Number              string
+	PropertyID          string
+	PropertyDisplayName string
+	TenantName          string
+	Category            string
+	IdentityType        pgtype.Text
+	IdentityCiphertext  []byte
+	Phones              []string
+	Kind                string
+	PeriodStartDate     pgtype.Date
+	PeriodEndDate       pgtype.Date
+	DueDate             pgtype.Date
+	Amount              int64
+	ReceiptID           string
+	ReceivedAmount      int64
+	ReceivedDate        pgtype.Date
+	Method              string
+	HandlerName         string
+}
+
+func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRow, error) {
+	rows, err := q.db.Query(ctx, leaseDetails, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LeaseDetailsRow
+	for rows.Next() {
+		var i LeaseDetailsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoomID,
+			&i.TenantID,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Cycle,
+			&i.MonthlyRent,
+			&i.BillingHalfMonths,
+			&i.Number,
+			&i.PropertyID,
+			&i.PropertyDisplayName,
+			&i.TenantName,
+			&i.Category,
+			&i.IdentityType,
+			&i.IdentityCiphertext,
+			&i.Phones,
+			&i.Kind,
+			&i.PeriodStartDate,
+			&i.PeriodEndDate,
+			&i.DueDate,
+			&i.Amount,
+			&i.ReceiptID,
+			&i.ReceivedAmount,
+			&i.ReceivedDate,
+			&i.Method,
+			&i.HandlerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const leasePeriodOverlaps = `-- name: LeasePeriodOverlaps :one
 SELECT EXISTS (
     SELECT 1 FROM leasing_lease
