@@ -115,7 +115,16 @@ func insertPartyPhones(ctx context.Context, q *queries.Queries, id string, phone
 
 func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party, error) {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
-	row, err := q.PartyByID(ctx, id)
+	return readParty(q.PartyByID(ctx, id))
+}
+
+func (s PartyStore) PartyByIdentity(ctx context.Context, lookup []byte) (application.Party, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	row, err := q.PartyByIdentity(ctx, lookup)
+	return readParty(queries.PartyByIDRow(row), err)
+}
+
+func readParty(row queries.PartyByIDRow, err error) (application.Party, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return application.Party{}, platform.New(domain.ErrPartyNotFound)
 	}

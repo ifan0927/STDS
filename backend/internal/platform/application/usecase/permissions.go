@@ -48,12 +48,13 @@ const (
 	ActionLeaseCreate             Action = "leasing.lease.create"
 	ActionLeasePreviewRentPeriods Action = "leasing.lease.preview_rent_periods"
 
-	ActionPartyList         Action = "leasing.party.list"
-	ActionPartyCreate       Action = "leasing.party.create"
-	ActionPartyView         Action = "leasing.party.view"
-	ActionPartyViewIdentity Action = "leasing.party.view_identity"
-	ActionPartyUpdate       Action = "leasing.party.update"
-	ActionPartyDelete       Action = "leasing.party.delete"
+	ActionPartyList           Action = "leasing.party.list"
+	ActionPartyCreate         Action = "leasing.party.create"
+	ActionPartyFindByIdentity Action = "leasing.party.find_by_identity"
+	ActionPartyView           Action = "leasing.party.view"
+	ActionPartyViewIdentity   Action = "leasing.party.view_identity"
+	ActionPartyUpdate         Action = "leasing.party.update"
+	ActionPartyDelete         Action = "leasing.party.delete"
 
 	ActionFacilityList    Action = "leasing.facility.list"
 	ActionFacilityCreate  Action = "leasing.facility.create"
@@ -128,12 +129,13 @@ var matrix = map[Action]Permission{
 	ActionLeaseCreate:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionLeasePreviewRentPeriods: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 
-	ActionPartyList:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
-	ActionPartyCreate:       {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
-	ActionPartyView:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
-	ActionPartyViewIdentity: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
-	ActionPartyUpdate:       {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
-	ActionPartyDelete:       {Roles: []Role{RoleAdmin}, Audit: Audited},
+	ActionPartyList:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+	ActionPartyCreate:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionPartyFindByIdentity: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+	ActionPartyView:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+	ActionPartyViewIdentity:   {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionPartyUpdate:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionPartyDelete:         {Roles: []Role{RoleAdmin}, Audit: Audited},
 
 	ActionFacilityList:    {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionFacilityCreate:  {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},

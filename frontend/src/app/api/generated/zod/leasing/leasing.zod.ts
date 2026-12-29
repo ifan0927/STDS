@@ -19,6 +19,7 @@ import {
   Party,
   PartyCategory,
   PartyIdentityNumber,
+  PartyIdentityQuery,
   PartyList,
   Property,
   PropertyList,
@@ -446,6 +447,15 @@ export const CreatePartyHeader = zod.object({
 export const CreatePartyBody = NewParty;
 
 export const CreatePartyResponse = Party;
+
+/**
+ * 依證號類別與完整證號查詢，整理與檢查方式同新增客戶。格式或檢查碼不正確時回傳 422，錯誤欄位為 identityNumber。
+ * 找不到同類別、同證號的客戶時回傳 404（leasing.party_not_found）。
+ * @summary 用證號找出既有客戶
+ */
+export const FindPartyByIdentityBody = PartyIdentityQuery;
+
+export const FindPartyByIdentityResponse = Party;
 
 /**
  * @summary 查看單筆租賃客戶

@@ -761,6 +761,17 @@ export const PartyIdentityNumber = zod.object({
 export type PartyIdentityNumber = zod.input<typeof PartyIdentityNumber>;
 export type PartyIdentityNumberOutput = zod.output<typeof PartyIdentityNumber>;
 
+export const partyIdentityQueryIdentityNumberMax = 40;
+
+export const PartyIdentityQuery = zod.object({
+  category: PartyCategory,
+  identityType: PartyIdentityType,
+  identityNumber: zod.string().max(partyIdentityQueryIdentityNumberMax),
+});
+
+export type PartyIdentityQuery = zod.input<typeof PartyIdentityQuery>;
+export type PartyIdentityQueryOutput = zod.output<typeof PartyIdentityQuery>;
+
 export const newPartyNameMin = 1;
 
 export const newPartyNameRegExp = new RegExp(

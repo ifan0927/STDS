@@ -273,6 +273,52 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 	return i, err
 }
 
+const partyByIdentity = `-- name: PartyByIdentity :one
+SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.identity_lookup,
+       p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
+       EXISTS (SELECT 1 FROM leasing_property
+               WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       ARRAY(SELECT ph.number FROM leasing_party_phone ph
+             WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
+FROM leasing_party p
+WHERE p.identity_lookup = $1
+`
+
+type PartyByIdentityRow struct {
+	ID                 string
+	Category           string
+	Name               string
+	IdentityType       pgtype.Text
+	IdentityCiphertext []byte
+	IdentityLookup     []byte
+	BirthDate          pgtype.Date
+	RegisteredAddress  pgtype.Text
+	Occupation         pgtype.Text
+	EmergencyContact   pgtype.Text
+	InUse              bool
+	Phones             []string
+}
+
+func (q *Queries) PartyByIdentity(ctx context.Context, identityLookup []byte) (PartyByIdentityRow, error) {
+	row := q.db.QueryRow(ctx, partyByIdentity, identityLookup)
+	var i PartyByIdentityRow
+	err := row.Scan(
+		&i.ID,
+		&i.Category,
+		&i.Name,
+		&i.IdentityType,
+		&i.IdentityCiphertext,
+		&i.IdentityLookup,
+		&i.BirthDate,
+		&i.RegisteredAddress,
+		&i.Occupation,
+		&i.EmergencyContact,
+		&i.InUse,
+		&i.Phones,
+	)
+	return i, err
+}
+
 const updateParty = `-- name: UpdateParty :exec
 UPDATE leasing_party
 SET category = $1, name = $2,
