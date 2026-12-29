@@ -50,9 +50,10 @@ type WorkbenchLease struct {
 }
 
 type leaseCases struct {
-	store   LeaseStore
-	rooms   RoomStore
-	parties PartyStore
+	store      LeaseStore
+	properties PropertyStore
+	rooms      RoomStore
+	parties    PartyStore
 }
 
 func (l leaseCases) listWorkbenchRows(ctx context.Context, c usecase.Call, f WorkbenchFilter) (WorkbenchPage, error) {

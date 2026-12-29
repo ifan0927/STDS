@@ -22,11 +22,30 @@ type Lease struct {
 	RentCharges []RentPeriod
 }
 
+// The room and its property can disappear between the initial lookup and the locks.
+func leaseRoomLookupError(err error) error {
+	errs := platform.AsErrors(err)
+	if len(errs) == 1 && (errs[0].Code == domain.ErrRoomNotFound || errs[0].Code == domain.ErrPropertyNotFound) {
+		return platform.AtField(domain.ErrLeaseRoomUnknown, "roomId")
+	}
+	return err
+}
+
 func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease) (Lease, error) {
-	if _, err := l.rooms.LockRoomByID(ctx, in.RoomID); err != nil {
-		if errs := platform.AsErrors(err); len(errs) == 1 && errs[0].Code == domain.ErrRoomNotFound {
-			return Lease{}, platform.AtField(domain.ErrLeaseRoomUnknown, "roomId")
-		}
+	// Only the immutable property ID is safe to read before locking.
+	propertyID, err := l.rooms.RoomPropertyID(ctx, in.RoomID)
+	if err != nil {
+		return Lease{}, leaseRoomLookupError(err)
+	}
+	status, err := l.properties.LockPropertyStatusByID(ctx, propertyID)
+	if err != nil {
+		return Lease{}, leaseRoomLookupError(err)
+	}
+	room, err := l.rooms.LockRoomByID(ctx, in.RoomID)
+	if err != nil {
+		return Lease{}, leaseRoomLookupError(err)
+	}
+	if err := domain.ValidateLeaseRoom(status, room.Status); err != nil {
 		return Lease{}, err
 	}
 	prices, err := l.rooms.RoomRentsByID(ctx, in.RoomID)
