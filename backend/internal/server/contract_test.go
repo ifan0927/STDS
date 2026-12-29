@@ -277,6 +277,10 @@ func contractCases() []contractCase {
 		{name: "LEASE-004 party blank name", req: createParty(asStaff, "k", `{"category":"person","name":" 　 ","phones":[]}`), status: 422, code: "leasing.party_name_required", field: "name"},
 		{name: "LEASE-004 party long name", req: createParty(asStaff, "k", `{"category":"person","name":"`+strings.Repeat("名", 51)+`","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
 
+		// findPartyByIdentity
+		{name: "LEASE-026 find party by identity", req: findPartyByIdentity(asStaff, "person", "passport", "TESTPASSPORT"), status: 200},
+		{name: "LEASE-026 identity not found", req: findPartyByIdentity(asStaff, "person", "passport", "OTHERPASSPORT"), status: 404, code: "leasing.party_not_found"},
+
 		// getParty and updateParty
 		{name: "LEASE-004 view party leasing", req: viewParty(asStaff, activeID), status: 200, check: wantPartyActions(asStaff)},
 		{name: "LEASE-004 view party admin", req: viewParty(asAdmin, activeID), status: 200, check: wantPartyActions(asAdmin)},

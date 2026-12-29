@@ -623,6 +623,33 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /parties/find-by-identity:
+    post:
+      operationId: findPartyByIdentity
+      tags: [leasing]
+      summary: 用證號找出既有客戶
+      description: |
+        依證號類別與完整證號查詢，整理與檢查方式同新增客戶。格式或檢查碼不正確時回傳 422，錯誤欄位為 identityNumber。
+        找不到同類別、同證號的客戶時回傳 404（leasing.party_not_found）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartyIdentityQuery"
+      responses:
+        "200":
+          description: 與查看單筆客戶相同，證號遮住，統一編號完整顯示
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Party"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /parties/{id}:
     parameters:
       - $ref: "#/components/parameters/PartyId"
@@ -1687,6 +1714,18 @@ components:
           maxItems: 0
           items:
             type: string
+    PartyIdentityQuery:
+      type: object
+      additionalProperties: false
+      required: [category, identityType, identityNumber]
+      properties:
+        category:
+          $ref: "#/components/schemas/PartyCategory"
+        identityType:
+          $ref: "#/components/schemas/PartyIdentityType"
+        identityNumber:
+          type: string
+          maxLength: 40
     NewParty:
       type: object
       additionalProperties: false
