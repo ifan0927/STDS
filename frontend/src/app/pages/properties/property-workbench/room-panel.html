@@ -1,34 +1,45 @@
 <ng-template #panel>
-  @if (selected(); as room) {
-    <app-panel [title]="roomTitle(room)">
-      <ng-container *appPanelActions>
-        @if (details.room()?.allowedActions.includes('leasing.room.update')) {
-          <a
-            nz-button
-            nzType="link"
-            nzSize="small"
-            [routerLink]="['/workbench/rooms', room.id, 'edit']"
-            queryParamsHandling="preserve"
-            >{{ common.edit }}</a
-          >
-        }
-        @if (change(); as action) {
-          <button
-            nz-button
-            nzType="link"
-            nzSize="small"
-            [disabled]="action.busy()"
-            (click)="action.confirm()"
-          >
-            {{ action.verb }}
-          </button>
-        }
-      </ng-container>
-      @if (details.room(); as detail) {
-        <app-room-data [room]="detail" />
-      } @else {
-        <app-view-state [state]="details.state()" />
-      }
+  @if (selected(); as row) {
+    <app-panel [title]="roomTitle(row.room) + (row.lease ? ' ' + row.lease.tenantName : '')">
+      <nz-tabs
+        [nzSelectedIndex]="index()"
+        (nzSelectedIndexChange)="switchTab($event)"
+        nzDestroyInactiveTabPane
+        [nzAnimated]="false"
+      >
+        <nz-tab nzTitle="租約">
+          @if (row.lease) {
+            <app-lease-data [lease]="row.lease" />
+          } @else {
+            <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
+          }
+        </nz-tab>
+        <nz-tab nzTitle="房間資料">
+          @if (details.room(); as detail) {
+            <div nz-flex nzVertical nzGap="middle">
+              <app-room-data [room]="detail" />
+              <div nz-flex nzGap="small">
+                @if (detail.allowedActions.includes('leasing.room.update')) {
+                  <a
+                    nz-button
+                    [routerLink]="['/workbench/rooms', detail.id, 'edit']"
+                    queryParamsHandling="merge"
+                    [queryParams]="{ lease: row.lease?.id }"
+                    >{{ common.edit }}</a
+                  >
+                }
+                @if (change(); as action) {
+                  <button nz-button [disabled]="action.busy()" (click)="action.confirm()">
+                    {{ action.verb }}
+                  </button>
+                }
+              </div>
+            </div>
+          } @else {
+            <app-view-state [state]="details.state()" />
+          }
+        </nz-tab>
+      </nz-tabs>
     </app-panel>
   } @else {
     <app-panel>

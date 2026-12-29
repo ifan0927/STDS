@@ -1,3 +1,5 @@
+import { addMonths, formatISO, parseISO } from 'date-fns';
+import type { WalkthroughLease } from '../../src/app/pages/properties/property-workbench/lease-data';
 import type {
   FacilityList,
   PropertyListItem,
@@ -159,6 +161,19 @@ const properties = names.map((displayName, i): PropertyListItem => ({
 // Snapshot on 2026-12-28. Membership and order are fixture data.
 const longTenant =
   '三和國際不動產租賃住宅包租代管與社區營運維護管理顧問股份有限公司臺北市信義區市政府捷運站前營業分公司';
+const starts: Record<number, string> = {
+  1: '2025-12-26',
+  2: '2006-11-29',
+  3: '2025-11-28',
+  4: '2025-12-29',
+  5: '2026-01-10',
+  6: '2026-02-27',
+  7: '2026-02-28',
+  27: '2025-08-31',
+  53: '2026-01-19',
+  182: '2025-01-10',
+  183: '2027-02-28',
+};
 function lease(
   n: number,
   tenantName: string,
@@ -171,7 +186,7 @@ function lease(
     id: uuid(1000 + n),
     tenantName,
     status,
-    startDate: status === 'upcoming' ? '2027-01-01' : '2026-01-01',
+    startDate: starts[n] ?? '2027-01-01',
     endDate,
     daysToEnd,
     hasNext,
@@ -187,11 +202,48 @@ const leases: Record<number, Lease[]> = {
   4: [lease(4, '徐國華', 'active', '2026-12-28', 0)],
   5: [lease(5, '陳小華', 'active', '2027-01-09', 12)],
   6: [lease(6, '何文清', 'active', '2027-02-26', 60)],
-  7: [lease(7, '楊雅雯', 'active', '2027-02-27', 61)],
+  7: [
+    lease(7, '楊雅雯', 'active', '2027-02-27', 61, true),
+    lease(182, '周惠如', 'expired', '2026-01-09', -353, true),
+    lease(183, '林家安', 'upcoming', '2028-02-27', 426),
+  ],
   8: [lease(8, '黃建成', 'upcoming', '2027-12-31', 368)],
   27: [lease(27, '郭明華', 'expired', '2026-08-30', -120)],
   53: [lease(53, '劉佳慧', 'active', '2027-01-18', 21)],
 };
+// Walkthrough only. Supply the amounts and counts independently of the schedule.
+function walkthrough(item: Lease, group: Lease[]): WalkthroughLease {
+  const long = item.id === uuid(1002);
+  const cash = item.id === uuid(1006);
+  const periodCount = long ? 240 : 12;
+  return {
+    ...item,
+    detail: {
+      cycle: 'monthly',
+      monthlyRent: 5800,
+      amountDue: 5800,
+      deposit: item.id === uuid(1007) ? 0 : 11600,
+      receipt:
+        item.status === 'active' && item.id !== uuid(1007)
+          ? {
+              method: cash ? 'cash' : 'transfer',
+              date: item.startDate,
+              receivedBy: '林雅琪',
+            }
+          : undefined,
+      phones: long ? ['0912-345-678', '02-2345-6789'] : ['0912-345-678'],
+      maskedId: 'A12*****89',
+      periodCount,
+      totalAmount: long ? 1392000 : 69600,
+      periods: Array.from({ length: periodCount }, (_, i) => ({
+        dueDate: formatISO(addMonths(parseISO(item.startDate), i), { representation: 'date' }),
+        amountDue: 5800,
+      })),
+      others: group.filter((other) => other.id !== item.id),
+    },
+  };
+}
+
 const rooms = Array.from({ length: 180 }, (_, index): Room => {
   const place = Math.floor(index / 26);
   const property = properties[place];
@@ -206,9 +258,15 @@ const rooms = Array.from({ length: 180 }, (_, index): Room => {
     floor: '2 樓',
     areaHundredths: 825,
     rents: [{ cycle: 'monthly', monthlyRent: 12800, billingHalfMonths: 2, amountDue: 12800 }],
-    facilities: [],
+    facilities: [
+      { id: uuid(800), name: '冷氣', status: 'active' },
+      { id: uuid(801), name: '冰箱', status: 'active' },
+    ],
     note: '',
-    allowedActions: [],
+    allowedActions: [
+      'leasing.room.update',
+      index === 8 ? 'leasing.room.restore' : 'leasing.room.deactivate',
+    ],
     blockedActions: [],
   };
 });
@@ -234,18 +292,35 @@ export const workbenchReplies = {
   'GET /api/v1/properties': {
     json: { items: properties, total: properties.length, page: 1, pageSize: 100 },
   },
-  ['GET /api/v1/rooms/' + rooms[4].id]: { json: rooms[4] },
+  ...Object.fromEntries(rooms.map((room) => ['GET /api/v1/rooms/' + room.id, { json: room }])),
   'GET /api/v1/rooms': { json: { items: [], total: 0, page: 1, pageSize: 100 } },
   'GET /api/v1/workbench-rows': (query: URLSearchParams) => {
     const view = query.get('view');
     const property = query.get('propertyId');
     const ordered = view === 'expiring' ? expiring : view === 'vacant' ? vacant : rooms;
-    const selected = ordered.filter((room) => !property || room.propertyId === property);
-    const page = workbenchPage(selected, Number(query.get('page')));
-    for (const row of page.items) {
-      const current = leases[rooms.findIndex((room) => room.id === row.room.id) + 1]?.[0];
-      if (current) row.lease = current;
-    }
-    return { json: page };
+    const roomId = query.get('roomId');
+    const q = query.get('q')?.toLowerCase();
+    const selected = ordered.filter(
+      (room) => (!property || room.propertyId === property) && (!roomId || room.id === roomId),
+    );
+    const rows: WorkbenchRow[] = selected.flatMap((room) => {
+      const group = leases[rooms.indexOf(room) + 1] ?? [];
+      const choices = roomId || q ? group : group.slice(0, 1);
+      const base = { room, allowedActions: [] };
+      if (!choices.length) return !q || room.number.toLowerCase().includes(q) ? [base] : [];
+      return choices
+        .map((item) => walkthrough(item, group))
+        .filter(
+          (item) =>
+            !q ||
+            [room.number, item.tenantName, ...item.detail!.phones].some((value) =>
+              value.toLowerCase().includes(q),
+            ),
+        )
+        .map((lease) => ({ ...base, lease }));
+    });
+    const page = Number(query.get('page'));
+    const items = rows.slice((page - 1) * 100, page * 100);
+    return { json: { items, page, pageSize: 100, total: rows.length } satisfies WorkbenchList };
   },
 };

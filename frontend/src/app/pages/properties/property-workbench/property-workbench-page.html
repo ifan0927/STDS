@@ -62,7 +62,9 @@
           hidden
           #panel
           [roomId]="room()"
-          [selected]="selected()?.room ?? null"
+          [selected]="selected()"
+          [tab]="tab()"
+          (tabChange)="selectTab($event)"
           [listLoading]="listLoading()"
           [listFailed]="listFailed()"
           (changed)="acceptRoom($event)"

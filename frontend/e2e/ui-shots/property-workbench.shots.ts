@@ -364,7 +364,7 @@ test.describe('LEASE-038 walkthrough', () => {
       });
       await capture('expiring', '快到期 8 筆');
       await options.filter({ hasText: 'A05 陳小華' }).click();
-      await expect(page.locator('.ant-card-head-title')).toHaveText('和安大樓 A05');
+      await expect(page.locator('.ant-card-head-title')).toHaveText('和安大樓 A05 陳小華');
       await expect(page.locator('.ant-descriptions').first()).toBeVisible();
       await toggle('空房');
       await expect(options).toHaveCount(169);
@@ -390,3 +390,84 @@ test.describe('LEASE-038 walkthrough', () => {
     });
   }
 });
+
+for (const width of [1280, 1920]) {
+  for (const [name, number, tab, expected] of [
+    ['active', 'A05', '租約', '已收，匯款'],
+    ['other-leases', 'A07', '租約', '林家安'],
+    ['expired', 'B01', '租約', '租約已於 2026-08-30 到期'],
+    ['unpaid', 'A01', '租約', '$11,600（未收）'],
+    ['vacant-room', 'A10', '房間資料', '可出租'],
+    ['occupied-room', 'A05', '房間資料', '冷氣、冰箱'],
+    ['long-lease', 'A02', '租約', '240 期'],
+    ['inactive', 'A09', '房間資料', '恢復'],
+    ['upcoming', 'A08', '租約', '未開始'],
+    ['empty-lease', 'A10', '租約', '此房間目前沒有租約'],
+  ]) {
+    test(`workbench tabs ${name} at ${width}`, async ({ page, api, shot }) => {
+      await page.setViewportSize({ width, height: 720 });
+      api({ ...loggedIn, ...workbenchReplies, 'GET /api/v1/me': { json: me } });
+      await page.goto('/workbench');
+      await page.getByRole('option').filter({ hasText: number }).click();
+      const target = page.getByRole('tab', { name: tab });
+      if (name === 'occupied-room' || name === 'empty-lease') await target.click();
+      await expect(target).toHaveAttribute('aria-selected', 'true');
+      const panel = page.locator('app-grid-item').last();
+      await expect(panel.getByText(expected, { exact: false }).first()).toBeVisible();
+      await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      if (name === 'active' || name === 'occupied-room') {
+        const blocks = panel.locator(
+          name === 'active' ? 'app-lease-data > div' : 'div:has(> app-room-data)',
+        );
+        await expect(blocks).toHaveCSS('row-gap', '16px');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
+      await shot(`property-workbench-${name}-${width}`);
+      if (name === 'occupied-room') {
+        await page.reload();
+        await expect(target).toHaveAttribute('aria-selected', 'true');
+        await expect(panel.getByText('冷氣、冰箱')).toBeVisible();
+      }
+      if (name === 'active') {
+        await page.getByRole('button', { name: '顯示各期明細' }).click();
+        await expect(panel.getByText('2026-03-10')).toBeVisible();
+        await shot(`property-workbench-periods-${width}`);
+      }
+      if (name === 'other-leases') {
+        await panel.getByRole('link', { name: '檢視' }).last().click();
+        await expect(panel.locator('.ant-card-head-title')).toHaveText('和安大樓 A07 林家安');
+        await page.goBack();
+        await expect(panel.locator('.ant-card-head-title')).toHaveText('和安大樓 A07 楊雅雯');
+      }
+    });
+  }
+}
+
+for (const [state, message] of [
+  [{ kind: 'loading' }, '載入中'],
+  [{ kind: 'error', message: '無法讀取租約' }, '無法讀取租約'],
+  [{ kind: 'notFound', title: '找不到此租約' }, '找不到此租約'],
+  [{ kind: 'forbidden' }, '您沒有檢視此頁的權限'],
+] as const) {
+  test(`workbench lease ${state.kind}`, async ({ page, api, shot }) => {
+    const path = 'GET /api/v1/workbench-rows';
+    api({
+      ...loggedIn,
+      ...workbenchReplies,
+      'GET /api/v1/me': { json: me },
+      [path]: (query) => {
+        const response = workbenchReplies[path](query);
+        for (const row of response.json.items) {
+          if (row.lease) Object.assign(row.lease, { detail: undefined, state });
+        }
+        return response;
+      },
+    });
+    await page.goto('/workbench');
+    await page.getByRole('option').filter({ hasText: 'A05' }).click();
+    await expect(page.locator('app-lease-data').getByText(message)).toBeVisible();
+    await shot(`property-workbench-lease-${state.kind}`);
+    await page.getByRole('tab', { name: '房間資料' }).click();
+    await expect(page.getByText('冷氣、冰箱')).toBeVisible();
+  });
+}

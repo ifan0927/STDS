@@ -13,7 +13,9 @@ import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/m
 import { UrlValue } from '../../../core/list-query';
 import { common } from '../../../core/shared-text';
 import { ViewState } from '../../../core/view-state';
-import { PanelActions } from '../../../templates/panel/panel-actions';
+import { NzTabsModule } from 'ng-zorro-antd/tabs';
+import { NzFlexModule } from 'ng-zorro-antd/flex';
+import { LeaseData } from './lease-data';
 import { Panel } from '../../../templates/panel/panel';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomTitle } from './workbench-items';
@@ -26,7 +28,16 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
 
 @Component({
   selector: 'app-room-panel',
-  imports: [RouterLink, NzButtonModule, Panel, PanelActions, ViewStateDisplay, RoomData],
+  imports: [
+    RouterLink,
+    NzButtonModule,
+    Panel,
+    NzTabsModule,
+    NzFlexModule,
+    LeaseData,
+    ViewStateDisplay,
+    RoomData,
+  ],
   templateUrl: './room-panel.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -34,14 +45,25 @@ export class RoomPanel {
   // Render directly in the grid item so the panel stretches to the full row height.
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
   readonly roomId = input.required<UrlValue>();
-  readonly selected = input.required<WorkbenchRow['room'] | null>();
+  readonly selected = input.required<WorkbenchRow | null>();
   readonly listLoading = input.required<boolean>();
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();
+  readonly tab = input<UrlValue>();
+  readonly tabChange = output<string | null>();
+  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 1));
+  protected readonly index = computed(() =>
+    this.tab() === 'room' ? 1 : this.tab() === 'lease' ? 0 : this.defaultIndex(),
+  );
+
+  protected switchTab(index: number) {
+    if (index !== this.index())
+      this.tabChange.emit(index === this.defaultIndex() ? null : index ? 'room' : 'lease');
+  }
 
   protected readonly common = common;
   protected readonly roomTitle = roomTitle;
-  protected readonly details = roomDetails(() => this.selected()?.id);
+  protected readonly details = roomDetails(() => this.selected()?.room.id);
 
   protected readonly change = roomAction(this.details, (room) => this.changed.emit(room));
   protected readonly right = computed<ViewState>(() => {
