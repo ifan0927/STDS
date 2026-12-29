@@ -206,3 +206,41 @@ func TestLEASE_007_TenantBlockedActions(t *testing.T) {
 		})
 	}
 }
+
+func TestLEASE_034_UpdateTenantMissingBothDetails(t *testing.T) {
+	const phoneOnly = `{"category":"person","name":"王明","phones":["9"]}`
+	for _, tc := range []struct {
+		name, body, wantName, wantType string
+		wantPhones                     []string
+		removePhone                    bool
+	}{
+		{"LEASE-034 rename", `{"category":"person","name":"王華","phones":[]}`, "王華", "", nil, false},
+		{"LEASE-034 add phone only", phoneOnly, "王明", "", []string{"9"}, false},
+		{"LEASE-034 add identity only", `{"category":"person","name":"王明","phones":[],"identityType":"passport","identityNumber":"TEST42"}`,
+			"王明", "passport", nil, false},
+		{"LEASE-034 reject removal of added phone", phoneOnly, "王明", "", []string{"9"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx, s := roomTestServer(t)
+			// Seed a lease that predates the tenant requirements.
+			addLease(t, tx, addRoom(t, tx, pendingID, "101"))
+			identityResult(t, s, updateParty(asAdmin, inactiveID, tc.body), 200)
+			if tc.removePhone {
+				_, rec := s.send(updateParty(asAdmin, inactiveID, partyBody))
+				wantRoomError(t, rec, 422, tenantPhoneRequired)
+			}
+
+			var name, kind string
+			var phones []string
+			err := tx.QueryRow(t.Context(), `SELECT name, coalesce(identity_type, ''),
+				ARRAY(SELECT number FROM leasing_party_phone WHERE party_id = $1)
+				FROM leasing_party WHERE id = $1`, inactiveID).Scan(&name, &kind, &phones)
+			if err != nil || name != tc.wantName || kind != tc.wantType || !slices.Equal(phones, tc.wantPhones) {
+				t.Fatalf("stored party = %q %q %v, %v, want %q %q %v", name, kind, phones, err, tc.wantName, tc.wantType, tc.wantPhones)
+			}
+			if tc.wantType != "" {
+				storedIdentity(t, tx, inactiveID, tc.wantType, "TEST42")
+			}
+		})
+	}
+}
