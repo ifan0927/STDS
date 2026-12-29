@@ -10,7 +10,9 @@ import {
   FacilityList,
   FacilityRename,
   FacilityStatus,
+  Lease,
   NewFacility,
+  NewLease,
   NewParty,
   NewProperty,
   NewRoom,
@@ -197,6 +199,42 @@ export const ListWorkbenchRowsQueryParams = zod.object({
 });
 
 export const ListWorkbenchRowsResponse = WorkbenchList;
+
+/**
+ * 管理員與租賃員工可選擇既有客戶當房客。可以補登過去的租期，起訖日都計入，最長 20 年。
+ * 同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
+ * 租約與每期應繳一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
+ * 資料庫寫入失敗時整筆回滾，可用原鍵重試。
+ *
+ * 房間不存在時只回 roomId 的錯誤。其餘業務錯誤一起回傳，狀態碼與主代碼依第一個錯誤決定。
+ * 租期、繳法與整數元的檢查沿用租金試算。新增租約另有下列欄位錯誤。
+ *
+ * - 422 roomId 錯誤 leasing.lease_room_unknown「找不到此房間，請重新選擇」
+ * - 422 tenantId 錯誤 leasing.lease_tenant_unknown「找不到此客戶，請重新選擇」
+ * - 409 billingHalfMonths 錯誤 leasing.lease_billing_months_changed「此房間的計費月數已變更，請重新確認租金」
+ * - 409 startDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+ * @summary 新增租約與各期租金應繳
+ */
+export const createLeaseHeaderIdempotencyKeyMin = 1;
+export const createLeaseHeaderIdempotencyKeyMax = 200;
+
+export const createLeaseHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreateLeaseHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createLeaseHeaderIdempotencyKeyMin)
+    .max(createLeaseHeaderIdempotencyKeyMax)
+    .regex(createLeaseHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const CreateLeaseBody = NewLease;
+
+export const CreateLeaseResponse = Lease;
 
 /**
  * 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。

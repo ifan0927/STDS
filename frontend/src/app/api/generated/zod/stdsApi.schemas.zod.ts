@@ -542,6 +542,84 @@ export const RoomList = zod.object({
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
 
+export const newLeaseRoomIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newLeaseTenantIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newLeaseMonthlyRentMin = 1;
+export const newLeaseMonthlyRentMax = 2147483647;
+
+export const newLeaseBillingHalfMonthsMin = 1;
+export const newLeaseBillingHalfMonthsMax = 24;
+
+export const NewLease = zod.object({
+  roomId: zod.uuid().regex(newLeaseRoomIdRegExp),
+  tenantId: zod.uuid().regex(newLeaseTenantIdRegExp),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  cycle: RentCycle,
+  monthlyRent: zod
+    .int()
+    .min(newLeaseMonthlyRentMin)
+    .max(newLeaseMonthlyRentMax)
+    .describe('約定月租金，整數元'),
+  billingHalfMonths: zod
+    .int()
+    .min(newLeaseBillingHalfMonthsMin)
+    .max(newLeaseBillingHalfMonthsMax)
+    .describe('試算時看到的計費月數，單位半個月'),
+});
+
+export type NewLease = zod.input<typeof NewLease>;
+export type NewLeaseOutput = zod.output<typeof NewLease>;
+
+export const rentChargeAmountDueMin = 1;
+
+export const RentCharge = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date(),
+  amountDue: zod.int().min(rentChargeAmountDueMin).describe('本期租金應繳，整數元'),
+});
+
+export type RentCharge = zod.input<typeof RentCharge>;
+export type RentChargeOutput = zod.output<typeof RentCharge>;
+
+export const leaseMonthlyRentMin = 1;
+export const leaseMonthlyRentMax = 2147483647;
+
+export const leaseBillingHalfMonthsMin = 1;
+export const leaseBillingHalfMonthsMax = 24;
+
+export const leaseRentChargesMin = 1;
+
+export const leaseAllowedActionsMax = 0;
+
+export const leaseBlockedActionsMax = 0;
+
+export const Lease = zod.object({
+  id: zod.uuid(),
+  roomId: zod.uuid(),
+  tenantId: zod.uuid(),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  cycle: RentCycle,
+  monthlyRent: zod.int().min(leaseMonthlyRentMin).max(leaseMonthlyRentMax),
+  billingHalfMonths: zod
+    .int()
+    .min(leaseBillingHalfMonthsMin)
+    .max(leaseBillingHalfMonthsMax)
+    .describe('成立時的計費月數，單位半個月'),
+  rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
+  allowedActions: zod.array(zod.string()).max(leaseAllowedActionsMax),
+  blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),
+});
+
+export type Lease = zod.input<typeof Lease>;
+export type LeaseOutput = zod.output<typeof Lease>;
+
 export const rentPeriodAmountDueMin = 0;
 
 export const RentPeriod = zod.object({
