@@ -45,6 +45,7 @@ const (
 	ActionRoomDelete      Action = "leasing.room.delete"
 
 	ActionWorkbenchList           Action = "leasing.workbench.list"
+	ActionLeaseCreate             Action = "leasing.lease.create"
 	ActionLeasePreviewRentPeriods Action = "leasing.lease.preview_rent_periods"
 
 	ActionPartyList         Action = "leasing.party.list"
@@ -124,6 +125,7 @@ var matrix = map[Action]Permission{
 	ActionRoomDelete:      {Roles: []Role{RoleAdmin}, Audit: Audited},
 
 	ActionWorkbenchList:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+	ActionLeaseCreate:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionLeasePreviewRentPeriods: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 
 	ActionPartyList:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
