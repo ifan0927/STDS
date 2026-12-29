@@ -35,7 +35,14 @@ func monthlyLease(room string) leaseTerms {
 }
 
 func (in leaseTerms) request(actor, key string) contractRequest {
-	body, _ := json.Marshal(in)
+	return in.requestWithDeposit(actor, key, map[string]any{"amount": 0})
+}
+
+func (in leaseTerms) requestWithDeposit(actor, key string, deposit map[string]any) contractRequest {
+	body, _ := json.Marshal(struct {
+		leaseTerms
+		Deposit map[string]any `json:"deposit,omitempty"`
+	}{in, deposit})
 	return contractRequest{method: "POST", path: "/leases", actor: actor, idempotencyKey: key, body: string(body)}
 }
 

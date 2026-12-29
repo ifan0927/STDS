@@ -226,6 +226,14 @@ func contractCases() []contractCase {
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
 		// createLease
+		{name: "LEASE-035 positive deposit", req: leaseWithDeposit(11600), status: 201, check: wantDeposit(11600)},
+		{name: "LEASE-035 zero deposit", req: leaseWithDeposit(0), status: 201, check: wantDeposit(0)},
+		{name: "LEASE-035 missing deposit", req: monthlyLease(activeID).requestWithDeposit(asStaff, "lease", nil),
+			status: 422, code: "platform.invalid_request", field: "deposit"},
+		{name: "LEASE-035 negative deposit", req: leaseWithDeposit(-1),
+			status: 422, code: "platform.invalid_request", field: "deposit.amount"},
+		{name: "LEASE-035 fractional deposit", req: leaseWithDeposit(1.5),
+			status: 422, code: "platform.invalid_request", field: "deposit.amount"},
 		{name: "LEASE-034 tenant without phone", req: leaseForTenant(passportPartyID),
 			status: 422, code: leasePhoneRequired.Code, field: "tenantId", check: checkTenantProblem(leasePhoneRequired)},
 		{name: "LEASE-034 tenant without identity", req: leaseForTenant(activeID),
