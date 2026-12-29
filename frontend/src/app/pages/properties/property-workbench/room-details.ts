@@ -1,36 +1,9 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { NzTypographyModule } from 'ng-zorro-antd/typography';
 
 import { LeasingService } from '../../../api/generated/client';
-import type { PropertyFacility, Room } from '../../../api/generated/client/model';
-import { formatMoney, missing } from '../../../core/format';
+import type { Room } from '../../../api/generated/client/model';
 import { errorState, ViewState } from '../../../core/view-state';
-import { cycles } from '../../../core/room-rent';
-import { inactiveFacility } from '../room-labels';
-
-const separator = '、';
-
-/** What the page imports to show the room's rents. */
-export const roomDetailImports = [NzTypographyModule];
-
-/** Half months as months: 23 is `11.5`, 12 is `6`. */
-function months(halves: number): string {
-  return String(halves / 2);
-}
-
-/** In the backend's order; inactive ones marked as on the property form. */
-function facilityText(facilities: PropertyFacility[]): string {
-  const names = facilities.map(({ name, status }) =>
-    status === 'inactive' ? name + inactiveFacility : name,
-  );
-  return names.join(separator) || missing;
-}
-
-/** The note's lines, so the page can keep its line breaks; `—` when empty. */
-function noteLines(note: string): string[] {
-  return note ? note.split(/\r?\n/) : [missing];
-}
 
 /**
  * The full record of the room chosen on the workbench, loaded for each new
@@ -53,5 +26,5 @@ export function roomDetails(id: () => string | undefined) {
   function accept(updated: Room) {
     if (updated.id === id()) detail.set(updated);
   }
-  return { room, accept, state, cycles, money: formatMoney, months, facilityText, noteLines };
+  return { room, accept, state };
 }
