@@ -4,6 +4,7 @@
 
 | 錯誤碼 | 種類 | 訊息 |
 | --- | --- | --- |
+| `leasing.deposit_receipt_not_expected` | 輸入不符規則 | 押金為 0，不能記錄收款 |
 | `leasing.facility_name_invalid` | 輸入不符規則 | 設施名稱含有無法使用的字元 |
 | `leasing.facility_name_required` | 輸入不符規則 | 請輸入設施名稱 |
 | `leasing.facility_name_taken` | 目前狀態不允許 | 此清單已有同名的設施 |
@@ -65,6 +66,7 @@
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
+| `leasing.receipt_date_in_future` | 輸入不符規則 | 收款日期不可晚於今天 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |

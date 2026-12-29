@@ -351,7 +351,8 @@ paths:
         管理員與租賃員工可選擇既有客戶當房客。可以補登過去的租期，起訖日都計入，最長 20 年。
         同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
         押金必填，金額大於 0 時建立一筆收款項目，應繳日為起租日。押金為 0 時不建立收款項目。
-        租約、每期應繳與押金一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
+        押金已收時提供 deposit.receipt，按押金全額登記，經手人為登入者。收款日期不能晚於台北時間的今天。未收時省略 receipt。
+        租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
         資料庫寫入失敗時整筆回滾，可用原鍵重試。
 
         物業已結束代管與房間已停用的錯誤都和「找不到此房間」一樣，只單獨回傳 roomId 的錯誤。
@@ -367,6 +368,8 @@ paths:
         - 409 billingHalfMonths 錯誤 leasing.lease_billing_months_changed「此房間的計費月數已變更，請重新確認租金」
         - 409 startDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
         - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 422 deposit.receipt 錯誤 leasing.deposit_receipt_not_expected「押金為 0，不能記錄收款」
+        - 422 deposit.receipt.receivedDate 錯誤 leasing.receipt_date_in_future「收款日期不可晚於今天」
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1508,6 +1511,16 @@ components:
               description: 押金金額，整數元
               minimum: 0
               maximum: 2147483647
+            receipt:
+              type: object
+              additionalProperties: false
+              required: [method, receivedDate]
+              properties:
+                method:
+                  $ref: "#/components/schemas/ReceiptMethod"
+                receivedDate:
+                  type: string
+                  format: date
     Lease:
       type: object
       additionalProperties: false
@@ -1542,7 +1555,7 @@ components:
         deposit:
           type: object
           additionalProperties: false
-          required: [amount, dueDate]
+          required: [amount, dueDate, receivedAmount, receipts]
           properties:
             amount:
               type: integer
@@ -1552,6 +1565,16 @@ components:
               type: string
               format: date
               description: 押金應繳日，即起租日。押金為 0 時仍回傳起租日。
+            receivedAmount:
+              type: integer
+              description: 已收押金，整數元。未收或押金為 0 時為 0。
+              minimum: 0
+              maximum: 2147483647
+            receipts:
+              type: array
+              description: 押金收款紀錄，未收或押金為 0 時為空陣列。
+              items:
+                $ref: "#/components/schemas/DepositReceipt"
         rentCharges:
           type: array
           minItems: 1
@@ -1567,6 +1590,31 @@ components:
           maxItems: 0
           items:
             $ref: "#/components/schemas/BlockedAction"
+    ReceiptMethod:
+      type: string
+      description: 收款方式，transfer 為匯款，cash 為現金
+      enum: [transfer, cash]
+    DepositReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, amount, method, receivedDate, handlerName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          description: 實收金額，整數元
+          minimum: 1
+          maximum: 2147483647
+        method:
+          $ref: "#/components/schemas/ReceiptMethod"
+        receivedDate:
+          type: string
+          format: date
+        handlerName:
+          type: string
+          description: 登記收款時的經手人姓名
     RentCharge:
       type: object
       additionalProperties: false

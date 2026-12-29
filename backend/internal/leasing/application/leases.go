@@ -16,14 +16,23 @@ type NewLease struct {
 	Cycle                          string
 	MonthlyRent, BillingHalfMonths int
 	DepositAmount                  int
+	// Preserve the idempotency hash of requests made before receipts were supported.
+	DepositReceipt *NewDepositReceipt `json:",omitempty"`
+}
+
+type NewDepositReceipt struct {
+	Method       string
+	ReceivedDate time.Time
 }
 
 type Lease struct {
 	ID string
 	NewLease
-	RentCharges    []RentPeriod
-	DepositDueDate time.Time
-	ChargeDeposit  bool
+	RentCharges                          []RentPeriod
+	DepositDueDate                       time.Time
+	ChargeDeposit                        bool
+	DepositReceiptID, DepositHandlerName string
+	DepositReceivedAmount                int
 }
 
 // The room and its property can disappear between the initial lookup and the locks.
@@ -35,7 +44,7 @@ func leaseRoomLookupError(err error) error {
 	return err
 }
 
-func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease) (Lease, error) {
+func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease) (Lease, error) {
 	// Only the immutable property ID is safe to read before locking.
 	propertyID, err := l.rooms.RoomPropertyID(ctx, in.RoomID)
 	if err != nil {
@@ -82,6 +91,9 @@ func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease
 	if in.DepositAmount < 0 || in.DepositAmount > math.MaxInt32 {
 		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "deposit.amount"))
 	}
+	if receipt := in.DepositReceipt; receipt != nil {
+		errs = append(errs, domain.ValidateDepositReceipt(in.DepositAmount, calendarDate(receipt.ReceivedDate), domain.TaipeiDate(c.Now))...)
+	}
 	// PostgreSQL cannot construct a reversed range. The domain reports that date error.
 	if !in.EndDate.Before(in.StartDate) {
 		overlap, err := l.store.LeasePeriodOverlaps(ctx, in.RoomID, in.StartDate, in.EndDate)
@@ -104,6 +116,13 @@ func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease
 	lease.ID, err = l.store.InsertLease(ctx, lease)
 	if err != nil {
 		return Lease{}, err
+	}
+	if in.DepositReceipt != nil {
+		lease.DepositReceiptID, lease.DepositHandlerName, err = l.store.InsertDepositReceipt(ctx, lease, c.Actor.UserID, c.Now)
+		if err != nil {
+			return Lease{}, err
+		}
+		lease.DepositReceivedAmount = deposit.Amount
 	}
 	return lease, nil
 }
