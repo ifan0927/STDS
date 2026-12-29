@@ -229,6 +229,8 @@ func contractCases() []contractCase {
 		{name: "LEASE-033 create lease", req: monthlyLease(activeID).request(asStaff, "lease"), status: 201, sendTwice: true},
 		{name: "LEASE-031 create lease without key", req: monthlyLease(activeID).request(asAdmin, ""),
 			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-024 create lease in inactive room", req: monthlyLease(inactiveID).request(asStaff, "inactive-room"),
+			status: 409, code: "leasing.lease_room_inactive", field: "roomId", check: wantLeaseRefused},
 
 		// previewRentPeriods
 		{name: "LEASE-032 preview rent periods", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-11", "monthly", 5800), status: 200},
@@ -609,6 +611,20 @@ func (c contract) validate(t *testing.T, req *http.Request, rec *httptest.Respon
 		}
 	}
 	return route.Operation.OperationID
+}
+
+func TestLEASE_014_CreateLeaseEndedPropertyContract(t *testing.T) {
+	s := endedPropertyLeaseServer(t)
+	req, rec := s.send(monthlyLease(activeID).request(asStaff, "ended-property"))
+	loadContract(t).validate(t, req, rec)
+	if rec.Code != 409 {
+		t.Fatalf("got %d %s, want 409", rec.Code, rec.Body)
+	}
+	wantLeaseRefused(t, rec.Body.Bytes())
+	p := decodeProblem(t, rec)
+	if p.Code != "leasing.lease_property_ended" || p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != "roomId" {
+		t.Errorf("want property conflict on roomId, got %s", rec.Body)
+	}
 }
 
 func TestContract(t *testing.T) {
