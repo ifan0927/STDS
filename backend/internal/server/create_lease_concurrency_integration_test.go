@@ -78,6 +78,7 @@ func TestLEASE_031_ConcurrentLeaseCreation(t *testing.T) {
 			t.Fatal(err)
 		}
 		tenants = append(tenants, id)
+		setTenantDetails(t, pool, id)
 	}
 
 	// Hold the room until both independent requests are inside PostgreSQL.

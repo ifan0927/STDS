@@ -19,11 +19,14 @@
 | `leasing.lease_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增租約 |
 | `leasing.lease_room_inactive` | 目前狀態不允許 | 此房間已停用，不能新增租約 |
 | `leasing.lease_room_unknown` | 輸入不符規則 | 找不到此房間，請重新選擇 |
+| `leasing.lease_tenant_identity_required` | 輸入不符規則 | 此客戶沒有證號，請先補上客戶資料 |
+| `leasing.lease_tenant_phone_required` | 輸入不符規則 | 此客戶沒有電話，請先補上客戶資料 |
 | `leasing.lease_tenant_unknown` | 輸入不符規則 | 找不到此客戶，請重新選擇 |
 | `leasing.lease_too_long` | 輸入不符規則 | 租期最長 20 年 |
 | `leasing.party_birth_date_in_future` | 輸入不符規則 | 生日不可晚於今天 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
 | `leasing.party_emergency_contact_too_long` | 輸入不符規則 | 緊急聯絡人最多 100 個字 |
+| `leasing.party_has_lease` | 目前狀態不允許 | 這位客戶有租約，不能刪除 |
 | `leasing.party_identity_not_found` | 找不到 | 此客戶尚未填寫證號 |
 | `leasing.party_identity_required` | 輸入不符規則 | 請填寫證號 |
 | `leasing.party_identity_taken` | 目前狀態不允許 | 此證號已有客戶 |
@@ -43,6 +46,8 @@
 | `leasing.party_phones_too_many` | 輸入不符規則 | 電話最多 5 筆 |
 | `leasing.party_registered_address_too_long` | 輸入不符規則 | 戶籍地址最多 100 個字 |
 | `leasing.party_resident_permit_invalid` | 輸入不符規則 | 居留證號不正確，請確認 |
+| `leasing.party_tenant_identity_required` | 輸入不符規則 | 這位客戶有租約，不能清除證號 |
+| `leasing.party_tenant_phone_required` | 輸入不符規則 | 這位客戶有租約，至少要留一筆電話 |
 | `leasing.property_address_invalid` | 輸入不符規則 | 物業地址含有無法使用的字元 |
 | `leasing.property_address_required` | 輸入不符規則 | 請輸入物業地址 |
 | `leasing.property_address_too_long` | 輸入不符規則 | 物業地址最多 100 個字 |

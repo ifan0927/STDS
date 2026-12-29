@@ -226,6 +226,10 @@ func contractCases() []contractCase {
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
 		// createLease
+		{name: "LEASE-034 tenant without phone", req: leaseForTenant(passportPartyID),
+			status: 422, code: leasePhoneRequired.Code, field: "tenantId", check: checkTenantProblem(leasePhoneRequired)},
+		{name: "LEASE-034 tenant without identity", req: leaseForTenant(activeID),
+			status: 422, code: leaseIdentityRequired.Code, field: "tenantId", check: checkTenantProblem(leaseIdentityRequired)},
 		{name: "LEASE-033 create lease", req: monthlyLease(activeID).request(asStaff, "lease"), status: 201, sendTwice: true},
 		{name: "LEASE-031 create lease without key", req: monthlyLease(activeID).request(asAdmin, ""),
 			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
@@ -508,6 +512,22 @@ func (p contractParties) PartyByID(ctx context.Context, id string) (leasing.Part
 	return leasing.Party{ID: id, Category: domain.Person, IdentityType: "passport", IdentityCiphertext: ciphertext}, nil
 }
 
+const unreferencedPartyID = "00000000-0000-4000-8000-000000000034"
+
+func (p contractParties) LockPartyByID(ctx context.Context, id string) (leasing.Party, error) {
+	item, err := p.PartyByID(ctx, id)
+	switch id {
+	case inactiveID:
+		item.IdentityType = "business_id"
+		item.IdentityCiphertext, err = p.identities.Encrypt("00001274")
+	case unreferencedPartyID:
+		item.Category, item.Name, item.Phones = domain.Person, "王明", []string{"9"}
+		item.IdentityType = "passport"
+		item.IdentityCiphertext, err = p.identities.Encrypt("TESTLEASE")
+	}
+	return item, err
+}
+
 func newContractServer(t *testing.T) *contractServer {
 	t.Helper()
 	users := newMemUsers(contractPeople()...)
@@ -731,5 +751,35 @@ func TestListDefaultsAreTheContractDefaults(t *testing.T) {
 	}
 	if len(defaults) != len(got) {
 		t.Errorf("contract defaults %v, checked %v; check every default", defaults, got)
+	}
+}
+
+// Run the same requests against a party with no lease here and against a
+// persisted tenant in the integration suite.
+func tenantPartyContractCases(id string) []contractCase {
+	return []contractCase{
+		{name: "LEASE-034 remove phones", req: updateParty(asAdmin, id, removeTenantPhones),
+			status: 422, code: tenantPhoneRequired.Code, field: "phones", check: checkTenantProblem(tenantPhoneRequired)},
+		{name: "LEASE-034 clear identity", req: updateParty(asAdmin, id, clearTenantIdentity),
+			status: 422, code: tenantIdentityRequired.Code, field: "identityType", check: checkTenantProblem(tenantIdentityRequired)},
+		{name: "LEASE-007 delete tenant", req: deleteParty(asAdmin, id),
+			status: 409, code: partyHasLease.Code, check: checkTenantProblem(partyHasLease)},
+	}
+}
+
+func TestLEASE_034_PartyWithoutLeaseContract(t *testing.T) {
+	c := loadContract(t)
+	for _, tc := range tenantPartyContractCases(unreferencedPartyID) {
+		t.Run(tc.name, func(t *testing.T) {
+			req, rec := newContractServer(t).send(tc.req)
+			c.validate(t, req, rec)
+			want := 200
+			if req.Method == "DELETE" {
+				want = 204
+			}
+			if rec.Code != want {
+				t.Fatalf("unreferenced party = %d %s, want %d", rec.Code, rec.Body, want)
+			}
+		})
 	}
 }

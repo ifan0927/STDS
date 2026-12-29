@@ -114,6 +114,7 @@ SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
        p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE tenant_id = p.id) AS has_leases,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -149,6 +150,7 @@ type ListPartiesRow struct {
 	Occupation         pgtype.Text
 	EmergencyContact   pgtype.Text
 	InUse              bool
+	HasLeases          bool
 	Phones             []string
 }
 
@@ -178,6 +180,7 @@ func (q *Queries) ListParties(ctx context.Context, arg ListPartiesParams) ([]Lis
 			&i.Occupation,
 			&i.EmergencyContact,
 			&i.InUse,
+			&i.HasLeases,
 			&i.Phones,
 		); err != nil {
 			return nil, err
@@ -232,6 +235,7 @@ SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.ident
        p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE tenant_id = p.id) AS has_leases,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -250,6 +254,7 @@ type PartyByIDRow struct {
 	Occupation         pgtype.Text
 	EmergencyContact   pgtype.Text
 	InUse              bool
+	HasLeases          bool
 	Phones             []string
 }
 
@@ -268,6 +273,7 @@ func (q *Queries) PartyByID(ctx context.Context, id string) (PartyByIDRow, error
 		&i.Occupation,
 		&i.EmergencyContact,
 		&i.InUse,
+		&i.HasLeases,
 		&i.Phones,
 	)
 	return i, err
@@ -278,6 +284,7 @@ SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.ident
        p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE tenant_id = p.id) AS has_leases,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -296,6 +303,7 @@ type PartyByIdentityRow struct {
 	Occupation         pgtype.Text
 	EmergencyContact   pgtype.Text
 	InUse              bool
+	HasLeases          bool
 	Phones             []string
 }
 
@@ -314,6 +322,7 @@ func (q *Queries) PartyByIdentity(ctx context.Context, identityLookup []byte) (P
 		&i.Occupation,
 		&i.EmergencyContact,
 		&i.InUse,
+		&i.HasLeases,
 		&i.Phones,
 	)
 	return i, err

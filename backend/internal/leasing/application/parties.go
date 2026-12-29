@@ -37,7 +37,8 @@ type Party struct {
 	IdentityDisplay    string `json:",omitempty"`
 	IdentityCiphertext []byte `json:"-"`
 	IdentityLookup     []byte `json:"-"`
-	InUse              bool
+	InUse              bool   // Referenced by a property as landlord or contact.
+	HasLeases          bool
 	AllowedActions     []string
 	BlockedActions     []BlockedAction
 }
@@ -153,8 +154,8 @@ func describeParty(actor usecase.Actor, item Party) Party {
 	}
 	if usecase.Allowed(actor, usecase.ActionPartyDelete) {
 		action := string(usecase.ActionPartyDelete)
-		if item.InUse {
-			item.BlockedActions = append(item.BlockedActions, BlockedAction{Action: action, Reason: domain.ErrPartyInUse.Message()})
+		if err := domain.ValidatePartyDeletion(item.InUse, item.HasLeases); err != nil {
+			item.BlockedActions = append(item.BlockedActions, BlockedAction{Action: action, Reason: err.Code.Message()})
 		} else {
 			item.AllowedActions = append(item.AllowedActions, action)
 		}
@@ -278,12 +279,14 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 	if err != nil {
 		return Party{}, err
 	}
+	before := domain.PartyContact{Phones: item.Phones, IdentityType: item.IdentityType}
 	number, invalid := domain.ValidatePartyIdentityUpdate(domain.PartyCategory(in.Category), item.IdentityType, in.IdentityType, in.IdentityNumber)
 	if err := in.applyTo(&item, c.Now, invalid); err != nil {
 		return Party{}, err
 	}
-	if len(item.Phones) == 0 && item.InUse {
-		return Party{}, platform.AtField(domain.ErrPartyPhoneRequired, "phones")
+	after := domain.PartyContact{Phones: item.Phones, IdentityType: in.IdentityType}
+	if err := domain.ValidatePartyContactUpdate(before, after, item.InUse, item.HasLeases); err != nil {
+		return Party{}, err
 	}
 	item.IdentityType = in.IdentityType
 	switch {
@@ -313,8 +316,8 @@ func (p partyCases) deleteParty(ctx context.Context, _ usecase.Call, id string) 
 	if err != nil {
 		return struct{}{}, err
 	}
-	if item.InUse {
-		return struct{}{}, platform.New(domain.ErrPartyInUse)
+	if err := domain.ValidatePartyDeletion(item.InUse, item.HasLeases); err != nil {
+		return struct{}{}, err
 	}
 	return struct{}{}, p.store.DeleteParty(ctx, id)
 }

@@ -38,6 +38,7 @@ func concurrentLeaseFixture(t *testing.T, pool *pgxpool.Pool) (string, leaseTerm
 			t.Error(err)
 		}
 	})
+	setTenantDetails(t, pool, in.TenantID)
 	return property, in
 }
 
