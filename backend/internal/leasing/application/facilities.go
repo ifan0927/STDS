@@ -127,7 +127,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	auditRoomDelete := usecase.AuditTarget(func(id string, _ struct{}) (string, string) {
 		return "room", id
 	})
-	lease := leaseCases{store: leases, rooms: rooms, parties: parties}
+	lease := leaseCases{store: leases, properties: properties, rooms: rooms, parties: parties}
 	auditLease := usecase.AuditTarget(func(_ NewLease, out Lease) (string, string) {
 		return "lease", out.ID
 	})

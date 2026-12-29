@@ -8,11 +8,23 @@ import (
 
 var (
 	ErrLeaseRoomUnknown          = platform.Define("leasing.lease_room_unknown", platform.KindInvalid, "找不到此房間，請重新選擇")
+	ErrLeasePropertyEnded        = platform.Define("leasing.lease_property_ended", platform.KindConflict, "此物業已結束代管，不能新增租約")
+	ErrLeaseRoomInactive         = platform.Define("leasing.lease_room_inactive", platform.KindConflict, "此房間已停用，不能新增租約")
 	ErrLeaseTenantUnknown        = platform.Define("leasing.lease_tenant_unknown", platform.KindInvalid, "找不到此客戶，請重新選擇")
 	ErrLeaseBillingMonthsChanged = platform.Define("leasing.lease_billing_months_changed", platform.KindConflict, "此房間的計費月數已變更，請重新確認租金")
 	ErrLeasePeriodOverlap        = platform.Define("leasing.lease_period_overlap", platform.KindConflict, "此房間在這段期間已有租約")
 	ErrLeaseDueZero              = platform.Define("leasing.lease_due_zero", platform.KindInvalid, "月租金太低，有一期的應繳是 0 元，請調整月租金")
 )
+
+func ValidateLeaseRoom(property PropertyStatus, room RoomStatus) *platform.Error {
+	if property == Ended {
+		return platform.AtField(ErrLeasePropertyEnded, "roomId")
+	}
+	if room == RoomInactive {
+		return platform.AtField(ErrLeaseRoomInactive, "roomId")
+	}
+	return nil
+}
 
 // LeaseRentPeriods applies the additional checks required to save a preview.
 func LeaseRentPeriods(start, end Date, rent RoomRent, prices []RoomRent) ([]RentPeriod, error) {

@@ -16,6 +16,8 @@
 | `leasing.lease_due_zero` | 輸入不符規則 | 月租金太低，有一期的應繳是 0 元，請調整月租金 |
 | `leasing.lease_end_before_start` | 輸入不符規則 | 到期日不可早於起租日 |
 | `leasing.lease_period_overlap` | 目前狀態不允許 | 此房間在這段期間已有租約 |
+| `leasing.lease_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增租約 |
+| `leasing.lease_room_inactive` | 目前狀態不允許 | 此房間已停用，不能新增租約 |
 | `leasing.lease_room_unknown` | 輸入不符規則 | 找不到此房間，請重新選擇 |
 | `leasing.lease_tenant_unknown` | 輸入不符規則 | 找不到此客戶，請重新選擇 |
 | `leasing.lease_too_long` | 輸入不符規則 | 租期最長 20 年 |
