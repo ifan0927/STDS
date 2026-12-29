@@ -13,6 +13,7 @@
 | `leasing.facility.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.lease.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.lease.preview_rent_periods` | `admin`、`leasing_staff` | 否 |
+| `leasing.lease.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.delete` | `admin` | 是 |
 | `leasing.party.find_by_identity` | `admin`、`leasing_staff` | 否 |

@@ -11,6 +11,7 @@ import {
   FacilityRename,
   FacilityStatus,
   Lease,
+  LeaseDetails,
   NewFacility,
   NewLease,
   NewParty,
@@ -200,6 +201,16 @@ export const ListWorkbenchRowsQueryParams = zod.object({
 });
 
 export const ListWorkbenchRowsResponse = WorkbenchList;
+
+/**
+ * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+ * @summary 查看單筆租約、押金與各期應繳
+ */
+export const GetLeaseParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const GetLeaseResponse = LeaseDetails;
 
 /**
  * 管理員與租賃員工可選擇既有客戶當房客。可以補登過去的租期，起訖日都計入，最長 20 年。

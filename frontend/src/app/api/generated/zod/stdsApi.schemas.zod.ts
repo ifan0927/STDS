@@ -677,6 +677,103 @@ export const Lease = zod.object({
 export type Lease = zod.input<typeof Lease>;
 export type LeaseOutput = zod.output<typeof Lease>;
 
+export const PartyIdentityType = zod
+  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
+  .describe('身分證字號、居留證號、護照號碼、統一編號');
+
+export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
+export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
+
+export const leaseDetailsTenantNameMin = 1;
+export const leaseDetailsTenantNameMax = 50;
+
+export const leaseDetailsTenantPhonesItemMax = 20;
+
+export const leaseDetailsTenantPhonesItemRegExp = new RegExp('^[0-9#-]{1,20}$');
+export const leaseDetailsTenantPhonesMin = 1;
+export const leaseDetailsTenantPhonesMax = 5;
+
+export const leaseDetailsAmountDueMin = 1;
+
+export const leaseDetailsRentTotalAmountMin = 1;
+
+export const leaseDetailsMonthlyRentMin = 1;
+export const leaseDetailsMonthlyRentMax = 2147483647;
+
+export const leaseDetailsBillingHalfMonthsMin = 1;
+export const leaseDetailsBillingHalfMonthsMax = 24;
+
+export const leaseDetailsDepositAmountMin = 0;
+export const leaseDetailsDepositAmountMax = 2147483647;
+
+export const leaseDetailsDepositReceivedAmountMin = 0;
+export const leaseDetailsDepositReceivedAmountMax = 2147483647;
+
+export const leaseDetailsRentChargesMin = 1;
+
+export const leaseDetailsAllowedActionsMax = 0;
+
+export const leaseDetailsBlockedActionsMax = 0;
+
+export const LeaseDetails = zod.object({
+  id: zod.uuid(),
+  room: zod.object({
+    id: zod.uuid(),
+    number: zod.string(),
+    propertyId: zod.uuid(),
+    propertyDisplayName: zod.string(),
+  }),
+  tenant: zod.object({
+    id: zod.uuid(),
+    name: zod.string().min(leaseDetailsTenantNameMin).max(leaseDetailsTenantNameMax),
+    phones: zod
+      .array(
+        zod.string().max(leaseDetailsTenantPhonesItemMax).regex(leaseDetailsTenantPhonesItemRegExp),
+      )
+      .min(leaseDetailsTenantPhonesMin)
+      .max(leaseDetailsTenantPhonesMax),
+    identityType: PartyIdentityType,
+    identityDisplay: zod.string().describe('遮住的證號，統一編號顯示全部'),
+  }),
+  amountDue: zod
+    .int()
+    .min(leaseDetailsAmountDueMin)
+    .describe('依成立時的月租金與計費月數計算的完整一期應繳'),
+  rentTotalAmount: zod
+    .int()
+    .min(leaseDetailsRentTotalAmountMin)
+    .describe('各期租金應繳合計，不含押金'),
+  status: zod
+    .enum(['upcoming', 'active', 'expired'])
+    .describe('以台北日期判斷，起租日與到期日都算租用中'),
+  daysToEnd: zod.int().describe('到期日減台北今天的天數，到期當天為零，已到期為負數'),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  cycle: RentCycle,
+  monthlyRent: zod.int().min(leaseDetailsMonthlyRentMin).max(leaseDetailsMonthlyRentMax),
+  billingHalfMonths: zod
+    .int()
+    .min(leaseDetailsBillingHalfMonthsMin)
+    .max(leaseDetailsBillingHalfMonthsMax)
+    .describe('成立時的計費月數，單位半個月'),
+  deposit: zod.object({
+    amount: zod.int().min(leaseDetailsDepositAmountMin).max(leaseDetailsDepositAmountMax),
+    dueDate: zod.iso.date().describe('押金應繳日，即起租日。押金為 0 時仍回傳起租日。'),
+    receivedAmount: zod
+      .int()
+      .min(leaseDetailsDepositReceivedAmountMin)
+      .max(leaseDetailsDepositReceivedAmountMax)
+      .describe('已收押金，整數元。未收或押金為 0 時為 0。'),
+    receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
+  }),
+  rentCharges: zod.array(RentCharge).min(leaseDetailsRentChargesMin),
+  allowedActions: zod.array(zod.string()).max(leaseDetailsAllowedActionsMax),
+  blockedActions: zod.array(BlockedAction).max(leaseDetailsBlockedActionsMax),
+});
+
+export type LeaseDetails = zod.input<typeof LeaseDetails>;
+export type LeaseDetailsOutput = zod.output<typeof LeaseDetails>;
+
 export const rentPeriodAmountDueMin = 0;
 
 export const RentPeriod = zod.object({
@@ -794,13 +891,6 @@ export const Room = zod.object({
 
 export type Room = zod.input<typeof Room>;
 export type RoomOutput = zod.output<typeof Room>;
-
-export const PartyIdentityType = zod
-  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
-  .describe('身分證字號、居留證號、護照號碼、統一編號');
-
-export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
-export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
 
 export const partyIdentityNumberIdentityNumberMin = 5;
 export const partyIdentityNumberIdentityNumberMax = 20;

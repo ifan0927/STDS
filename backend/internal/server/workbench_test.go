@@ -8,7 +8,7 @@ import (
 	"stds/backend/internal/leasing/application"
 )
 
-type sampleLeases struct{}
+type sampleLeases struct{ parties contractParties }
 
 func (sampleLeases) ListWorkbenchRows(context.Context, application.WorkbenchFilter, time.Time) (application.WorkbenchPage, error) {
 	return application.WorkbenchPage{}, nil

@@ -1,4 +1,6 @@
+import { addDays, addMonths, formatISO, parseISO, subDays } from 'date-fns';
 import type {
+  LeaseDetails,
   FacilityList,
   PropertyListItem,
   Room,
@@ -192,6 +194,67 @@ const leases: Record<number, Lease[]> = {
   27: [lease(27, '郭明華', 'expired', '2026-08-30', -120)],
   53: [lease(53, '劉佳慧', 'active', '2027-01-18', 21)],
 };
+export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
+  const { id, startDate, endDate, status, daysToEnd, tenantName } = item;
+  const long = id === uuid(1002);
+  const amount = id === uuid(1007) ? 0 : 11600;
+  const paid = status === 'active' && amount > 0;
+  const date = (day: Date) => formatISO(day, { representation: 'date' });
+  const start = parseISO(startDate);
+  return {
+    id,
+    startDate,
+    endDate,
+    status,
+    daysToEnd,
+    room: {
+      id: room.id,
+      number: room.number,
+      propertyId: room.propertyId,
+      propertyDisplayName: room.propertyDisplayName,
+    },
+    tenant: {
+      id: uuid(701),
+      name: tenantName,
+      identityType: 'national_id',
+      identityDisplay: 'A12*****89',
+      phones: long ? ['0912-345-678', '02-2345-6789'] : ['0912-345-678'],
+    },
+    cycle: 'monthly',
+    billingHalfMonths: 2,
+    monthlyRent: 5800,
+    amountDue: 5800,
+    rentTotalAmount: long ? 1392000 : 69600,
+    deposit: {
+      amount,
+      dueDate: startDate,
+      receivedAmount: paid ? amount : 0,
+      receipts: paid
+        ? [
+            {
+              id: uuid(702),
+              amount,
+              method: id === uuid(1006) ? 'cash' : 'transfer',
+              receivedDate: startDate,
+              handlerName: '林雅琪',
+            },
+          ]
+        : [],
+    },
+    rentCharges: Array.from({ length: long ? 240 : 12 }, (_, i) => {
+      const dueDate = date(addMonths(start, i));
+      return {
+        startDate: dueDate,
+        endDate: date(subDays(addMonths(start, i + 1), 1)),
+        dueDate,
+        amountDue: 5800,
+      };
+    }),
+    allowedActions: [],
+    blockedActions: [],
+  };
+}
+
 const rooms = Array.from({ length: 180 }, (_, index): Room => {
   const place = Math.floor(index / 26);
   const property = properties[place];
@@ -230,7 +293,9 @@ export function workbenchPage(rooms: WorkbenchRoom[], page = 1): WorkbenchList {
 const expiring = [3, 2, 1, 4, 5, 53, 6, 27].map((n) => rooms[n - 1]);
 const vacant = rooms.filter((_, i) => i >= 9 && i !== 26 && i !== 52);
 
+export const activeLeasePath = 'GET /api/v1/leases/' + leases[5][0].id;
 export const workbenchReplies = {
+  [activeLeasePath]: { json: leaseDetails(leases[5][0], rooms[4]) },
   'GET /api/v1/properties': {
     json: { items: properties, total: properties.length, page: 1, pageSize: 100 },
   },
@@ -247,5 +312,44 @@ export const workbenchReplies = {
       if (current) row.lease = current;
     }
     return { json: page };
+  },
+};
+
+// Only the tab cases need room actions, equipment and complete rent schedules.
+const tabRooms = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 27];
+const tabLeases = new Map<string, Lease>();
+const details: Record<string, { json: Room | LeaseDetails }> = {};
+for (const n of tabRooms) {
+  const room = rooms[n - 1];
+  const detail: Room = { ...room };
+  if (n === 5) {
+    detail.facilities = [
+      { id: uuid(800), name: '冷氣', status: 'active' },
+      { id: uuid(801), name: '冰箱', status: 'active' },
+    ];
+  }
+  if (n === 5 || n === 10)
+    detail.allowedActions = ['leasing.room.update', 'leasing.room.deactivate'];
+  if (n === 9) detail.allowedActions = ['leasing.room.restore'];
+  details['GET /api/v1/rooms/' + room.id] = { json: detail };
+  const item = leases[n]?.[0];
+  if (!item) continue;
+  const startDate = formatISO(addMonths(addDays(parseISO(item.endDate), 1), n === 2 ? -240 : -12), {
+    representation: 'date',
+  });
+  const contract = { ...item, startDate };
+  tabLeases.set(item.id, contract);
+  details['GET /api/v1/leases/' + item.id] = { json: leaseDetails(contract, room) };
+}
+
+export const tabReplies = {
+  ...workbenchReplies,
+  ...details,
+  'GET /api/v1/workbench-rows': (query: URLSearchParams) => {
+    const response = workbenchReplies['GET /api/v1/workbench-rows'](query);
+    for (const row of response.json.items) {
+      if (row.lease) row.lease = tabLeases.get(row.lease.id) ?? row.lease;
+    }
+    return response;
   },
 };

@@ -7,7 +7,15 @@ import type {
   RoomListItem,
   RoomType,
 } from '../../src/app/api/generated/client/model';
-import { workbenchPage, workbenchReplies, adminMe, loggedIn, problem } from './fixtures';
+import {
+  activeLeasePath,
+  tabReplies,
+  workbenchPage,
+  workbenchReplies,
+  adminMe,
+  loggedIn,
+  problem,
+} from './fixtures';
 import { expect, test, type ApiMap, type ApiReply } from './harness';
 import { properties } from './property-list-data';
 
@@ -364,7 +372,7 @@ test.describe('LEASE-038 walkthrough', () => {
       });
       await capture('expiring', '快到期 8 筆');
       await options.filter({ hasText: 'A05 陳小華' }).click();
-      await expect(page.locator('.ant-card-head-title')).toHaveText('和安大樓 A05');
+      await expect(page.locator('.ant-card-head-title')).toHaveText('和安大樓 A05 陳小華');
       await expect(page.locator('.ant-descriptions').first()).toBeVisible();
       await toggle('空房');
       await expect(options).toHaveCount(169);
@@ -390,3 +398,65 @@ test.describe('LEASE-038 walkthrough', () => {
     });
   }
 });
+
+for (const width of [1280, 1920]) {
+  for (const [name, number, tab, expected] of [
+    ['active', 'A05', '租約', '已收，匯款'],
+    ['expired', 'B01', '租約', '租約已於 2026-08-30 到期'],
+    ['unpaid', 'A01', '租約', '$11,600（未收）'],
+    ['vacant-room', 'A10', '房間資料', '可出租'],
+    ['occupied-room', 'A05', '房間資料', '冷氣、冰箱'],
+    ['long-lease', 'A02', '租約', '240 期'],
+    ['inactive', 'A09', '房間資料', '恢復'],
+    ['upcoming', 'A08', '租約', '未開始'],
+    ['empty-lease', 'A10', '租約', '此房間目前沒有租約'],
+  ]) {
+    test(`workbench tabs ${name} at ${width}`, async ({ page, api, shot }) => {
+      await page.setViewportSize({ width, height: 720 });
+      api({ ...loggedIn, ...tabReplies, 'GET /api/v1/me': { json: me } });
+      await page.goto('/workbench');
+      await page.getByRole('option').filter({ hasText: number }).click();
+      const target = page.getByRole('tab', { name: tab });
+      if (name === 'occupied-room' || name === 'empty-lease') await target.click();
+      await expect(target).toHaveAttribute('aria-selected', 'true');
+      const panel = page.locator('app-grid-item').last();
+      await expect(panel.getByText(expected, { exact: false }).first()).toBeVisible();
+      await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      if (name === 'active' || name === 'occupied-room') {
+        const blocks = panel.locator(
+          name === 'active' ? 'app-lease-data > div' : 'div:has(> app-room-data)',
+        );
+        await expect(blocks).toHaveCSS('row-gap', '16px');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
+      await shot(`property-workbench-${name}-${width}`);
+      if (name === 'occupied-room') {
+        await page.reload();
+        await expect(target).toHaveAttribute('aria-selected', 'true');
+        await expect(panel.getByText('冷氣、冰箱')).toBeVisible();
+      }
+    });
+  }
+}
+
+for (const [state, message, response] of [
+  ['loading', '載入中', 'pending'],
+  ['error', '無法讀取租約', problem(500, '無法讀取租約', 'internal')],
+  ['notFound', '找不到此租約', problem(404, '找不到此租約', 'leasing.lease_not_found')],
+  ['forbidden', '您沒有檢視此頁的權限', problem(403, '沒有權限', 'forbidden')],
+] as const) {
+  test(`workbench lease ${state}`, async ({ page, api, shot }) => {
+    api({
+      ...loggedIn,
+      ...tabReplies,
+      'GET /api/v1/me': { json: me },
+      [activeLeasePath]: response,
+    });
+    await page.goto('/workbench');
+    await page.getByRole('option').filter({ hasText: 'A05' }).click();
+    await expect(page.locator('app-lease-data').getByText(message)).toBeVisible();
+    await shot(`property-workbench-lease-${state}`);
+    await page.getByRole('tab', { name: '房間資料' }).click();
+    await expect(page.getByText('冷氣、冰箱')).toBeVisible();
+  });
+}

@@ -254,6 +254,10 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// getLease
+		{name: "LEASE-031 lease details", req: getLease(asStaff, activeID), status: 200},
+		{name: "LEASE-031 missing lease", req: getLease(asAdmin, unknownID), status: 404, code: "leasing.lease_not_found"},
+
 		// createLease
 		{name: "LEASE-036 neither tenant", req: withTenant(asStaff, nil), status: 422, check: wantTenantFields(invalid("tenantId"))},
 		{name: "LEASE-036 both tenants", req: tenantRequest(terms, asStaff, "both", tenant), status: 422, check: wantTenantFields(invalid("tenantId"))},
@@ -629,7 +633,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Parties:        contractParties{identities: identities},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
-		Leases:         sampleLeases{},
+		Leases:         sampleLeases{parties: contractParties{identities: identities}},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 

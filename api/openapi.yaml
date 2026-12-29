@@ -342,6 +342,28 @@ paths:
                 $ref: "#/components/schemas/WorkbenchList"
         default:
           $ref: "#/components/responses/Problem"
+  /leases/{id}:
+    get:
+      operationId: getLease
+      tags: [leasing]
+      summary: 查看單筆租約、押金與各期應繳
+      description: 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 租約明細，租金應繳依期別起日排列
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseDetails"
+        default:
+          $ref: "#/components/responses/Problem"
   /leases:
     post:
       operationId: createLease
@@ -1535,6 +1557,124 @@ components:
         tenantId:
           type: string
           format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        cycle:
+          $ref: "#/components/schemas/RentCycle"
+        monthlyRent:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        billingHalfMonths:
+          type: integer
+          description: 成立時的計費月數，單位半個月
+          minimum: 1
+          maximum: 24
+        deposit:
+          type: object
+          additionalProperties: false
+          required: [amount, dueDate, receivedAmount, receipts]
+          properties:
+            amount:
+              type: integer
+              minimum: 0
+              maximum: 2147483647
+            dueDate:
+              type: string
+              format: date
+              description: 押金應繳日，即起租日。押金為 0 時仍回傳起租日。
+            receivedAmount:
+              type: integer
+              description: 已收押金，整數元。未收或押金為 0 時為 0。
+              minimum: 0
+              maximum: 2147483647
+            receipts:
+              type: array
+              description: 押金收款紀錄，未收或押金為 0 時為空陣列。
+              items:
+                $ref: "#/components/schemas/DepositReceipt"
+        rentCharges:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RentCharge"
+        allowedActions:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+        blockedActions:
+          type: array
+          maxItems: 0
+          items:
+            $ref: "#/components/schemas/BlockedAction"
+    LeaseDetails:
+      type: object
+      additionalProperties: false
+      required: [id, room, tenant, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        room:
+          type: object
+          additionalProperties: false
+          required: [id, number, propertyId, propertyDisplayName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
+            propertyId:
+              type: string
+              format: uuid
+            propertyDisplayName:
+              type: string
+        tenant:
+          type: object
+          additionalProperties: false
+          required: [id, name, phones, identityType, identityDisplay]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              minLength: 1
+              maxLength: 50
+            phones:
+              type: array
+              minItems: 1
+              maxItems: 5
+              items:
+                type: string
+                maxLength: 20
+                pattern: '^[0-9#-]{1,20}$'
+            identityType:
+              $ref: "#/components/schemas/PartyIdentityType"
+            identityDisplay:
+              type: string
+              description: 遮住的證號，統一編號顯示全部
+        amountDue:
+          type: integer
+          minimum: 1
+          description: 依成立時的月租金與計費月數計算的完整一期應繳
+        rentTotalAmount:
+          type: integer
+          minimum: 1
+          description: 各期租金應繳合計，不含押金
+        status:
+          type: string
+          enum: [upcoming, active, expired]
+          description: 以台北日期判斷，起租日與到期日都算租用中
+        daysToEnd:
+          type: integer
+          description: 到期日減台北今天的天數，到期當天為零，已到期為負數
         startDate:
           type: string
           format: date

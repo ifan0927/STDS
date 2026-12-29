@@ -236,7 +236,7 @@ describe('editing a room', () => {
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     save().flush({ ...room, number: '205' });
     expect(navigate).toHaveBeenCalledWith(['/workbench'], {
-      queryParams: { property: propertyId, view: 'expiring', lease: air.id, room: id },
+      queryParams: { property: propertyId, view: 'expiring', lease: air.id, room: id, tab: 'room' },
     });
   });
 });

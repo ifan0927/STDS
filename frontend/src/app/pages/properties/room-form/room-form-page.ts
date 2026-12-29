@@ -124,6 +124,7 @@ export class RoomFormPage {
         property: this.property() === undefined ? null : room.propertyId,
         view: this.view(),
         lease: this.isNew() ? undefined : this.lease(),
+        ...(!this.isNew() && this.lease() ? { tab: 'room' } : {}),
         room: room.id,
       },
     });

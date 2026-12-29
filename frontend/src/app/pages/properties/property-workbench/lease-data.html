@@ -1,0 +1,42 @@
+@if (lease(); as data) {
+  <div nz-flex nzVertical nzGap="middle">
+    @if (data.status === 'expired') {
+      <nz-alert
+        nzType="warning"
+        nzShowIcon
+        [nzMessage]="'租約已於 ' + date(data.endDate) + ' 到期'"
+      />
+    }
+    <nz-descriptions [nzColumn]="3">
+      <nz-descriptions-item nzTitle="租期" [nzSpan]="2"
+        >{{ date(data.startDate) }} 至 {{ date(data.endDate) }}</nz-descriptions-item
+      >
+      <nz-descriptions-item nzTitle="狀態"
+        ><nz-tag [nzColor]="color(data)">{{ labels[data.status] }}</nz-tag></nz-descriptions-item
+      >
+      <nz-descriptions-item nzTitle="繳法">{{ cycles[data.cycle] }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="月租金">{{ money(data.monthlyRent) }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="每期應繳">{{ money(data.amountDue) }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="押金" [nzSpan]="3">
+        @if (!data.deposit.amount) {
+          無
+        } @else if (data.deposit.receipts[0]; as receipt) {
+          {{ money(data.deposit.amount) }}（已收，{{
+            receipt.method === 'cash' ? '現金' : '匯款'
+          }}，{{ date(receipt.receivedDate) }}，{{ receipt.handlerName }}）
+        } @else {
+          {{ money(data.deposit.amount) }}（未收）
+        }
+      </nz-descriptions-item>
+      <nz-descriptions-item nzTitle="電話" [nzSpan]="2">{{
+        data.tenant.phones.join('、') || '—'
+      }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="證號">{{ data.tenant.identityDisplay }}</nz-descriptions-item>
+    </nz-descriptions>
+    <div>
+      各期應繳　租金共 {{ data.rentCharges.length }} 期，合計 {{ money(data.rentTotalAmount) }}
+    </div>
+  </div>
+} @else {
+  <app-view-state [state]="state()" />
+}
