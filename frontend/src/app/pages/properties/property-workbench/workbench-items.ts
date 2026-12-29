@@ -1,5 +1,6 @@
 import type {
   PropertyListItem,
+  WorkbenchLease,
   WorkbenchRow,
   ListWorkbenchRowsView as View,
 } from '../../../api/generated/client/model';
@@ -12,7 +13,12 @@ export function propertyOption({ id, displayName, status }: PropertyListItem) {
 
 export function rowStatus({ room, lease }: WorkbenchRow): SelectableItem['status'] {
   if (room.status === 'inactive') return { text: roomStatuses.inactive.label, color: 'default' };
-  if (!lease) return;
+  return lease && leaseStatus(lease);
+}
+
+export function leaseStatus(
+  lease: Pick<WorkbenchLease, 'status' | 'daysToEnd' | 'startDate'>,
+): SelectableItem['status'] {
   const { status, daysToEnd: days } = lease;
   if (status === 'upcoming') return { text: `${lease.startDate} 起租`, color: 'default' };
   if (status === 'expired')

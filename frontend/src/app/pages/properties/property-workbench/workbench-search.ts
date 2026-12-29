@@ -23,5 +23,10 @@ export function workbenchSearch(list: Signal<SelectableList | undefined>, cancel
     const id = router.lastSuccessfulNavigation()?.id;
     if (id !== undefined) history.set(id, search());
   }
-  return { search, restore, remember };
+  function selectTab(tab: string | null) {
+    remember();
+    void router.navigate([], { queryParamsHandling: 'merge', queryParams: { tab } });
+  }
+
+  return { search, restore, remember, selectTab };
 }

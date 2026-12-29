@@ -53,6 +53,7 @@ export abstract class WorkbenchList {
   );
   readonly lease = input<UrlValue>();
   readonly room = input<UrlValue>();
+  readonly tab = input<UrlValue>();
 
   readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
   private readonly api = inject(LeasingService);
@@ -171,7 +172,7 @@ export abstract class WorkbenchList {
       if (this.left().items.some((item) => item.id === this.selectedId())) return;
       void this.router.navigate([], {
         queryParamsHandling: 'merge',
-        queryParams: { room: null, lease: null },
+        queryParams: { room: null, lease: null, tab: null },
         replaceUrl: change === 'navigation',
       });
     });
@@ -183,9 +184,12 @@ export abstract class WorkbenchList {
     this.pending.set(null);
   }
 
+  protected readonly selectTab = this.history.selectTab;
+
   selectSearch(text: string) {
     if (text === this.search()) return;
     this.beginChange();
+    if (this.tab()) this.selectTab(null);
     this.search.set(text);
     this.pending.set('search');
   }
