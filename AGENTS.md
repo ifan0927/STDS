@@ -33,7 +33,7 @@ Reconsider this process at the retrospective at the end of each feature block.
 
 For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-HTTP-與-OpenAPI-工具鏈.md) in stages as an exception to "in one go" above.
 
-1. Build the prototype with real pages and fixed data. Run the checks required under Commands before pushing. During the walkthrough you may push to the draft PR even if checks fail.
+1. Build the prototype with real pages and fixed data. The owner must see that data when opening the app started by `make dev`; data only in test fixtures is not enough. List the address of each case in the pull request description. Run the checks required under Commands before pushing. During the walkthrough you may push to the draft PR even if checks fail.
 2. Push and open a draft PR. List the checks you expect to fail under CI 未涵蓋的驗證, and any that were skipped because an earlier step failed.
 3. Stop and wait for the human reviewer (the repository owner) to walk through the prototype. Only the owner can declare the walkthrough passed. Do not write the OpenAPI contract before then.
 4. Once it passes, stop and wait for the same story's backend PR to merge with the contract and implementation.
@@ -42,7 +42,7 @@ For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-H
 ## Commands
 
 - Run `make check` and `make pr-check` before pushing.
-- When the change touches backend/ or backend/migrations/, also run `make test` before pushing.
+- When the change touches backend/ or backend/migrations/, also run `make test` before pushing. Do not run it at the same time as `make check`: both run the frontend tests, and tests can time out under the load.
 - After changing `api/openapi.yaml`, SQL queries or migrations, run `make generate` and commit the generated files with the change.
 - Run `make ui-shots` from the repository root as a command on its own. Details: the skill's `references/screenshot-loop.md`.
 - `make test`, `make e2e`, `make db-reset` and `make generate` share one local database. Never run them in two worktrees at once.
