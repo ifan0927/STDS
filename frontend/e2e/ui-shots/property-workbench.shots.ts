@@ -9,6 +9,7 @@ import type {
 } from '../../src/app/api/generated/client/model';
 import {
   activeLeasePath,
+  tabReplies,
   workbenchPage,
   workbenchReplies,
   adminMe,
@@ -412,7 +413,7 @@ for (const width of [1280, 1920]) {
   ]) {
     test(`workbench tabs ${name} at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
-      api({ ...loggedIn, ...workbenchReplies, 'GET /api/v1/me': { json: me } });
+      api({ ...loggedIn, ...tabReplies, 'GET /api/v1/me': { json: me } });
       await page.goto('/workbench');
       await page.getByRole('option').filter({ hasText: number }).click();
       const target = page.getByRole('tab', { name: tab });
@@ -447,7 +448,7 @@ for (const [state, message, response] of [
   test(`workbench lease ${state}`, async ({ page, api, shot }) => {
     api({
       ...loggedIn,
-      ...workbenchReplies,
+      ...tabReplies,
       'GET /api/v1/me': { json: me },
       [activeLeasePath]: response,
     });

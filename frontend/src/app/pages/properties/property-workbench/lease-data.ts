@@ -10,6 +10,7 @@ import { formatDate, formatMoney } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
 import { viewStateFor } from '../../../core/view-state';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
+import { leaseStatus } from './workbench-items';
 
 const labels = { active: '租用中', upcoming: '未開始', expired: '已到期' };
 
@@ -34,8 +35,6 @@ export class LeaseData {
   protected readonly cycles = cycles;
 
   protected color(lease: LeaseDetails) {
-    if (lease.status === 'expired') return lease.daysToEnd < -30 ? 'error' : 'warning';
-    if (lease.status === 'upcoming') return 'default';
-    return lease.daysToEnd === 0 ? 'warning' : lease.daysToEnd <= 60 ? 'default' : 'success';
+    return leaseStatus(lease)?.color ?? 'default';
   }
 }

@@ -1,4 +1,4 @@
-import { addMonths, formatISO, parseISO, subDays } from 'date-fns';
+import { addDays, addMonths, formatISO, parseISO, subDays } from 'date-fns';
 import type {
   LeaseDetails,
   FacilityList,
@@ -161,17 +161,6 @@ const properties = names.map((displayName, i): PropertyListItem => ({
 // Snapshot on 2026-12-28. Membership and order are fixture data.
 const longTenant =
   '三和國際不動產租賃住宅包租代管與社區營運維護管理顧問股份有限公司臺北市信義區市政府捷運站前營業分公司';
-const starts: Record<number, string> = {
-  1: '2025-12-26',
-  2: '2006-11-29',
-  3: '2025-11-28',
-  4: '2025-12-29',
-  5: '2026-01-10',
-  6: '2026-02-27',
-  7: '2026-02-28',
-  27: '2025-08-31',
-  53: '2026-01-19',
-};
 function lease(
   n: number,
   tenantName: string,
@@ -184,7 +173,7 @@ function lease(
     id: uuid(1000 + n),
     tenantName,
     status,
-    startDate: starts[n] ?? '2027-01-01',
+    startDate: status === 'upcoming' ? '2027-01-01' : '2026-01-01',
     endDate,
     daysToEnd,
     hasNext,
@@ -280,15 +269,9 @@ const rooms = Array.from({ length: 180 }, (_, index): Room => {
     floor: '2 樓',
     areaHundredths: 825,
     rents: [{ cycle: 'monthly', monthlyRent: 12800, billingHalfMonths: 2, amountDue: 12800 }],
-    facilities: [
-      { id: uuid(800), name: '冷氣', status: 'active' },
-      { id: uuid(801), name: '冰箱', status: 'active' },
-    ],
+    facilities: [],
     note: '',
-    allowedActions: [
-      'leasing.room.update',
-      index === 8 ? 'leasing.room.restore' : 'leasing.room.deactivate',
-    ],
+    allowedActions: [],
     blockedActions: [],
   };
 });
@@ -312,42 +295,61 @@ const vacant = rooms.filter((_, i) => i >= 9 && i !== 26 && i !== 52);
 
 export const activeLeasePath = 'GET /api/v1/leases/' + leases[5][0].id;
 export const workbenchReplies = {
-  ...Object.fromEntries(
-    Object.entries(leases).flatMap(([number, group]) =>
-      group.map((item) => [
-        'GET /api/v1/leases/' + item.id,
-        { json: leaseDetails(item, rooms[Number(number) - 1]) },
-      ]),
-    ),
-  ),
+  [activeLeasePath]: { json: leaseDetails(leases[5][0], rooms[4]) },
   'GET /api/v1/properties': {
     json: { items: properties, total: properties.length, page: 1, pageSize: 100 },
   },
-  ...Object.fromEntries(rooms.map((room) => ['GET /api/v1/rooms/' + room.id, { json: room }])),
+  ['GET /api/v1/rooms/' + rooms[4].id]: { json: rooms[4] },
   'GET /api/v1/rooms': { json: { items: [], total: 0, page: 1, pageSize: 100 } },
   'GET /api/v1/workbench-rows': (query: URLSearchParams) => {
     const view = query.get('view');
     const property = query.get('propertyId');
     const ordered = view === 'expiring' ? expiring : view === 'vacant' ? vacant : rooms;
-    const roomId = query.get('roomId');
-    const q = query.get('q')?.toLowerCase();
-    const selected = ordered.filter(
-      (room) => (!property || room.propertyId === property) && (!roomId || room.id === roomId),
-    );
-    const rows: WorkbenchRow[] = selected.flatMap((room) => {
-      const group = leases[rooms.indexOf(room) + 1] ?? [];
-      const choices = roomId || q ? group : group.slice(0, 1);
-      const base = { room, allowedActions: [] };
-      if (!choices.length) return !q || room.number.toLowerCase().includes(q) ? [base] : [];
-      return choices
-        .filter(
-          (item) =>
-            !q || [room.number, item.tenantName].some((value) => value.toLowerCase().includes(q)),
-        )
-        .map((lease) => ({ ...base, lease }));
-    });
-    const page = Number(query.get('page'));
-    const items = rows.slice((page - 1) * 100, page * 100);
-    return { json: { items, page, pageSize: 100, total: rows.length } satisfies WorkbenchList };
+    const selected = ordered.filter((room) => !property || room.propertyId === property);
+    const page = workbenchPage(selected, Number(query.get('page')));
+    for (const row of page.items) {
+      const current = leases[rooms.findIndex((room) => room.id === row.room.id) + 1]?.[0];
+      if (current) row.lease = current;
+    }
+    return { json: page };
+  },
+};
+
+// Only the tab cases need room actions, equipment and complete rent schedules.
+const tabRooms = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 27];
+const tabLeases = new Map<string, Lease>();
+const details: Record<string, { json: Room | LeaseDetails }> = {};
+for (const n of tabRooms) {
+  const room = rooms[n - 1];
+  const detail: Room = { ...room };
+  if (n === 5) {
+    detail.facilities = [
+      { id: uuid(800), name: '冷氣', status: 'active' },
+      { id: uuid(801), name: '冰箱', status: 'active' },
+    ];
+  }
+  if (n === 5 || n === 10)
+    detail.allowedActions = ['leasing.room.update', 'leasing.room.deactivate'];
+  if (n === 9) detail.allowedActions = ['leasing.room.restore'];
+  details['GET /api/v1/rooms/' + room.id] = { json: detail };
+  const item = leases[n]?.[0];
+  if (!item) continue;
+  const startDate = formatISO(addMonths(addDays(parseISO(item.endDate), 1), n === 2 ? -240 : -12), {
+    representation: 'date',
+  });
+  const contract = { ...item, startDate };
+  tabLeases.set(item.id, contract);
+  details['GET /api/v1/leases/' + item.id] = { json: leaseDetails(contract, room) };
+}
+
+export const tabReplies = {
+  ...workbenchReplies,
+  ...details,
+  'GET /api/v1/workbench-rows': (query: URLSearchParams) => {
+    const response = workbenchReplies['GET /api/v1/workbench-rows'](query);
+    for (const row of response.json.items) {
+      if (row.lease) row.lease = tabLeases.get(row.lease.id) ?? row.lease;
+    }
+    return response;
   },
 };

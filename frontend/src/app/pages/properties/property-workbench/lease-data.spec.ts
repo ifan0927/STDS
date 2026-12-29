@@ -12,7 +12,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { of } from 'rxjs';
-import { workbenchReplies } from '../../../../../e2e/ui-shots/fixtures';
+import { tabReplies } from '../../../../../e2e/ui-shots/fixtures';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { workbenchRoutes } from '../workbench.routes';
 import type { LeaseDetails } from '../../../api/generated/client/model';
@@ -56,13 +56,18 @@ describe('workbench lease and room tabs', () => {
     if (req.url === '/api/v1/me')
       return reply({ allowedActions: ['leasing.room.list', 'leasing.room.view'] });
     if (req.url === '/api/v1/workbench-rows') {
-      const { json } = workbenchReplies['GET /api/v1/workbench-rows'](
+      const { json } = tabReplies['GET /api/v1/workbench-rows'](
         new URLSearchParams(req.params.toString()),
       );
 
+      const q = req.params.get('q');
+      if (q) {
+        const items = json.items.filter((row) => row.lease?.tenantName.includes(q));
+        return reply({ ...json, items, total: items.length });
+      }
       return reply(json);
     }
-    const replies: Record<string, unknown> = workbenchReplies;
+    const replies: Record<string, unknown> = tabReplies;
     const response = replies[req.method + ' ' + req.url] as { json: unknown };
     if (req.url.startsWith('/api/v1/leases/')) {
       if (hold) return next(req);
@@ -114,6 +119,40 @@ describe('workbench lease and room tabs', () => {
     expect(active()).toBe('房間資料');
     await open(address.replace('tab=room', 'tab=unknown'));
     expect(active()).toBe('租約');
+  });
+
+  it('includes the selected lease in the edit link from a room-only address', async () => {
+    const { json } = tabReplies['GET /api/v1/workbench-rows'](new URLSearchParams('page=1'));
+    const row = json.items.find((item) => item.room.number === 'A05')!;
+    await open('/workbench?room=' + row.room.id);
+    expect(active()).toBe('租約');
+    await tab('房間資料');
+    const link = right().querySelector<HTMLAnchorElement>('app-room-data + div a')!;
+    const target = new URL(link.href);
+    expect(target.pathname).toBe('/workbench/rooms/' + row.room.id + '/edit');
+    expect(target.searchParams.get('room')).toBe(row.room.id);
+    expect(target.searchParams.get('lease')).toBe(row.lease!.id);
+    expect(target.searchParams.get('tab')).toBe('room');
+  });
+
+  it('places occupied room actions below the data and leaves the header free of buttons', async () => {
+    await open();
+    await pick('A05');
+    await tab('房間資料');
+    expect(title()).toBe('和安大樓 A05 陳小華');
+    expect(right().querySelector('.ant-card-head :is(a,button)')).toBeNull();
+    const actions = right().querySelectorAll('app-room-data + div [nz-button]');
+    expect(Array.from(actions, (action) => action.textContent.trim())).toEqual(['編輯', '停用']);
+  });
+
+  it('keeps the expiry warning at the top of the lease tab only', async () => {
+    await open();
+    await pick('A01');
+    expect(
+      right().querySelector('app-lease-data > div > nz-alert:first-child')?.textContent,
+    ).toContain('租約已於 2026-12-25 到期');
+    await tab('房間資料');
+    expect(right().querySelector('nz-alert')).toBeNull();
   });
 
   it('defaults vacant and inactive rooms to room data and keeps actions below it', async () => {
@@ -178,7 +217,8 @@ describe('workbench lease and room tabs', () => {
     ['A03', '已到期', 'error', '2026-11-27'],
     ['B01', '已到期', 'error', '2026-08-30'],
     ['A04', '租用中', 'warning', ''],
-    ['A07', '租用中', 'success', ''],
+    ['A06', '租用中', 'default', ''],
+    ['A07', '租用中', 'default', ''],
     ['A08', '未開始', 'default', ''],
   ])('matches the status and warning for %s', async (number, status, color, end) => {
     await open();
@@ -190,13 +230,12 @@ describe('workbench lease and room tabs', () => {
     else expect(right().querySelector('nz-alert')).toBeNull();
   });
 
-  it('uses supplied amounts, count, total and period rows and exposes only a masked ID', async () => {
+  it('uses supplied amounts, counts rent charges and shows only the masked ID', async () => {
     change = (detail) => {
       detail.monthlyRent = 7900;
       detail.amountDue = 12345;
       detail.rentTotalAmount = 81111;
       detail.rentCharges = detail.rentCharges.slice(0, 7);
-      detail.rentCharges[2].amountDue = 4567;
     };
     await open();
     await pick('A05');
