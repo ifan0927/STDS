@@ -149,3 +149,19 @@ func TestLEASE_032_RentPreviewPermission(t *testing.T) {
 		t.Errorf("%s = %+v, want an unaudited read for admin and leasing_staff only", action, p)
 	}
 }
+
+func TestLEASE_026_FindPartyByIdentityPermission(t *testing.T) {
+	const action usecase.Action = "leasing.party.find_by_identity"
+	matrix := usecase.Matrix()
+	find, ok := matrix[action]
+	view := matrix[usecase.ActionPartyView]
+	if !ok || find.Audit != usecase.NotAudited || find.AllActors != view.AllActors ||
+		len(find.Roles) != len(view.Roles) {
+		t.Fatalf("%s = %+v, want an unaudited read with view roles %v", action, find, view.Roles)
+	}
+	for _, role := range view.Roles {
+		if !slices.Contains(find.Roles, role) {
+			t.Errorf("%s missing view role %s", action, role)
+		}
+	}
+}
