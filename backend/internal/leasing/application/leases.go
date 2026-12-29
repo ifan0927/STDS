@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"stds/backend/internal/leasing/domain"
@@ -14,12 +15,15 @@ type NewLease struct {
 	StartDate, EndDate             time.Time
 	Cycle                          string
 	MonthlyRent, BillingHalfMonths int
+	DepositAmount                  int
 }
 
 type Lease struct {
 	ID string
 	NewLease
-	RentCharges []RentPeriod
+	RentCharges    []RentPeriod
+	DepositDueDate time.Time
+	ChargeDeposit  bool
 }
 
 // The room and its property can disappear between the initial lookup and the locks.
@@ -66,13 +70,17 @@ func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease
 	rent := domain.RoomRent{
 		Cycle: domain.RentCycle(in.Cycle), MonthlyRent: in.MonthlyRent, BillingHalfMonths: in.BillingHalfMonths,
 	}
-	periods, err := domain.LeaseRentPeriods(calendarDate(in.StartDate), calendarDate(in.EndDate), rent, prices)
+	start := calendarDate(in.StartDate)
+	periods, err := domain.LeaseRentPeriods(start, calendarDate(in.EndDate), rent, prices)
 	if err != nil {
 		fields := platform.AsErrors(err)
 		if len(fields) == 0 {
 			return Lease{}, err
 		}
 		errs = append(errs, fields...)
+	}
+	if in.DepositAmount < 0 || in.DepositAmount > math.MaxInt32 {
+		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "deposit.amount"))
 	}
 	// PostgreSQL cannot construct a reversed range. The domain reports that date error.
 	if !in.EndDate.Before(in.StartDate) {
@@ -88,7 +96,11 @@ func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease
 		return Lease{}, errs
 	}
 
-	lease := Lease{NewLease: in, RentCharges: rentPeriods(periods)}
+	deposit, charge := domain.LeaseDeposit(start, in.DepositAmount)
+	lease := Lease{
+		NewLease: in, RentCharges: rentPeriods(periods),
+		DepositDueDate: midnightUTC(deposit.DueDate), ChargeDeposit: charge,
+	}
 	lease.ID, err = l.store.InsertLease(ctx, lease)
 	if err != nil {
 		return Lease{}, err

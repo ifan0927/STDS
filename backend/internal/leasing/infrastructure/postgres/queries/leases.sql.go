@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const insertDepositCharge = `-- name: InsertDepositCharge :exec
+INSERT INTO leasing_charge (lease_id, kind, due_date, amount)
+VALUES ($1, 'deposit', $2, $3)
+`
+
+type InsertDepositChargeParams struct {
+	LeaseID string
+	DueDate pgtype.Date
+	Amount  int64
+}
+
+func (q *Queries) InsertDepositCharge(ctx context.Context, arg InsertDepositChargeParams) error {
+	_, err := q.db.Exec(ctx, insertDepositCharge, arg.LeaseID, arg.DueDate, arg.Amount)
+	return err
+}
+
 const insertLease = `-- name: InsertLease :one
 INSERT INTO leasing_lease (room_id, tenant_id, start_date, end_date, cycle, monthly_rent, billing_half_months)
 VALUES ($1, $2, $3, $4, $5, $6::bigint, $7::bigint)

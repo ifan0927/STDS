@@ -102,16 +102,23 @@ type leaseCharge struct {
 type createdLease struct {
 	leaseTerms
 	ID                             string
+	Deposit                        leaseDeposit
 	RentCharges                    []leaseCharge
 	AllowedActions, BlockedActions []any
 }
 
 func postLease(t *testing.T, s contractServer, in leaseTerms, actor, key string) createdLease {
 	t.Helper()
-	req, rec := s.send(in.request(actor, key))
+	return postLeaseWithDeposit(t, s, in, actor, key, 0)
+}
+
+func postLeaseWithDeposit(t *testing.T, s contractServer, in leaseTerms, actor, key string, amount int) createdLease {
+	t.Helper()
+	req, rec := s.send(in.requestWithDeposit(actor, key, map[string]any{"amount": amount}))
 	loadContract(t).validate(t, req, rec)
 	var got createdLease
 	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.ID == "" || got.leaseTerms != in ||
+		got.Deposit != (leaseDeposit{Amount: amount, DueDate: in.StartDate}) ||
 		len(got.RentCharges) == 0 || got.AllowedActions == nil || got.BlockedActions == nil ||
 		len(got.AllowedActions) != 0 || len(got.BlockedActions) != 0 {
 		t.Fatalf("got %d %s, want 201 with %+v, charges and empty actions", rec.Code, rec.Body, in)

@@ -554,6 +554,9 @@ export const newLeaseMonthlyRentMax = 2147483647;
 export const newLeaseBillingHalfMonthsMin = 1;
 export const newLeaseBillingHalfMonthsMax = 24;
 
+export const newLeaseDepositAmountMin = 0;
+export const newLeaseDepositAmountMax = 2147483647;
+
 export const NewLease = zod.object({
   roomId: zod.uuid().regex(newLeaseRoomIdRegExp),
   tenantId: zod.uuid().regex(newLeaseTenantIdRegExp),
@@ -570,6 +573,13 @@ export const NewLease = zod.object({
     .min(newLeaseBillingHalfMonthsMin)
     .max(newLeaseBillingHalfMonthsMax)
     .describe('試算時看到的計費月數，單位半個月'),
+  deposit: zod.object({
+    amount: zod
+      .int()
+      .min(newLeaseDepositAmountMin)
+      .max(newLeaseDepositAmountMax)
+      .describe('押金金額，整數元'),
+  }),
 });
 
 export type NewLease = zod.input<typeof NewLease>;
@@ -593,6 +603,9 @@ export const leaseMonthlyRentMax = 2147483647;
 export const leaseBillingHalfMonthsMin = 1;
 export const leaseBillingHalfMonthsMax = 24;
 
+export const leaseDepositAmountMin = 0;
+export const leaseDepositAmountMax = 2147483647;
+
 export const leaseRentChargesMin = 1;
 
 export const leaseAllowedActionsMax = 0;
@@ -612,6 +625,10 @@ export const Lease = zod.object({
     .min(leaseBillingHalfMonthsMin)
     .max(leaseBillingHalfMonthsMax)
     .describe('成立時的計費月數，單位半個月'),
+  deposit: zod.object({
+    amount: zod.int().min(leaseDepositAmountMin).max(leaseDepositAmountMax),
+    dueDate: zod.iso.date().describe('押金應繳日，即起租日。押金為 0 時仍回傳起租日。'),
+  }),
   rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
   allowedActions: zod.array(zod.string()).max(leaseAllowedActionsMax),
   blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),

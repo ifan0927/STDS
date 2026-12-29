@@ -3,6 +3,7 @@
  * Change the contract and run `make generate` instead.
  */
 import type { BlockedAction } from './blockedAction';
+import type { LeaseDeposit } from './leaseDeposit';
 import type { RentCharge } from './rentCharge';
 import type { RentCycle } from './rentCycle';
 
@@ -24,6 +25,7 @@ export interface Lease {
    * @maximum 24
    */
   billingHalfMonths: number;
+  deposit: LeaseDeposit;
   /** @minItems 1 */
   rentCharges: RentCharge[];
   /** @maxItems 0 */

@@ -15,3 +15,7 @@ RETURNING id;
 INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount)
 SELECT @lease_id::uuid, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
        unnest(@due_dates::date[]), unnest(@amounts::bigint[]);
+
+-- name: InsertDepositCharge :exec
+INSERT INTO leasing_charge (lease_id, kind, due_date, amount)
+VALUES (@lease_id, 'deposit', @due_date, @amount);

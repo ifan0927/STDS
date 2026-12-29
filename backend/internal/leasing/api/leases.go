@@ -21,6 +21,7 @@ func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLease
 		RoomID: body.RoomId.String(), TenantID: body.TenantId.String(),
 		StartDate: body.StartDate.Time, EndDate: body.EndDate.Time, Cycle: string(body.Cycle),
 		MonthlyRent: body.MonthlyRent, BillingHalfMonths: body.BillingHalfMonths,
+		DepositAmount: body.Deposit.Amount,
 	})
 	if err != nil {
 		return nil, err
@@ -31,6 +32,8 @@ func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLease
 		RentCharges:    make([]apigen.RentCharge, len(lease.RentCharges)),
 		AllowedActions: []string{}, BlockedActions: []apigen.BlockedAction{},
 	}
+	out.Deposit.Amount = lease.DepositAmount
+	out.Deposit.DueDate = types.Date{Time: lease.DepositDueDate}
 	if err := out.Id.UnmarshalText([]byte(lease.ID)); err != nil {
 		return nil, fmt.Errorf("api: invalid lease ID: %w", err)
 	}
