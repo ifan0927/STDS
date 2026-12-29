@@ -60,6 +60,11 @@ type NewParty struct {
 	identityErr     *platform.Error
 }
 
+type PartyIdentityQuery struct {
+	Category, IdentityType string
+	IdentityNumber         string `json:"-"`
+}
+
 type PartyUpdate struct {
 	ID string
 	NewParty
@@ -67,6 +72,7 @@ type PartyUpdate struct {
 
 type PartyStore interface {
 	PartyByID(context.Context, string) (Party, error)
+	PartyByIdentity(ctx context.Context, lookup []byte) (Party, error)
 	LockPartyByID(context.Context, string) (Party, error)
 	LockPropertyParties(context.Context, []string) (map[string]Party, error)
 	UpdateParty(context.Context, Party) error
@@ -227,6 +233,25 @@ func (p partyCases) createParty(ctx context.Context, c usecase.Call, in NewParty
 		return Party{}, err
 	}
 	return describeParty(c.Actor, item), nil
+}
+
+func (p partyCases) findPartyByIdentity(ctx context.Context, c usecase.Call, in PartyIdentityQuery) (Party, error) {
+	number, invalid := domain.ValidatePartyIdentity(domain.PartyCategory(in.Category), in.IdentityType, in.IdentityNumber)
+	if invalid != nil {
+		return Party{}, invalid
+	}
+	if p.identities == nil {
+		return Party{}, errors.New("leasing: missing identity protector")
+	}
+	lookup, err := p.identities.Lookup(in.IdentityType, number)
+	if err != nil {
+		return Party{}, err
+	}
+	item, err := p.store.PartyByIdentity(ctx, lookup)
+	if err != nil {
+		return Party{}, err
+	}
+	return p.describeStoredParty(c.Actor, item)
 }
 
 func (p partyCases) viewParty(ctx context.Context, c usecase.Call, id string) (Party, error) {

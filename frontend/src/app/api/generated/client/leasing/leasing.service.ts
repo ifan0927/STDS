@@ -34,6 +34,7 @@ import type {
   NewRoom,
   Party,
   PartyIdentityNumber,
+  PartyIdentityQuery,
   PartyList,
   PreviewRentPeriodsParams,
   Property,
@@ -1282,6 +1283,46 @@ export class LeasingService {
     });
   }
   /**
+   * 依證號類別與完整證號查詢，整理與檢查方式同新增客戶。格式或檢查碼不正確時回傳 422，錯誤欄位為 identityNumber。
+   * 找不到同類別、同證號的客戶時回傳 404（leasing.party_not_found）。
+   * @summary 用證號找出既有客戶
+   */
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/parties/find-by-identity`, partyIdentityQuery, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/parties/find-by-identity`, partyIdentityQuery, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/parties/find-by-identity`, partyIdentityQuery, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 查看單筆租賃客戶
    */
   getParty<TData = Party>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -1743,6 +1784,7 @@ export type DeactivateRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type RestoreRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
+export type FindPartyByIdentityClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;
 export type UpdatePartyClientResult = NonNullable<Party>;
 export type DeletePartyClientResult = NonNullable<void>;

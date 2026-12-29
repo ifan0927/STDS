@@ -45,6 +45,7 @@ export * from './pageSizeParameter';
 export * from './party';
 export * from './partyCategory';
 export * from './partyIdentityNumber';
+export * from './partyIdentityQuery';
 export * from './partyIdentityType';
 export * from './partyList';
 export * from './previewRentPeriodsParams';
