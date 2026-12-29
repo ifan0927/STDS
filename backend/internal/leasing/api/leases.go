@@ -32,10 +32,17 @@ func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLease
 	if err != nil {
 		return nil, err
 	}
-	return leaseResponse(lease)
+	var receipts []application.DepositReceipt
+	if receipt := lease.DepositReceipt; receipt != nil {
+		receipts = append(receipts, application.DepositReceipt{
+			ID: lease.DepositReceiptID, HandlerName: lease.DepositHandlerName, Amount: lease.DepositReceivedAmount,
+			Method: receipt.Method, ReceivedDate: receipt.ReceivedDate,
+		})
+	}
+	return leaseResponse(lease, receipts)
 }
 
-func leaseResponse(lease application.Lease) (apigen.CreateLease201JSONResponse, error) {
+func leaseResponse(lease application.Lease, receipts []application.DepositReceipt) (apigen.CreateLease201JSONResponse, error) {
 	out := apigen.CreateLease201JSONResponse{
 		StartDate: types.Date{Time: lease.StartDate}, EndDate: types.Date{Time: lease.EndDate},
 		Cycle: apigen.RentCycle(lease.Cycle), MonthlyRent: lease.MonthlyRent, BillingHalfMonths: lease.BillingHalfMonths,
@@ -46,12 +53,12 @@ func leaseResponse(lease application.Lease) (apigen.CreateLease201JSONResponse, 
 	out.Deposit.DueDate = types.Date{Time: lease.DepositDueDate}
 	out.Deposit.ReceivedAmount = lease.DepositReceivedAmount
 	out.Deposit.Receipts = []apigen.DepositReceipt{}
-	if receipt := lease.DepositReceipt; receipt != nil {
+	for _, receipt := range receipts {
 		item := apigen.DepositReceipt{
-			Amount: lease.DepositReceivedAmount, Method: apigen.ReceiptMethod(receipt.Method),
-			ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: lease.DepositHandlerName,
+			Amount: receipt.Amount, Method: apigen.ReceiptMethod(receipt.Method),
+			ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: receipt.HandlerName,
 		}
-		if err := item.Id.UnmarshalText([]byte(lease.DepositReceiptID)); err != nil {
+		if err := item.Id.UnmarshalText([]byte(receipt.ID)); err != nil {
 			return apigen.CreateLease201JSONResponse{}, fmt.Errorf("api: invalid deposit receipt ID: %w", err)
 		}
 		out.Deposit.Receipts = append(out.Deposit.Receipts, item)
@@ -83,7 +90,7 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	if err != nil {
 		return nil, err
 	}
-	base, err := leaseResponse(lease.Lease)
+	base, err := leaseResponse(lease.Lease, lease.DepositReceipts)
 	if err != nil {
 		return nil, err
 	}

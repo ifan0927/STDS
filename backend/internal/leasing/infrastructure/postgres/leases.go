@@ -120,9 +120,10 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 		case "deposit":
 			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
 			if row.ReceiptID != "" {
-				lease.DepositReceiptID, lease.DepositHandlerName = row.ReceiptID, row.HandlerName
-				lease.DepositReceivedAmount = int(row.ReceivedAmount)
-				lease.DepositReceipt = &application.NewDepositReceipt{Method: row.Method, ReceivedDate: row.ReceivedDate.Time}
+				lease.DepositReceipts = append(lease.DepositReceipts, application.DepositReceipt{
+					ID: row.ReceiptID, HandlerName: row.HandlerName, Amount: int(row.ReceivedAmount),
+					Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
+				})
 			}
 		}
 	}

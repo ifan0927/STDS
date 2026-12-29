@@ -93,9 +93,17 @@ func TestLEASE_032_ViewLeaseOriginalPricing(t *testing.T) {
 func TestLEASE_033_ViewLeaseStoredCharges(t *testing.T) {
 	tx, s, in := leaseFixture(t)
 	lease := createForDetails(t, s, in, receiptDeposit(9300, "", ""))
+	// ADR 0040 protects charges from updates. Seed a divergent amount only
+	// inside this rolled-back fixture and restore the trigger before the GET.
+	if _, err := tx.Exec(t.Context(), "ALTER TABLE leasing_charge DISABLE TRIGGER leasing_charge_no_update"); err != nil {
+		t.Fatal(err)
+	}
 	tag, err := tx.Exec(t.Context(), `UPDATE leasing_charge SET amount=1234 WHERE lease_id=$1 AND period_start_date='2026-02-01'`, lease.Id.String())
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("edit charge: %v %v", tag, err)
+	}
+	if _, err := tx.Exec(t.Context(), "ALTER TABLE leasing_charge ENABLE TRIGGER leasing_charge_no_update"); err != nil {
+		t.Fatal(err)
 	}
 	got, _ := readDetails(t, s, lease.Id.String())
 	if len(lease.RentCharges) != 3 {
