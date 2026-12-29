@@ -23,7 +23,11 @@ describe('workbench rent schedule and other leases', () => {
   const current = leaseDetails(first.lease!, first.room);
   const [past, future] = current.otherLeases;
   const next: WorkbenchLease = { ...future, daysToEnd: 368, hasNext: false };
-  const nextRow = { ...first, lease: next };
+  const roomRows = [
+    { ...first, lease: { ...past, daysToEnd: -368, hasNext: true } },
+    first,
+    { ...first, lease: next },
+  ];
   let harness: RouterTestingHarness;
   const root = () => harness.routeNativeElement!;
   const panel = () => root().querySelector('app-lease-data')!;
@@ -35,7 +39,7 @@ describe('workbench rent schedule and other leases', () => {
   const cells = (selector: string) =>
     [...table().querySelectorAll(selector)].map((el) => el.textContent.trim());
 
-  async function open(row = first, includeNext = false) {
+  async function open(row = first, search?: string) {
     const detail = leaseDetails(row.lease!, row.room);
     detail.rentCharges[0] = {
       startDate: '2025-12-26',
@@ -48,7 +52,14 @@ describe('workbench rent schedule and other leases', () => {
       if (req.url === '/api/v1/me')
         return reply({ allowedActions: ['leasing.room.list', 'leasing.room.view'] });
       if (req.url === '/api/v1/workbench-rows') {
-        const items = includeNext || req.params.has('roomId') ? [row, nextRow] : [row];
+        const leases = row === first ? roomRows : [row];
+        const q = req.params.get('q');
+        let items = leases;
+        if (!req.params.has('roomId')) {
+          if (!q) items = leases.slice(0, 1);
+          else if (q !== row.room.number)
+            items = leases.filter((item) => item.lease?.tenantName === q);
+        }
         return reply({ items, total: items.length, page: 1, pageSize: 100 });
       }
       if (req.url === '/api/v1/leases/' + detail.id) return reply(detail);
@@ -67,11 +78,15 @@ describe('workbench rent schedule and other leases', () => {
     });
     harness = await RouterTestingHarness.create();
     TestBed.inject(Router).setUpLocationChangeListener();
-    await harness.navigateByUrl(
+    const page = await harness.navigateByUrl(
       '/workbench?room=' + row.room.id + '&lease=' + detail.id,
       PropertyWorkbenchPage,
     );
     await stable();
+    if (search) {
+      page.selectSearch(search);
+      await stable();
+    }
   }
 
   it('toggles the schedule and reads period, due date and amount directly from the response', async () => {
@@ -120,12 +135,8 @@ describe('workbench rent schedule and other leases', () => {
       'status',
       'oneAction',
     ]);
-    // The 680px panel at 1280 leaves 630px after borders and padding.
     const widths = Array.from(table().querySelectorAll('th'), (th) => th.style.width);
     expect(widths).toEqual(['176px', '224px', '96px', '']);
-    expect(
-      630 - widths.slice(0, 3).reduce((sum, w) => sum + parseInt(w), 0),
-    ).toBeGreaterThanOrEqual(72);
     const tenant = table().querySelector('td')!;
     expect(tenant.title).toBe(past.tenantName);
     expect(tenant.classList.contains('ant-table-cell-ellipsis')).toBe(true);
@@ -145,7 +156,7 @@ describe('workbench rent schedule and other leases', () => {
 
   for (const visible of [true, false]) {
     it(`switches in one click and restores the original lease on Back (listed: ${visible})`, async () => {
-      await open(first, visible);
+      await open(first, visible ? first.room.number : first.lease!.tenantName);
       const original = url();
       toggle().click();
       await stable();
