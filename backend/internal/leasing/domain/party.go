@@ -16,8 +16,12 @@ const (
 )
 
 var (
-	ErrPartyNotFound      = platform.Define("leasing.party_not_found", platform.KindNotFound, "找不到此客戶")
-	ErrPartyInUse         = platform.Define("leasing.party_in_use", platform.KindConflict, "這位客戶是物業的房東或聯絡人，不能刪除")
+	ErrPartyNotFound               = platform.Define("leasing.party_not_found", platform.KindNotFound, "找不到此客戶")
+	ErrPartyInUse                  = platform.Define("leasing.party_in_use", platform.KindConflict, "這位客戶是物業的房東或聯絡人，不能刪除")
+	ErrPartyHasLease               = platform.Define("leasing.party_has_lease", platform.KindConflict, "這位客戶有租約，不能刪除")
+	ErrPartyTenantPhoneRequired    = platform.Define("leasing.party_tenant_phone_required", platform.KindInvalid, "這位客戶有租約，至少要留一筆電話")
+	ErrPartyTenantIdentityRequired = platform.Define("leasing.party_tenant_identity_required", platform.KindInvalid, "這位客戶有租約，不能清除證號")
+
 	ErrPartyNameRequired  = platform.Define("leasing.party_name_required", platform.KindInvalid, "請輸入客戶名稱")
 	ErrPartyNameInvalid   = platform.Define("leasing.party_name_invalid", platform.KindInvalid, "客戶名稱含有無法使用的字元")
 	ErrPartyNameTooLong   = platform.Define("leasing.party_name_too_long", platform.KindInvalid, "客戶名稱最多 50 個字")
@@ -79,4 +83,27 @@ func ValidateNewParty(category PartyCategory, name string, phones []string) (str
 		numbers[i] = number
 	}
 	return name, numbers, errs.OrNil()
+}
+
+func ValidatePartyContactUpdate(phones []string, identityType string, usedByProperty, hasLeases bool) *platform.Error {
+	if len(phones) == 0 && usedByProperty {
+		return platform.AtField(ErrPartyPhoneRequired, "phones")
+	}
+	if len(phones) == 0 && hasLeases {
+		return platform.AtField(ErrPartyTenantPhoneRequired, "phones")
+	}
+	if identityType == "" && hasLeases {
+		return platform.AtField(ErrPartyTenantIdentityRequired, "identityType")
+	}
+	return nil
+}
+
+func ValidatePartyDeletion(usedByProperty, hasLeases bool) *platform.Error {
+	if usedByProperty {
+		return platform.New(ErrPartyInUse)
+	}
+	if hasLeases {
+		return platform.New(ErrPartyHasLease)
+	}
+	return nil
 }

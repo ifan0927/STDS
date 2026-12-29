@@ -3,6 +3,7 @@ SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext,
        p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE tenant_id = p.id) AS has_leases,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -53,6 +54,7 @@ SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.ident
        p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE tenant_id = p.id) AS has_leases,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p
@@ -63,6 +65,7 @@ SELECT p.id, p.category, p.name, p.identity_type, p.identity_ciphertext, p.ident
        p.birth_date, p.registered_address, p.occupation, p.emergency_contact,
        EXISTS (SELECT 1 FROM leasing_property
                WHERE landlord_id = p.id OR contact_id = p.id) AS in_use,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE tenant_id = p.id) AS has_leases,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = p.id ORDER BY ph.position)::text[] AS phones
 FROM leasing_party p

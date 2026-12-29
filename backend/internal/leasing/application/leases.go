@@ -54,11 +54,13 @@ func (l leaseCases) createLease(ctx context.Context, _ usecase.Call, in NewLease
 	}
 
 	var errs platform.Errors
-	if _, err := l.parties.LockPartyByID(ctx, in.TenantID); err != nil {
+	if tenant, err := l.parties.LockPartyByID(ctx, in.TenantID); err != nil {
 		if cause := platform.AsErrors(err); len(cause) != 1 || cause[0].Code != domain.ErrPartyNotFound {
 			return Lease{}, err
 		}
 		errs = append(errs, platform.AtField(domain.ErrLeaseTenantUnknown, "tenantId"))
+	} else {
+		errs = append(errs, domain.ValidateLeaseTenant(tenant.Phones, tenant.IdentityType)...)
 	}
 
 	rent := domain.RoomRent{

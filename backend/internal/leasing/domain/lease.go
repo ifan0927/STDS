@@ -7,13 +7,15 @@ import (
 )
 
 var (
-	ErrLeaseRoomUnknown          = platform.Define("leasing.lease_room_unknown", platform.KindInvalid, "找不到此房間，請重新選擇")
-	ErrLeasePropertyEnded        = platform.Define("leasing.lease_property_ended", platform.KindConflict, "此物業已結束代管，不能新增租約")
-	ErrLeaseRoomInactive         = platform.Define("leasing.lease_room_inactive", platform.KindConflict, "此房間已停用，不能新增租約")
-	ErrLeaseTenantUnknown        = platform.Define("leasing.lease_tenant_unknown", platform.KindInvalid, "找不到此客戶，請重新選擇")
-	ErrLeaseBillingMonthsChanged = platform.Define("leasing.lease_billing_months_changed", platform.KindConflict, "此房間的計費月數已變更，請重新確認租金")
-	ErrLeasePeriodOverlap        = platform.Define("leasing.lease_period_overlap", platform.KindConflict, "此房間在這段期間已有租約")
-	ErrLeaseDueZero              = platform.Define("leasing.lease_due_zero", platform.KindInvalid, "月租金太低，有一期的應繳是 0 元，請調整月租金")
+	ErrLeaseRoomUnknown            = platform.Define("leasing.lease_room_unknown", platform.KindInvalid, "找不到此房間，請重新選擇")
+	ErrLeasePropertyEnded          = platform.Define("leasing.lease_property_ended", platform.KindConflict, "此物業已結束代管，不能新增租約")
+	ErrLeaseRoomInactive           = platform.Define("leasing.lease_room_inactive", platform.KindConflict, "此房間已停用，不能新增租約")
+	ErrLeaseTenantUnknown          = platform.Define("leasing.lease_tenant_unknown", platform.KindInvalid, "找不到此客戶，請重新選擇")
+	ErrLeaseTenantPhoneRequired    = platform.Define("leasing.lease_tenant_phone_required", platform.KindInvalid, "此客戶沒有電話，請先補上客戶資料")
+	ErrLeaseTenantIdentityRequired = platform.Define("leasing.lease_tenant_identity_required", platform.KindInvalid, "此客戶沒有證號，請先補上客戶資料")
+	ErrLeaseBillingMonthsChanged   = platform.Define("leasing.lease_billing_months_changed", platform.KindConflict, "此房間的計費月數已變更，請重新確認租金")
+	ErrLeasePeriodOverlap          = platform.Define("leasing.lease_period_overlap", platform.KindConflict, "此房間在這段期間已有租約")
+	ErrLeaseDueZero                = platform.Define("leasing.lease_due_zero", platform.KindInvalid, "月租金太低，有一期的應繳是 0 元，請調整月租金")
 )
 
 func ValidateLeaseRoom(property PropertyStatus, room RoomStatus) *platform.Error {
@@ -24,6 +26,17 @@ func ValidateLeaseRoom(property PropertyStatus, room RoomStatus) *platform.Error
 		return platform.AtField(ErrLeaseRoomInactive, "roomId")
 	}
 	return nil
+}
+
+func ValidateLeaseTenant(phones []string, identityType string) platform.Errors {
+	var errs platform.Errors
+	if len(phones) == 0 {
+		errs = append(errs, platform.AtField(ErrLeaseTenantPhoneRequired, "tenantId"))
+	}
+	if identityType == "" {
+		errs = append(errs, platform.AtField(ErrLeaseTenantIdentityRequired, "tenantId"))
+	}
+	return errs
 }
 
 // LeaseRentPeriods applies the additional checks required to save a preview.

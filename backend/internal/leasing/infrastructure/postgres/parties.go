@@ -42,7 +42,7 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 			return application.PartyPage{}, errors.New("postgres: unknown party category")
 		}
 		page.Items[i] = application.Party{
-			ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse,
+			ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse, HasLeases: row.HasLeases,
 			PartyDetails: partyDetails(row.BirthDate, row.RegisteredAddress, row.Occupation, row.EmergencyContact),
 			IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext,
 		}
@@ -136,7 +136,7 @@ func readParty(row queries.PartyByIDRow, err error) (application.Party, error) {
 		return application.Party{}, errors.New("postgres: unknown party category")
 	}
 	return application.Party{
-		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse,
+		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse, HasLeases: row.HasLeases,
 		PartyDetails: partyDetails(row.BirthDate, row.RegisteredAddress, row.Occupation, row.EmergencyContact),
 		IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext, IdentityLookup: row.IdentityLookup,
 	}, nil
@@ -150,7 +150,7 @@ func (s PartyStore) LockPartyByID(ctx context.Context, id string) (application.P
 		}
 		return application.Party{}, fmt.Errorf("postgres: lock party: %w", err)
 	}
-	// Read phones and property references in a fresh snapshot after any preceding writer commits.
+	// Read tenant details and references in a fresh snapshot after any preceding writer commits.
 	return s.PartyByID(ctx, id)
 }
 

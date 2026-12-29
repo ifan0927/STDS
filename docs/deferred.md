@@ -59,3 +59,5 @@
 | D-061 | `requireContact` 必填缺漏要等欄位檢查通過後的下一次送出才顯示，電話列全部移除時焦點無處可去。宿主測試需補上 `requireContact` 開啟時首個缺漏欄位的焦點斷言，並在宿主外放置相同 ID 的誘餌元素，驗證焦點只在元件內查找 | 屬新增租約頁的使用體驗，本次只搬動不改行為。兩項測試因本 PR 已達 800 行上限未加 | 新增租約頁使用 `PartyFields` 時 | #318 / PR #330 |
 | D-062 | `createLease` 的 OpenAPI 描述漏列 `roomId` 的兩個 409 錯誤（`leasing.lease_property_ended`、`leasing.lease_room_inactive`），也需說明兩者都比照「找不到此房間」單獨回傳，同時成立時只回物業錯誤 | #337 未涵蓋 OpenAPI 合約，只差描述文字，409 的回應結構已由 `Problem` 涵蓋 | 下次修改新增租約的 OpenAPI 操作時 | #337 / PR #352 |
 | D-063 | 新增租約頁 `lease-form-page.ts` 的 `blocked()` 在前端先判斷房間停用，兩種限制同時成立時顯示房間訊息，與 LEASE-014 的後端判斷順序相反。改為先判斷物業是否結束代管，或直接使用後端提供的判斷結果 | #337 已將畫面顯示排除在範圍外 | 下次修改新增租約頁時 | #326 / PR #352 |
+| D-064 | 在 `createLease`、`updateParty` 與 `deleteParty` 的 OpenAPI 描述補上房客電話及證號的 422 限制與有租約時禁止刪除的 409 | 本次維持合約結構，既有 `Problem` 已涵蓋這些回應，操作描述尚未列出房客限制 | 下次修改新增租約或客戶修改、刪除的 OpenAPI 操作時 | #338 / PR #353 |
+| D-065 | 讓規則測試對照表依各測試實際使用的案例表追蹤子測試名稱 | `internal/catalog` 將同一個 `contractCase.name` 欄位的所有取值合併，導致 `TestLEASE_034_PartyWithoutLeaseContract` 與 `TestLEASE_034_TenantPartyContract` 被列在未執行的房型等規則下 | 下次修改規則測試對照表產生器或擴充共用契約案例表時 | #338 / PR #353 |
