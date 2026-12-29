@@ -1,17 +1,4 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-GET /parties added the optional property `items/items/birthDate` to the response with the `200` status
-GET /parties added the optional property `items/items/emergencyContact` to the response with the `200` status
-GET /parties added the optional property `items/items/occupation` to the response with the `200` status
-GET /parties added the optional property `items/items/registeredAddress` to the response with the `200` status
-POST /parties added the optional property `birthDate` to the response with the `201` status
-POST /parties added the optional property `emergencyContact` to the response with the `201` status
-POST /parties added the optional property `occupation` to the response with the `201` status
-POST /parties added the optional property `registeredAddress` to the response with the `201` status
-GET /parties/{id} added the optional property `birthDate` to the response with the `200` status
-GET /parties/{id} added the optional property `emergencyContact` to the response with the `200` status
-GET /parties/{id} added the optional property `occupation` to the response with the `200` status
-GET /parties/{id} added the optional property `registeredAddress` to the response with the `200` status
-PUT /parties/{id} added the optional property `birthDate` to the response with the `200` status
-PUT /parties/{id} added the optional property `emergencyContact` to the response with the `200` status
-PUT /parties/{id} added the optional property `occupation` to the response with the `200` status
-PUT /parties/{id} added the optional property `registeredAddress` to the response with the `200` status
+# 目前沒有前端使用 POST /leases，可以在請求和回應加入必填的押金欄位。
+POST /leases added the new required request property `deposit`
+POST /leases added the required property `deposit` to the response with the `201` status

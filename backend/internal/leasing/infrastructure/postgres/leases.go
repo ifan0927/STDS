@@ -61,5 +61,12 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 	if err := q.InsertRentCharges(ctx, charges); err != nil {
 		return "", fmt.Errorf("postgres: insert rent charges: %w", err)
 	}
+	if lease.ChargeDeposit {
+		if err := q.InsertDepositCharge(ctx, queries.InsertDepositChargeParams{
+			LeaseID: id, DueDate: leaseDate(lease.DepositDueDate), Amount: int64(lease.DepositAmount),
+		}); err != nil {
+			return "", fmt.Errorf("postgres: insert deposit charge: %w", err)
+		}
+	}
 	return id, nil
 }
