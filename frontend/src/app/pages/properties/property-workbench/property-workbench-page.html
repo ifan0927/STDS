@@ -65,6 +65,7 @@
           [selected]="selected()"
           [tab]="tab()"
           (tabChange)="selectTab($event)"
+          (leaseChange)="selectLease($event)"
           [listLoading]="listLoading()"
           [listFailed]="listFailed()"
           (changed)="acceptRoom($event)"

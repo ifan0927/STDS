@@ -207,7 +207,19 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
     endDate,
     status,
     daysToEnd,
-    otherLeases: [],
+    otherLeases:
+      id === leases[1][0].id
+        ? [
+            {
+              id: uuid(1182),
+              tenantName: longTenant,
+              startDate: '2024-12-26',
+              endDate: '2025-12-25',
+              status: 'expired',
+            },
+            leases[1][1],
+          ]
+        : [],
     room: {
       id: room.id,
       number: room.number,

@@ -1,4 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+} from '@angular/core';
+import { NzButtonModule } from 'ng-zorro-antd/button';
+import { NzTableModule } from 'ng-zorro-antd/table';
+import { NzTypographyModule } from 'ng-zorro-antd/typography';
+import { PanelTable } from '../../../templates/panel-table/panel-table';
+import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
+import { ListTable } from '../../../templates/list/list-table';
+import { RowActions } from '../../../templates/list/row-actions';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
@@ -16,12 +31,28 @@ const labels = { active: '租用中', upcoming: '未開始', expired: '已到期
 
 @Component({
   selector: 'app-lease-data',
-  imports: [NzAlertModule, NzDescriptionsModule, NzFlexModule, NzTagModule, ViewStateDisplay],
+  imports: [
+    NzButtonModule,
+    NzTableModule,
+    NzTypographyModule,
+    PanelTable,
+    ListColumn,
+    ListColumns,
+    ListTable,
+    RowActions,
+    NzAlertModule,
+    NzDescriptionsModule,
+    NzFlexModule,
+    NzTagModule,
+    ViewStateDisplay,
+  ],
   templateUrl: './lease-data.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaseData {
   readonly leaseId = input.required<string>();
+  readonly leaseChange = output<string>();
+  protected readonly expanded = linkedSignal({ source: this.leaseId, computation: () => false });
   private readonly api = inject(LeasingService);
   private readonly detail = rxResource({
     params: this.leaseId,
