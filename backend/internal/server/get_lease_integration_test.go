@@ -115,6 +115,25 @@ func TestLEASE_033_ViewLeaseStoredCharges(t *testing.T) {
 	}
 }
 
+func TestLEASE_033_ViewLeaseChargesByPeriodStart(t *testing.T) {
+	tx, s, in := leaseFixture(t)
+	id := insertLeaseRow(t, tx, insertLease, in.RoomID, in.TenantID, "2026-05-01", "2026-07-31", "monthly", 5800, 2)
+	// All charges share a due date so only the period start distinguishes them.
+	insertLeaseRow(t, tx, insertCharge, id, "rent", "2026-07-01", "2026-07-31", 5800)
+	insertLeaseRow(t, tx, insertCharge, id, "rent", "2026-05-01", "2026-05-31", 5800)
+	insertLeaseRow(t, tx, insertCharge, id, "rent", "2026-06-01", "2026-06-30", 5800)
+
+	got, _ := readDetails(t, s, id)
+	var starts []string
+	for _, charge := range got.RentCharges {
+		starts = append(starts, charge.StartDate.String())
+	}
+	want := []string{"2026-05-01", "2026-06-01", "2026-07-01"}
+	if !slices.Equal(starts, want) {
+		t.Errorf("period starts = %v, want %v", starts, want)
+	}
+}
+
 func TestLEASE_032_ViewLeaseTwentyYears(t *testing.T) {
 	_, s, in := leaseFixture(t)
 	in.EndDate = "2045-12-31"
@@ -159,16 +178,16 @@ func TestLEASE_035_ViewLeaseDeposit(t *testing.T) {
 
 func TestLEASE_037_ViewLeaseTaipeiDate(t *testing.T) {
 	for _, tc := range []struct {
-		start, end string
-		status     apigen.LeaseDetailsStatus
-		days       int
+		name, start, end string
+		status           apigen.LeaseDetailsStatus
+		days             int
 	}{
-		{"2026-01-03", "2026-01-31", "upcoming", 29},
-		{"2026-01-02", "2026-01-31", "active", 29},
-		{"2025-12-01", "2026-01-02", "active", 0},
-		{"2025-12-01", "2026-01-01", "expired", -1},
+		{"LEASE-037 before start date", "2026-01-03", "2026-01-31", "upcoming", 29},
+		{"LEASE-037 on start date", "2026-01-02", "2026-01-31", "active", 29},
+		{"LEASE-037 on end date", "2025-12-01", "2026-01-02", "active", 0},
+		{"LEASE-037 after end date", "2025-12-01", "2026-01-01", "expired", -1},
 	} {
-		t.Run("LEASE-037 "+tc.end+tc.start, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			_, s, in := receiptFixture(t)
 			in.StartDate, in.EndDate = tc.start, tc.end
 			lease := createForDetails(t, s, in, receiptDeposit(0, "", ""))

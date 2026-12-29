@@ -138,7 +138,7 @@ JOIN leasing_charge c ON c.lease_id = l.id
 LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = $1
-ORDER BY c.period_start_date
+ORDER BY c.period_start_date, d.received_date, d.id
 `
 
 type LeaseDetailsRow struct {
