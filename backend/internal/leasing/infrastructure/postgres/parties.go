@@ -42,7 +42,7 @@ func (s PartyStore) ListParties(ctx context.Context, f application.PartyFilter) 
 			return application.PartyPage{}, errors.New("postgres: unknown party category")
 		}
 		page.Items[i] = application.Party{
-			ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse,
+			ID: row.ID, Name: row.Name, Category: category, Phones: row.Phones, InUse: row.InUse, HasLeases: row.HasLeases,
 			PartyDetails: partyDetails(row.BirthDate, row.RegisteredAddress, row.Occupation, row.EmergencyContact),
 			IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext,
 		}
@@ -115,7 +115,16 @@ func insertPartyPhones(ctx context.Context, q *queries.Queries, id string, phone
 
 func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party, error) {
 	q := queries.New(postgres.Conn(ctx, s.Pool))
-	row, err := q.PartyByID(ctx, id)
+	return readParty(q.PartyByID(ctx, id))
+}
+
+func (s PartyStore) PartyByIdentity(ctx context.Context, lookup []byte) (application.Party, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	row, err := q.PartyByIdentity(ctx, lookup)
+	return readParty(queries.PartyByIDRow(row), err)
+}
+
+func readParty(row queries.PartyByIDRow, err error) (application.Party, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return application.Party{}, platform.New(domain.ErrPartyNotFound)
 	}
@@ -127,7 +136,7 @@ func (s PartyStore) PartyByID(ctx context.Context, id string) (application.Party
 		return application.Party{}, errors.New("postgres: unknown party category")
 	}
 	return application.Party{
-		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse,
+		ID: row.ID, Category: category, Name: row.Name, Phones: row.Phones, InUse: row.InUse, HasLeases: row.HasLeases,
 		PartyDetails: partyDetails(row.BirthDate, row.RegisteredAddress, row.Occupation, row.EmergencyContact),
 		IdentityType: row.IdentityType.String, IdentityCiphertext: row.IdentityCiphertext, IdentityLookup: row.IdentityLookup,
 	}, nil
@@ -141,7 +150,7 @@ func (s PartyStore) LockPartyByID(ctx context.Context, id string) (application.P
 		}
 		return application.Party{}, fmt.Errorf("postgres: lock party: %w", err)
 	}
-	// Read phones and property references in a fresh snapshot after any preceding writer commits.
+	// Read tenant details and references in a fresh snapshot after any preceding writer commits.
 	return s.PartyByID(ctx, id)
 }
 

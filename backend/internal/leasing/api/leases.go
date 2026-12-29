@@ -1,0 +1,114 @@
+package api
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/oapi-codegen/runtime/types"
+
+	"stds/backend/internal/apigen"
+	"stds/backend/internal/leasing/application"
+	"stds/backend/internal/platform/api"
+)
+
+func (h LeasingHandlers) CreateLease(ctx context.Context, req apigen.CreateLeaseRequestObject) (apigen.CreateLeaseResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	body := req.Body
+	in := application.NewLease{
+		RoomID: body.RoomId.String(), TenantID: body.TenantId.String(),
+		StartDate: body.StartDate.Time, EndDate: body.EndDate.Time, Cycle: string(body.Cycle),
+		MonthlyRent: body.MonthlyRent, BillingHalfMonths: body.BillingHalfMonths,
+		DepositAmount: body.Deposit.Amount,
+	}
+	if receipt := body.Deposit.Receipt; receipt != nil {
+		in.DepositReceipt = &application.NewDepositReceipt{
+			Method: string(receipt.Method), ReceivedDate: receipt.ReceivedDate.Time,
+		}
+	}
+	lease, err := h.App.CreateLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	var receipts []application.DepositReceipt
+	if receipt := lease.DepositReceipt; receipt != nil {
+		receipts = append(receipts, application.DepositReceipt{
+			ID: lease.DepositReceiptID, HandlerName: lease.DepositHandlerName, Amount: lease.DepositReceivedAmount,
+			Method: receipt.Method, ReceivedDate: receipt.ReceivedDate,
+		})
+	}
+	return leaseResponse(lease, receipts)
+}
+
+func leaseResponse(lease application.Lease, receipts []application.DepositReceipt) (apigen.CreateLease201JSONResponse, error) {
+	out := apigen.CreateLease201JSONResponse{
+		StartDate: types.Date{Time: lease.StartDate}, EndDate: types.Date{Time: lease.EndDate},
+		Cycle: apigen.RentCycle(lease.Cycle), MonthlyRent: lease.MonthlyRent, BillingHalfMonths: lease.BillingHalfMonths,
+		RentCharges:    make([]apigen.RentCharge, len(lease.RentCharges)),
+		AllowedActions: []string{}, BlockedActions: []apigen.BlockedAction{},
+	}
+	out.Deposit.Amount = lease.DepositAmount
+	out.Deposit.DueDate = types.Date{Time: lease.DepositDueDate}
+	out.Deposit.ReceivedAmount = lease.DepositReceivedAmount
+	out.Deposit.Receipts = []apigen.DepositReceipt{}
+	for _, receipt := range receipts {
+		item := apigen.DepositReceipt{
+			Amount: receipt.Amount, Method: apigen.ReceiptMethod(receipt.Method),
+			ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: receipt.HandlerName,
+		}
+		if err := item.Id.UnmarshalText([]byte(receipt.ID)); err != nil {
+			return apigen.CreateLease201JSONResponse{}, fmt.Errorf("api: invalid deposit receipt ID: %w", err)
+		}
+		out.Deposit.Receipts = append(out.Deposit.Receipts, item)
+	}
+	if err := out.Id.UnmarshalText([]byte(lease.ID)); err != nil {
+		return apigen.CreateLease201JSONResponse{}, fmt.Errorf("api: invalid lease ID: %w", err)
+	}
+	if err := out.RoomId.UnmarshalText([]byte(lease.RoomID)); err != nil {
+		return apigen.CreateLease201JSONResponse{}, fmt.Errorf("api: invalid room ID: %w", err)
+	}
+	if err := out.TenantId.UnmarshalText([]byte(lease.TenantID)); err != nil {
+		return apigen.CreateLease201JSONResponse{}, fmt.Errorf("api: invalid tenant ID: %w", err)
+	}
+	for i, charge := range lease.RentCharges {
+		out.RentCharges[i] = apigen.RentCharge{
+			StartDate: types.Date{Time: charge.StartDate}, EndDate: types.Date{Time: charge.EndDate},
+			DueDate: types.Date{Time: charge.DueDate}, AmountDue: charge.AmountDue,
+		}
+	}
+	return out, nil
+}
+
+func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseRequestObject) (apigen.GetLeaseResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lease, err := h.App.ViewLease.Execute(ctx, actor, req.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	base, err := leaseResponse(lease.Lease, lease.DepositReceipts)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.GetLease200JSONResponse{
+		Id: base.Id, StartDate: base.StartDate, EndDate: base.EndDate,
+		Cycle: base.Cycle, MonthlyRent: base.MonthlyRent, BillingHalfMonths: base.BillingHalfMonths,
+		Deposit: base.Deposit, RentCharges: base.RentCharges,
+		AllowedActions: base.AllowedActions, BlockedActions: base.BlockedActions,
+		Status: apigen.LeaseDetailsStatus(lease.Status), DaysToEnd: lease.DaysToEnd,
+		AmountDue: lease.AmountDue, RentTotalAmount: lease.RentTotalAmount,
+	}
+	out.Room.Id, out.Room.Number = base.RoomId, lease.RoomNumber
+	out.Room.PropertyDisplayName = lease.PropertyDisplayName
+	if err := out.Room.PropertyId.UnmarshalText([]byte(lease.PropertyID)); err != nil {
+		return nil, fmt.Errorf("api: invalid property ID: %w", err)
+	}
+	out.Tenant.Id, out.Tenant.Name, out.Tenant.Phones = base.TenantId, lease.Tenant.Name, lease.Tenant.Phones
+	out.Tenant.IdentityType = apigen.PartyIdentityType(lease.Tenant.IdentityType)
+	out.Tenant.IdentityDisplay = lease.Tenant.IdentityDisplay
+	return out, nil
+}

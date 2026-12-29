@@ -4,19 +4,31 @@
 
 | 錯誤碼 | 種類 | 訊息 |
 | --- | --- | --- |
+| `leasing.deposit_receipt_not_expected` | 輸入不符規則 | 押金為 0，不能記錄收款 |
 | `leasing.facility_name_invalid` | 輸入不符規則 | 設施名稱含有無法使用的字元 |
 | `leasing.facility_name_required` | 輸入不符規則 | 請輸入設施名稱 |
 | `leasing.facility_name_taken` | 目前狀態不允許 | 此清單已有同名的設施 |
 | `leasing.facility_name_too_long` | 輸入不符規則 | 設施名稱最多 20 個字 |
 | `leasing.facility_not_found` | 找不到 | 找不到設施項目 |
 | `leasing.facility_state` | 目前狀態不允許 | 設施項目目前的狀態不允許此操作 |
+| `leasing.lease_billing_months_changed` | 目前狀態不允許 | 此房間的計費月數已變更，請重新確認租金 |
 | `leasing.lease_cycle_not_priced` | 目前狀態不允許 | 此房間沒有這個繳法的定價，請重新選擇 |
 | `leasing.lease_due_not_whole` | 輸入不符規則 | 每期應繳必須是整數元，請調整月租金 |
+| `leasing.lease_due_zero` | 輸入不符規則 | 月租金太低，有一期的應繳是 0 元，請調整月租金 |
 | `leasing.lease_end_before_start` | 輸入不符規則 | 到期日不可早於起租日 |
+| `leasing.lease_not_found` | 找不到 | 找不到此租約 |
+| `leasing.lease_period_overlap` | 目前狀態不允許 | 此房間在這段期間已有租約 |
+| `leasing.lease_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增租約 |
+| `leasing.lease_room_inactive` | 目前狀態不允許 | 此房間已停用，不能新增租約 |
+| `leasing.lease_room_unknown` | 輸入不符規則 | 找不到此房間，請重新選擇 |
+| `leasing.lease_tenant_identity_required` | 輸入不符規則 | 此客戶沒有證號，請先補上客戶資料 |
+| `leasing.lease_tenant_phone_required` | 輸入不符規則 | 此客戶沒有電話，請先補上客戶資料 |
+| `leasing.lease_tenant_unknown` | 輸入不符規則 | 找不到此客戶，請重新選擇 |
 | `leasing.lease_too_long` | 輸入不符規則 | 租期最長 20 年 |
 | `leasing.party_birth_date_in_future` | 輸入不符規則 | 生日不可晚於今天 |
 | `leasing.party_business_id_invalid` | 輸入不符規則 | 統一編號不正確，請確認 |
 | `leasing.party_emergency_contact_too_long` | 輸入不符規則 | 緊急聯絡人最多 100 個字 |
+| `leasing.party_has_lease` | 目前狀態不允許 | 這位客戶有租約，不能刪除 |
 | `leasing.party_identity_not_found` | 找不到 | 此客戶尚未填寫證號 |
 | `leasing.party_identity_required` | 輸入不符規則 | 請填寫證號 |
 | `leasing.party_identity_taken` | 目前狀態不允許 | 此證號已有客戶 |
@@ -36,6 +48,8 @@
 | `leasing.party_phones_too_many` | 輸入不符規則 | 電話最多 5 筆 |
 | `leasing.party_registered_address_too_long` | 輸入不符規則 | 戶籍地址最多 100 個字 |
 | `leasing.party_resident_permit_invalid` | 輸入不符規則 | 居留證號不正確，請確認 |
+| `leasing.party_tenant_identity_required` | 輸入不符規則 | 這位客戶有租約，不能清除證號 |
+| `leasing.party_tenant_phone_required` | 輸入不符規則 | 這位客戶有租約，至少要留一筆電話 |
 | `leasing.property_address_invalid` | 輸入不符規則 | 物業地址含有無法使用的字元 |
 | `leasing.property_address_required` | 輸入不符規則 | 請輸入物業地址 |
 | `leasing.property_address_too_long` | 輸入不符規則 | 物業地址最多 100 個字 |
@@ -53,6 +67,7 @@
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
+| `leasing.receipt_date_in_future` | 輸入不符規則 | 收款日期不可晚於今天 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |

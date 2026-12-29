@@ -11,6 +11,10 @@ import (
 )
 
 type LeaseStore interface {
+	LeaseByID(context.Context, string) (LeaseDetails, error)
+	LeasePeriodOverlaps(context.Context, string, time.Time, time.Time) (bool, error)
+	InsertLease(context.Context, Lease) (string, error)
+	InsertDepositReceipt(ctx context.Context, lease Lease, handlerID string, recordedAt time.Time) (id, handlerName string, err error)
 	ListWorkbenchRows(context.Context, WorkbenchFilter, time.Time) (WorkbenchPage, error)
 }
 
@@ -48,7 +52,11 @@ type WorkbenchLease struct {
 }
 
 type leaseCases struct {
-	store LeaseStore
+	tenantDetails partyCases
+	store         LeaseStore
+	properties    PropertyStore
+	rooms         RoomStore
+	parties       PartyStore
 }
 
 func (l leaseCases) listWorkbenchRows(ctx context.Context, c usecase.Call, f WorkbenchFilter) (WorkbenchPage, error) {

@@ -70,6 +70,24 @@ func partyInput(body apigen.NewParty) application.NewParty {
 	}
 }
 
+func (h LeasingHandlers) FindPartyByIdentity(ctx context.Context, req apigen.FindPartyByIdentityRequestObject) (apigen.FindPartyByIdentityResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := h.App.FindPartyByIdentity.Execute(ctx, actor, application.PartyIdentityQuery{
+		Category: string(req.Body.Category), IdentityType: string(req.Body.IdentityType), IdentityNumber: req.Body.IdentityNumber,
+	})
+	if err != nil {
+		return nil, err
+	}
+	item, err := toParty(row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.FindPartyByIdentity200JSONResponse(item), nil
+}
+
 func (h LeasingHandlers) GetParty(ctx context.Context, req apigen.GetPartyRequestObject) (apigen.GetPartyResponseObject, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {

@@ -14,23 +14,28 @@ import type {
   ChangedPropertyResponse,
   ChangedRoomResponse,
   CreateFacilityHeaders,
+  CreateLeaseHeaders,
   CreatePartyHeaders,
   CreatePropertyHeaders,
   CreateRoomHeaders,
   Facility,
   FacilityList,
   FacilityRename,
+  Lease,
+  LeaseDetails,
   ListFacilitiesParams,
   ListPartiesParams,
   ListPropertiesParams,
   ListRoomsParams,
   ListWorkbenchRowsParams,
   NewFacility,
+  NewLease,
   NewParty,
   NewProperty,
   NewRoom,
   Party,
   PartyIdentityNumber,
+  PartyIdentityQuery,
   PartyList,
   PreviewRentPeriodsParams,
   Property,
@@ -567,6 +572,184 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
       params: filteredParams,
+    });
+  }
+  /**
+   * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+   * @summary 查看單筆租約、押金與各期應繳
+   */
+  getLease<TData = LeaseDetails>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
+  getLease<TData = LeaseDetails>(
+    id: string,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  getLease<TData = LeaseDetails>(
+    id: string,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  getLease<TData = LeaseDetails>(
+    id: string,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/leases/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/leases/${id}`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/leases/${id}`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
+   * 管理員與租賃員工可選擇既有客戶當房客。可以補登過去的租期，起訖日都計入，最長 20 年。
+   * 同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
+   * 押金必填，金額大於 0 時建立一筆收款項目，應繳日為起租日。押金為 0 時不建立收款項目。
+   * 押金已收時提供 deposit.receipt，按押金全額登記，經手人為登入者。收款日期不能晚於台北時間的今天。未收時省略 receipt。
+   * 租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
+   * 資料庫寫入失敗時整筆回滾，可用原鍵重試。
+   *
+   * 物業已結束代管與房間已停用的錯誤都和「找不到此房間」一樣，只單獨回傳 roomId 的錯誤。
+   * 兩者同時成立時，只回傳物業已結束代管的錯誤。其餘業務錯誤一起回傳，狀態碼與主代碼依第一個錯誤決定。
+   * 租期、繳法與整數元的檢查沿用租金試算。新增租約另有下列欄位錯誤。
+   *
+   * - 422 roomId 錯誤 leasing.lease_room_unknown「找不到此房間，請重新選擇」
+   * - 409 roomId 錯誤 leasing.lease_property_ended「此物業已結束代管，不能新增租約」
+   * - 409 roomId 錯誤 leasing.lease_room_inactive「此房間已停用，不能新增租約」
+   * - 422 tenantId 錯誤 leasing.lease_tenant_unknown「找不到此客戶，請重新選擇」
+   * - 422 tenantId 錯誤 leasing.lease_tenant_phone_required「此客戶沒有電話，請先補上客戶資料」
+   * - 422 tenantId 錯誤 leasing.lease_tenant_identity_required「此客戶沒有證號，請先補上客戶資料」
+   * - 409 billingHalfMonths 錯誤 leasing.lease_billing_months_changed「此房間的計費月數已變更，請重新確認租金」
+   * - 409 startDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+   * - 422 deposit.receipt 錯誤 leasing.deposit_receipt_not_expected「押金為 0，不能記錄收款」
+   * - 422 deposit.receipt.receivedDate 錯誤 leasing.receipt_date_in_future「收款日期不可晚於今天」
+   * @summary 新增租約、各期租金應繳與押金
+   */
+  createLease<TData = Lease>(
+    newLease: NewLease,
+    headers: CreateLeaseHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  createLease<TData = Lease>(
+    newLease: NewLease,
+    headers: CreateLeaseHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  createLease<TData = Lease>(
+    newLease: NewLease,
+    headers: CreateLeaseHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  createLease<TData = Lease>(
+    newLease: NewLease,
+    headers: CreateLeaseHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/leases`, newLease, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/leases`, newLease, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/leases`, newLease, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      headers:
+        options?.headers instanceof HttpHeaders
+          ? Object.entries(
+              Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+            ).reduce(
+              (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+              options.headers,
+            )
+          : {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+              ...options?.headers,
+            },
     });
   }
   /**
@@ -1146,6 +1329,46 @@ export class LeasingService {
     });
   }
   /**
+   * 依證號類別與完整證號查詢，整理與檢查方式同新增客戶。格式或檢查碼不正確時回傳 422，錯誤欄位為 identityNumber。
+   * 找不到同類別、同證號的客戶時回傳 404（leasing.party_not_found）。
+   * @summary 用證號找出既有客戶
+   */
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  findPartyByIdentity<TData = Party>(
+    partyIdentityQuery: PartyIdentityQuery,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/parties/find-by-identity`, partyIdentityQuery, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/parties/find-by-identity`, partyIdentityQuery, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/parties/find-by-identity`, partyIdentityQuery, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+    });
+  }
+  /**
    * @summary 查看單筆租賃客戶
    */
   getParty<TData = Party>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -1186,6 +1409,12 @@ export class LeasingService {
    * 未送證號類別及號碼時清除證號。送原類別且未填號碼時保留原證號，填寫號碼時更換證號。
    * 更換證號類別卻未填號碼時回傳 422（leasing.party_identity_required），錯誤欄位為 identityNumber。
    * 依本次送出的客戶類別檢查證號。同類別的證號已有其他客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
+   *
+   * 有租約的客戶可以分次補上原本缺少的資料。原本有電話時，修改後仍須有至少一筆電話。原本有證號時，可以更換但不能清除。
+   * 兼任房東或聯絡人時，移除所有電話沿用房東或聯絡人的錯誤。
+   *
+   * - 422 phones 錯誤 leasing.party_tenant_phone_required「這位客戶有租約，至少要留一筆電話」
+   * - 422 identityType 錯誤 leasing.party_tenant_identity_required「這位客戶有租約，不能清除證號」
    * @summary 整筆取代租賃客戶資料
    */
   updateParty<TData = Party>(
@@ -1229,6 +1458,7 @@ export class LeasingService {
   }
   /**
    * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
+   * 有租約的客戶回傳 409（leasing.party_has_lease）「這位客戶有租約，不能刪除」，不標示欄位。兼任房東或聯絡人時只回傳 leasing.party_in_use。
    * @summary 刪除租賃客戶與全部電話
    */
   deleteParty<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -1596,6 +1826,8 @@ export type DeletePropertyClientResult = NonNullable<void>;
 export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListWorkbenchRowsClientResult = NonNullable<WorkbenchList>;
+export type GetLeaseClientResult = NonNullable<LeaseDetails>;
+export type CreateLeaseClientResult = NonNullable<Lease>;
 export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;
 export type GetRoomClientResult = NonNullable<Room>;
@@ -1606,6 +1838,7 @@ export type DeactivateRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type RestoreRoomClientResult = NonNullable<ChangedRoomResponse>;
 export type ListPartiesClientResult = NonNullable<PartyList>;
 export type CreatePartyClientResult = NonNullable<Party>;
+export type FindPartyByIdentityClientResult = NonNullable<Party>;
 export type GetPartyClientResult = NonNullable<Party>;
 export type UpdatePartyClientResult = NonNullable<Party>;
 export type DeletePartyClientResult = NonNullable<void>;

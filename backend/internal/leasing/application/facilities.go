@@ -62,13 +62,16 @@ type Service struct {
 
 	ListWorkbenchRows  usecase.UseCase[WorkbenchFilter, WorkbenchPage]
 	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
+	ViewLease          usecase.UseCase[string, LeaseDetails]
+	CreateLease        usecase.UseCase[NewLease, Lease]
 
-	ListParties       usecase.UseCase[PartyFilter, PartyPage]
-	CreateParty       usecase.UseCase[NewParty, Party]
-	ViewParty         usecase.UseCase[string, Party]
-	ViewPartyIdentity usecase.UseCase[string, string]
-	UpdateParty       usecase.UseCase[PartyUpdate, Party]
-	DeleteParty       usecase.UseCase[string, struct{}]
+	ListParties         usecase.UseCase[PartyFilter, PartyPage]
+	CreateParty         usecase.UseCase[NewParty, Party]
+	FindPartyByIdentity usecase.UseCase[PartyIdentityQuery, Party]
+	ViewParty           usecase.UseCase[string, Party]
+	ViewPartyIdentity   usecase.UseCase[string, string]
+	UpdateParty         usecase.UseCase[PartyUpdate, Party]
+	DeleteParty         usecase.UseCase[string, struct{}]
 
 	ListFacilities usecase.UseCase[FacilityFilter, FacilityPage]
 	CreateFacility usecase.UseCase[NewFacility, Facility]
@@ -126,6 +129,10 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		return "room", id
 	})
 	p := partyCases{store: parties, identities: identities}
+	lease := leaseCases{tenantDetails: p, store: leases, properties: properties, rooms: rooms, parties: parties}
+	auditLease := usecase.AuditTarget(func(_ NewLease, out Lease) (string, string) {
+		return "lease", out.ID
+	})
 	auditParty := usecase.AuditTarget(func(_ NewParty, out Party) (string, string) {
 		return "party", out.ID
 	})
@@ -223,16 +230,19 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		DeleteRoom:     usecase.New(deps, usecase.ActionRoomDelete, auditRoomDelete, room.deleteRoom),
 
 		ListWorkbenchRows: usecase.New(deps, usecase.ActionWorkbenchList,
-			usecase.NoAudit[WorkbenchFilter, WorkbenchPage](), leaseCases{leases}.listWorkbenchRows),
+			usecase.NoAudit[WorkbenchFilter, WorkbenchPage](), lease.listWorkbenchRows),
 		PreviewRentPeriods: usecase.New(deps, usecase.ActionLeasePreviewRentPeriods,
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
+		ViewLease:   usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
+		CreateLease: usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease),
 
-		ListParties:       usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
-		CreateParty:       usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),
-		ViewParty:         usecase.New(deps, usecase.ActionPartyView, usecase.NoAudit[string, Party](), p.viewParty),
-		ViewPartyIdentity: usecase.New(deps, usecase.ActionPartyViewIdentity, auditPartyIdentity, p.viewPartyIdentity),
-		UpdateParty:       usecase.New(deps, usecase.ActionPartyUpdate, auditPartyUpdate, p.updateParty),
-		DeleteParty:       usecase.New(deps, usecase.ActionPartyDelete, auditPartyDelete, p.deleteParty),
+		ListParties:         usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
+		CreateParty:         usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),
+		FindPartyByIdentity: usecase.New(deps, usecase.ActionPartyFindByIdentity, usecase.NoAudit[PartyIdentityQuery, Party](), p.findPartyByIdentity),
+		ViewParty:           usecase.New(deps, usecase.ActionPartyView, usecase.NoAudit[string, Party](), p.viewParty),
+		ViewPartyIdentity:   usecase.New(deps, usecase.ActionPartyViewIdentity, auditPartyIdentity, p.viewPartyIdentity),
+		UpdateParty:         usecase.New(deps, usecase.ActionPartyUpdate, auditPartyUpdate, p.updateParty),
+		DeleteParty:         usecase.New(deps, usecase.ActionPartyDelete, auditPartyDelete, p.deleteParty),
 
 		ListFacilities: usecase.New(deps, usecase.ActionFacilityList, usecase.NoAudit[FacilityFilter, FacilityPage](), list),
 		CreateFacility: usecase.New(deps, usecase.ActionFacilityCreate, audit, create),

@@ -10,13 +10,17 @@ import {
   FacilityList,
   FacilityRename,
   FacilityStatus,
+  Lease,
+  LeaseDetails,
   NewFacility,
+  NewLease,
   NewParty,
   NewProperty,
   NewRoom,
   Party,
   PartyCategory,
   PartyIdentityNumber,
+  PartyIdentityQuery,
   PartyList,
   Property,
   PropertyList,
@@ -197,6 +201,61 @@ export const ListWorkbenchRowsQueryParams = zod.object({
 });
 
 export const ListWorkbenchRowsResponse = WorkbenchList;
+
+/**
+ * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+ * @summary 查看單筆租約、押金與各期應繳
+ */
+export const GetLeaseParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const GetLeaseResponse = LeaseDetails;
+
+/**
+ * 管理員與租賃員工可選擇既有客戶當房客。可以補登過去的租期，起訖日都計入，最長 20 年。
+ * 同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
+ * 押金必填，金額大於 0 時建立一筆收款項目，應繳日為起租日。押金為 0 時不建立收款項目。
+ * 押金已收時提供 deposit.receipt，按押金全額登記，經手人為登入者。收款日期不能晚於台北時間的今天。未收時省略 receipt。
+ * 租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
+ * 資料庫寫入失敗時整筆回滾，可用原鍵重試。
+ *
+ * 物業已結束代管與房間已停用的錯誤都和「找不到此房間」一樣，只單獨回傳 roomId 的錯誤。
+ * 兩者同時成立時，只回傳物業已結束代管的錯誤。其餘業務錯誤一起回傳，狀態碼與主代碼依第一個錯誤決定。
+ * 租期、繳法與整數元的檢查沿用租金試算。新增租約另有下列欄位錯誤。
+ *
+ * - 422 roomId 錯誤 leasing.lease_room_unknown「找不到此房間，請重新選擇」
+ * - 409 roomId 錯誤 leasing.lease_property_ended「此物業已結束代管，不能新增租約」
+ * - 409 roomId 錯誤 leasing.lease_room_inactive「此房間已停用，不能新增租約」
+ * - 422 tenantId 錯誤 leasing.lease_tenant_unknown「找不到此客戶，請重新選擇」
+ * - 422 tenantId 錯誤 leasing.lease_tenant_phone_required「此客戶沒有電話，請先補上客戶資料」
+ * - 422 tenantId 錯誤 leasing.lease_tenant_identity_required「此客戶沒有證號，請先補上客戶資料」
+ * - 409 billingHalfMonths 錯誤 leasing.lease_billing_months_changed「此房間的計費月數已變更，請重新確認租金」
+ * - 409 startDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+ * - 422 deposit.receipt 錯誤 leasing.deposit_receipt_not_expected「押金為 0，不能記錄收款」
+ * - 422 deposit.receipt.receivedDate 錯誤 leasing.receipt_date_in_future「收款日期不可晚於今天」
+ * @summary 新增租約、各期租金應繳與押金
+ */
+export const createLeaseHeaderIdempotencyKeyMin = 1;
+export const createLeaseHeaderIdempotencyKeyMax = 200;
+
+export const createLeaseHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreateLeaseHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createLeaseHeaderIdempotencyKeyMin)
+    .max(createLeaseHeaderIdempotencyKeyMax)
+    .regex(createLeaseHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const CreateLeaseBody = NewLease;
+
+export const CreateLeaseResponse = Lease;
 
 /**
  * 依物業顯示名稱的繁體中文筆畫、物業識別碼、房號、房間識別碼升冪排列，不提供其他排序。房號中的數字依大小排，數字開頭的在前，英文字母開頭的其次，中文開頭的最後。
@@ -410,6 +469,15 @@ export const CreatePartyBody = NewParty;
 export const CreatePartyResponse = Party;
 
 /**
+ * 依證號類別與完整證號查詢，整理與檢查方式同新增客戶。格式或檢查碼不正確時回傳 422，錯誤欄位為 identityNumber。
+ * 找不到同類別、同證號的客戶時回傳 404（leasing.party_not_found）。
+ * @summary 用證號找出既有客戶
+ */
+export const FindPartyByIdentityBody = PartyIdentityQuery;
+
+export const FindPartyByIdentityResponse = Party;
+
+/**
  * @summary 查看單筆租賃客戶
  */
 export const GetPartyParams = zod.object({
@@ -424,6 +492,12 @@ export const GetPartyResponse = Party;
  * 未送證號類別及號碼時清除證號。送原類別且未填號碼時保留原證號，填寫號碼時更換證號。
  * 更換證號類別卻未填號碼時回傳 422（leasing.party_identity_required），錯誤欄位為 identityNumber。
  * 依本次送出的客戶類別檢查證號。同類別的證號已有其他客戶時回傳 409（leasing.party_identity_taken），錯誤欄位為 identityNumber。
+ *
+ * 有租約的客戶可以分次補上原本缺少的資料。原本有電話時，修改後仍須有至少一筆電話。原本有證號時，可以更換但不能清除。
+ * 兼任房東或聯絡人時，移除所有電話沿用房東或聯絡人的錯誤。
+ *
+ * - 422 phones 錯誤 leasing.party_tenant_phone_required「這位客戶有租約，至少要留一筆電話」
+ * - 422 identityType 錯誤 leasing.party_tenant_identity_required「這位客戶有租約，不能清除證號」
  * @summary 整筆取代租賃客戶資料
  */
 export const UpdatePartyParams = zod.object({
@@ -436,6 +510,7 @@ export const UpdatePartyResponse = Party;
 
 /**
  * 僅管理員可刪除。客戶不存在或已刪除時回傳 404。客戶仍是物業的房東或聯絡人時回傳 409（leasing.party_in_use），已結束代管的物業也算。
+ * 有租約的客戶回傳 409（leasing.party_has_lease）「這位客戶有租約，不能刪除」，不標示欄位。兼任房東或聯絡人時只回傳 leasing.party_in_use。
  * @summary 刪除租賃客戶與全部電話
  */
 export const DeletePartyParams = zod.object({

@@ -114,6 +114,9 @@ func contractCases() []contractCase {
 	room := func(name string) contractRequest {
 		return createFacility(asStaff, facilityKey, fmt.Sprintf(`{"category":"room","name":"%s"}`, name))
 	}
+	withReceipt := func(receipt map[string]string) contractRequest {
+		return monthlyLease(activeID).requestWithDeposit(asStaff, "lease", map[string]any{"amount": 9300, "receipt": receipt})
+	}
 	longestName := strings.Repeat("名", 100)
 	return []contractCase{
 		// getMe
@@ -225,6 +228,43 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// getLease
+		{name: "LEASE-031 lease details", req: getLease(asStaff, activeID), status: 200},
+		{name: "LEASE-031 missing lease", req: getLease(asAdmin, unknownID), status: 404, code: "leasing.lease_not_found"},
+
+		// createLease
+		{name: "LEASE-035 transfer receipt", req: withReceipt(map[string]string{"method": "transfer", "receivedDate": "2025-12-31"}),
+			status: 201, sendTwice: true, check: wantReceipt("transfer")},
+		{name: "LEASE-035 cash receipt", req: withReceipt(map[string]string{"method": "cash", "receivedDate": "2025-12-31"}),
+			status: 201, check: wantReceipt("cash")},
+		{name: "LEASE-035 receipt method only", req: withReceipt(map[string]string{"method": "cash"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.receivedDate"},
+		{name: "LEASE-035 receipt date only", req: withReceipt(map[string]string{"receivedDate": "2025-12-31"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.method"},
+		{name: "LEASE-035 empty receipt", req: withReceipt(map[string]string{}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.method"},
+		{name: "LEASE-035 unknown receipt method", req: withReceipt(map[string]string{"method": "card", "receivedDate": "2025-12-31"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.method"},
+		{name: "LEASE-035 malformed receipt date", req: withReceipt(map[string]string{"method": "cash", "receivedDate": "not-a-date"}),
+			status: 422, code: "platform.invalid_request", field: "deposit.receipt.receivedDate"},
+		{name: "LEASE-035 positive deposit", req: leaseWithDeposit(11600), status: 201, check: wantDeposit(11600)},
+		{name: "LEASE-035 zero deposit", req: leaseWithDeposit(0), status: 201, check: wantDeposit(0)},
+		{name: "LEASE-035 missing deposit", req: monthlyLease(activeID).requestWithDeposit(asStaff, "lease", nil),
+			status: 422, code: "platform.invalid_request", field: "deposit"},
+		{name: "LEASE-035 negative deposit", req: leaseWithDeposit(-1),
+			status: 422, code: "platform.invalid_request", field: "deposit.amount"},
+		{name: "LEASE-035 fractional deposit", req: leaseWithDeposit(1.5),
+			status: 422, code: "platform.invalid_request", field: "deposit.amount"},
+		{name: "LEASE-034 tenant without phone", req: leaseForTenant(passportPartyID),
+			status: 422, code: leasePhoneRequired.Code, field: "tenantId", check: checkTenantProblem(leasePhoneRequired)},
+		{name: "LEASE-034 tenant without identity", req: leaseForTenant(activeID),
+			status: 422, code: leaseIdentityRequired.Code, field: "tenantId", check: checkTenantProblem(leaseIdentityRequired)},
+		{name: "LEASE-033 create lease", req: monthlyLease(activeID).request(asStaff, "lease"), status: 201, sendTwice: true},
+		{name: "LEASE-031 create lease without key", req: monthlyLease(activeID).request(asAdmin, ""),
+			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+		{name: "LEASE-024 create lease in inactive room", req: monthlyLease(inactiveID).request(asStaff, "inactive-room"),
+			status: 409, code: "leasing.lease_room_inactive", field: "roomId", check: wantLeaseRefused},
+
 		// previewRentPeriods
 		{name: "LEASE-032 preview rent periods", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-11", "monthly", 5800), status: 200},
 		{name: "LEASE-032 preview unpriced cycle", req: rentPreview(asStaff, activeID, "2026-01-01", "2026-03-31", "quarterly", 5800),
@@ -271,6 +311,10 @@ func contractCases() []contractCase {
 		{name: "LEASE-004 party missing name", req: createParty(asStaff, "k", `{"category":"person","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
 		{name: "LEASE-004 party blank name", req: createParty(asStaff, "k", `{"category":"person","name":" 　 ","phones":[]}`), status: 422, code: "leasing.party_name_required", field: "name"},
 		{name: "LEASE-004 party long name", req: createParty(asStaff, "k", `{"category":"person","name":"`+strings.Repeat("名", 51)+`","phones":[]}`), status: 422, code: "platform.invalid_request", field: "name"},
+
+		// findPartyByIdentity
+		{name: "LEASE-026 find party by identity", req: findPartyByIdentity(asStaff, "person", "passport", "TESTPASSPORT"), status: 200},
+		{name: "LEASE-026 identity not found", req: findPartyByIdentity(asStaff, "person", "passport", "OTHERPASSPORT"), status: 404, code: "leasing.party_not_found"},
 
 		// getParty and updateParty
 		{name: "LEASE-004 view party leasing", req: viewParty(asStaff, activeID), status: 200, check: wantPartyActions(asStaff)},
@@ -497,6 +541,32 @@ func (p contractParties) PartyByID(ctx context.Context, id string) (leasing.Part
 	return leasing.Party{ID: id, Category: domain.Person, IdentityType: "passport", IdentityCiphertext: ciphertext}, nil
 }
 
+const unreferencedPartyID = "00000000-0000-4000-8000-000000000034"
+
+func (p contractParties) LockPartyByID(ctx context.Context, id string) (leasing.Party, error) {
+	item, err := p.PartyByID(ctx, id)
+	switch id {
+	case inactiveID:
+		item.IdentityType = "business_id"
+		item.IdentityCiphertext, err = p.identities.Encrypt("00001274")
+	case unreferencedPartyID:
+		item.Category, item.Name, item.Phones = domain.Person, "王明", []string{"9"}
+		item.IdentityType = "passport"
+		item.IdentityCiphertext, err = p.identities.Encrypt("TESTLEASE")
+	}
+	return item, err
+}
+
+// The receipt insert returns its ID and the display name of the logged-in handler.
+func (sampleLeases) InsertDepositReceipt(_ context.Context, _ leasing.Lease, handlerID string, _ time.Time) (string, string, error) {
+	for _, person := range contractPeople() {
+		if person.ID == handlerID {
+			return "00000000-0000-4000-8000-000000000035", person.DisplayName, nil
+		}
+	}
+	return "", "", fmt.Errorf("unknown receipt handler %s", handlerID)
+}
+
 func newContractServer(t *testing.T) *contractServer {
 	t.Helper()
 	users := newMemUsers(contractPeople()...)
@@ -514,7 +584,7 @@ func newContractServer(t *testing.T) *contractServer {
 		Parties:        contractParties{identities: identities},
 		Properties:     sampleProperties{},
 		Rooms:          sampleRooms{},
-		Leases:         sampleLeases{},
+		Leases:         sampleLeases{parties: contractParties{identities: identities}},
 		Ready:          func(context.Context) error { return nil },
 		Authenticate:   authenticateFromHeader,
 
@@ -604,6 +674,20 @@ func (c contract) validate(t *testing.T, req *http.Request, rec *httptest.Respon
 		}
 	}
 	return route.Operation.OperationID
+}
+
+func TestLEASE_014_CreateLeaseEndedPropertyContract(t *testing.T) {
+	s := endedPropertyLeaseServer(t)
+	req, rec := s.send(monthlyLease(activeID).request(asStaff, "ended-property"))
+	loadContract(t).validate(t, req, rec)
+	if rec.Code != 409 {
+		t.Fatalf("got %d %s, want 409", rec.Code, rec.Body)
+	}
+	wantLeaseRefused(t, rec.Body.Bytes())
+	p := decodeProblem(t, rec)
+	if p.Code != "leasing.lease_property_ended" || p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != "roomId" {
+		t.Errorf("want property conflict on roomId, got %s", rec.Body)
+	}
 }
 
 func TestContract(t *testing.T) {
@@ -706,5 +790,35 @@ func TestListDefaultsAreTheContractDefaults(t *testing.T) {
 	}
 	if len(defaults) != len(got) {
 		t.Errorf("contract defaults %v, checked %v; check every default", defaults, got)
+	}
+}
+
+// Run the same requests against a party with no lease here and against a
+// persisted tenant in the integration suite.
+func tenantPartyContractCases(id string) []contractCase {
+	return []contractCase{
+		{name: "LEASE-034 remove phones", req: updateParty(asAdmin, id, removeTenantPhones),
+			status: 422, code: tenantPhoneRequired.Code, field: "phones", check: checkTenantProblem(tenantPhoneRequired)},
+		{name: "LEASE-034 clear identity", req: updateParty(asAdmin, id, clearTenantIdentity),
+			status: 422, code: tenantIdentityRequired.Code, field: "identityType", check: checkTenantProblem(tenantIdentityRequired)},
+		{name: "LEASE-007 delete tenant", req: deleteParty(asAdmin, id),
+			status: 409, code: partyHasLease.Code, check: checkTenantProblem(partyHasLease)},
+	}
+}
+
+func TestLEASE_034_PartyWithoutLeaseContract(t *testing.T) {
+	c := loadContract(t)
+	for _, tc := range tenantPartyContractCases(unreferencedPartyID) {
+		t.Run(tc.name, func(t *testing.T) {
+			req, rec := newContractServer(t).send(tc.req)
+			c.validate(t, req, rec)
+			want := 200
+			if req.Method == "DELETE" {
+				want = 204
+			}
+			if rec.Code != want {
+				t.Fatalf("unreferenced party = %d %s, want %d", rec.Code, rec.Body, want)
+			}
+		})
 	}
 }

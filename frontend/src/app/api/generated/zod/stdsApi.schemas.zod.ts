@@ -542,6 +542,238 @@ export const RoomList = zod.object({
 export type RoomList = zod.input<typeof RoomList>;
 export type RoomListOutput = zod.output<typeof RoomList>;
 
+export const ReceiptMethod = zod
+  .enum(['transfer', 'cash'])
+  .describe('收款方式，transfer 為匯款，cash 為現金');
+
+export type ReceiptMethod = zod.input<typeof ReceiptMethod>;
+export type ReceiptMethodOutput = zod.output<typeof ReceiptMethod>;
+
+export const newLeaseRoomIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newLeaseTenantIdRegExp = new RegExp(
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+export const newLeaseMonthlyRentMin = 1;
+export const newLeaseMonthlyRentMax = 2147483647;
+
+export const newLeaseBillingHalfMonthsMin = 1;
+export const newLeaseBillingHalfMonthsMax = 24;
+
+export const newLeaseDepositAmountMin = 0;
+export const newLeaseDepositAmountMax = 2147483647;
+
+export const NewLease = zod.object({
+  roomId: zod.uuid().regex(newLeaseRoomIdRegExp),
+  tenantId: zod.uuid().regex(newLeaseTenantIdRegExp),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  cycle: RentCycle,
+  monthlyRent: zod
+    .int()
+    .min(newLeaseMonthlyRentMin)
+    .max(newLeaseMonthlyRentMax)
+    .describe('約定月租金，整數元'),
+  billingHalfMonths: zod
+    .int()
+    .min(newLeaseBillingHalfMonthsMin)
+    .max(newLeaseBillingHalfMonthsMax)
+    .describe('試算時看到的計費月數，單位半個月'),
+  deposit: zod.object({
+    amount: zod
+      .int()
+      .min(newLeaseDepositAmountMin)
+      .max(newLeaseDepositAmountMax)
+      .describe('押金金額，整數元'),
+    receipt: zod
+      .object({
+        method: ReceiptMethod,
+        receivedDate: zod.iso.date(),
+      })
+      .optional(),
+  }),
+});
+
+export type NewLease = zod.input<typeof NewLease>;
+export type NewLeaseOutput = zod.output<typeof NewLease>;
+
+export const depositReceiptAmountMin = 1;
+export const depositReceiptAmountMax = 2147483647;
+
+export const DepositReceipt = zod.object({
+  id: zod.uuid(),
+  amount: zod
+    .int()
+    .min(depositReceiptAmountMin)
+    .max(depositReceiptAmountMax)
+    .describe('實收金額，整數元'),
+  method: ReceiptMethod,
+  receivedDate: zod.iso.date(),
+  handlerName: zod.string().describe('登記收款時的經手人姓名'),
+});
+
+export type DepositReceipt = zod.input<typeof DepositReceipt>;
+export type DepositReceiptOutput = zod.output<typeof DepositReceipt>;
+
+export const rentChargeAmountDueMin = 1;
+
+export const RentCharge = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date(),
+  amountDue: zod.int().min(rentChargeAmountDueMin).describe('本期租金應繳，整數元'),
+});
+
+export type RentCharge = zod.input<typeof RentCharge>;
+export type RentChargeOutput = zod.output<typeof RentCharge>;
+
+export const leaseMonthlyRentMin = 1;
+export const leaseMonthlyRentMax = 2147483647;
+
+export const leaseBillingHalfMonthsMin = 1;
+export const leaseBillingHalfMonthsMax = 24;
+
+export const leaseDepositAmountMin = 0;
+export const leaseDepositAmountMax = 2147483647;
+
+export const leaseDepositReceivedAmountMin = 0;
+export const leaseDepositReceivedAmountMax = 2147483647;
+
+export const leaseRentChargesMin = 1;
+
+export const leaseAllowedActionsMax = 0;
+
+export const leaseBlockedActionsMax = 0;
+
+export const Lease = zod.object({
+  id: zod.uuid(),
+  roomId: zod.uuid(),
+  tenantId: zod.uuid(),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  cycle: RentCycle,
+  monthlyRent: zod.int().min(leaseMonthlyRentMin).max(leaseMonthlyRentMax),
+  billingHalfMonths: zod
+    .int()
+    .min(leaseBillingHalfMonthsMin)
+    .max(leaseBillingHalfMonthsMax)
+    .describe('成立時的計費月數，單位半個月'),
+  deposit: zod.object({
+    amount: zod.int().min(leaseDepositAmountMin).max(leaseDepositAmountMax),
+    dueDate: zod.iso.date().describe('押金應繳日，即起租日。押金為 0 時仍回傳起租日。'),
+    receivedAmount: zod
+      .int()
+      .min(leaseDepositReceivedAmountMin)
+      .max(leaseDepositReceivedAmountMax)
+      .describe('已收押金，整數元。未收或押金為 0 時為 0。'),
+    receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
+  }),
+  rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
+  allowedActions: zod.array(zod.string()).max(leaseAllowedActionsMax),
+  blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),
+});
+
+export type Lease = zod.input<typeof Lease>;
+export type LeaseOutput = zod.output<typeof Lease>;
+
+export const PartyIdentityType = zod
+  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
+  .describe('身分證字號、居留證號、護照號碼、統一編號');
+
+export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
+export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
+
+export const leaseDetailsTenantNameMin = 1;
+export const leaseDetailsTenantNameMax = 50;
+
+export const leaseDetailsTenantPhonesItemMax = 20;
+
+export const leaseDetailsTenantPhonesItemRegExp = new RegExp('^[0-9#-]{1,20}$');
+export const leaseDetailsTenantPhonesMin = 1;
+export const leaseDetailsTenantPhonesMax = 5;
+
+export const leaseDetailsAmountDueMin = 1;
+
+export const leaseDetailsRentTotalAmountMin = 1;
+
+export const leaseDetailsMonthlyRentMin = 1;
+export const leaseDetailsMonthlyRentMax = 2147483647;
+
+export const leaseDetailsBillingHalfMonthsMin = 1;
+export const leaseDetailsBillingHalfMonthsMax = 24;
+
+export const leaseDetailsDepositAmountMin = 0;
+export const leaseDetailsDepositAmountMax = 2147483647;
+
+export const leaseDetailsDepositReceivedAmountMin = 0;
+export const leaseDetailsDepositReceivedAmountMax = 2147483647;
+
+export const leaseDetailsRentChargesMin = 1;
+
+export const leaseDetailsAllowedActionsMax = 0;
+
+export const leaseDetailsBlockedActionsMax = 0;
+
+export const LeaseDetails = zod.object({
+  id: zod.uuid(),
+  room: zod.object({
+    id: zod.uuid(),
+    number: zod.string(),
+    propertyId: zod.uuid(),
+    propertyDisplayName: zod.string(),
+  }),
+  tenant: zod.object({
+    id: zod.uuid(),
+    name: zod.string().min(leaseDetailsTenantNameMin).max(leaseDetailsTenantNameMax),
+    phones: zod
+      .array(
+        zod.string().max(leaseDetailsTenantPhonesItemMax).regex(leaseDetailsTenantPhonesItemRegExp),
+      )
+      .min(leaseDetailsTenantPhonesMin)
+      .max(leaseDetailsTenantPhonesMax),
+    identityType: PartyIdentityType,
+    identityDisplay: zod.string().describe('遮住的證號，統一編號顯示全部'),
+  }),
+  amountDue: zod
+    .int()
+    .min(leaseDetailsAmountDueMin)
+    .describe('依成立時的月租金與計費月數計算的完整一期應繳'),
+  rentTotalAmount: zod
+    .int()
+    .min(leaseDetailsRentTotalAmountMin)
+    .describe('各期租金應繳合計，不含押金'),
+  status: zod
+    .enum(['upcoming', 'active', 'expired'])
+    .describe('以台北日期判斷，起租日與到期日都算租用中'),
+  daysToEnd: zod.int().describe('到期日減台北今天的天數，到期當天為零，已到期為負數'),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  cycle: RentCycle,
+  monthlyRent: zod.int().min(leaseDetailsMonthlyRentMin).max(leaseDetailsMonthlyRentMax),
+  billingHalfMonths: zod
+    .int()
+    .min(leaseDetailsBillingHalfMonthsMin)
+    .max(leaseDetailsBillingHalfMonthsMax)
+    .describe('成立時的計費月數，單位半個月'),
+  deposit: zod.object({
+    amount: zod.int().min(leaseDetailsDepositAmountMin).max(leaseDetailsDepositAmountMax),
+    dueDate: zod.iso.date().describe('押金應繳日，即起租日。押金為 0 時仍回傳起租日。'),
+    receivedAmount: zod
+      .int()
+      .min(leaseDetailsDepositReceivedAmountMin)
+      .max(leaseDetailsDepositReceivedAmountMax)
+      .describe('已收押金，整數元。未收或押金為 0 時為 0。'),
+    receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
+  }),
+  rentCharges: zod.array(RentCharge).min(leaseDetailsRentChargesMin),
+  allowedActions: zod.array(zod.string()).max(leaseDetailsAllowedActionsMax),
+  blockedActions: zod.array(BlockedAction).max(leaseDetailsBlockedActionsMax),
+});
+
+export type LeaseDetails = zod.input<typeof LeaseDetails>;
+export type LeaseDetailsOutput = zod.output<typeof LeaseDetails>;
+
 export const rentPeriodAmountDueMin = 0;
 
 export const RentPeriod = zod.object({
@@ -660,13 +892,6 @@ export const Room = zod.object({
 export type Room = zod.input<typeof Room>;
 export type RoomOutput = zod.output<typeof Room>;
 
-export const PartyIdentityType = zod
-  .enum(['national_id', 'resident_permit', 'passport', 'business_id'])
-  .describe('身分證字號、居留證號、護照號碼、統一編號');
-
-export type PartyIdentityType = zod.input<typeof PartyIdentityType>;
-export type PartyIdentityTypeOutput = zod.output<typeof PartyIdentityType>;
-
 export const partyIdentityNumberIdentityNumberMin = 5;
 export const partyIdentityNumberIdentityNumberMax = 20;
 
@@ -682,6 +907,17 @@ export const PartyIdentityNumber = zod.object({
 
 export type PartyIdentityNumber = zod.input<typeof PartyIdentityNumber>;
 export type PartyIdentityNumberOutput = zod.output<typeof PartyIdentityNumber>;
+
+export const partyIdentityQueryIdentityNumberMax = 40;
+
+export const PartyIdentityQuery = zod.object({
+  category: PartyCategory,
+  identityType: PartyIdentityType,
+  identityNumber: zod.string().max(partyIdentityQueryIdentityNumberMax),
+});
+
+export type PartyIdentityQuery = zod.input<typeof PartyIdentityQuery>;
+export type PartyIdentityQueryOutput = zod.output<typeof PartyIdentityQuery>;
 
 export const newPartyNameMin = 1;
 

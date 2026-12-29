@@ -11,9 +11,12 @@
 | `leasing.facility.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.facility.rename` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.restore` | `admin`、`leasing_staff` | 是 |
+| `leasing.lease.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.lease.preview_rent_periods` | `admin`、`leasing_staff` | 否 |
+| `leasing.lease.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.delete` | `admin` | 是 |
+| `leasing.party.find_by_identity` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.list` | `admin`、`leasing_staff` | 否 |
 | `leasing.party.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.view` | `admin`、`leasing_staff` | 否 |

@@ -1,0 +1,131 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"stds/backend/internal/leasing/application"
+	"stds/backend/internal/leasing/domain"
+	"stds/backend/internal/leasing/infrastructure/postgres/queries"
+	platform "stds/backend/internal/platform/domain"
+	"stds/backend/internal/platform/infrastructure/postgres"
+)
+
+func leaseDate(d time.Time) pgtype.Date {
+	return pgtype.Date{Time: d, Valid: true}
+}
+
+func (s LeaseStore) LeasePeriodOverlaps(ctx context.Context, roomID string, start, end time.Time) (bool, error) {
+	q := queries.New(postgres.Conn(ctx, s.Pool))
+	overlap, err := q.LeasePeriodOverlaps(ctx, queries.LeasePeriodOverlapsParams{
+		RoomID: roomID, StartDate: leaseDate(start), EndDate: leaseDate(end),
+	})
+	if err != nil {
+		return false, fmt.Errorf("postgres: check lease period: %w", err)
+	}
+	return overlap, nil
+}
+
+func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: lease write outside a transaction")
+	}
+	q := queries.New(tx)
+	id, err := q.InsertLease(ctx, queries.InsertLeaseParams{
+		RoomID: lease.RoomID, TenantID: lease.TenantID, Cycle: lease.Cycle,
+		StartDate: leaseDate(lease.StartDate), EndDate: leaseDate(lease.EndDate),
+		MonthlyRent: int64(lease.MonthlyRent), BillingHalfMonths: int64(lease.BillingHalfMonths),
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23P01" && pgErr.ConstraintName == "leasing_lease_room_period_excl" {
+			return "", platform.AtField(domain.ErrLeasePeriodOverlap, "startDate")
+		}
+		return "", fmt.Errorf("postgres: insert lease: %w", err)
+	}
+
+	charges := queries.InsertRentChargesParams{LeaseID: id}
+	for _, charge := range lease.RentCharges {
+		charges.Starts = append(charges.Starts, leaseDate(charge.StartDate))
+		charges.Ends = append(charges.Ends, leaseDate(charge.EndDate))
+		charges.DueDates = append(charges.DueDates, leaseDate(charge.DueDate))
+		charges.Amounts = append(charges.Amounts, int64(charge.AmountDue))
+	}
+	if err := q.InsertRentCharges(ctx, charges); err != nil {
+		return "", fmt.Errorf("postgres: insert rent charges: %w", err)
+	}
+	if lease.ChargeDeposit {
+		if err := q.InsertDepositCharge(ctx, queries.InsertDepositChargeParams{
+			LeaseID: id, DueDate: leaseDate(lease.DepositDueDate), Amount: int64(lease.DepositAmount),
+		}); err != nil {
+			return "", fmt.Errorf("postgres: insert deposit charge: %w", err)
+		}
+	}
+	return id, nil
+}
+
+func (s LeaseStore) InsertDepositReceipt(ctx context.Context, lease application.Lease, handlerID string, recordedAt time.Time) (string, string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", "", errors.New("postgres: deposit receipt write outside a transaction")
+	}
+	receipt := lease.DepositReceipt
+	row, err := queries.New(tx).InsertDepositReceipt(ctx, queries.InsertDepositReceiptParams{
+		LeaseID: lease.ID, Method: receipt.Method, ReceivedDate: leaseDate(receipt.ReceivedDate),
+		HandledBy: handlerID, RecordedAt: pgtype.Timestamptz{Time: recordedAt, Valid: true},
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("postgres: insert deposit receipt: %w", err)
+	}
+	return row.ID, row.HandlerName, nil
+}
+
+func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.LeaseDetails, error) {
+	rows, err := queries.New(postgres.Conn(ctx, s.Pool)).LeaseDetails(ctx, id)
+	if err != nil {
+		return application.LeaseDetails{}, fmt.Errorf("postgres: read lease: %w", err)
+	}
+	if len(rows) == 0 {
+		return application.LeaseDetails{}, platform.New(domain.ErrLeaseNotFound)
+	}
+	r := rows[0]
+	lease := application.LeaseDetails{
+		Lease: application.Lease{
+			ID: r.ID, DepositDueDate: r.StartDate.Time,
+			NewLease: application.NewLease{
+				RoomID: r.RoomID, TenantID: r.TenantID, StartDate: r.StartDate.Time, EndDate: r.EndDate.Time,
+				Cycle: r.Cycle, MonthlyRent: int(r.MonthlyRent), BillingHalfMonths: int(r.BillingHalfMonths),
+			},
+		},
+		RoomNumber: r.Number, PropertyID: r.PropertyID, PropertyDisplayName: r.PropertyDisplayName,
+		Tenant: application.Party{
+			ID: r.TenantID, Name: r.TenantName, Category: domain.PartyCategory(r.Category), Phones: r.Phones,
+			IdentityType: r.IdentityType.String, IdentityCiphertext: r.IdentityCiphertext,
+		},
+	}
+	for _, row := range rows {
+		switch row.Kind {
+		case "rent":
+			lease.RentCharges = append(lease.RentCharges, application.RentPeriod{
+				StartDate: row.PeriodStartDate.Time, EndDate: row.PeriodEndDate.Time,
+				DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
+			})
+		case "deposit":
+			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
+			if row.ReceiptID != "" {
+				lease.DepositReceipts = append(lease.DepositReceipts, application.DepositReceipt{
+					ID: row.ReceiptID, HandlerName: row.HandlerName, Amount: int(row.ReceivedAmount),
+					Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
+				})
+			}
+		}
+	}
+	return lease, nil
+}

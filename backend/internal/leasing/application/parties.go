@@ -37,7 +37,8 @@ type Party struct {
 	IdentityDisplay    string `json:",omitempty"`
 	IdentityCiphertext []byte `json:"-"`
 	IdentityLookup     []byte `json:"-"`
-	InUse              bool
+	InUse              bool   // Referenced by a property as landlord or contact.
+	HasLeases          bool
 	AllowedActions     []string
 	BlockedActions     []BlockedAction
 }
@@ -60,6 +61,11 @@ type NewParty struct {
 	identityErr     *platform.Error
 }
 
+type PartyIdentityQuery struct {
+	Category, IdentityType string
+	IdentityNumber         string `json:"-"`
+}
+
 type PartyUpdate struct {
 	ID string
 	NewParty
@@ -67,6 +73,7 @@ type PartyUpdate struct {
 
 type PartyStore interface {
 	PartyByID(context.Context, string) (Party, error)
+	PartyByIdentity(ctx context.Context, lookup []byte) (Party, error)
 	LockPartyByID(context.Context, string) (Party, error)
 	LockPropertyParties(context.Context, []string) (map[string]Party, error)
 	UpdateParty(context.Context, Party) error
@@ -147,8 +154,8 @@ func describeParty(actor usecase.Actor, item Party) Party {
 	}
 	if usecase.Allowed(actor, usecase.ActionPartyDelete) {
 		action := string(usecase.ActionPartyDelete)
-		if item.InUse {
-			item.BlockedActions = append(item.BlockedActions, BlockedAction{Action: action, Reason: domain.ErrPartyInUse.Message()})
+		if err := domain.ValidatePartyDeletion(item.InUse, item.HasLeases); err != nil {
+			item.BlockedActions = append(item.BlockedActions, BlockedAction{Action: action, Reason: err.Code.Message()})
 		} else {
 			item.AllowedActions = append(item.AllowedActions, action)
 		}
@@ -229,6 +236,25 @@ func (p partyCases) createParty(ctx context.Context, c usecase.Call, in NewParty
 	return describeParty(c.Actor, item), nil
 }
 
+func (p partyCases) findPartyByIdentity(ctx context.Context, c usecase.Call, in PartyIdentityQuery) (Party, error) {
+	number, invalid := domain.ValidatePartyIdentity(domain.PartyCategory(in.Category), in.IdentityType, in.IdentityNumber)
+	if invalid != nil {
+		return Party{}, invalid
+	}
+	if p.identities == nil {
+		return Party{}, errors.New("leasing: missing identity protector")
+	}
+	lookup, err := p.identities.Lookup(in.IdentityType, number)
+	if err != nil {
+		return Party{}, err
+	}
+	item, err := p.store.PartyByIdentity(ctx, lookup)
+	if err != nil {
+		return Party{}, err
+	}
+	return p.describeStoredParty(c.Actor, item)
+}
+
 func (p partyCases) viewParty(ctx context.Context, c usecase.Call, id string) (Party, error) {
 	item, err := p.store.PartyByID(ctx, id)
 	if err != nil {
@@ -253,12 +279,14 @@ func (p partyCases) updateParty(ctx context.Context, c usecase.Call, in PartyUpd
 	if err != nil {
 		return Party{}, err
 	}
+	before := domain.PartyContact{Phones: item.Phones, IdentityType: item.IdentityType}
 	number, invalid := domain.ValidatePartyIdentityUpdate(domain.PartyCategory(in.Category), item.IdentityType, in.IdentityType, in.IdentityNumber)
 	if err := in.applyTo(&item, c.Now, invalid); err != nil {
 		return Party{}, err
 	}
-	if len(item.Phones) == 0 && item.InUse {
-		return Party{}, platform.AtField(domain.ErrPartyPhoneRequired, "phones")
+	after := domain.PartyContact{Phones: item.Phones, IdentityType: in.IdentityType}
+	if err := domain.ValidatePartyContactUpdate(before, after, item.InUse, item.HasLeases); err != nil {
+		return Party{}, err
 	}
 	item.IdentityType = in.IdentityType
 	switch {
@@ -288,8 +316,8 @@ func (p partyCases) deleteParty(ctx context.Context, _ usecase.Call, id string) 
 	if err != nil {
 		return struct{}{}, err
 	}
-	if item.InUse {
-		return struct{}{}, platform.New(domain.ErrPartyInUse)
+	if err := domain.ValidatePartyDeletion(item.InUse, item.HasLeases); err != nil {
+		return struct{}{}, err
 	}
 	return struct{}{}, p.store.DeleteParty(ctx, id)
 }
