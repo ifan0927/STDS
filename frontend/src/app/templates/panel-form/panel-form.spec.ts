@@ -137,6 +137,42 @@ describe('PanelForm', () => {
     expect(page.panel.canSwitch()).toBe(true);
   });
 
+  it('starts another entry with a new key when the page restarts after saving', async () => {
+    button(page.label()).click();
+    page.attempts[0].answer.next('created');
+    await settle();
+    expect(page.saved).toBe('created');
+    expect(field.disabled).toBe(true);
+    page.panel.restart();
+    await settle();
+    expect(field.disabled).toBe(false);
+    expect(field.value).toBe('');
+    button(page.label()).click();
+    expect(page.attempts[1].key).not.toBe(page.attempts[0].key);
+  });
+
+  it('keeps values prefilled by the page after restarting on reload', async () => {
+    await unknown();
+    button('重新讀取確認').click();
+    page.reads[0].next('週四上午聯絡');
+    await settle();
+    expect(field.value).toBe('週四上午聯絡');
+    expect(field.disabled).toBe(false);
+  });
+
+  it('treats a reload that completes without a value as a failure', async () => {
+    await unknown();
+    button('重新讀取確認').click();
+    page.reads[0].complete();
+    await settle();
+    expect(page.panel.reloadFailed()).toBe(true);
+    expect(root.textContent).toContain('重新讀取失敗');
+    expect(page.panel.canSwitch()).toBe(false);
+    expect(field.disabled).toBe(true);
+    expect(field.value).toBe('週三下午聯絡');
+    expect(button('重新讀取確認').disabled).toBe(false);
+  });
+
   it('clears the form and key only after a successful reload', async () => {
     await unknown();
     button('重新讀取確認').click();
@@ -168,6 +204,12 @@ describe('PanelForm', () => {
     expect(page.panel.canSwitch()).toBe(true);
     expect(field.disabled).toBe(false);
     expect(field.value).toBe('週三下午聯絡');
+  });
+
+  it('blocks a local switch without navigation', async () => {
+    await unknown();
+    expect(page.panel.trySwitch()).toBe(false);
+    expect(warning).toHaveBeenCalledWith('請先確認這筆是否已儲存');
   });
 
   it.each(['selection', 'search', 'filter', 'property', 'lease', 'close'])(
@@ -203,6 +245,7 @@ describe('PanelForm', () => {
     );
     TestBed.inject(Location).back();
     await cancelled;
+    expect(TestBed.inject(Location).path()).toBe('/panel?record=a');
     expect(router.url).toBe('/panel?record=a');
     expect(warning).toHaveBeenCalledWith('請先確認這筆是否已儲存');
     expect(field.value).toBe('週三下午聯絡');

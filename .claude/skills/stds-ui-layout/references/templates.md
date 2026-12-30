@@ -513,10 +513,14 @@ Create one `PanelSubmission` with the same options as `FormSubmission`, includin
 an `IdempotentSubmission`. Add `saved` for a successful send or resend and
 `reload` for checking records on this screen. Call
 `panel.submission.send(() => creation.submit(body), panel.options.saved)`.
-As on a form page, the success callback must leave or replace the saved form.
+After a successful save the form stays locked. To start another entry in
+the same panel, call `panel.restart()` from `saved` or when the page is ready.
+It forgets the key, resets the fields and starts a fresh submission.
 
 Have `reload` emit once after refreshing the records, or error on failure.
-The template resets the form to its initial defaults on that emission.
+Completion without a value counts as a failed reload. On success the template
+calls `restart()` before passing the emitted value to the optional
+`reloaded: (value) => …` callback. Prefill fields in that callback.
 Keep typed fields empty initially. The warning and retry controls belong to the template.
 
 Read `panel.canSwitch()` for state. Call `panel.trySwitch()` before any local

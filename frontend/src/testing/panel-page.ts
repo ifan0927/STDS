@@ -54,7 +54,7 @@ export class PanelPage {
   readonly record = toSignal(inject(ActivatedRoute).queryParams, { requireSync: true });
   readonly form = new FormGroup({ note: new FormControl('', { nonNullable: true }) });
   readonly attempts: { body: string; key: string; answer: Subject<string> }[] = [];
-  readonly reads: Subject<void>[] = [];
+  readonly reads: Subject<string | void>[] = [];
   readonly creation = new IdempotentSubmission(
     { name: '新增備註', listName: '備註', list: '/panel-form-test' },
     (body: string, key) => {
@@ -71,8 +71,11 @@ export class PanelPage {
     applyEditable: (editable) => setEditable(this.form, editable),
     idempotent: this.creation,
     saved: (result: string) => (this.saved = result),
+    reloaded: (note) => {
+      if (typeof note === 'string') this.form.patchValue({ note });
+    },
     reload: () => {
-      const read = new Subject<void>();
+      const read = new Subject<string | void>();
       this.reads.push(read);
       if (this.record()['failure'] === 'reload-error') read.error(failure(500));
       return read;

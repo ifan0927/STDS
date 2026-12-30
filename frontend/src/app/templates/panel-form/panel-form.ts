@@ -25,8 +25,8 @@ import { PanelSubmission } from './panel-submission';
   templateUrl: './panel-form.html',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
 })
-export class PanelForm<Result> {
-  readonly panel = input.required<PanelSubmission<Result>>();
+export class PanelForm<Result, Reloaded> {
+  readonly panel = input.required<PanelSubmission<Result, Reloaded>>();
   readonly saveLabel = input.required<string>();
   readonly save = output();
   protected readonly common = common;

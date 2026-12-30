@@ -476,6 +476,7 @@ for (const column of ['appColumn="code"', 'appColumn']) {
 }
 
 for (const warning of [
+  '@let locked = busy() || submission.outcomeUnknown(); @if (locked) { <nz-alert nzType="warning" /> }',
   '@if (submission.outcomeUnknown()) { <nz-alert nzType="warning" /> }',
   '<nz-alert [nzType]="\'warning\'" nzMessage="無法確認是否已儲存" />',
 ]) {

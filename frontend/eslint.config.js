@@ -233,9 +233,23 @@ const pageLayout = {
         if (context.filename.includes('/pages/')) {
           if (element.name === 'nz-alert') {
             const alert = element.sourceSpan.toString();
-            const guarded = parents.some((parent) =>
-              /outcomeUnknown/.test(parent.expression?.source ?? ''),
-            );
+            const guarded = parents.some((parent, index) => {
+              const condition = parent.expression?.source?.trim();
+              if (!condition) return false;
+              if (condition.includes('outcomeUnknown')) return true;
+              // Look for a preceding @let in the enclosing template scopes.
+              for (let i = index - 1; i >= 0; i--) {
+                const scope = parents[i];
+                const alias = (scope.templateNodes ?? scope.children)?.find(
+                  (child) =>
+                    child.type === 'LetDeclaration' &&
+                    child.name === condition &&
+                    child.sourceSpan.start.offset < parent.sourceSpan.start.offset,
+                );
+                if (alias) return alias.value.source.includes('outcomeUnknown');
+              }
+              return false;
+            });
             if (
               guarded ||
               /outcomeUnknown|無法確認是否已|重新讀取確認|重新送出|\.resend\b/.test(alert)
