@@ -88,7 +88,7 @@ export class PartyFields {
         NewParty,
         controls,
         labels,
-        (name, index) => this.focus(name, index),
+        (name, index) => (this.first = { name, index }),
       ),
     );
   });
@@ -102,37 +102,51 @@ export class PartyFields {
   }
 
   private focus(name: keyof typeof labels, index?: number) {
-    if (name === 'phones') this.rows()?.focus(index ?? 0);
-    else this.host.querySelector<HTMLElement>('#' + CSS.escape(this.prefix() + name))?.focus();
+    if (name === 'phones') {
+      if (this.model().phones.length) this.rows()?.focus(index ?? 0);
+      else this.host.querySelector<HTMLButtonElement>('app-repeatable-rows button')?.focus();
+    } else this.host.querySelector<HTMLElement>('#' + CSS.escape(this.prefix() + name))?.focus();
   }
 
-  save(send: (details: NewParty) => void) {
+  private first?: { name: keyof typeof labels; index?: number };
+
+  save(send: (details: NewParty) => void, focus = true) {
     const birthday = this.birthday();
     if (!birthday) this.futureBirthday.set(false);
-    else if (!birthday.check()) {
+    const late = birthday && !birthday.check();
+    if (late && !this.requireContact()) {
       this.focus('birthDate');
       return;
     }
 
-    this.checks().save(() => {
-      const model = this.model();
-      if (this.requireContact()) {
-        const { identityType, identityNumber, phones } = model.form.controls;
+    const model = this.model();
+    let first = this.checkFields();
+    const include = (name: keyof typeof labels) => {
+      const order = Object.keys(labels);
+      if (!first || order.indexOf(name) < order.indexOf(first.name)) first = { name };
+    };
+    if (late) include('birthDate');
+    if (this.requireContact()) {
+      const { identityType, identityNumber, phones } = model.form.controls;
+      if (!identityType.value || !identityNumber.value.trim()) {
         const required = identityType.value ? 'identityNumber' : 'identityType';
-        const absent = !identityType.value || !identityNumber.value.trim();
-        const noPhone = !phones.controls.some((row) => !phones.skips(row.value));
-        if (absent) {
-          const field = model.form.controls[required];
-          field.markAsTouched();
-          field.setErrors({ contract: missing[required] });
-        }
-        if (noPhone) phones.setErrors({ contract: missing.phones });
-        if (absent || noPhone) {
-          this.focus(absent ? required : 'phones');
-          return;
-        }
+        const field = model.form.controls[required];
+        field.markAsTouched();
+        field.setErrors({ contract: missing[required] });
+        include(required);
       }
-      send(model.fields());
-    });
+      if (phones.controls.every((row) => phones.skips(row.value))) {
+        phones.setErrors({ contract: missing.phones });
+        include('phones');
+      }
+    }
+    if (!first) send(model.fields());
+    else if (focus) this.focus(first.name, first.index);
+  }
+
+  private checkFields(): typeof this.first {
+    this.first = undefined;
+    this.checks().save(() => undefined);
+    return this.first;
   }
 }

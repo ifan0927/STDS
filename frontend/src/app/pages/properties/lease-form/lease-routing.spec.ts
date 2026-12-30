@@ -64,6 +64,12 @@ describe('lease creation route', () => {
       '/workbench/leases/new?room=' + roomId + '&property=' + property.id + '&view=vacant&tab=room',
       LeaseFormPage,
     );
+    if (action === 'leasing.lease.create') {
+      harness
+        .routeNativeElement!.querySelector<HTMLInputElement>('[nzValue="existing"] input')!
+        .click();
+      harness.detectChanges();
+    }
     return { page, harness, api, later, earlier };
   }
 

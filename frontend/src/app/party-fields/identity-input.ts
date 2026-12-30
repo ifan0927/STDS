@@ -15,6 +15,7 @@ const options = {
 } as const;
 
 export class IdentityInput {
+  constructor(private readonly required = false) {}
   readonly type = new FormControl<PartyIdentityType | ''>('', { nonNullable: true });
   readonly number = new FormControl('', { nonNullable: true });
   readonly options = options;
@@ -33,7 +34,7 @@ export class IdentityInput {
         skip(1),
         takeUntilDestroyed(this.destroy),
       )
-      .subscribe(() => this.type.reset(''));
+      .subscribe((value) => this.type.reset(this.required ? options[value][0].value : ''));
     this.type.valueChanges
       .pipe(
         startWith(this.type.value),

@@ -36,7 +36,9 @@
         />
       } @else {
         <nz-select [nzId]="prefix() + 'identityType'" formControlName="identityType">
-          <nz-option nzValue="" nzLabel="不填寫" />
+          @if (!requireContact()) {
+            <nz-option nzValue="" nzLabel="不填寫" />
+          }
           @for (option of identity.options[form.controls.category.value]; track option.value) {
             <nz-option [nzValue]="option.value" [nzLabel]="option.label" />
           }

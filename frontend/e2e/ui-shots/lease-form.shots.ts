@@ -166,6 +166,7 @@ for (const width of [1280, 1920]) {
       await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
       await page.goto(path + '?room=' + roomId);
       await expect(page.getByText('共 12 期')).toBeVisible();
+      await page.getByText('既有客戶', { exact: true }).click();
       await page.locator('#customerId').click();
       await page.locator('#customerId').fill('林');
       await page.getByText(customer.name, { exact: true }).click();
@@ -224,6 +225,7 @@ for (const width of [1280, 1920]) {
       await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
       await page.goto(path + '?room=' + roomId);
       await expect(page.getByText('共 1 期')).toBeVisible();
+      await page.getByText('既有客戶', { exact: true }).click();
       await page.locator('#startDate').focus();
       const tenant = page.locator('#customerId');
       for (
@@ -249,6 +251,36 @@ for (const width of [1280, 1920]) {
         await expect(page.locator('app-rent-preview-panel')).toContainText('$66,000');
       } else await expect(page.locator('#startDate')).toBeFocused();
       await shot(`lease-${state}-${width}`);
+    });
+  }
+}
+
+for (const width of [1280, 1920]) {
+  for (const state of ['person', 'company', 'errors']) {
+    test(`lease new tenant ${state} ${width}`, async ({ page, api, shot }) => {
+      api(answers('1'));
+      await page.setViewportSize({ width, height: 1280 });
+      await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
+      await page.goto(path + '?room=' + roomId);
+      await expect(page.getByText('共 12 期')).toBeVisible();
+      if (state === 'errors') {
+        await page.locator('#phones-0').fill('---');
+        await page.getByRole('button', { name: '儲存' }).click();
+        await expect(page.getByText('請填寫證號')).toBeVisible();
+        await expect(page.getByText('電話格式不正確')).toBeVisible();
+      } else if (state === 'company') {
+        await page.getByText('公司', { exact: true }).click();
+        await page.locator('#name').fill('和安室內設計有限公司');
+        await page.locator('#phones-0').fill('02-2345-6789#32');
+        await expect(page.getByText('統一編號', { exact: true })).toBeVisible();
+      } else {
+        await page.locator('#name').fill('陳明文');
+        await page.locator('#phones-0').fill('0912-345-678');
+        await page.locator('#occupation').fill('工程師');
+        await expect(page.locator('#birthDate')).toBeVisible();
+      }
+      await page.locator('app-tenant-fields').evaluate((el) => el.scrollIntoView());
+      await shot(`lease-new-tenant-${state}-${width}`);
     });
   }
 }

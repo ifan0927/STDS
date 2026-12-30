@@ -86,10 +86,7 @@
                 </div>
               </div>
               <app-deposit-fields [model]="deposit" />
-              <app-customer-field
-                [control]="fields.tenantId"
-                [missingOnSave]="save.missingTenantData()"
-              />
+              <app-tenant-fields [model]="tenant" [missingOnSave]="save.missingTenantData()" />
             </ng-container>
           </app-form-page>
         </app-grid-item>
