@@ -490,6 +490,17 @@ test('mixed workbench rows centre two contiguous lines', async ({ page, api, sho
       .evaluate((el) => el.scrollWidth > el.clientWidth),
   ).toBe(true);
   await expect(list.getByText(longName, { exact: true })).toBeInViewport();
+  const clipped = await rows.filter({ hasText: 'C01' }).evaluate((row) => {
+    const box = row.getBoundingClientRect();
+    const first = row.querySelector('span')!.getBoundingClientRect();
+    const second = row.querySelector('.secondary')!.getBoundingClientRect();
+    return {
+      height: box.height,
+      secondHeight: second.height,
+      fullWidth: second.left === first.left && second.right === box.right - 8,
+    };
+  });
+  expect(clipped).toEqual({ height: 54, secondHeight: 22, fullWidth: true });
   await shot('property-workbench-clipped');
   await list.locator('nz-select').click();
   await page.locator('nz-option-item').getByText('和安大樓').click();
@@ -532,4 +543,10 @@ test('mixed workbench rows centre two contiguous lines', async ({ page, api, sho
   }
   expect(layout[2].tagOnFirstLine).toBe(true);
   await shot('property-workbench-mixed');
+
+  await list.locator('nz-segmented').getByText('全部', { exact: true }).click();
+  const single = rows.filter({ hasText: 'A07' });
+  await expect(single).toBeVisible();
+  await expect(single.locator('.secondary, nz-tag')).toHaveCount(0);
+  expect(await single.evaluate((row) => row.getBoundingClientRect().height)).toBe(36);
 });
