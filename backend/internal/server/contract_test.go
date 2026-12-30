@@ -254,6 +254,11 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// voidReceipt
+		{name: "LEASE-041 void receipt", req: voidReceipt(asAdmin, activeID, sampleReceiptID, "重複"), status: 200},
+		{name: "LEASE-041 missing receipt", req: voidReceipt(asStaff, activeID, unknownID, "重複"),
+			status: 404, code: "leasing.receipt_not_found"},
+
 		// getLease
 		{name: "LEASE-031 lease details", req: getLease(asStaff, activeID), status: 200},
 		{name: "LEASE-031 missing lease", req: getLease(asAdmin, unknownID), status: 404, code: "leasing.lease_not_found"},
