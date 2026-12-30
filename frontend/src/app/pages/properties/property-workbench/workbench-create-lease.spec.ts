@@ -73,6 +73,13 @@ async function open(key: string, filter = property, allowed = true) {
   return { root, harness, query };
 }
 
+it('links to lease creation without a property filter in the all-properties view', async () => {
+  const { root } = await open('1', '');
+  const action = root.querySelector(link);
+  expect(action?.textContent.trim()).toBe('新增租約');
+  expect(action?.getAttribute('href')).toBe(`/workbench/leases/new?room=${roomId}&view=vacant`);
+});
+
 it.each(['1', '3'])('links from the panel title on both tabs for room %s', async (key) => {
   const { root, query, harness } = await open(key);
   const action = root.querySelector<HTMLAnchorElement>('.ant-card-extra ' + link)!;
