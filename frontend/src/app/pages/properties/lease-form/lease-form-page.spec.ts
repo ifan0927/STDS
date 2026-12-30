@@ -643,6 +643,48 @@ describe('LeaseFormPage', () => {
     expect(page.form.getRawValue()).toEqual(previous);
   });
 
+  it('does not reload the selected customer when the tab is hidden', () => {
+    const { api, choose, render } = withCustomer();
+    choose(customer);
+    expect(api.getParty).toHaveBeenCalledTimes(1);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      render(300);
+      expect(api.getParty).toHaveBeenCalledTimes(1);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it('returns without a lookup or required error when no customer is selected', () => {
+    const { api, render } = withCustomer();
+    expect(document.visibilityState).toBe('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(render(300)).not.toContain('請選擇客戶');
+    expect(api.getParty).not.toHaveBeenCalled();
+  });
+
+  it('clears the missing data error when switching to a complete customer', () => {
+    const { choose, root, component } = withCustomer();
+    const field = root.querySelector('app-customer-field')!;
+    choose({ ...customer, phones: [] });
+    expect(field.textContent).toContain('此客戶沒有電話，請先補上客戶資料');
+    expect(component.validate(false)).toBe(false);
+
+    choose({
+      ...customer,
+      id: '0193f0a0-0000-7000-8000-000000000004',
+      name: '陳美玲',
+      phones: ['0987-654-321'],
+      identityDisplay: 'B23*****90',
+    });
+    expect(field.textContent).not.toContain('請先補上客戶資料');
+    expect(field.querySelector('a')).toBeNull();
+    expect(field.textContent).toContain('電話 0987-654-321，證號 B23*****90');
+    expect(component.validate(false)).toBe(true);
+  });
+
   it('allows a selected customer after a failed lookup and ignores a stale response', () => {
     const { api, component, render } = withCustomer();
     const slow = new Subject<Party>();
