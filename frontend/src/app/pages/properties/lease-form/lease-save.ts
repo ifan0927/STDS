@@ -22,7 +22,8 @@ export function leaseSave(refresh: (room: Room) => void) {
       api.createLease(body, { 'Idempotency-Key': key }).pipe(
         catchError((error: unknown) => {
           const { reload, response, missingTenantData: missing } = leaseErrors(error);
-          missingTenantData.set(missing);
+          // A new tenant rejection must preserve the hidden customer's repair link.
+          if (body.tenantId) missingTenantData.set(missing);
           const rejected = throwError(() => response);
           if (!reload) return rejected;
           return api.getRoom(body.roomId).pipe(

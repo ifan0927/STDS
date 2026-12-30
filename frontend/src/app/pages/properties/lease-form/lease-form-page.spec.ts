@@ -1257,6 +1257,74 @@ describe('LeaseFormPage', () => {
     },
   );
 
+  it('LEASE-036 keeps the existing customer repair link after a new tenant overlap', () => {
+    const view = ready();
+    const { root, api, render } = view;
+    const missing = {
+      field: 'tenantId',
+      code: 'leasing.lease_tenant_phone_required',
+      message: '請先補上客戶電話',
+    };
+    api.createLease
+      .mockReturnValueOnce(refusal(422, missing))
+      .mockReturnValueOnce(refusal(409, overlap));
+
+    function expectRepairLink() {
+      const field = root.querySelector<HTMLElement>('app-customer-field')!;
+      expect(field.hidden).toBe(false);
+      expect(field.textContent).toContain(missing.message);
+      const link = field.querySelector('a')!;
+      expect(link.textContent).toContain('補上客戶資料（開新分頁）');
+      expect(link.getAttribute('href')).toBe('/parties/' + customer.id + '/edit');
+      expect(link.target).toBe('_blank');
+    }
+
+    save(root);
+    render();
+    expectRepairLink();
+    switchSource(view, 'new');
+    fillNew(view);
+    save(root);
+    expect(render()).toContain(overlap.message);
+    expect(api.createLease.mock.calls[1][0].newTenant.identityNumber).toBe(identity);
+    switchSource(view, 'existing');
+    expectRepairLink();
+  });
+
+  it('LEASE-036 locks new tenant fields through double submit and unknown outcome until refusal', async () => {
+    const view = open();
+    const { root, page, api, render } = view;
+    fillNew(view);
+    const pending = new Subject();
+    api.createLease.mockReturnValueOnce(pending).mockReturnValueOnce(refusal(409, overlap));
+
+    async function expectLocked(locked: boolean) {
+      render();
+      await Promise.resolve();
+      render();
+      expect(page.tenant.source.disabled).toBe(locked);
+      expect(page.fields.tenantId.disabled).toBe(true);
+      expect(page.fields.newTenant.disabled).toBe(locked);
+      for (const field of Object.values(page.fields.newTenant.controls))
+        expect(field.disabled).toBe(locked);
+      expect(page.tenant.party.phones.at(0).disabled).toBe(locked);
+      for (const id of ['name', 'identityNumber', 'phones-0'])
+        expect(root.querySelector<HTMLInputElement>('#' + id)!.disabled).toBe(locked);
+    }
+
+    save(root);
+    save(root);
+    await expectLocked(true);
+    pending.error(new HttpErrorResponse({ status: 0 }));
+    await expectLocked(true);
+    expect(page.submission.outcomeUnknown()).toBe(true);
+    expect(api.createLease).toHaveBeenCalledTimes(1);
+    root.querySelector<HTMLButtonElement>('nz-alert button')!.click();
+    await expectLocked(false);
+    expect(api.createLease.mock.calls[1]).toEqual(api.createLease.mock.calls[0]);
+    expect(root.textContent).toContain(overlap.message);
+  });
+
   it('LEASE-036 maps submitted phone rows and focuses duplicate identity first', async () => {
     const view = open();
     const { root, page, api, render } = view;
