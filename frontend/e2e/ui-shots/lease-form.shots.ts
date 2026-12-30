@@ -1,5 +1,5 @@
 import { adminMe, loggedIn, problem } from './fixtures';
-import { beforeStart, leaseData, roomId, result } from './lease-data';
+import { customer, beforeStart, leaseData, roomId, result } from './lease-data';
 import { expect, test, type ApiMap } from './harness';
 
 const me = { ...adminMe, allowedActions: ['leasing.lease.preview_rent_periods'] };
@@ -146,6 +146,36 @@ for (const width of [1280, 1920]) {
       }
       await page.getByRole('button', { name: '儲存' }).scrollIntoViewIfNeeded();
       await shot(`lease-deposit-${state}-${width}`);
+    });
+  }
+}
+
+for (const width of [1280, 1920]) {
+  for (const state of ['selected', 'missing']) {
+    test(`lease customer ${state} ${width}`, async ({ page, api, shot }) => {
+      const party =
+        state === 'selected'
+          ? customer
+          : { ...customer, phones: [], identityType: undefined, identityDisplay: undefined };
+      api({
+        ...answers('1'),
+        'GET /api/v1/parties': { json: { items: [party], total: 1, page: 1, pageSize: 20 } },
+        ['GET /api/v1/parties/' + party.id]: { json: party },
+      });
+      await page.setViewportSize({ width, height: 720 });
+      await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
+      await page.goto(path + '?room=' + roomId);
+      await expect(page.getByText('共 12 期')).toBeVisible();
+      await page.locator('#customerId').click();
+      await page.locator('#customerId').fill('林');
+      await page.getByText(customer.name, { exact: true }).click();
+      const field = page.locator('app-customer-field');
+      await expect(field).toContainText(
+        state === 'selected' ? 'A12*****89' : '此客戶沒有電話與證號',
+      );
+      await page.getByRole('button', { name: '儲存' }).scrollIntoViewIfNeeded();
+      await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+      await shot(`lease-customer-${state}-${width}`);
     });
   }
 }

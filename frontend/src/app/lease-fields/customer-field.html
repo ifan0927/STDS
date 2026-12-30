@@ -1,0 +1,32 @@
+<app-form-section>房客</app-form-section>
+<nz-form-item>
+  <nz-form-label nzRequired nzFor="customerId">{{ pageNames.parties }}</nz-form-label>
+  @let missing = customerId.getError('missing');
+  <nz-form-control
+    [nzValidateStatus]="missing || (submitted() && customerId.invalid) ? 'error' : ''"
+    [nzErrorTip]="tip"
+    [nzExtra]="details"
+  >
+    <app-record-select
+      fieldId="customerId"
+      [formControl]="customerId"
+      [search]="search"
+      placeholder="輸入名稱或電話搜尋"
+    />
+  </nz-form-control>
+  <ng-template #tip>
+    @if (missing) {
+      此客戶沒有{{ missing }}，請先補上客戶資料
+      <a [routerLink]="['/parties', customerId.value, 'edit']" target="_blank" rel="noopener"
+        >補上客戶資料（開新分頁）</a
+      >
+    } @else {
+      請選擇客戶
+    }
+  </ng-template>
+  <ng-template #details>
+    @if (party(); as selected) {
+      電話 {{ selected.phones.join('、') || '—' }}，證號 {{ selected.identityDisplay || '—' }}
+    }
+  </ng-template>
+</nz-form-item>

@@ -1,5 +1,6 @@
 import { addMonths, formatISO, parseISO, subDays } from 'date-fns';
 import type {
+  Party,
   RentPreview,
   RoomRent,
   WorkbenchRoom,
@@ -92,3 +93,14 @@ export function result(
   });
   return { periods, totalAmount, billingHalfMonths: annual ? 22 : 2, allowedActions: [] };
 }
+
+export const customer: Party = {
+  id: '0193f0a0-0000-7000-8000-000000000003',
+  name: '林欣怡',
+  category: 'person',
+  phones: ['0912-345-678', '02-2345-6789'],
+  identityType: 'national_id',
+  identityDisplay: 'A12*****89',
+  allowedActions: ['leasing.party.update'],
+  blockedActions: [],
+};

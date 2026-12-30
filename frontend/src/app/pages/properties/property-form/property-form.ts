@@ -1,3 +1,4 @@
+import { partyOption, partySearch } from '../../../core/party-option';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -10,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { map, pairwise } from 'rxjs';
+import { pairwise } from 'rxjs';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
@@ -18,7 +19,7 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NgTemplateOutlet } from '@angular/common';
 import { LeasingService } from '../../../api/generated/client';
-import type { Facility, Property, PropertyParty } from '../../../api/generated/client/model';
+import type { Facility, Property } from '../../../api/generated/client/model';
 import { NewProperty } from '../../../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import { CurrentUser } from '../../../core/current-user';
@@ -27,14 +28,8 @@ import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { pageNames } from '../../../core/shared-text';
 import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
-import { RecordSelect, RecordSearch } from '../../../templates/record-select/record-select';
+import { RecordSelect } from '../../../templates/record-select/record-select';
 import { inactiveFacility } from '../room-labels';
-
-function partyOption({ id, name, category, phones }: PropertyParty) {
-  const type = category === 'person' ? '個人' : '公司';
-  const count = phones.length > 1 ? `（共 ${phones.length} 筆）` : '';
-  return { id, primary: name, secondary: `${type}，${phones[0] ?? '沒有電話'}${count}` };
-}
 
 function facilityOption({ id, name, status }: Facility) {
   return { value: id, label: status === 'inactive' ? name + inactiveFacility : name };
@@ -103,13 +98,7 @@ export class PropertyForm implements OnInit {
   protected readonly canAddParty = computed(
     () => this.canSave() && this.user.can('leasing.party.create'),
   );
-  protected readonly search: RecordSearch = (q, pageSize) =>
-    this.api.listParties({ page: 1, pageSize, ...(q ? { q } : {}) }).pipe(
-      map(({ items, total }) => ({
-        items: items.map(partyOption),
-        hasMore: total > items.length,
-      })),
-    );
+  protected readonly search = partySearch(this.api);
 
   protected readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true }),

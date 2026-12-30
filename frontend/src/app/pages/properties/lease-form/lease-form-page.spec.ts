@@ -1,3 +1,7 @@
+import { CustomerField } from '../../../lease-fields/customer-field';
+import { RecordSelect } from '../../../templates/record-select/record-select';
+import type { Party } from '../../../api/generated/client/model';
+import { customer } from '../../../../../e2e/ui-shots/lease-data';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { zhTW } from 'date-fns/locale/zh-TW';
 import { TestBed } from '@angular/core/testing';
@@ -54,6 +58,9 @@ describe('LeaseFormPage', () => {
     const data = leaseData(room);
     const preview = vi.fn(() => of(result(12, 69600)));
     const api = {
+      getParty: vi.fn(() => of(customer)),
+      listParties: vi.fn(() => of({ items: [customer], total: 1 })),
+      createLease: vi.fn(),
       getRoom: vi.fn(() =>
         status === 200 ? of(data.room) : throwError(() => new HttpErrorResponse({ status })),
       ),
@@ -87,7 +94,7 @@ describe('LeaseFormPage', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
       render();
     }
-    return { fixture, root, page, preview, render, fill };
+    return { fixture, root, page, preview, render, fill, api };
   }
 
   it.each([
@@ -122,7 +129,7 @@ describe('LeaseFormPage', () => {
     ]);
   });
 
-  it('shows a single form with three shared calendar inputs, deposit, no static tenant and inert save', () => {
+  it('shows a single form with three shared calendar inputs, deposit, tenant and inert save', () => {
     const { fixture, root, preview, render } = open();
     const debug = fixture.debugElement;
     expect(debug.query(By.directive(PageFrame)).componentInstance.width()).toBe('formWithResult');
@@ -134,7 +141,7 @@ describe('LeaseFormPage', () => {
     expect(root.textContent).toContain('和安大樓 A01');
     expect(root.querySelectorAll('form')).toHaveLength(1);
     expect(root.querySelectorAll('input:disabled')).toHaveLength(0);
-    expect(root.textContent).not.toContain('房客');
+    expect(root.textContent).toContain('房客');
     expect(root.textContent).toContain('押金');
     render(300);
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
@@ -143,9 +150,9 @@ describe('LeaseFormPage', () => {
     expect(root.querySelector('form a')?.getAttribute('href')).toContain('/workbench');
   });
 
-  it('marks all eight required labels with asterisks', () => {
+  it('marks all nine required labels with asterisks', () => {
     const { root } = open();
-    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(8);
+    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(9);
     expect(root.textContent).not.toContain('（必填）');
   });
 
@@ -557,5 +564,112 @@ describe('LeaseFormPage', () => {
     expect(render()).toContain('押金格式不正確');
     expect(root.textContent).toContain('請填寫押金收款日期');
     expect(document.activeElement).toBe(root.querySelector(amount));
+  });
+
+  function withCustomer() {
+    const view = open();
+    view.render(300);
+    const field = view.fixture.debugElement.query(By.directive(CustomerField));
+    const component: CustomerField = field.componentInstance;
+    const select: RecordSelect = field.query(By.directive(RecordSelect)).componentInstance;
+    function choose(party: Party) {
+      view.api.getParty.mockReturnValueOnce(of(party));
+      component.customerId.setValue(party.id);
+      view.render(300);
+    }
+    return { ...view, component, select, choose };
+  }
+
+  it.each(['林欣怡', '0912'])('searches parties by %s with landlord option labels', (q) => {
+    const { select, api } = withCustomer();
+    const received = vi.fn();
+    select.search()(q, 20).subscribe(received);
+    expect(api.listParties).toHaveBeenCalledWith({ q, page: 1, pageSize: 20 });
+    expect(received).toHaveBeenCalledWith({
+      items: [
+        { id: customer.id, primary: customer.name, secondary: '個人，0912-345-678（共 2 筆）' },
+      ],
+      hasMore: false,
+    });
+  });
+
+  it('shows phones and masked ID without recalculating or submitting', () => {
+    const { root, choose, api, render, preview } = withCustomer();
+    choose(customer);
+    expect(api.getParty).toHaveBeenCalledWith(customer.id);
+    expect(root.querySelector('app-customer-field')?.textContent).toContain(
+      '電話 0912-345-678、02-2345-6789，證號 A12*****89',
+    );
+    save(root);
+    expect(render(300)).not.toContain('請選擇客戶');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(api.createLease).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['電話', [], customer.identityDisplay],
+    ['證號', customer.phones, undefined],
+    ['電話與證號', [], undefined],
+  ] as const)(
+    'blocks missing %s in the customer field and links to editing',
+    (missing, phones, identityDisplay) => {
+      const { root, choose, component } = withCustomer();
+      choose({ ...customer, phones: [...phones], identityDisplay });
+      expect(component.validate(false)).toBe(false);
+      const field = root.querySelector('app-customer-field')!;
+      expect(field.textContent).toContain(`此客戶沒有${missing}，請先補上客戶資料`);
+      const link = field.querySelector('a')!;
+      expect(link.textContent).toContain('補上客戶資料（開新分頁）');
+      expect(link.target).toBe('_blank');
+      expect(link.getAttribute('href')).toBe('/parties/' + customer.id + '/edit');
+      save(root);
+      expect(document.activeElement).toBe(field.querySelector('#customerId'));
+    },
+  );
+
+  it('reloads on return and clears the error without changing other fields', () => {
+    const { api, choose, root, render, fill, component, page } = withCustomer();
+    fill('#monthlyRent', '6000');
+    fill(amount, '11000');
+    choose({ ...customer, phones: [] });
+    expect(root.textContent).toContain('此客戶沒有電話');
+    const previous = page.form.getRawValue();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(render(300)).not.toContain('此客戶沒有電話');
+    expect(root.textContent).toContain('0912-345-678');
+    expect(api.getParty).toHaveBeenCalledTimes(2);
+    expect(api.getParty).toHaveBeenLastCalledWith(customer.id);
+    expect(component.validate(false)).toBe(true);
+    expect(page.form.getRawValue()).toEqual(previous);
+  });
+
+  it('allows a selected customer after a failed lookup and ignores a stale response', () => {
+    const { api, component, render } = withCustomer();
+    const slow = new Subject<Party>();
+    api.getParty.mockReturnValueOnce(slow).mockReturnValueOnce(throwError(() => new Error()));
+    component.customerId.setValue('previous');
+    component.customerId.setValue(customer.id);
+    slow.next({ ...customer, id: 'previous', phones: [] });
+    expect(render()).not.toContain('請先補上客戶資料');
+    expect(component.validate(false)).toBe(true);
+  });
+
+  it('shows lease, deposit and customer errors together and focuses in screen order', () => {
+    const { root, fill, render, api } = withCustomer();
+    fill('#endDate', '');
+    fill(amount, '');
+    expect(render()).not.toContain('請選擇客戶');
+    save(root);
+    expect(render()).toContain('請填寫到期日');
+    expect(root.textContent).toContain('請填寫押金');
+    expect(root.textContent).toContain('請選擇客戶');
+    expect(document.activeElement).toBe(root.querySelector('#endDate'));
+    fill('#endDate', '2027-12-26');
+    save(root);
+    expect(document.activeElement).toBe(root.querySelector(amount));
+    fill(amount, '0');
+    save(root);
+    expect(document.activeElement).toBe(root.querySelector('#customerId'));
+    expect(api.createLease).not.toHaveBeenCalled();
   });
 });
