@@ -57,10 +57,14 @@ describe('New lease identity lookup', () => {
     }
     render();
     const input = root.querySelector<HTMLInputElement>('#identityNumber')!;
-    function type(value = number) {
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+    function fill(selector: string, value: string) {
+      const field = root.querySelector<HTMLInputElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
       render();
+    }
+    function type(value = number) {
+      fill('#identityNumber', value);
     }
     function blur() {
       input.dispatchEvent(new Event('focusout', { bubbles: true }));
@@ -77,12 +81,13 @@ describe('New lease identity lookup', () => {
       render();
     }
     function save() {
-      page.fields.newTenant.patchValue({ name: '王小明', phones: ['0912-345-678'] });
+      fill('#name', '王小明');
+      fill('#phones-0', '0912-345-678');
       root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
       render();
       expect(create).toHaveBeenCalledOnce();
     }
-    return { page, root, input, render, type, blur, query, choose, save, http, create };
+    return { page, root, input, render, fill, type, blur, query, choose, save, http, create };
   }
 
   it('LEASE-026 only checks length before posting all three fields on blur', () => {
@@ -105,11 +110,20 @@ describe('New lease identity lookup', () => {
   });
 
   it('LEASE-036 selects the match under the field and preserves lease and receipt edits', () => {
-    const { page, root, input, query, render, choose } = open();
-    page.fields.monthlyRent.setValue(8123);
-    page.deposit.amount.setValue(9250);
+    const { page, root, input, query, render, choose, fill } = open();
+    fill('#startDate', '2027-02-01');
+    fill('#endDate', '2028-03-31');
+    fill('#monthlyRent', '8123');
+    fill('[id="deposit.amount"]', '9250');
     page.deposit.receipt.controls.method.setValue('cash');
-    const before = page.form.getRawValue();
+    const expected = {
+      startDate: '2027-02-01',
+      endDate: '2028-03-31',
+      cycle: 'monthly',
+      monthlyRent: 8123,
+      deposit: { amount: 9250, receipt: { method: 'cash', receivedDate: '2026-12-27' } },
+    };
+    expect(page.form.getRawValue()).toMatchObject(expected);
     query().flush(match);
     render();
     expect(input.closest('nz-form-control')!.textContent.replace(/\s+/g, '')).toContain(
@@ -119,14 +133,7 @@ describe('New lease identity lookup', () => {
     expect(page.tenant.source.value).toBe('existing');
     expect(page.fields.tenantId.value).toBe(match.id);
     expect(root.querySelector('app-customer-field')!.textContent).toContain(match.name);
-    const { startDate, endDate, cycle, monthlyRent, deposit } = before;
-    expect(page.form.getRawValue()).toMatchObject({
-      startDate,
-      endDate,
-      cycle,
-      monthlyRent,
-      deposit,
-    });
+    expect(page.form.getRawValue()).toMatchObject(expected);
   });
 
   it('LEASE-034 shows the repair link and blocks saving a match without a phone', () => {
@@ -140,21 +147,34 @@ describe('New lease identity lookup', () => {
   });
 
   it.each([404, 422, 500, 'pending'])('LEASE-036 no hint or save block on %s', (status) => {
-    const { query, render, save, create } = open();
+    const { query, render, save, create, input, root } = open();
     const request = query();
     if (typeof status === 'number') request.flush(null, { status, statusText: 'Failure' });
     expect(render()).not.toContain('選用此客戶');
+    expect(input.disabled).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('#name')!.disabled).toBe(false);
     save();
+    expect(create.mock.calls[0][0].newTenant?.name).toBe('王小明');
     expect(create.mock.calls[0][0].newTenant?.identityNumber).toBe(number);
+  });
+
+  it('LEASE-026 keeps an unchanged match on blur before choosing it', () => {
+    const { query, render, blur, http, choose, page } = open();
+    query().flush(match);
+    expect(render()).toContain('選用此客戶');
+    blur();
+    http.expectNone(url);
+    choose();
+    expect(page.fields.tenantId.value).toBe(match.id);
   });
 
   it.each(['identityNumber', 'identityType', 'category'] as const)(
     'LEASE-026 clears the hint and cancels stale requests on %s change',
     (field) => {
-      const { page, query, render, blur, http } = open();
+      const { page, query, render, http } = open();
       query().flush(match);
       expect(render()).toContain('選用此客戶');
-      blur();
+      page.tenant.lookup.lookup(true);
       const stale = http.expectOne(url);
       page.fields.newTenant.patchValue({
         [field]: { identityNumber: 'B', identityType: 'passport', category: 'company' }[field],

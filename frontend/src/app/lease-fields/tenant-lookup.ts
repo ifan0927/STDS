@@ -12,6 +12,7 @@ import {
 } from 'rxjs';
 import { LeasingService } from '../api/generated/client';
 import type { Party, PartyIdentityQuery } from '../api/generated/client/model';
+import { PartyIdentityQuery as querySchema } from '../api/generated/zod/stdsApi.schemas.zod';
 import type { PartyFieldsModel } from '../party-fields/party-fields-model';
 
 export class TenantLookup {
@@ -42,7 +43,10 @@ export class TenantLookup {
 
   lookup(afterConflict = false) {
     const { category, identityType, identityNumber } = this.party.form.controls;
-    if (!afterConflict && !identityNumber.valid) return;
+    // Any identity edit clears the match synchronously. A save conflict always refreshes it.
+    if (!afterConflict && (this.match() || !identityNumber.valid)) return;
+    // The input emits before focusout reaches the form item's validation handler.
+    if (!querySchema.shape.identityNumber.safeParse(identityNumber.value).success) return;
     if (!identityType.value || !identityNumber.value.trim()) return;
     this.requests.next({
       category: category.value,
