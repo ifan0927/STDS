@@ -41,7 +41,7 @@ export class DepositFieldsModel {
   }
 
   private toggleReceipt() {
-    const visible = this.amount.value > 0 && this.received.value;
+    const visible = this.received.enabled && this.amount.value > 0 && this.received.value;
     if (visible === this.receipt.enabled) return;
     if (visible) this.receipt.enable();
     else this.receipt.disable();

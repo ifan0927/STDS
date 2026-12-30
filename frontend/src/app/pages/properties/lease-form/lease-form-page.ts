@@ -2,6 +2,7 @@ import { CustomerField } from '../../../lease-fields/customer-field';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   inject,
   signal,
@@ -38,7 +39,9 @@ import { GridItem } from '../../../templates/grid/grid-item';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
-import { LeaseRoom } from './lease-room';
+import { FormSubmission, setEditable } from '../../../core/form-submission';
+import { leaseSave } from './lease-save';
+import { LeaseRoom, noPrices } from './lease-room';
 import { RentPreviewState } from './rent-preview';
 import { RentPreviewPanel } from './rent-preview-panel';
 
@@ -78,12 +81,6 @@ export class LeaseFormPage {
   readonly money = formatMoney;
   readonly date = formatDate;
   readonly price = signal<RoomRent | undefined>(undefined);
-  readonly submission = {
-    saving: signal(false),
-    outcomeUnknown: signal(false),
-    formErrors: signal<string[]>([]),
-    resend: () => undefined,
-  };
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly deposit = new DepositFieldsModel();
   private readonly customer = viewChild.required(CustomerField);
@@ -94,6 +91,7 @@ export class LeaseFormPage {
     cycle: this.fb.control<RentCycle>('monthly'),
     monthlyRent: 0,
     deposit: this.deposit.form,
+    tenantId: CustomerField.createControl(),
   });
   readonly fields = this.form.controls;
 
@@ -107,15 +105,58 @@ export class LeaseFormPage {
 
   readonly preview = new RentPreviewState(this.form, () => this.checks.canSubmit());
 
+  private refreshed?: Room;
+  protected readonly save = leaseSave((room) => (this.refreshed = room));
+  readonly recovery = this.save.recovery;
+  readonly submission = new FormSubmission({
+    record: computed(() => this.source.room()?.id),
+    canSave: computed(() => !!this.source.room() && !this.source.reason()),
+    form: this.form,
+    idempotent: this.save.creation,
+    applyEditable: (editable) => {
+      setEditable(this.form, editable);
+      // Enabling this last restores the conditional receipt controls.
+      setEditable(this.deposit.received, editable);
+      if (editable && this.refreshed) {
+        const room = this.refreshed;
+        this.refreshed = undefined;
+        if (room.id !== this.source.room()?.id) return;
+        this.source.room.set(room);
+        if (!room.rents.length) {
+          this.source.reason.set(noPrices);
+          return;
+        }
+        const cycle = this.fields.cycle;
+        const selected =
+          room.rents.find((r) => r.cycle === cycle.value) ??
+          room.rents.find((r) => r.cycle === 'monthly') ??
+          room.rents[0];
+        cycle.setValue(selected.cycle);
+      }
+    },
+  });
+
   validate() {
+    if (this.form.disabled) return;
     this.checks.save(() => undefined);
     const first = Object.keys(labels).find((name) => this.form.get(name)?.invalid);
     const depositValid = this.depositFields().validate(!first);
-    this.customer().validate(!first && depositValid);
+    const customerValid = this.customer().validate(!first && depositValid);
     if (first) {
       const selector = first === 'cycle' ? '[formControlName="cycle"] input' : '#' + first;
       this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+      return;
     }
+    if (!depositValid || !customerValid) return;
+    const { tenantId, deposit, ...terms } = this.form.getRawValue();
+    const body = {
+      ...terms,
+      tenantId: tenantId!,
+      roomId: this.source.room()!.id,
+      billingHalfMonths: this.price()!.billingHalfMonths,
+      deposit: this.deposit.receipt.enabled ? deposit : { amount: deposit.amount },
+    };
+    this.submission.send(() => this.save.creation.submit(body), this.recovery.saved);
   }
 
   constructor() {
@@ -144,10 +185,11 @@ export class LeaseFormPage {
                   (event) =>
                     event instanceof ValueChangeEvent &&
                     event.source.parent === this.form &&
-                    event.source !== this.deposit.form,
+                    event.source !== this.deposit.form &&
+                    event.source !== this.fields.tenantId,
                 ),
                 startWith(null),
-                switchMap(() => this.request(room)),
+                switchMap(() => this.request(this.source.room()!)),
               );
             }),
           );
@@ -168,7 +210,8 @@ export class LeaseFormPage {
       });
     if (!monthlyRent.dirty) monthlyRent.setValue(price.monthlyRent, { emitEvent: false });
     this.deposit.updateDefaults(monthlyRent.value, startDate.value);
-    for (const field of Object.values(this.fields)) {
+    for (const name of Object.keys(labels)) {
+      const field = this.form.get(name)!;
       if (field.hasError('server')) field.updateValueAndValidity({ onlySelf: true });
     }
     return this.preview.request(room);

@@ -230,6 +230,16 @@ describe('workbench lease and room tabs', () => {
     else expect(right().querySelector('nz-alert')).toBeNull();
   });
 
+  it('shows the deposit receipt date independently of the lease start', async () => {
+    change = (detail) => {
+      detail.deposit.receipts[0].receivedDate = '2026-01-08';
+    };
+    await open();
+    await pick('A05');
+    expect(text()).toContain('2026-01-10 至 2027-01-09');
+    expect(text()).toContain('已收，匯款，2026-01-08');
+  });
+
   it('uses supplied amounts, counts rent charges and shows only the masked ID', async () => {
     change = (detail) => {
       detail.monthlyRent = 7900;

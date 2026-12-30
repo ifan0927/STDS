@@ -22,7 +22,7 @@
             (save)="validate()"
             [submission]="submission"
             [canSave]="true"
-            [recovery]="null"
+            [recovery]="recovery"
             listLink="/workbench"
           >
             <ng-container *appFormFields>
@@ -86,7 +86,10 @@
                 </div>
               </div>
               <app-deposit-fields [model]="deposit" />
-              <app-customer-field />
+              <app-customer-field
+                [control]="fields.tenantId"
+                [missingOnSave]="save.missingTenantData()"
+              />
             </ng-container>
           </app-form-page>
         </app-grid-item>

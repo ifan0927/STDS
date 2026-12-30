@@ -17,7 +17,7 @@ const lease = {
 };
 
 export const workbenchRoutes: Routes = [
-  { ...lease, canMatch: [requireAction('leasing.lease.preview_rent_periods', 'tryNextRoute')] },
+  { ...lease, canMatch: [requireAction('leasing.lease.create', 'tryNextRoute')] },
   { ...lease, data: { forbidden: true } },
   {
     path: 'workbench/rooms/new',

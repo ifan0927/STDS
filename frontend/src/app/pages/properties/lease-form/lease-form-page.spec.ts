@@ -1,3 +1,5 @@
+import { CreateReminder } from '../../../core/create-reminder';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import { CustomerField } from '../../../lease-fields/customer-field';
 import { RecordSelect } from '../../../templates/record-select/record-select';
 import type { Party } from '../../../api/generated/client/model';
@@ -6,7 +8,7 @@ import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { zhTW } from 'date-fns/locale/zh-TW';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import type { FieldError, RentPreview } from '../../../api/generated/client/model';
 import { DateInput } from '../../../templates/date-input/date-input';
@@ -129,7 +131,7 @@ describe('LeaseFormPage', () => {
     ]);
   });
 
-  it('shows a single form with three shared calendar inputs, deposit, tenant and inert save', () => {
+  it('shows a single form with three shared calendar inputs, deposit, tenant and save', () => {
     const { fixture, root, preview, render } = open();
     const debug = fixture.debugElement;
     expect(debug.query(By.directive(PageFrame)).componentInstance.width()).toBe('formWithResult');
@@ -480,7 +482,7 @@ describe('LeaseFormPage', () => {
     expect(root.textContent).not.toContain('押金收款');
     expect(root.textContent).not.toContain('不可晚於今天');
     expect(page.form.value.deposit).toEqual({ amount: 0 });
-    expect(page.form.valid).toBe(true);
+    expect(page.form.get('deposit')!.valid).toBe(true);
     fill(amount, '500');
     expect(root.textContent).toContain('押金狀態');
     expect(root.textContent).toContain('押金收款方式');
@@ -593,8 +595,10 @@ describe('LeaseFormPage', () => {
     });
   });
 
-  it('shows phones and masked ID without recalculating or submitting', () => {
+  it('shows phones and masked ID without recalculating', () => {
     const { root, choose, api, render, preview } = withCustomer();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.createLease.mockReturnValue(of({ roomId, id: 'new' }));
     choose(customer);
     expect(api.getParty).toHaveBeenCalledWith(customer.id);
     expect(root.querySelector('app-customer-field')?.textContent).toContain(
@@ -603,7 +607,8 @@ describe('LeaseFormPage', () => {
     save(root);
     expect(render(300)).not.toContain('請選擇客戶');
     expect(preview).toHaveBeenCalledTimes(1);
-    expect(api.createLease).not.toHaveBeenCalled();
+    expect(api.createLease).toHaveBeenCalledTimes(1);
+    expect(api.createLease.mock.calls[0][0].tenantId).toBe(customer.id);
   });
 
   it.each([
@@ -713,5 +718,353 @@ describe('LeaseFormPage', () => {
     save(root);
     expect(document.activeElement).toBe(root.querySelector('#customerId'));
     expect(api.createLease).not.toHaveBeenCalled();
+  });
+
+  function ready() {
+    const view = withCustomer();
+    view.choose(customer);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const success = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+    const saved = { id: 'new', roomId };
+    view.api.createLease.mockReturnValue(of(saved));
+    return { ...view, navigate, success, saved };
+  }
+
+  function refusal(status: number, ...errors: FieldError[]) {
+    return throwError(
+      () =>
+        new HttpErrorResponse({
+          status,
+          headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
+          error: {
+            type: 'about:blank',
+            status,
+            code: errors[0].code,
+            title: errors[0].message,
+            errors,
+            operationRefused: true,
+          },
+        }),
+    );
+  }
+
+  const overlap = {
+    field: 'startDate',
+    code: 'leasing.lease_period_overlap',
+    message: '此房間在這段期間已有租約',
+  };
+  const unknown = {
+    field: 'tenantId',
+    code: 'leasing.lease_tenant_unknown',
+    message: '找不到此客戶，請重新選擇',
+  };
+  const changed = {
+    field: 'billingHalfMonths',
+    code: 'leasing.lease_billing_months_changed',
+    message: '此房間的計費月數已變更，請重新確認租金',
+  };
+  const removed = {
+    field: 'cycle',
+    code: 'leasing.lease_cycle_not_priced',
+    message: '此繳法沒有定價',
+  };
+
+  it.each(['vacant', 'all', 'expiring'])(
+    'saves displayed terms and returns from %s to the new lease',
+    (view) => {
+      const { api, root, page, fill, navigate, success } = ready();
+      TestBed.inject(ActivatedRoute).snapshot.queryParams = {
+        property: 'building',
+        view,
+        tab: 'room',
+        lease: 'old',
+      };
+      page.fields.cycle.setValue('annual');
+      fill('#monthlyRent', '6100');
+      expect(root.textContent).toContain('每期收 11 個月租金');
+      save(root);
+      expect(api.createLease).toHaveBeenCalledWith(
+        {
+          roomId,
+          tenantId: customer.id,
+          cycle: 'annual',
+          monthlyRent: 6100,
+          billingHalfMonths: 22,
+          startDate: '2026-12-27',
+          endDate: '2027-12-26',
+          deposit: { amount: 12200, receipt: { method: 'transfer', receivedDate: '2026-12-27' } },
+        },
+        { 'Idempotency-Key': expect.any(String) },
+      );
+      expect(success).toHaveBeenCalledWith('已新增租約');
+      expect(navigate).toHaveBeenCalledWith(['/workbench'], {
+        queryParams: {
+          room: roomId,
+          lease: 'new',
+          property: 'building',
+          view: view === 'vacant' ? 'all' : view,
+        },
+      });
+    },
+  );
+
+  it.each([0, 1000])('keeps hidden receipt disabled after rejection for deposit %i', (value) => {
+    const { api, root, page, fill, render } = ready();
+    fill(date, '');
+    fill(amount, String(value));
+    if (value) choose(root, '未收');
+    render();
+    api.createLease.mockReturnValueOnce(refusal(409, overlap));
+    save(root);
+    render();
+    expect(page.deposit.receipt.disabled).toBe(true);
+    expect(root.querySelector(date)).toBeNull();
+    fill('#startDate', '2027-01-01');
+    save(root);
+    expect(api.createLease).toHaveBeenCalledTimes(2);
+    for (const [body] of api.createLease.mock.calls)
+      expect(body.deposit).toStrictEqual({ amount: value });
+    expect(api.createLease.mock.calls[0][1]).not.toEqual(api.createLease.mock.calls[1][1]);
+  });
+
+  it.each([
+    [422, 'roomId', 'leasing.lease_room_unknown', null],
+    [409, 'roomId', 'leasing.lease_property_ended', null],
+    [409, 'roomId', 'leasing.lease_room_inactive', null],
+    [422, 'tenantId', 'platform.invalid_request', '#customerId'],
+    [422, 'tenantId', unknown.code, '#customerId'],
+    [422, 'tenantId', 'leasing.lease_tenant_phone_required', '#customerId'],
+    [422, 'tenantId', 'leasing.lease_tenant_identity_required', '#customerId'],
+    [409, 'billingHalfMonths', changed.code, null],
+    [409, 'cycle', removed.code, null],
+    [409, 'startDate', overlap.code, '#startDate'],
+    [422, 'endDate', 'leasing.lease_end_before_start', '#endDate'],
+    [422, 'endDate', 'leasing.lease_too_long', '#endDate'],
+    [422, 'monthlyRent', 'leasing.lease_due_not_whole', '#monthlyRent'],
+    [422, 'monthlyRent', 'leasing.lease_due_zero', '#monthlyRent'],
+    [422, 'deposit.receipt', 'leasing.deposit_receipt_not_expected', null],
+    [422, 'deposit.receipt.receivedDate', 'leasing.receipt_date_in_future', date],
+    [422, 'deposit.amount', 'platform.invalid_request', amount],
+    [422, 'deposit.receipt.method', 'platform.invalid_request', '#receiptMethod'],
+  ] as const)('maps %i %s %s to its visible message', (status, field, code, selector) => {
+    const { root, api, render } = ready();
+    const message = '後端訊息 ' + code;
+    const pending = new Subject();
+    api.createLease.mockReturnValueOnce(pending);
+    save(root);
+    render();
+    refusal(status, { field, code, message }).subscribe(pending);
+    render();
+    render();
+    const alert = root.querySelector('nz-alert');
+    if (selector) {
+      expect(root.querySelector(selector)?.closest('nz-form-control')?.textContent).toContain(
+        message,
+      );
+      expect(alert).toBeNull();
+    } else expect(alert?.textContent).toContain(message);
+  });
+
+  it.each(['phone', 'identity'])(
+    'rechecks a rejected tenant after editing %s in another tab',
+    (field) => {
+      const { root, api, render, page } = ready();
+      const code = 'leasing.lease_tenant_' + field + '_required';
+      const pending = new Subject();
+      api.createLease.mockReturnValueOnce(pending);
+      save(root);
+      render();
+      refusal(422, { field: 'tenantId', code, message: '請先補上客戶資料' }).subscribe(pending);
+      render();
+      expect(page.fields.tenantId.hasError('server')).toBe(true);
+      const link = root.querySelector<HTMLAnchorElement>('app-customer-field a')!;
+      expect(link.getAttribute('href')).toBe('/parties/' + customer.id + '/edit');
+      expect(link.target).toBe('_blank');
+      if (field === 'identity') {
+        api.getParty.mockReturnValueOnce(of({ ...customer, identityDisplay: undefined }));
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(render()).toContain('此客戶沒有證號');
+        expect(page.fields.tenantId.hasError('missing')).toBe(true);
+      }
+      document.dispatchEvent(new Event('visibilitychange'));
+      render();
+      expect(page.fields.tenantId.valid).toBe(true);
+      expect(root.querySelector('app-customer-field a')).toBeNull();
+      save(root);
+      expect(api.createLease).toHaveBeenCalledTimes(2);
+      expect(api.createLease.mock.calls[1][0].tenantId).toBe(customer.id);
+    },
+  );
+
+  it('discards repricing for a room replaced before the cancellation effect', () => {
+    const { root, api, page, render } = ready();
+    const pending = new Subject<ReturnType<typeof leaseData>['room']>();
+    api.getRoom.mockReturnValueOnce(pending);
+    api.createLease.mockReturnValueOnce(refusal(409, changed));
+    save(root);
+    const current = { ...page.source.room()!, id: 'another-room' };
+    page.source.room.set(current);
+    pending.next(leaseData('7').room);
+    render();
+    expect(page.source.room()).toBe(current);
+    expect(page.fields.cycle.value).toBe('monthly');
+  });
+
+  it('focuses the first visible error even when tenant comes first in a 422', async () => {
+    const { root, api, render } = ready();
+    const pending = new Subject();
+    api.createLease.mockReturnValueOnce(pending);
+    save(root);
+    render();
+    refusal(422, unknown, overlap, {
+      field: 'deposit.receipt',
+      code: 'leasing.deposit_receipt_not_expected',
+      message: unknown.message,
+    }).subscribe(pending);
+    render();
+    render();
+    await Promise.resolve();
+    expect(root.querySelector('app-customer-field')?.textContent).toContain(unknown.message);
+    expect(root.querySelector('nz-alert')?.textContent).toContain(unknown.message);
+    expect(root.querySelector('#startDate')?.closest('nz-form-control')?.textContent).toContain(
+      overlap.message,
+    );
+    expect(document.activeElement).toBe(root.querySelector('#startDate'));
+  });
+
+  it.each([
+    [changed, 'annual', 'annual', 10],
+    [removed, 'annual', 'monthly', 1],
+    [removed, 'monthly', 'annual', 10],
+  ] as const)('reloads pricing for %o from %s to %s', (error, original, expected, months) => {
+    const { api, root, render, page, preview, fill } = ready();
+    page.fields.cycle.setValue(original);
+    fill('#monthlyRent', '6500');
+    render(300);
+    const { room } = leaseData('2');
+    room.rents = room.rents
+      .filter((r) => error === changed || r.cycle !== original)
+      .map((r) => (r.cycle === 'annual' ? { ...r, billingHalfMonths: 20 } : r));
+    api.getRoom.mockReturnValueOnce(of(room));
+    const pending = new Subject();
+    api.createLease.mockReturnValueOnce(pending);
+    preview.mockReturnValueOnce(of(result(2, 13000)));
+    save(root);
+    render();
+    refusal(422, unknown, error).subscribe(pending);
+    render(300);
+    render();
+    expect(api.getRoom).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('nz-alert')?.textContent).toContain(error.message);
+    expect(root.querySelector('app-customer-field')?.textContent).toContain(unknown.message);
+    expect(page.fields.cycle.value).toBe(expected);
+    expect(root.textContent).toContain('每期收 ' + months + ' 個月租金');
+    expect(preview).toHaveBeenLastCalledWith(
+      roomId,
+      expect.objectContaining({ monthlyRent: 6500, cycle: expected }),
+    );
+    expect(root.textContent).toContain('$13,000');
+    expect(api.createLease).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([201, 401])(
+    'locks every control through double submit and unknown outcome, then resends (%i)',
+    async (status) => {
+      const { root, page, api, render, navigate } = ready();
+      const reminder = TestBed.inject(CreateReminder);
+      const remember = vi.spyOn(reminder, 'remember');
+      const pending = new Subject();
+      api.createLease.mockReturnValueOnce(pending);
+      function locked() {
+        expect(page.form.disabled).toBe(true);
+        expect(page.deposit.received.disabled).toBe(true);
+        expect(page.fields.tenantId.disabled).toBe(true);
+        expect(page.deposit.receipt.disabled).toBe(true);
+        expect(root.querySelector('form input:enabled')).toBeNull();
+      }
+      save(root);
+      save(root);
+      render();
+      await Promise.resolve();
+      render();
+      locked();
+      pending.error(new HttpErrorResponse({ status: 0 }));
+      render();
+      await Promise.resolve();
+      render();
+      locked();
+      expect(root.textContent).toContain('無法確認是否已新增');
+      expect(root.querySelector('button[type=submit]')).toBeNull();
+      expect(api.createLease).toHaveBeenCalledTimes(1);
+      if (status === 401)
+        api.createLease.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status })));
+      const resend = root.querySelector<HTMLButtonElement>('nz-alert button')!;
+      expect(resend.textContent).toContain('重新送出');
+      resend.click();
+      expect(api.createLease.mock.calls[1]).toEqual(api.createLease.mock.calls[0]);
+      if (status === 401) {
+        expect(remember).toHaveBeenCalledWith(
+          { name: '新增租約', listName: '物業工作台', list: '/workbench' },
+          expect.any(String),
+        );
+        expect(navigate).not.toHaveBeenCalled();
+      } else expect(navigate).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('supports keyboard entry from start date through customer selection and form submission', () => {
+    const { root, render, fill, api } = open();
+    const form = root.querySelector('form')!;
+    const order = [
+      '#startDate',
+      '#endDate',
+      '[formControlName=cycle] input:checked',
+      '#monthlyRent',
+      amount,
+      'app-deposit-fields nz-radio-group input:checked',
+      '#receiptMethod input:checked',
+      date,
+      '#customerId',
+      'button[type=submit]',
+    ];
+    const controls = order.map((selector) => form.querySelector<HTMLElement>(selector)!);
+    for (const [i, control] of controls.entries()) {
+      expect(control.tabIndex).toBe(0);
+      if (i)
+        expect(
+          controls[i - 1].compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    }
+    controls[0].focus();
+    fill('#startDate', '2026-12-01');
+    fill('#monthlyRent', '6000');
+    const input = form.querySelector<HTMLInputElement>('#customerId')!;
+    input.focus();
+    function press(key: string, keyCode: number) {
+      const target = document.activeElement!;
+      const allowed = target.dispatchEvent(
+        new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
+      );
+      // jsdom does not activate a focused button on an uncancelled Enter.
+      if (allowed && key === 'Enter' && target instanceof HTMLButtonElement) target.click();
+      render();
+    }
+    press('ArrowDown', 40);
+    press('Enter', 13);
+    const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    submit.focus();
+    expect(document.activeElement).toBe(submit);
+    api.createLease.mockReturnValue(new Subject());
+    expect(api.createLease).not.toHaveBeenCalled();
+    press('Enter', 13);
+    expect(api.createLease).toHaveBeenCalledTimes(1);
+    expect(api.createLease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startDate: '2026-12-01',
+        monthlyRent: 6000,
+        tenantId: customer.id,
+      }),
+      expect.anything(),
+    );
   });
 });

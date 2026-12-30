@@ -30,7 +30,7 @@
         </nz-form-control>
       </nz-form-item>
     </div>
-    @if (fields.receipt.enabled) {
+    @if (fields.received.value) {
       <div nz-col [nzSpan]="12">
         <nz-form-item>
           <nz-form-label nzRequired>押金收款方式</nz-form-label>
@@ -44,7 +44,7 @@
       </div>
     }
   </div>
-  @if (fields.receipt.enabled) {
+  @if (fields.received.value) {
     <app-date-input
       fieldId="deposit.receipt.receivedDate"
       label="押金收款日期"
