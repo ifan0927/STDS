@@ -1,3 +1,4 @@
+import { CustomerField } from '../../../lease-fields/customer-field';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -54,6 +55,7 @@ const labels = { startDate: '起租日', endDate: '到期日', cycle: '繳法', 
     NzRadioModule,
     DateInput,
     DepositFields,
+    CustomerField,
     FieldErrors,
     FormFields,
     FormPage,
@@ -84,6 +86,7 @@ export class LeaseFormPage {
   };
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly deposit = new DepositFieldsModel();
+  private readonly customer = viewChild.required(CustomerField);
   private readonly depositFields = viewChild.required(DepositFields);
   readonly form = this.fb.group({
     startDate: '',
@@ -107,7 +110,8 @@ export class LeaseFormPage {
   validate() {
     this.checks.save(() => undefined);
     const first = Object.keys(labels).find((name) => this.form.get(name)?.invalid);
-    this.depositFields().validate(!first);
+    const depositValid = this.depositFields().validate(!first);
+    this.customer().validate(!first && depositValid);
     if (first) {
       const selector = first === 'cycle' ? '[formControlName="cycle"] input' : '#' + first;
       this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
