@@ -15,6 +15,8 @@ type LeaseStore interface {
 	LeasePeriodOverlaps(context.Context, string, time.Time, time.Time) (bool, error)
 	InsertLease(context.Context, Lease) (string, error)
 	InsertDepositReceipt(ctx context.Context, lease Lease, handlerID string, recordedAt time.Time) (id, handlerName string, err error)
+	LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (receipt Receipt, voided bool, err error)
+	InsertReceiptVoid(ctx context.Context, receipt VoidedReceipt, actorID string) (voidedByName string, err error)
 	ListWorkbenchRows(context.Context, WorkbenchFilter, time.Time) (WorkbenchPage, error)
 }
 

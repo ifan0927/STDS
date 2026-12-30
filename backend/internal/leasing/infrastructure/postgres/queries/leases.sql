@@ -46,6 +46,7 @@ JOIN leasing_property p ON p.id = r.property_id
 JOIN leasing_party t ON t.id = l.tenant_id
 JOIN leasing_charge c ON c.lease_id = l.id
 LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
+    AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = d.id)
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = @id
 ORDER BY c.period_start_date, d.received_date, d.id;
@@ -56,3 +57,28 @@ FROM leasing_lease l
 JOIN leasing_party t ON t.id = l.tenant_id
 WHERE l.room_id = @room_id AND l.id <> @id
 ORDER BY l.start_date;
+
+-- name: LockLease :one
+SELECT id FROM leasing_lease WHERE id = @id FOR UPDATE;
+
+-- name: ReceiptForVoid :one
+-- Read after the lease lock so a waiting writer sees the previous commit.
+SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, u.display_name AS handler_name,
+       EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id) AS voided
+FROM leasing_receipt r
+JOIN leasing_charge c ON c.id = r.charge_id
+JOIN platform_user u ON u.id = r.handled_by
+WHERE c.lease_id = @lease_id AND r.id = @receipt_id;
+
+-- name: InsertReceiptVoid :one
+WITH void AS (
+    INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
+    VALUES (@receipt_id, @voided_by, @voided_at, @reason, (
+        SELECT s.id FROM leasing_receipt s
+        WHERE s.charge_id = @charge_id AND s.is_settlement
+          AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v
+                          WHERE v.receipt_id = s.id OR v.canceled_settlement_id = s.id)
+    ))
+    RETURNING voided_by
+)
+SELECT u.display_name FROM void JOIN platform_user u ON u.id = void.voided_by;

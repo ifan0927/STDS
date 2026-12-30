@@ -130,3 +130,27 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	out.Tenant.IdentityDisplay = lease.Tenant.IdentityDisplay
 	return out, nil
 }
+
+func (h LeasingHandlers) VoidReceipt(ctx context.Context, req apigen.VoidReceiptRequestObject) (apigen.VoidReceiptResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.VoidReceiptInput{
+		LeaseID: req.Id.String(), ReceiptID: req.ReceiptId.String(), Reason: req.Body.Reason,
+	}
+	receipt, err := h.App.VoidReceipt.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.VoidReceipt200JSONResponse{
+		Id: req.ReceiptId, Amount: receipt.Amount, Method: apigen.ReceiptMethod(receipt.Method),
+		ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: receipt.HandlerName,
+		VoidedByName: receipt.VoidedByName, VoidedAt: receipt.VoidedAt, Reason: receipt.Reason,
+		AllowedActions: []string{},
+	}
+	if err := out.ChargeId.UnmarshalText([]byte(receipt.ChargeID)); err != nil {
+		return nil, fmt.Errorf("api: invalid receipt charge ID: %w", err)
+	}
+	return out, nil
+}

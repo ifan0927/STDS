@@ -140,3 +140,47 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	}
 	return lease, nil
 }
+
+func (s LeaseStore) LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (application.Receipt, bool, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return application.Receipt{}, false, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if _, err := q.LockLease(ctx, leaseID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return application.Receipt{}, false, platform.New(domain.ErrReceiptNotFound)
+		}
+		return application.Receipt{}, false, fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	r, err := q.ReceiptForVoid(ctx, queries.ReceiptForVoidParams{LeaseID: leaseID, ReceiptID: receiptID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return application.Receipt{}, false, platform.New(domain.ErrReceiptNotFound)
+	}
+	if err != nil {
+		return application.Receipt{}, false, fmt.Errorf("postgres: read receipt: %w", err)
+	}
+	return application.Receipt{
+		ID: r.ID, ChargeID: r.ChargeID, Amount: int(r.Amount), Method: r.Method,
+		HandlerName: r.HandlerName, ReceivedDate: r.ReceivedDate.Time,
+	}, r.Voided, nil
+}
+
+func (s LeaseStore) InsertReceiptVoid(ctx context.Context, receipt application.VoidedReceipt, actorID string) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: receipt void outside a transaction")
+	}
+	name, err := queries.New(tx).InsertReceiptVoid(ctx, queries.InsertReceiptVoidParams{
+		ReceiptID: receipt.ID, ChargeID: receipt.ChargeID, Reason: receipt.Reason,
+		VoidedBy: actorID, VoidedAt: pgtype.Timestamptz{Time: receipt.VoidedAt, Valid: true},
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_receipt_void_receipt_id_key" {
+			return "", platform.New(domain.ErrReceiptAlreadyVoided)
+		}
+		return "", fmt.Errorf("postgres: insert receipt void: %w", err)
+	}
+	return name, nil
+}
