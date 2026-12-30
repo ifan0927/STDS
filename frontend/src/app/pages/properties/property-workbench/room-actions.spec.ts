@@ -368,6 +368,28 @@ describe('room actions', () => {
     expect(document.querySelector('.ant-tooltip-inner')?.textContent).toBe(leaseReason);
   });
 
+  it('does not reload room 203 when deactivation of room 204 hits a lease conflict', async () => {
+    await harness.navigateByUrl(at('204'));
+    await confirm('停用', '204', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    await harness.navigateByUrl(at('203'));
+    await stable();
+    expect(field('[role=option][aria-selected=true]').textContent).toContain('203');
+    const read = vi.spyOn(TestBed.inject(LeasingService), 'getRoom');
+    addLease();
+    reject('POST', id('204') + '/deactivate', 409, '租約已新增');
+    await stable();
+    expect(read).not.toHaveBeenCalled();
+    expect(button('停用')!.disabled).toBe(false);
+
+    await harness.navigateByUrl(at('204'));
+    await stable();
+    expect(read).toHaveBeenCalledWith(id('204'));
+    expect(button('停用')!.disabled).toBe(true);
+    field('[aria-disabled=true][aria-label="停用"]').focus();
+    await stable();
+    expect(document.querySelector('.ant-tooltip-inner')?.textContent).toBe(leaseReason);
+  });
+
   it.each([0, 409, 500])(
     'does not reload after another deactivation failure (%s)',
     async (status) => {
