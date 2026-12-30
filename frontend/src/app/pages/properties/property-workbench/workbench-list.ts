@@ -1,150 +1,49 @@
 import type { ListWorkbenchRowsView as View } from '../../../api/generated/client/model';
 import { Directive, computed, inject, input, effect, signal, viewChild } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { LeasingService } from '../../../api/generated/client';
 import { workbenchSelection } from './workbench-selection';
 import { workbenchSearch } from './workbench-search';
-import {
-  listPropertiesQueryPageSizeMax,
-  listWorkbenchRowsQueryQMax,
-  listWorkbenchRowsQueryPageSizeMax,
-} from '../../../api/generated/zod/leasing/leasing.zod';
 import { UrlValue } from '../../../core/list-query';
-import { common } from '../../../core/shared-text';
-import { loadAllPages } from '../../../core/load-all-pages';
-import { readProblem } from '../../../core/problem';
-import { SelectableList, SelectableItem } from '../../../templates/selectable-list/selectable-list';
-import { propertyOption, roomItem, rowId } from './workbench-items';
-import { roomListResource } from './room-actions';
-
-const views = [
-  { value: 'expiring', label: '快到期', empty: '沒有符合條件的房間或房客' },
-  { value: 'vacant', label: '空房', empty: '沒有空房' },
-  { value: 'all', label: common.all, empty: '尚無房間' },
-] satisfies { value: View; label: string; empty: string }[];
-const loadingProperties = '正在讀取物業';
-const loadingRooms = '正在讀取房間';
-const allProperties = { value: '', label: '全部物業' };
-const propertyNotFound = '找不到此物業';
-const noRooms = '尚無房間';
-const noMatch = '沒有符合條件的房間或房客';
-
-// UUIDs ignore case (the contract accepts both); only the list's own ID is used.
-function listedId(value: UrlValue, ids: string[]): string | null {
-  const text = typeof value === 'string' ? value.toLowerCase() : undefined;
-  return ids.find((id) => id.toLowerCase() === text) ?? null;
-}
-
-interface LeftState {
-  items: SelectableItem[];
-  loading?: string;
-  error?: string;
-  emptyText: string;
-}
+import { SelectableList } from '../../../templates/selectable-list/selectable-list';
+import { rowId } from './workbench-items';
+import { workbenchScope } from './workbench-scope';
+import { workbenchRows } from './workbench-rows';
 
 @Directive()
 export abstract class WorkbenchList {
   readonly property = input<UrlValue>();
   readonly view = input<UrlValue>();
-  readonly views = views;
-  readonly current = computed(
-    () => views.find((option) => option.value === this.view()) ?? views[2],
-  );
   readonly lease = input<UrlValue>();
   readonly room = input<UrlValue>();
   readonly tab = input<UrlValue>();
 
   readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
-  private readonly api = inject(LeasingService);
   private readonly router = inject(Router);
 
-  readonly properties = rxResource({
-    params: () => (this.forbidden ? undefined : {}),
-    stream: () =>
-      loadAllPages((page) =>
-        this.api.listProperties({ page, pageSize: listPropertiesQueryPageSizeMax }),
-      ),
-  });
-  readonly options = computed(() => [
-    allProperties,
-    ...(this.properties.hasValue() ? this.properties.value().map(propertyOption) : []),
-  ]);
-  readonly propertyId = computed(() =>
-    listedId(
-      this.property(),
-      this.properties.hasValue() ? this.properties.value().map(({ id }) => id) : [],
-    ),
-  );
-  readonly allShown = computed(() => this.property() === undefined);
+  private readonly picker = workbenchScope(this.property, this.forbidden);
+  readonly properties = this.picker.properties;
+  readonly options = this.picker.options;
+  readonly propertyId = this.picker.propertyId;
+  readonly allShown = this.picker.allShown;
+
   private readonly list = viewChild(SelectableList);
   private readonly pending = signal<'search' | 'navigation' | null>(null);
   private readonly history = workbenchSearch(this.list, () => this.pending.set(null));
   readonly search = this.history.search;
-  private readonly q = computed(() =>
-    Array.from(this.search()).slice(0, listWorkbenchRowsQueryQMax).join(''),
-  );
-  // '' for every property, an ID for one, undefined when there is nothing to list.
-  private readonly scope = computed(() => {
-    if (this.forbidden) return undefined;
-    return this.allShown() ? '' : (this.propertyId() ?? undefined);
-  });
-  // Every room in scope, apart from the search, so a search never cancels it:
-  // it decides whether the room in the address exists.
-  readonly scopeRooms = roomListResource(this.scope, (propertyId) =>
-    this.loadRows(propertyId, 'all'),
-  );
-  readonly filteredRooms = roomListResource(
-    () => {
-      const propertyId = this.scope();
-      const view = this.current().value;
-      return propertyId === undefined || view === 'all' ? undefined : { propertyId, view };
-    },
-    ({ propertyId, view }) => this.loadRows(propertyId, view),
-  );
-  readonly searchRooms = roomListResource(
-    () => (this.forbidden || !this.q() ? undefined : this.q()),
-    (q) => this.loadRows('', 'all', q),
-  );
-  private readonly shown = computed(() => {
-    if (this.q()) return this.searchRooms.list;
-    return (this.current().value === 'all' ? this.scopeRooms : this.filteredRooms).list;
-  });
-  private readonly roomList = computed(() => {
-    const rooms = this.shown();
-    const rows = rooms.hasValue() ? rooms.value() : [];
-    const property = this.propertyId();
-    if (!this.q() || !property) return rows;
-    return [
-      ...rows.filter((r) => r.room.propertyId === property),
-      ...rows.filter((r) => r.room.propertyId !== property),
-    ];
-  });
 
-  readonly left = computed<LeftState>(() => {
-    const none = { items: [], emptyText: noRooms };
-    if (this.properties.error())
-      return { ...none, error: readProblem(this.properties.error()).message };
-    if (!this.allShown()) {
-      if (this.properties.isLoading()) return { ...none, loading: loadingProperties };
-      if (this.propertyId() === null) return { ...none, emptyText: propertyNotFound };
-    }
-    const rooms = this.shown();
-    if (rooms.isLoading()) return { ...none, loading: loadingRooms };
-    if (rooms.error()) return { ...none, error: readProblem(rooms.error()).message };
-    return {
-      items: this.roomList().map((room) =>
-        roomItem(room, this.q() ? 'search' : this.current().value, this.allShown()),
-      ),
-      emptyText: this.q() ? noMatch : this.current().empty,
-    };
-  });
+  private readonly rows = workbenchRows(this.picker, this.view, this.search);
+  readonly views = this.rows.views;
+  readonly current = this.rows.current;
+  readonly scopeRooms = this.rows.scopeRooms;
+  readonly filteredRooms = this.rows.filteredRooms;
+  readonly searchRooms = this.rows.searchRooms;
+  readonly left = this.rows.left;
 
   private readonly selection = workbenchSelection(
     this.room,
     this.lease,
     () => (this.scopeRooms.list.hasValue() ? this.scopeRooms.list.value() : undefined),
-    this.roomList,
+    this.rows.roomList,
   );
   readonly selected = this.selection.selected;
   readonly selectedId = this.selection.selectedId;
@@ -220,20 +119,8 @@ export abstract class WorkbenchList {
     });
   }
 
-  private loadRows(propertyId: string, view: View, q?: string) {
-    return loadAllPages((page) =>
-      this.api.listWorkbenchRows({
-        q,
-        ...(propertyId ? { propertyId } : {}),
-        ...(view === 'all' ? {} : { view }),
-        page,
-        pageSize: listWorkbenchRowsQueryPageSizeMax,
-      }),
-    );
-  }
-
   selectRoom(id: string): void {
-    const row = this.roomList().find((item) => rowId(item) === id);
+    const row = this.rows.roomList().find((item) => rowId(item) === id);
     if (!row) return;
     this.history.remember();
     this.selection.picked.set(row);
