@@ -13,12 +13,14 @@ import { checkedQueryParam } from '../../../core/list-query';
 import { loadAllPages } from '../../../core/load-all-pages';
 import { ViewState } from '../../../core/view-state';
 
+export const noPrices = '此房間尚無繳法定價，請先編輯房間';
+
 function blocked(id: string, room?: Room, ended = false) {
   if (!id) return '請先從工作台選擇房間';
   if (!room) return '找不到此房間';
   if (ended) return '此物業已結束代管，不能新增租約';
   if (room.status === 'inactive') return '此房間已停用，不能新增租約';
-  return room.rents.length ? '' : '此房間尚無繳法定價，請先編輯房間';
+  return room.rents.length ? '' : noPrices;
 }
 
 export class LeaseRoom {

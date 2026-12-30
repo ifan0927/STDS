@@ -2,7 +2,7 @@ import { adminMe, loggedIn, problem } from './fixtures';
 import { customer, beforeStart, leaseData, roomId, result } from './lease-data';
 import { expect, test, type ApiMap } from './harness';
 
-const me = { ...adminMe, allowedActions: ['leasing.lease.preview_rent_periods'] };
+const me = { ...adminMe, allowedActions: ['leasing.lease.create'] };
 const session = { ...loggedIn, 'GET /api/v1/me': { json: me } };
 function answers(key: string): ApiMap {
   const { room, property, rows } = leaseData(key);
@@ -176,6 +176,77 @@ for (const width of [1280, 1920]) {
       await page.getByRole('button', { name: '儲存' }).scrollIntoViewIfNeeded();
       await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
       await shot(`lease-customer-${state}-${width}`);
+    });
+  }
+}
+
+for (const width of [1280, 1920]) {
+  for (const [state, field, code, message] of [
+    ['overlap', 'startDate', 'leasing.lease_period_overlap', '此房間在這段期間已有租約'],
+    [
+      'repriced',
+      'billingHalfMonths',
+      'leasing.lease_billing_months_changed',
+      '此房間的計費月數已變更，請重新確認租金',
+    ],
+  ]) {
+    test(`lease save ${state} ${width}`, async ({ page, api, shot }) => {
+      const { room } = leaseData('1');
+      const url = 'GET /api/v1/rooms/' + roomId;
+      let refreshed = false;
+      api({
+        ...answers('1'),
+        [url]: () => ({
+          json: {
+            ...room,
+            rents: [
+              {
+                ...room.rents[0],
+                ...(refreshed ? { billingHalfMonths: 24, amountDue: 66000 } : {}),
+              },
+            ],
+          },
+        }),
+        [url + '/rent-periods']: () => {
+          const preview = result(1, refreshed ? 66000 : 60500, undefined, false, true);
+          preview.periods[0].amountDue = preview.totalAmount;
+          preview.billingHalfMonths = refreshed ? 24 : 22;
+          return { json: preview };
+        },
+        'GET /api/v1/parties': { json: { items: [customer], total: 1, page: 1, pageSize: 20 } },
+        ['GET /api/v1/parties/' + customer.id]: { json: customer },
+        'POST /api/v1/leases': () => {
+          refreshed = state === 'repriced';
+          return problem(409, message, code, [{ field, code, message }]);
+        },
+      });
+      await page.setViewportSize({ width, height: 720 });
+      await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
+      await page.goto(path + '?room=' + roomId);
+      await expect(page.getByText('共 1 期')).toBeVisible();
+      await page.locator('#startDate').focus();
+      const tenant = page.locator('#customerId');
+      for (
+        let i = 0;
+        i < 15 && !(await tenant.evaluate((el) => el === document.activeElement));
+        i++
+      )
+        await page.keyboard.press('Tab');
+      await expect(tenant).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.insertText('林');
+      await expect(page.getByText(customer.name, { exact: true })).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('app-customer-field')).toContainText('A12*****89');
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: '儲存' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(message, { exact: true })).toBeVisible();
+      if (state === 'repriced') {
+        await expect(page.getByText('每期收 12 個月租金')).toBeVisible();
+        await expect(page.locator('app-rent-preview-panel')).toContainText('$66,000');
+      } else await expect(page.locator('#startDate')).toBeFocused();
+      await shot(`lease-${state}-${width}`);
     });
   }
 }

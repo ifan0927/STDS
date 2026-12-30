@@ -15,7 +15,9 @@
     />
   </nz-form-control>
   <ng-template #tip>
-    @if (missing) {
+    @if (customerId.hasError('server')) {
+      <app-field-errors [control]="customerId" />
+    } @else if (missing) {
       此客戶沒有{{ missing }}，請先補上客戶資料
       <a [routerLink]="['/parties', customerId.value, 'edit']" target="_blank" rel="noopener"
         >補上客戶資料（開新分頁）</a
