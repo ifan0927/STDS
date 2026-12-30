@@ -61,6 +61,8 @@ CREATE TRIGGER leasing_charge_adjustment_append_only
     BEFORE UPDATE OR DELETE OR TRUNCATE ON leasing_charge_adjustment
     FOR EACH STATEMENT EXECUTE FUNCTION leasing_reject_payment_change();
 
+COMMENT ON FUNCTION leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄、收款作廢紀錄與應繳金額調整紀錄';
+
 CREATE VIEW leasing_charge_balance AS
 WITH balances AS (
     SELECT c.id AS charge_id,
@@ -103,3 +105,5 @@ DROP VIEW leasing_charge_balance;
 DROP TABLE leasing_charge_adjustment;
 DROP TABLE leasing_receipt_void;
 ALTER TABLE leasing_receipt DROP COLUMN is_settlement;
+
+COMMENT ON FUNCTION leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄';
