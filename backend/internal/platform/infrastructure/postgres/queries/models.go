@@ -32,6 +32,40 @@ type LeasingCharge struct {
 	LegacyID *string
 }
 
+// 收款項目的應繳金額調整紀錄，只能新增
+type LeasingChargeAdjustment struct {
+	// 調整紀錄的遞增序號，同一收款項目以序號最大者為最後一次調整
+	ID int64
+	// 調整的收款項目識別碼
+	ChargeID string
+	// 調整前的應繳金額，整數元
+	PreviousAmount int64
+	// 調整後的應繳金額，整數元，0 表示該期不用收款
+	NewAmount int64
+	// 調整人的使用者識別碼
+	AdjustedBy string
+	// 調整時間（UTC）
+	AdjustedAt time.Time
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 調整紀錄在舊系統的編號
+	LegacyID *string
+}
+
+// 各收款項目的應繳、已收、未收與結清狀態
+type LeasingChargeBalance struct {
+	// 收款項目識別碼
+	ChargeID string
+	// 最後一次調整後的應繳金額，未調整時為原金額，整數元
+	AmountDue int64
+	// 未作廢收款的合計，整數元
+	AmountReceived pgtype.Numeric
+	// 應繳減已收，已結清時為 0，整數元
+	AmountOutstanding pgtype.Numeric
+	// 是否有仍生效的「以此金額結清」紀錄
+	IsSettled bool
+}
+
 // 設施項目，同一份清單內名稱唯一
 type LeasingFacility struct {
 	// 設施項目識別碼
@@ -171,6 +205,28 @@ type LeasingReceipt struct {
 	// 搬遷資料的來源系統
 	SourceSystem *string
 	// 收款紀錄在舊系統的編號
+	LegacyID *string
+	// 登記這筆收款時是否選擇以此金額結清
+	IsSettlement bool
+}
+
+// 收款作廢紀錄，每筆收款最多作廢一次，只能新增
+type LeasingReceiptVoid struct {
+	// 作廢紀錄識別碼
+	ID string
+	// 被作廢的收款紀錄識別碼
+	ReceiptID string
+	// 作廢人的使用者識別碼
+	VoidedBy string
+	// 作廢時間（UTC）
+	VoidedAt time.Time
+	// 作廢原因，去掉首尾空白後為 1 到 200 字
+	Reason string
+	// 這次作廢取消結清的收款紀錄識別碼，沒有取消結清時為空
+	CanceledSettlementID pgtype.UUID
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 作廢紀錄在舊系統的編號
 	LegacyID *string
 }
 
