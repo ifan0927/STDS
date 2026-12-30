@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Room } from '../../src/app/api/generated/client/model';
 import { workbenchPage, adminMe, facilityPage, loggedIn, people, problem } from './fixtures';
 import { expect, test, type ApiReply } from './harness';
+import { leaseData, result as rentPreview, roomId } from './lease-data';
 import { properties } from './property-list-data';
 
 const session = {
@@ -129,14 +130,24 @@ test('the workbench centres its header and panel together', async ({ page, api }
 });
 
 test('a form with its result beside it stacks on narrow screens', async ({ page, api, shot }) => {
-  api(loggedIn);
-  await page.goto('/ui-shots/form-with-result');
+  const { room, property, rows } = leaseData('1');
+  api({
+    ...loggedIn,
+    'GET /api/v1/me': { json: { ...adminMe, allowedActions: ['leasing.lease.create'] } },
+    [`GET /api/v1/rooms/${roomId}`]: { json: room },
+    [`GET /api/v1/properties/${room.propertyId}`]: { json: property },
+    'GET /api/v1/workbench-rows': { json: rows },
+    [`GET /api/v1/rooms/${roomId}/rent-periods`]: { json: rentPreview(12, 69600) },
+  });
+  await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
+  await page.goto(`/workbench/leases/new?room=${roomId}`);
   await expect(page.locator('app-form-page form')).toBeVisible();
   const right = page.locator('app-grid-item').nth(1);
   const title = right.locator('app-panel .ant-card-head-title');
-  await expect(title).toHaveText('含稅金額');
+  await expect(title).toHaveText('各期應繳預覽');
   await expect(title).toBeVisible();
-  await expect(right.getByText('$40,425')).toBeVisible();
+  await expect(right.getByText('$69,600', { exact: true })).toBeVisible();
+  await expect(right.getByRole('status')).toHaveCount(0);
   await expect(right.locator('form, button, input, select, textarea, nz-form-control')).toHaveCount(
     0,
   );

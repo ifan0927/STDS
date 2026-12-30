@@ -9,11 +9,6 @@ const css = 'src/app/templates/sample.css';
 const html = 'src/app/templates/sample.html';
 const page = 'src/app/pages/sample-page';
 const routes = 'src/app/app.routes.ts';
-const productionShots = 'src/app/shot-routes.ts';
-const developmentShots = 'src/app/shot-routes.development.ts';
-const hostImport = "import('../../e2e/ui-shots/form-with-result-host')";
-const emptyRoutes = 'export const shotRoutes = [];';
-const staticImportError = 'Disallowed static import in shot routes.';
 const shared = 'src/app/core/shared-text.ts';
 const sample = 'src/app/sample.ts';
 const duplicate = 'Use core/shared-text.ts for ';
@@ -47,42 +42,6 @@ const ui = [
     'Duplicate shared text: 停用',
   ],
 
-  [
-    'production static import',
-    productionShots,
-    `import { Host } from '../../e2e/ui-shots/host';\n${emptyRoutes}`,
-    staticImportError,
-  ],
-  [
-    'production routes with a component',
-    productionShots,
-    'export const shotRoutes = [{ component: Host }];',
-    'Production shotRoutes must be declared as an empty array.',
-  ],
-  [
-    'development static import',
-    developmentShots,
-    "import { Page } from './pages/sample-page';",
-    staticImportError,
-  ],
-  [
-    'production shot route',
-    productionShots,
-    hostImport,
-    'Production shot routes must not load any modules.',
-  ],
-  [
-    'development shot route',
-    developmentShots,
-    "import('./pages/sample-page')",
-    'Development shot routes load only from ../../e2e/ui-shots/.',
-  ],
-  [
-    'development shot route leaving the host directory',
-    developmentShots,
-    'import("../../e2e/ui-shots/../sample")',
-    'Development shot routes load only from ../../e2e/ui-shots/.',
-  ],
   ['page CSS', 'src/app/pages/sample.css', 'p {}', 'Pages and layout carry no CSS.'],
   ['CSS colour', css, 'p { color: #abc; }', 'No colour values in CSS.'],
   ['ng-deep', css, '::ng-deep p {}', 'No ::ng-deep.'],
@@ -191,8 +150,6 @@ check(
     'src/app/example.spec.ts': "const expected = '停用';",
     'src/app/api/generated/example.ts': "const label = '測試頁';",
     [routes]: '',
-    [productionShots]: emptyRoutes,
-    [developmentShots]: hostImport,
     [page + '.ts']: '',
     [page + '.html']: '<app-page-frame />',
   },
