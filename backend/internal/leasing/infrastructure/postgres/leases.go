@@ -176,6 +176,10 @@ func (s LeaseStore) InsertReceiptVoid(ctx context.Context, receipt application.V
 		VoidedBy: actorID, VoidedAt: pgtype.Timestamptz{Time: receipt.VoidedAt, Valid: true},
 	})
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_receipt_void_receipt_id_key" {
+			return "", platform.New(domain.ErrReceiptAlreadyVoided)
+		}
 		return "", fmt.Errorf("postgres: insert receipt void: %w", err)
 	}
 	return name, nil

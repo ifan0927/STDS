@@ -244,7 +244,7 @@ func (l leaseCases) voidReceipt(ctx context.Context, c usecase.Call, in VoidRece
 	if invalid != nil {
 		return VoidedReceipt{}, invalid
 	}
-	out := VoidedReceipt{Receipt: receipt, Reason: reason, VoidedAt: c.Now}
+	out := VoidedReceipt{Receipt: receipt, Reason: reason, VoidedAt: c.Now.Truncate(time.Microsecond)}
 	out.VoidedByName, err = l.store.InsertReceiptVoid(ctx, out, c.Actor.UserID)
 	if err != nil {
 		return VoidedReceipt{}, err
