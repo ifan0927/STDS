@@ -73,7 +73,7 @@ make dev                        # 啟動本機資料庫、後端與前端
 | --- | --- |
 | `make check` | 每次推送前執行格式、型別、lint 與快速測試。 |
 | `make pr-check` | 每次推送前執行，以本機的 `origin/dev` 為基準檢查已提交的變更。執行前先自行 `git fetch`。 |
-| `make test` | 執行後端與前端測試，含使用全新測試資料庫的整合測試。改動 `backend/` 時須在推送前執行。 |
+| `make test` | 執行後端測試，含使用全新測試資料庫的整合測試。改動 `backend/` 時須在推送前執行。 |
 | `make e2e` | 使用全新資料庫執行端對端測試與截圖比對。需要 Docker。 |
 | `make generate` | 重新產生所有衍生檔案。需要 Docker。 |
 | `make migrate` | 對本機資料庫套用尚未執行的 migration。 |

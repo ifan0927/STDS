@@ -7,6 +7,8 @@
 1. `cd frontend && npx ng build --configuration development`
 2. From the repository root, as the whole command: `make ui-shots`
 
+It takes the screens your change can affect and lists their shot files first; pictures of other screens in `latest/` may be old. CI takes all of them. After a CI failure in 截圖, take all with `make ui-shots FULL=1`.
+
 Run it directly on the machine: no Docker image and no `LD_LIBRARY_PATH`. Keep it exactly `make ui-shots`: from `frontend/`, make answers "Nothing to be done" because a directory named `ui-shots` exists there. If the machine runs agents in a sandbox, run this command outside it.
 
 Because this command may run your test code outside a sandbox, keep the shot files to navigation, waiting, measuring and screenshots. No file writes, network calls or shell use in them.

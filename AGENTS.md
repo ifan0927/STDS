@@ -42,7 +42,8 @@ For frontend issues marked 「原型走查」, follow [ADR 0005](docs/adr/0005-H
 ## Commands
 
 - Run `make check` and `make pr-check` before pushing.
-- When the change touches backend/ or backend/migrations/, also run `make test` before pushing. Do not run it at the same time as `make check`: both run the frontend tests, and tests can time out under the load.
+- `make check` and `make ui-shots` run only the frontend tests and screenshots your change can affect; CI runs all of them. Add `FULL=1` only to reproduce a CI failure.
+- When the change touches backend/ or backend/migrations/, also run `make test` before pushing. Do not run it at the same time as `make check`: tests can time out under the load.
 - After changing `api/openapi.yaml`, SQL queries or migrations, run `make generate` and commit the generated files with the change.
 - Run `make ui-shots` from the repository root as a command on its own. Details: the skill's `references/screenshot-loop.md`.
 - `make test`, `make e2e`, `make db-reset` and `make generate` share one local database. Never run them in two worktrees at once.
