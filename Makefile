@@ -89,6 +89,7 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 # Hand-written frontend sources; orval formats its own output.
 	cd frontend && npx prettier --check --log-level warn src e2e scripts '*.ts' '*.js' '!src/app/api/generated/**'
 	cd frontend && npm run typecheck
+# Only the tests a change can affect; FULL=1 or CI runs all of them.
 	cd frontend && npm test
 
 pr-check: ## Run the PR checks on committed changes against the local origin/dev (git fetch first)
@@ -98,7 +99,7 @@ pr-check: ## Run the PR checks on committed changes against the local origin/dev
 	scripts/ci/commit-messages.sh origin/dev
 	scripts/ci/contract-breaking.sh origin/dev
 
-test: test-db test-run ## All tests, including integration tests on a fresh test database
+test: test-db test-run ## All backend tests, including integration tests on a fresh test database
 
 test-db: db-up
 	$(COMPOSE) exec -T db psql -v ON_ERROR_STOP=1 -U $(DB_USER) -d postgres \
@@ -106,9 +107,8 @@ test-db: db-up
 		-c 'CREATE DATABASE $(DB_NAME)_test OWNER $(DB_USER)'
 	$(MAKE) migrate DATABASE_URL="$(TEST_DATABASE_URL)"
 
-test-run: # Runs all tests against TEST_DATABASE_URL, which must be migrated
+test-run: # Runs all backend tests against TEST_DATABASE_URL, which must be migrated
 	cd backend && DATABASE_URL="$(TEST_DATABASE_URL)" go test -tags 'integration testlogin' ./...
-	cd frontend && npm test
 
 e2e: e2e-db ## End-to-end and screenshot tests on a fresh database (needs Docker; not in check)
 	E2E_DATABASE_URL="$(E2E_DATABASE_URL)" scripts/e2e.sh
@@ -129,8 +129,9 @@ e2e-db: $(if $(filter file,$(origin E2E_DATABASE_URL)),db-up)
 # frontend/ui-shots/latest/. Build first:
 # `cd frontend && npx ng build --configuration development`. Rendered on this
 # machine's fonts: never baselines for e2e-update-snapshots.
-ui-shots: ## Screenshots of screens on fixed data (build the frontend first)
-	cd frontend && npx playwright test -c playwright.ui-shots.config.ts
+# Only the screens a change can affect; FULL=1 takes all of them, as CI does.
+ui-shots: ## Screenshots of the affected screens on fixed data (build the frontend first)
+	cd frontend && node scripts/affected.mjs shots
 
 pr-threads: ## Print unresolved review threads on a pull request
 	@scripts/pr-threads.sh "$(PR)"
