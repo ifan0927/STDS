@@ -65,7 +65,7 @@ $$;
 -- Name: FUNCTION leasing_reject_payment_change(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄';
+COMMENT ON FUNCTION public.leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄、收款作廢紀錄與應繳金額調整紀錄';
 
 
 --
@@ -180,6 +180,357 @@ COMMENT ON COLUMN public.leasing_charge.source_system IS '搬遷資料的來源�
 --
 
 COMMENT ON COLUMN public.leasing_charge.legacy_id IS '收款項目在舊系統的編號';
+
+
+--
+-- Name: leasing_charge_adjustment; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_charge_adjustment (
+    id bigint NOT NULL,
+    charge_id uuid NOT NULL,
+    previous_amount bigint NOT NULL,
+    new_amount bigint NOT NULL,
+    adjusted_by uuid NOT NULL,
+    adjusted_at timestamp with time zone NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_charge_adjustment_amount_changed_check CHECK ((new_amount <> previous_amount)),
+    CONSTRAINT leasing_charge_adjustment_new_amount_check CHECK ((new_amount >= 0)),
+    CONSTRAINT leasing_charge_adjustment_previous_amount_check CHECK ((previous_amount >= 0))
+);
+
+
+--
+-- Name: TABLE leasing_charge_adjustment; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_charge_adjustment IS '收款項目的應繳金額調整紀錄，只能新增';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.id IS '調整紀錄的遞增序號，同一收款項目以序號最大者為最後一次調整';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.charge_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.charge_id IS '調整的收款項目識別碼';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.previous_amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.previous_amount IS '調整前的應繳金額，整數元';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.new_amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.new_amount IS '調整後的應繳金額，整數元，0 表示該期不用收款';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.adjusted_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.adjusted_by IS '調整人的使用者識別碼';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.adjusted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.adjusted_at IS '調整時間（UTC）';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_charge_adjustment.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_adjustment.legacy_id IS '調整紀錄在舊系統的編號';
+
+
+--
+-- Name: leasing_charge_adjustment_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.leasing_charge_adjustment ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.leasing_charge_adjustment_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: leasing_receipt; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_receipt (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    charge_id uuid NOT NULL,
+    amount bigint NOT NULL,
+    received_date date NOT NULL,
+    method text NOT NULL,
+    handled_by uuid NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    source_system text,
+    legacy_id text,
+    is_settlement boolean DEFAULT false NOT NULL,
+    CONSTRAINT leasing_receipt_amount_check CHECK ((amount > 0)),
+    CONSTRAINT leasing_receipt_method_check CHECK ((method = ANY (ARRAY['transfer'::text, 'cash'::text])))
+);
+
+
+--
+-- Name: TABLE leasing_receipt; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_receipt IS '租賃收款紀錄，只能新增';
+
+
+--
+-- Name: COLUMN leasing_receipt.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.id IS '收款紀錄識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt.charge_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.charge_id IS '對應的收款項目識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt.amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.amount IS '實收金額，整數元';
+
+
+--
+-- Name: COLUMN leasing_receipt.received_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.received_date IS '實際收款日期';
+
+
+--
+-- Name: COLUMN leasing_receipt.method; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.method IS '收款方式，transfer 為轉帳、cash 為現金';
+
+
+--
+-- Name: COLUMN leasing_receipt.handled_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.handled_by IS '收款經手人的使用者識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt.recorded_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.recorded_at IS '登記時間（UTC）';
+
+
+--
+-- Name: COLUMN leasing_receipt.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_receipt.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.legacy_id IS '收款紀錄在舊系統的編號';
+
+
+--
+-- Name: COLUMN leasing_receipt.is_settlement; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt.is_settlement IS '登記這筆收款時是否選擇以此金額結清';
+
+
+--
+-- Name: leasing_receipt_void; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_receipt_void (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    receipt_id uuid NOT NULL,
+    voided_by uuid NOT NULL,
+    voided_at timestamp with time zone NOT NULL,
+    reason text NOT NULL,
+    canceled_settlement_id uuid,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_receipt_void_reason_check CHECK (((char_length(regexp_replace(reason, '^[[:space:]　]+|[[:space:]　]+$'::text, ''::text, 'g'::text)) >= 1) AND (char_length(regexp_replace(reason, '^[[:space:]　]+|[[:space:]　]+$'::text, ''::text, 'g'::text)) <= 200)))
+);
+
+
+--
+-- Name: TABLE leasing_receipt_void; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_receipt_void IS '收款作廢紀錄，每筆收款最多作廢一次，只能新增';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.id IS '作廢紀錄識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.receipt_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.receipt_id IS '被作廢的收款紀錄識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.voided_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.voided_by IS '作廢人的使用者識別碼';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.voided_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.voided_at IS '作廢時間（UTC）';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.reason IS '作廢原因，去掉首尾空白後為 1 到 200 字';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.canceled_settlement_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.canceled_settlement_id IS '這次作廢取消結清的收款紀錄識別碼，沒有取消結清時為空';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_receipt_void.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_receipt_void.legacy_id IS '作廢紀錄在舊系統的編號';
+
+
+--
+-- Name: leasing_charge_balance; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.leasing_charge_balance AS
+ WITH balances AS (
+         SELECT c.id AS charge_id,
+            COALESCE(latest.new_amount, c.amount) AS amount_due,
+            COALESCE(payments.received, (0)::numeric) AS amount_received,
+            COALESCE(payments.settled, false) AS is_settled
+           FROM ((public.leasing_charge c
+             LEFT JOIN LATERAL ( SELECT a.new_amount
+                   FROM public.leasing_charge_adjustment a
+                  WHERE (a.charge_id = c.id)
+                  ORDER BY a.id DESC
+                 LIMIT 1) latest ON (true))
+             CROSS JOIN LATERAL ( SELECT sum(r.amount) AS received,
+                    bool_or((r.is_settlement AND (NOT (EXISTS ( SELECT 1
+                           FROM public.leasing_receipt_void v
+                          WHERE (v.canceled_settlement_id = r.id)))))) AS settled
+                   FROM public.leasing_receipt r
+                  WHERE ((r.charge_id = c.id) AND (NOT (EXISTS ( SELECT 1
+                           FROM public.leasing_receipt_void v
+                          WHERE (v.receipt_id = r.id)))))) payments)
+        )
+ SELECT charge_id,
+    amount_due,
+    amount_received,
+        CASE
+            WHEN is_settled THEN (0)::numeric
+            ELSE ((amount_due)::numeric - amount_received)
+        END AS amount_outstanding,
+    is_settled
+   FROM balances;
+
+
+--
+-- Name: VIEW leasing_charge_balance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON VIEW public.leasing_charge_balance IS '各收款項目的應繳、已收、未收與結清狀態';
+
+
+--
+-- Name: COLUMN leasing_charge_balance.charge_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_balance.charge_id IS '收款項目識別碼';
+
+
+--
+-- Name: COLUMN leasing_charge_balance.amount_due; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_balance.amount_due IS '最後一次調整後的應繳金額，未調整時為原金額，整數元';
+
+
+--
+-- Name: COLUMN leasing_charge_balance.amount_received; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_balance.amount_received IS '未作廢收款的合計，整數元';
+
+
+--
+-- Name: COLUMN leasing_charge_balance.amount_outstanding; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_balance.amount_outstanding IS '應繳減已收，已結清時為 0，整數元';
+
+
+--
+-- Name: COLUMN leasing_charge_balance.is_settled; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge_balance.is_settled IS '是否有仍生效的「以此金額結清」紀錄';
 
 
 --
@@ -686,95 +1037,6 @@ COMMENT ON COLUMN public.leasing_property_facility.source_system IS '搬遷資�
 --
 
 COMMENT ON COLUMN public.leasing_property_facility.legacy_id IS '對照資料在舊系統的編號';
-
-
---
--- Name: leasing_receipt; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.leasing_receipt (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    charge_id uuid NOT NULL,
-    amount bigint NOT NULL,
-    received_date date NOT NULL,
-    method text NOT NULL,
-    handled_by uuid NOT NULL,
-    recorded_at timestamp with time zone NOT NULL,
-    source_system text,
-    legacy_id text,
-    CONSTRAINT leasing_receipt_amount_check CHECK ((amount > 0)),
-    CONSTRAINT leasing_receipt_method_check CHECK ((method = ANY (ARRAY['transfer'::text, 'cash'::text])))
-);
-
-
---
--- Name: TABLE leasing_receipt; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.leasing_receipt IS '租賃收款紀錄，只能新增';
-
-
---
--- Name: COLUMN leasing_receipt.id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.id IS '收款紀錄識別碼';
-
-
---
--- Name: COLUMN leasing_receipt.charge_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.charge_id IS '對應的收款項目識別碼';
-
-
---
--- Name: COLUMN leasing_receipt.amount; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.amount IS '實收金額，整數元';
-
-
---
--- Name: COLUMN leasing_receipt.received_date; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.received_date IS '實際收款日期';
-
-
---
--- Name: COLUMN leasing_receipt.method; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.method IS '收款方式，transfer 為轉帳、cash 為現金';
-
-
---
--- Name: COLUMN leasing_receipt.handled_by; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.handled_by IS '收款經手人的使用者識別碼';
-
-
---
--- Name: COLUMN leasing_receipt.recorded_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.recorded_at IS '登記時間（UTC）';
-
-
---
--- Name: COLUMN leasing_receipt.source_system; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.source_system IS '搬遷資料的來源系統';
-
-
---
--- Name: COLUMN leasing_receipt.legacy_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.leasing_receipt.legacy_id IS '收款紀錄在舊系統的編號';
 
 
 --
@@ -1524,6 +1786,14 @@ COMMENT ON COLUMN public.platform_user_role.granted_at IS '指派時間（UTC）
 
 
 --
+-- Name: leasing_charge_adjustment leasing_charge_adjustment_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge_adjustment
+    ADD CONSTRAINT leasing_charge_adjustment_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: leasing_charge leasing_charge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1609,6 +1879,22 @@ ALTER TABLE ONLY public.leasing_property
 
 ALTER TABLE ONLY public.leasing_receipt
     ADD CONSTRAINT leasing_receipt_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_receipt_void leasing_receipt_void_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt_void
+    ADD CONSTRAINT leasing_receipt_void_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_receipt_void leasing_receipt_void_receipt_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt_void
+    ADD CONSTRAINT leasing_receipt_void_receipt_id_key UNIQUE (receipt_id);
 
 
 --
@@ -1732,6 +2018,20 @@ ALTER TABLE ONLY public.platform_user
 
 
 --
+-- Name: leasing_charge_adjustment_adjusted_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_charge_adjustment_adjusted_by_idx ON public.leasing_charge_adjustment USING btree (adjusted_by);
+
+
+--
+-- Name: leasing_charge_adjustment_latest_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_charge_adjustment_latest_idx ON public.leasing_charge_adjustment USING btree (charge_id, id DESC);
+
+
+--
 -- Name: leasing_charge_lease_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1809,6 +2109,20 @@ CREATE INDEX leasing_receipt_handled_by_idx ON public.leasing_receipt USING btre
 
 
 --
+-- Name: leasing_receipt_void_canceled_settlement_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_receipt_void_canceled_settlement_id_idx ON public.leasing_receipt_void USING btree (canceled_settlement_id);
+
+
+--
+-- Name: leasing_receipt_void_voided_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_receipt_void_voided_by_idx ON public.leasing_receipt_void USING btree (voided_by);
+
+
+--
 -- Name: leasing_room_facility_facility_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1844,6 +2158,13 @@ CREATE INDEX platform_session_user_idx ON public.platform_session USING btree (u
 
 
 --
+-- Name: leasing_charge_adjustment leasing_charge_adjustment_append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leasing_charge_adjustment_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON public.leasing_charge_adjustment FOR EACH STATEMENT EXECUTE FUNCTION public.leasing_reject_payment_change();
+
+
+--
 -- Name: leasing_charge leasing_charge_no_update; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -1858,6 +2179,13 @@ CREATE TRIGGER leasing_receipt_append_only BEFORE DELETE OR UPDATE OR TRUNCATE O
 
 
 --
+-- Name: leasing_receipt_void leasing_receipt_void_append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leasing_receipt_void_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON public.leasing_receipt_void FOR EACH STATEMENT EXECUTE FUNCTION public.leasing_reject_payment_change();
+
+
+--
 -- Name: platform_audit_log platform_audit_log_no_truncate; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -1869,6 +2197,22 @@ CREATE TRIGGER platform_audit_log_no_truncate BEFORE TRUNCATE ON public.platform
 --
 
 CREATE TRIGGER platform_audit_log_no_update_delete BEFORE DELETE OR UPDATE ON public.platform_audit_log FOR EACH ROW EXECUTE FUNCTION public.platform_reject_modification();
+
+
+--
+-- Name: leasing_charge_adjustment leasing_charge_adjustment_adjusted_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge_adjustment
+    ADD CONSTRAINT leasing_charge_adjustment_adjusted_by_fkey FOREIGN KEY (adjusted_by) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: leasing_charge_adjustment leasing_charge_adjustment_charge_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge_adjustment
+    ADD CONSTRAINT leasing_charge_adjustment_charge_id_fkey FOREIGN KEY (charge_id) REFERENCES public.leasing_charge(id);
 
 
 --
@@ -1949,6 +2293,30 @@ ALTER TABLE ONLY public.leasing_receipt
 
 ALTER TABLE ONLY public.leasing_receipt
     ADD CONSTRAINT leasing_receipt_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: leasing_receipt_void leasing_receipt_void_canceled_settlement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt_void
+    ADD CONSTRAINT leasing_receipt_void_canceled_settlement_id_fkey FOREIGN KEY (canceled_settlement_id) REFERENCES public.leasing_receipt(id);
+
+
+--
+-- Name: leasing_receipt_void leasing_receipt_void_receipt_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt_void
+    ADD CONSTRAINT leasing_receipt_void_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES public.leasing_receipt(id);
+
+
+--
+-- Name: leasing_receipt_void leasing_receipt_void_voided_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_receipt_void
+    ADD CONSTRAINT leasing_receipt_void_voided_by_fkey FOREIGN KEY (voided_by) REFERENCES public.platform_user(id);
 
 
 --
