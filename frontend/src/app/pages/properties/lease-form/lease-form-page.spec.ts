@@ -519,4 +519,43 @@ describe('LeaseFormPage', () => {
     save(root);
     expect(document.activeElement).toBe(root.querySelector(selector));
   });
+
+  it.each(['', '-5800', '1.5'])(
+    'keeps the untouched deposit while rent is invalid (%s)',
+    (value) => {
+      const { fill, root, render, page } = open();
+      fill('#monthlyRent', value);
+      expect(page.deposit.amount.value).toBe(11600);
+      expect(root.querySelector(date)).not.toBeNull();
+      save(root);
+      expect(render()).not.toContain('押金不可小於 0');
+      expect(document.activeElement).toBe(root.querySelector('#monthlyRent'));
+      fill('#monthlyRent', '6000');
+      expect(page.deposit.amount.value).toBe(12000);
+    },
+  );
+
+  it('focuses the preview error on end date before an empty deposit', () => {
+    const { fill, root, render, preview } = open();
+    preview.mockReturnValueOnce(rejected(beforeStart));
+    fill('#endDate', '2026-12-26');
+    expect(render(300)).toContain('到期日不可早於起租日');
+    fill(amount, '');
+    save(root);
+    expect(render()).toContain('請填寫押金');
+    expect(root.querySelector('#endDate')?.closest('nz-form-item')?.textContent).toContain(
+      '到期日不可早於起租日',
+    );
+    expect(document.activeElement).toBe(root.querySelector('#endDate'));
+  });
+
+  it('focuses the invalid deposit amount before the missing receipt date', () => {
+    const { fill, root, render } = open();
+    fill(amount, '1.5');
+    fill(date, '');
+    save(root);
+    expect(render()).toContain('押金格式不正確');
+    expect(root.textContent).toContain('請填寫押金收款日期');
+    expect(document.activeElement).toBe(root.querySelector(amount));
+  });
 });

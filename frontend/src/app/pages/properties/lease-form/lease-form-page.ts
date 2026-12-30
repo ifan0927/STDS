@@ -95,15 +95,23 @@ export class LeaseFormPage {
   readonly fields = this.form.controls;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly checks = contractChecks(PreviewRentPeriodsQueryParams, this.fields, labels, (name) =>
-    this.host.nativeElement.querySelector<HTMLElement>('#' + name)?.focus(),
+  readonly checks = contractChecks(
+    PreviewRentPeriodsQueryParams,
+    this.fields,
+    labels,
+    () => undefined,
   );
 
   readonly preview = new RentPreviewState(this.form, () => this.checks.canSubmit());
 
   validate() {
-    this.depositFields().validate(this.checks.canSubmit());
     this.checks.save(() => undefined);
+    const first = Object.keys(labels).find((name) => this.form.get(name)?.invalid);
+    this.depositFields().validate(!first);
+    if (first) {
+      const selector = first === 'cycle' ? '[formControlName="cycle"] input' : '#' + first;
+      this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+    }
   }
 
   constructor() {

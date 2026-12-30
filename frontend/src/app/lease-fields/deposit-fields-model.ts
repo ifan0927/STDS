@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder } from '@angular/forms';
 import type { ReceiptMethod } from '../api/generated/client/model';
+import { PreviewRentPeriodsQueryParams } from '../api/generated/zod/leasing/leasing.zod';
 import { NewLease } from '../api/generated/zod/stdsApi.schemas.zod';
 import { contractChecks } from '../core/contract-checks';
 import { formatDateTime, typedPickerDate } from '../core/format';
@@ -52,7 +53,12 @@ export class DepositFieldsModel {
   }
 
   updateDefaults(rent: number, start: string) {
-    if (!this.amount.dirty) this.amount.setValue(rent * 2);
+    if (
+      !this.amount.dirty &&
+      PreviewRentPeriodsQueryParams.shape.monthlyRent.safeParse(rent).success
+    ) {
+      this.amount.setValue(rent * 2);
+    }
     const date = this.receipt.controls.receivedDate;
     const today = taipeiToday();
     if (!date.dirty) date.setValue(typedPickerDate(start) && start < today ? start : today);
