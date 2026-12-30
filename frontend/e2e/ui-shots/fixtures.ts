@@ -361,6 +361,33 @@ for (const n of tabRooms) {
   details['GET /api/v1/leases/' + item.id] = { json: leaseDetails(contract, room) };
 }
 
+// Keep the tenant and expiry notice identical when comparing page heights.
+export function scheduleReplies(count: 3 | 12 | 240) {
+  const item = leases[2][0];
+  const startDate = formatISO(addMonths(addDays(parseISO(item.endDate), 1), -count), {
+    representation: 'date',
+  });
+  const contract = { ...item, startDate };
+  const data = leaseDetails(contract, rooms[1]);
+  return {
+    ...tabReplies,
+    ['GET /api/v1/leases/' + item.id]: {
+      json: {
+        ...data,
+        rentCharges: data.rentCharges.slice(0, count),
+        rentTotalAmount: data.amountDue * count,
+      } satisfies LeaseDetails,
+    },
+    'GET /api/v1/workbench-rows': (query: URLSearchParams) => {
+      const response = tabReplies['GET /api/v1/workbench-rows'](query);
+      for (const row of response.json.items) {
+        if (row.lease?.id === item.id) row.lease = contract;
+      }
+      return response;
+    },
+  };
+}
+
 export const tabReplies = {
   ...workbenchReplies,
   ...details,
