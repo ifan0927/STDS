@@ -1,0 +1,63 @@
+@let state = panel();
+<div nz-flex nzVertical nzGap="middle">
+  @if (submission().outcomeUnknown()) {
+    <nz-alert
+      nzType="warning"
+      nzShowIcon
+      nzMessage="無法確認是否已儲存"
+      [nzDescription]="warning"
+    />
+  } @else {
+    @for (message of alerts(); track $index) {
+      <nz-alert nzType="error" nzShowIcon [nzMessage]="message" />
+    }
+  }
+  <form
+    nz-form
+    nzLayout="vertical"
+    [formGroup]="state.options.form"
+    (ngSubmit)="state.canSwitch() && !state.busy() && state.options.canSave() && save.emit()"
+  >
+    <ng-container [ngTemplateOutlet]="fields().template" [ngTemplateOutletInjector]="'outlet'" />
+    @if (state.options.canSave() && state.canSwitch()) {
+      <button
+        nz-button
+        nzType="primary"
+        type="submit"
+        [nzLoading]="submission().saving()"
+        [disabled]="state.busy()"
+      >
+        {{ saveLabel() }}
+      </button>
+    }
+  </form>
+</div>
+<ng-template #warning>
+  @for (message of submission().formErrors(); track $index) {
+    <p>原因：{{ message }}</p>
+  }
+  @if (state.reloadFailed()) {
+    <p>重新讀取失敗，請再試一次。</p>
+  }
+  <div nz-flex nzGap="small" nzWrap="wrap">
+    <button
+      nz-button
+      nzType="primary"
+      type="button"
+      [nzLoading]="submission().saving()"
+      [disabled]="state.busy() || !state.options.canSave()"
+      (click)="state.resend()"
+    >
+      {{ common.resend }}
+    </button>
+    <button
+      nz-button
+      type="button"
+      [nzLoading]="state.reloading()"
+      [disabled]="state.busy()"
+      (click)="state.reload()"
+    >
+      重新讀取確認
+    </button>
+  </div>
+</ng-template>

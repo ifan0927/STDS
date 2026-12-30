@@ -20,7 +20,7 @@ interface Note {
 }
 
 // What the next dialog is opened with; each test sets it before open().
-let settings: { canSave: boolean; state: WritableSignal<ViewState> };
+let settings: { destructive?: boolean; canSave: boolean; state: WritableSignal<ViewState> };
 // Every request the dialog sends, in order; each is answered by the test.
 let requests: { body: string; answer: Subject<string> }[];
 
@@ -37,6 +37,8 @@ function request(body: string): Observable<string> {
     <app-dialog-form
       [submission]="submission"
       [canSave]="canSave"
+      [saveLabel]="destructive ? '作廢' : undefined"
+      [danger]="destructive"
       [state]="state()"
       (save)="save()"
     >
@@ -58,6 +60,7 @@ function request(body: string): Observable<string> {
 })
 class NoteDialog extends DialogFormContent<Note, string> {
   protected readonly canSave = settings.canSave;
+  protected readonly destructive = settings.destructive ?? false;
   protected readonly state = settings.state;
   protected readonly serverErrors = serverErrors;
   protected readonly form = new FormGroup({
@@ -171,6 +174,18 @@ describe('DialogForm', () => {
       new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
     );
   }
+
+  it('sends with a destructive custom verb', async () => {
+    settings.destructive = true;
+    open();
+    const shown = await dialog();
+    const action = button(shown, '作廢');
+    expect(action.classList.contains('ant-btn-dangerous')).toBe(true);
+    action.click();
+    expect(requests[0].body).toBe('早上聯絡');
+    requests[0].answer.next('done');
+    await closed();
+  });
 
   it('shows the title, the fields, then 取消 and 儲存, at the default width', async () => {
     open();

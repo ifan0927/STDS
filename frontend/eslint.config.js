@@ -231,6 +231,21 @@ const pageLayout = {
         );
         const inForm = ancestors.some((a) => a.name === 'form' || a.name === 'app-form-page');
         if (context.filename.includes('/pages/')) {
+          if (element.name === 'nz-alert') {
+            const alert = element.sourceSpan.toString();
+            const guarded = parents.some((parent) =>
+              /outcomeUnknown/.test(parent.expression?.source ?? ''),
+            );
+            if (
+              guarded ||
+              /outcomeUnknown|無法確認是否已|重新讀取確認|重新送出|\.resend\b/.test(alert)
+            ) {
+              context.report({
+                node,
+                message: 'Use app-panel-form or app-form-page for unknown outcomes.',
+              });
+            }
+          }
           const error = columnError(element);
           if (error) {
             context.report({ node, message: `${error} ${columnAdvice}` });

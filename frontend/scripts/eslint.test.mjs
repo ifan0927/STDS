@@ -474,3 +474,10 @@ for (const column of ['appColumn="code"', 'appColumn']) {
     assert.deepEqual(result.messages, []);
   });
 }
+
+for (const warning of [
+  '@if (submission.outcomeUnknown()) { <nz-alert nzType="warning" /> }',
+  '<nz-alert [nzType]="\'warning\'" nzMessage="無法確認是否已儲存" />',
+]) {
+  sample(html, warning, warning, layout, 'Use app-panel-form');
+}

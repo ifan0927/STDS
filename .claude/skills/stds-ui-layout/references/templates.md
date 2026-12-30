@@ -10,6 +10,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/record-select/` | `app-record-select` | search for and pick one record in a form |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/field-errors/` | `app-field-errors` | contract hint and backend messages for one control inside `nzErrorTip` |
+| `templates/panel-form/` | `app-panel-form`, `PanelSubmission` | short create form inside an existing panel |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `app-list-search`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
@@ -494,6 +495,35 @@ Use `setEditable(this.phones, editable)` inside the page method for the list.
 Inside `checks.save`, build the body with `phones: this.phones.requestValues()`
 in the request callback. This records which controls were sent so indexed
 server errors reach the right rows. Keep the same body for a resend.
+
+## In-panel forms
+
+Import `PanelForm`, `FormFields`, `ReactiveFormsModule` and the field modules.
+Place this inside one `app-panel`. Follow the field and error rules above.
+
+```html
+<app-panel-form [panel]="panel" [saveLabel]="saveLabel()" (save)="save()">
+  <ng-container *appFormFields>
+    <nz-form-item>…</nz-form-item>
+  </ng-container>
+</app-panel-form>
+```
+
+Create one `PanelSubmission` with the same options as `FormSubmission`, including
+an `IdempotentSubmission`. Add `saved` for a successful send or resend and
+`reload` for checking records on this screen. Call
+`panel.submission.send(() => creation.submit(body), panel.options.saved)`.
+As on a form page, the success callback must leave or replace the saved form.
+
+Have `reload` emit once after refreshing the records, or error on failure.
+The template resets the form to its initial defaults on that emission.
+Keep typed fields empty initially. The warning and retry controls belong to the template.
+
+Read `panel.canSwitch()` for state. Call `panel.trySwitch()` before any local
+selection, search, filter, property or lease change or closing the panel.
+Return immediately on false. For URL changes, expose `panel` on the routed
+component and set `canDeactivate: [guardPanel], runGuardsAndResolvers: 'always'`
+on its route. This also checks Back and prompts before leaving the page.
 
 ## Action button
 

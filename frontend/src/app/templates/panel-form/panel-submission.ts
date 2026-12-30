@@ -1,0 +1,82 @@
+import { computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CanDeactivateFn } from '@angular/router';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { defer, finalize, Observable, take } from 'rxjs';
+
+import { FormSubmission, FormSubmissionOptions, Resendable } from '../../core/form-submission';
+
+const switchWarning = '請先確認這筆是否已儲存';
+const leaveWarning = '無法確認這筆是否已儲存，仍要離開此頁面嗎？';
+
+interface PanelOptions<Result> extends FormSubmissionOptions<Result> {
+  idempotent: Resendable<Result>;
+  reload: () => Observable<unknown>;
+  saved: (result: Result) => void;
+}
+
+/** One per panel. Check trySwitch before changing the selection or hiding this form. */
+export class PanelSubmission<Result> {
+  private readonly messages = inject(NzMessageService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly generation = signal(0);
+  readonly submission: FormSubmission<Result>;
+  readonly reloading = signal(false);
+  readonly reloadFailed = signal(false);
+  readonly canSwitch = computed(() => !this.submission.outcomeUnknown());
+  readonly busy = computed(() => this.reloading() || this.submission.saving());
+
+  constructor(readonly options: PanelOptions<Result>) {
+    // A confirmed reload starts a fresh form, including its feedback and saving state.
+    const record = computed(() => [options.record(), this.generation()]);
+    this.submission = new FormSubmission({ ...options, record });
+  }
+
+  trySwitch(): boolean {
+    if (this.canSwitch()) return true;
+    this.messages.warning(switchWarning);
+    return false;
+  }
+
+  canLeave(): boolean {
+    return this.canSwitch() || window.confirm(leaveWarning);
+  }
+
+  resend(): void {
+    if (this.busy()) return;
+    this.reloadFailed.set(false);
+    this.submission.resend(this.options.saved);
+  }
+
+  reload(): void {
+    if (this.busy() || this.canSwitch()) return;
+    this.reloading.set(true);
+    this.reloadFailed.set(false);
+    defer(() => this.options.reload())
+      .pipe(
+        take(1),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.reloading.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.options.idempotent.forget();
+          this.options.form.reset();
+          this.generation.update((value) => value + 1);
+        },
+        error: () => this.reloadFailed.set(true),
+      });
+  }
+}
+
+// Pair with runGuardsAndResolvers: 'always' for query changes and browser Back.
+export const guardPanel: CanDeactivateFn<{
+  panel: Pick<PanelSubmission<unknown>, 'trySwitch' | 'canLeave'>;
+}> = (page, current, _state, next) => {
+  let target = next.root;
+  while (target.firstChild) {
+    target = target.firstChild;
+    if (target.routeConfig === current.routeConfig) return page.panel.trySwitch();
+  }
+  return page.panel.canLeave();
+};
