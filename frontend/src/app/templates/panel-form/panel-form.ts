@@ -35,6 +35,6 @@ export class PanelForm<Result, Reloaded> {
   protected readonly alerts = saveFeedback(this.submission);
 
   protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (!this.panel().canSwitch()) event.preventDefault();
+    if (this.submission().outcomeUnknown()) event.preventDefault();
   }
 }

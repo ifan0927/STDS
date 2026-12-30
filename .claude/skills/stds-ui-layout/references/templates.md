@@ -524,11 +524,13 @@ resets the form before passing the emitted value to the optional
 `reloaded: (value) => …` callback. The hook runs before fields unlock, so only set values there and leave locking to the template through `applyEditable`.
 Keep typed fields empty initially. The warning and retry controls belong to the template.
 
-Read `panel.canSwitch()` for state. Call `panel.trySwitch()` before any local
+`panel.canSwitch()` is false while saving or awaiting confirmation of an unknown
+outcome. Success or a definite refusal allows switching immediately. Call `panel.trySwitch()` before any local
 selection, search, filter, property or lease change or closing the panel.
 Return immediately on false. For URL changes, expose `panel` on the routed
 component and set `canDeactivate: [guardPanel], runGuardsAndResolvers: 'always'`
-on its route. This also checks Back and prompts before leaving the page.
+on its route. This also checks Back and prompts before in-app navigation away
+while switching is blocked. Browser close and reload prompt only for an unknown outcome.
 
 ## Action button
 

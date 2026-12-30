@@ -70,10 +70,28 @@ describe('PanelForm', () => {
     save.click();
     expect(field.disabled).toBe(true);
     await settle();
+    expect(root.contains(save)).toBe(true);
     expect(save.disabled).toBe(true);
     expect(save.classList.contains('ant-btn-loading')).toBe(true);
     root.querySelector('form')!.requestSubmit();
     expect(page.attempts.map((a) => a.body)).toEqual(['週三下午聯絡']);
+  });
+
+  it('blocks switching and confirms in-app leave while saving', async () => {
+    button(page.label()).click();
+    expect(page.panel.trySwitch()).toBe(false);
+    expect(warning).toHaveBeenCalledWith('正在儲存，請稍候');
+    const unload = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(unload)).toBe(true);
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const router = TestBed.inject(Router);
+    expect(await router.navigateByUrl('/other')).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('正在儲存'));
+    expect(await router.navigateByUrl('/other')).toBe(true);
+    confirm.mockRestore();
   });
 
   it('keeps a read-only form locked without a save action', async () => {
@@ -88,6 +106,7 @@ describe('PanelForm', () => {
   it('shows a refusal once and allows correction', async () => {
     button(page.label()).click();
     page.attempts[0].answer.error(failure(409));
+    expect(page.panel.trySwitch()).toBe(true);
     await settle();
     expect(root.querySelector('.ant-alert-error')?.textContent).toContain('無法處理要求');
     expect(field.disabled).toBe(false);
@@ -173,6 +192,7 @@ describe('PanelForm', () => {
   it('starts another entry with a new key when the page restarts after saving', async () => {
     button(page.label()).click();
     page.attempts[0].answer.next('created');
+    expect(page.panel.trySwitch()).toBe(true);
     await settle();
     expect(page.saved).toBe('created');
     expect(field.disabled).toBe(true);

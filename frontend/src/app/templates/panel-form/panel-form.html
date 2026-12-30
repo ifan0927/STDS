@@ -19,7 +19,7 @@
     (ngSubmit)="state.canSwitch() && !state.busy() && state.options.canSave() && save.emit()"
   >
     <ng-container [ngTemplateOutlet]="fields().template" [ngTemplateOutletInjector]="'outlet'" />
-    @if (state.options.canSave() && state.canSwitch()) {
+    @if (state.options.canSave() && !submission().outcomeUnknown()) {
       <button
         nz-button
         nzType="primary"

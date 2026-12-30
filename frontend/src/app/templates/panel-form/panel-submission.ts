@@ -6,6 +6,8 @@ import { defer, finalize, first, Observable } from 'rxjs';
 
 import { FormSubmission, FormSubmissionOptions, Resendable } from '../../core/form-submission';
 
+const savingWarning = '正在儲存，請稍候';
+const leaveWhileSaving = '正在儲存，仍要離開此頁面嗎？';
 const switchWarning = '請先確認這筆是否已儲存';
 const leaveWarning = '無法確認這筆是否已儲存，仍要離開此頁面嗎？';
 
@@ -26,7 +28,7 @@ export class PanelSubmission<Result, Reloaded = unknown> {
   readonly submission: FormSubmission<Result>;
   readonly reloading = signal(false);
   readonly reloadFailed = signal(false);
-  readonly canSwitch = computed(() => !this.submission.outcomeUnknown());
+  readonly canSwitch = computed(() => !this.busy() && !this.submission.outcomeUnknown());
   readonly busy = computed(
     () => this.reloading() || (this.submission.saving() && !this.confirmed()),
   );
@@ -45,12 +47,13 @@ export class PanelSubmission<Result, Reloaded = unknown> {
 
   trySwitch(): boolean {
     if (this.canSwitch()) return true;
-    this.messages.warning(switchWarning);
+    this.messages.warning(this.submission.outcomeUnknown() ? switchWarning : savingWarning);
     return false;
   }
 
   canLeave(): boolean {
-    return this.canSwitch() || window.confirm(leaveWarning);
+    if (this.canSwitch()) return true;
+    return window.confirm(this.submission.outcomeUnknown() ? leaveWarning : leaveWhileSaving);
   }
 
   resend(): void {
