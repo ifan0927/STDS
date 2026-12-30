@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { zhTW } from 'date-fns/locale/zh-TW';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
-import { NEVER, of, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { customer, leaseData, result, roomId } from '../../../../../e2e/ui-shots/lease-data';
 import { LeasingService } from '../../../api/generated/client';
 import { LeaseFormPage } from './lease-form-page';
@@ -115,13 +115,14 @@ describe('New lease identity lookup', () => {
     fill('#endDate', '2028-03-31');
     fill('#monthlyRent', '8123');
     fill('[id="deposit.amount"]', '9250');
-    page.deposit.receipt.controls.method.setValue('cash');
+    root.querySelector<HTMLInputElement>('#receiptMethod [nzValue="cash"] input')!.click();
+    fill('[id="deposit.receipt.receivedDate"]', '2026-12-23');
     const expected = {
       startDate: '2027-02-01',
       endDate: '2028-03-31',
       cycle: 'monthly',
       monthlyRent: 8123,
-      deposit: { amount: 9250, receipt: { method: 'cash', receivedDate: '2026-12-27' } },
+      deposit: { amount: 9250, receipt: { method: 'cash', receivedDate: '2026-12-23' } },
     };
     expect(page.form.getRawValue()).toMatchObject(expected);
     query().flush(match);
@@ -181,6 +182,32 @@ describe('New lease identity lookup', () => {
       });
       expect(render()).not.toContain('選用此客戶');
       expect(stale.cancelled).toBe(true);
+    },
+  );
+
+  it.each(['identityType', 'category'] as const)(
+    'LEASE-026 ignores a late blur match after changing %s without a prior hint',
+    (field) => {
+      const { page, type, blur, render } = open();
+      // Unlike a cancelled HTTP test request, this source can still emit a late response.
+      const pending = new Subject<typeof match>();
+      const findPartyByIdentity = vi.fn(() => pending);
+      Object.assign(TestBed.inject(LeasingService), { findPartyByIdentity });
+      type();
+      expect(findPartyByIdentity).not.toHaveBeenCalled();
+      blur();
+      expect(findPartyByIdentity).toHaveBeenCalledOnce();
+      expect(pending.observed).toBe(true);
+      expect(render()).not.toContain('選用此客戶');
+
+      const controls = page.fields.newTenant.controls;
+      if (field === 'identityType') controls.identityType.setValue('passport');
+      else controls.category.setValue('company');
+      expect(pending.observed).toBe(false);
+      pending.next(match);
+      pending.complete();
+      expect(render()).not.toContain('此證號已是客戶');
+      expect(render()).not.toContain('選用此客戶');
     },
   );
 
