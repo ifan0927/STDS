@@ -29,9 +29,12 @@
                   >
                 }
                 @if (change(); as action) {
-                  <button nz-button [disabled]="action.busy()" (click)="action.confirm()">
-                    {{ action.verb }}
-                  </button>
+                  <app-action-button
+                    [text]="action.verb"
+                    [reason]="action.reason"
+                    [disabled]="action.busy()"
+                    (activate)="action.confirm()"
+                  />
                 }
               </div>
             </div>

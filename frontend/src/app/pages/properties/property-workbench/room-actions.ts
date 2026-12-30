@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { finalize, tap, type Observable } from 'rxjs';
@@ -8,12 +9,14 @@ import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog'
 import type { roomDetails } from './room-details';
 import { roomTitle } from './workbench-items';
 
+const deactivate = {
+  action: 'leasing.room.deactivate',
+  verb: common.deactivate,
+  consequence: '停用後不能再建立新租約，資料會保留，之後可以恢復。',
+} as const;
+
 const changes = [
-  {
-    action: 'leasing.room.deactivate',
-    verb: common.deactivate,
-    consequence: '停用後不能再建立新租約，資料會保留，之後可以恢復。',
-  },
+  deactivate,
   {
     action: 'leasing.room.restore',
     verb: common.restore,
@@ -59,15 +62,19 @@ export function roomAction(
   return computed(() => {
     const room = details.room();
     if (!room) return null;
-    const change = changes.find(({ action }) => room.allowedActions.includes(action));
+    const reason = room.blockedActions.find(({ action }) => action === deactivate.action)?.reason;
+    const change = reason
+      ? deactivate
+      : changes.find(({ action }) => room.allowedActions.includes(action));
     if (!change) return null;
     const { verb, consequence, action } = change;
     const name = roomTitle(room);
     return {
       verb,
+      reason,
       busy,
       confirm: () => {
-        if (busy()) return;
+        if (busy() || reason) return;
         dialog.open({
           question: `確定要${verb} ${name} 嗎？`,
           consequence,
@@ -76,13 +83,23 @@ export function roomAction(
           request: () => {
             busy.set(true);
             const request =
-              action === 'leasing.room.deactivate'
-                ? api.deactivateRoom(room.id)
-                : api.restoreRoom(room.id);
+              action === deactivate.action ? api.deactivateRoom(room.id) : api.restoreRoom(room.id);
             return request.pipe(
-              tap((updated) => {
-                details.accept(updated);
-                changed(updated);
+              tap({
+                next: (updated) => {
+                  details.accept(updated);
+                  changed(updated);
+                },
+                error: (error: unknown) => {
+                  if (
+                    action === deactivate.action &&
+                    error instanceof HttpErrorResponse &&
+                    error.status === 409 &&
+                    error.error?.code === 'leasing.room_leased'
+                  ) {
+                    details.reload(room.id);
+                  }
+                },
               }),
               finalize(() => busy.set(false)),
             );

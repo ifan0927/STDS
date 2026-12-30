@@ -26,5 +26,8 @@ export function roomDetails(id: () => string | undefined) {
   function accept(updated: Room) {
     if (updated.id === id()) detail.set(updated);
   }
-  return { room, accept, state };
+  function reload(roomId: string) {
+    if (roomId === id()) detail.reload();
+  }
+  return { room, accept, reload, state };
 }
