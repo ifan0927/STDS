@@ -1,5 +1,5 @@
-import { Walkthrough } from './walkthrough';
-import { Charge, balance, validAdjustment } from '../../../lease-fields/collection';
+import { Walkthrough, scheduleStatus } from './walkthrough';
+import { Charge, validAdjustment } from '../../../lease-fields/collection';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import {
@@ -63,7 +63,7 @@ export class LeaseData {
     this.demo?.revision();
     return this.demo?.find(this.leaseId())?.charges.filter((c) => c.period);
   });
-  protected readonly balance = balance;
+  protected readonly scheduleStatus = scheduleStatus;
   protected readonly adjusting = linkedSignal({
     source: this.leaseId,
     computation: (): Charge | null => null,

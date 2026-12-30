@@ -113,3 +113,30 @@ for (const [name, selector, value, error] of [
     await shot('collection-error-' + name, { fullPage: true });
   });
 }
+
+test('voiding the earlier payment reopens a settled period', async ({ page, api, shot }) => {
+  api({ ...loggedIn, 'GET /api/v1/me': { json: me } });
+  await page.goto('/workbench');
+  await page.getByRole('option').filter({ hasText: 'A05' }).click();
+  const amount = page.locator('#amount-0');
+  await amount.fill('5000');
+  await page.getByText('確認收款 $5,000').click();
+  await expect(amount).toHaveValue('12250');
+  await amount.fill('12000');
+  await page.getByLabel('以此金額結清').check();
+  await page.getByText('確認收款 $12,000').click();
+  await page.getByText('顯示各期明細').click();
+  const firstPeriod = page.locator('app-lease-data app-panel-table tbody tr').first();
+  await expect(firstPeriod).toContainText('已結清');
+  await page.getByRole('tab', { name: '繳款紀錄' }).click();
+  const earlier = page.getByRole('row').filter({ hasText: '$5,000' });
+  await earlier.getByRole('button', { name: '作廢' }).click();
+  await page.locator('#void-reason').fill('第一筆金額誤植');
+  await page.getByText('確認作廢').click();
+  await expect(amount).toHaveValue('5250');
+  await expect(page.getByText('確認收款 $5,250')).toBeVisible();
+  await page.getByRole('tab', { name: '租約' }).click();
+  await page.getByText('顯示各期明細').click();
+  await expect(firstPeriod).toContainText('逾期');
+  await shot('collection-void-earlier', { fullPage: true });
+});

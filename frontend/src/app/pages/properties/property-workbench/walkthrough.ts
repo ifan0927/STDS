@@ -6,11 +6,22 @@ import { LeasingService } from '../../../api/generated/client';
 import type { ListWorkbenchRowsParams } from '../../../api/generated/client/model';
 import { CurrentUser } from '../../../core/current-user';
 import { formatDateTime, formatMoney } from '../../../core/format';
-import { Collection, balance, dueStatus } from '../../../lease-fields/collection';
+import { Charge, Collection, balance, dueStatus } from '../../../lease-fields/collection';
 import { taipeiToday } from '../../../lease-fields/deposit-fields-model';
 import { roomItem } from './workbench-items';
 
 export const preview = new InjectionToken<boolean>('collection preview');
+
+export function scheduleStatus(charge: Charge) {
+  if (charge.amount === 0) return '免收';
+  if (charge.settled && charge.paid < charge.amount) return '已結清';
+  if (balance(charge) === 0) return '已收';
+  const today = taipeiToday();
+  if (charge.due < today) return '逾期';
+  if (charge.paid > 0) return '部分已收';
+  return charge.due === today ? '今日到期' : '未到期';
+}
+
 export function pendingItem(entry: Example) {
   const item = roomItem(entry.row, 'search', true);
   item.secondary = entry.row.room.propertyDisplayName;
@@ -104,7 +115,7 @@ export class Walkthrough {
     payment.reason = reason.trim();
     payment.voided = formatDateTime(new Date().toISOString());
     payment.charge.paid -= payment.amount;
-    if (payment.settle) payment.charge.settled = false;
+    payment.charge.settled = false;
     this.revision.update((v) => v + 1);
   }
 }

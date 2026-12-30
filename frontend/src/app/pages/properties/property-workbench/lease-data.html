@@ -69,17 +69,7 @@
                 <td>{{ date(charge.dueDate) }}</td>
                 <td nzAlign="right">{{ money(charge.amountDue) }}</td>
                 @if (schedule()?.[$index]; as bill) {
-                  <td>
-                    {{
-                      !bill.amount
-                        ? '免收'
-                        : !balance(bill)
-                          ? '已結清'
-                          : bill.paid
-                            ? '部分收款'
-                            : '未收'
-                    }}
-                  </td>
+                  <td>{{ scheduleStatus(bill) }}</td>
                   <td>
                     <button
                       nz-button
