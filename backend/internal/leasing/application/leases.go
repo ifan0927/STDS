@@ -218,3 +218,36 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	}
 	return lease, nil
 }
+
+type VoidReceiptInput struct {
+	LeaseID, ReceiptID, Reason string
+}
+
+type Receipt struct {
+	ID, ChargeID, Method, HandlerName string
+	Amount                            int
+	ReceivedDate                      time.Time
+}
+
+type VoidedReceipt struct {
+	Receipt
+	Reason, VoidedByName string
+	VoidedAt             time.Time
+}
+
+func (l leaseCases) voidReceipt(ctx context.Context, c usecase.Call, in VoidReceiptInput) (VoidedReceipt, error) {
+	receipt, voided, err := l.store.LockLeaseAndReadReceipt(ctx, in.LeaseID, in.ReceiptID)
+	if err != nil {
+		return VoidedReceipt{}, err
+	}
+	reason, invalid := domain.ValidateReceiptVoid(voided, in.Reason)
+	if invalid != nil {
+		return VoidedReceipt{}, invalid
+	}
+	out := VoidedReceipt{Receipt: receipt, Reason: reason, VoidedAt: c.Now}
+	out.VoidedByName, err = l.store.InsertReceiptVoid(ctx, out, c.Actor.UserID)
+	if err != nil {
+		return VoidedReceipt{}, err
+	}
+	return out, nil
+}

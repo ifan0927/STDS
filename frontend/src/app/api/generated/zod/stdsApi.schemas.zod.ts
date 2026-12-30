@@ -867,6 +867,29 @@ export const LeaseDetails = zod.object({
 export type LeaseDetails = zod.input<typeof LeaseDetails>;
 export type LeaseDetailsOutput = zod.output<typeof LeaseDetails>;
 
+export const voidedReceiptAmountMin = 1;
+
+export const voidedReceiptReasonMin = 1;
+export const voidedReceiptReasonMax = 200;
+
+export const voidedReceiptAllowedActionsMax = 0;
+
+export const VoidedReceipt = zod.object({
+  id: zod.uuid(),
+  chargeId: zod.uuid(),
+  amount: zod.int().min(voidedReceiptAmountMin).describe('原收款金額，整數元'),
+  method: ReceiptMethod,
+  receivedDate: zod.iso.date(),
+  handlerName: zod.string(),
+  voidedByName: zod.string(),
+  voidedAt: zod.iso.datetime({ offset: true }),
+  reason: zod.string().min(voidedReceiptReasonMin).max(voidedReceiptReasonMax),
+  allowedActions: zod.array(zod.string()).max(voidedReceiptAllowedActionsMax),
+});
+
+export type VoidedReceipt = zod.input<typeof VoidedReceipt>;
+export type VoidedReceiptOutput = zod.output<typeof VoidedReceipt>;
+
 export const rentPeriodAmountDueMin = 0;
 
 export const RentPeriod = zod.object({

@@ -30,6 +30,7 @@ import {
   Room,
   RoomList,
   RoomUpdate,
+  VoidedReceipt,
   WorkbenchList,
 } from '../stdsApi.schemas.zod';
 
@@ -203,7 +204,7 @@ export const ListWorkbenchRowsQueryParams = zod.object({
 export const ListWorkbenchRowsResponse = WorkbenchList;
 
 /**
- * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+ * 管理員與租賃員工可查看，物業已結束代管仍可查詢。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
  * @summary 查看單筆租約、押金與各期應繳
  */
 export const GetLeaseParams = zod.object({
@@ -211,6 +212,44 @@ export const GetLeaseParams = zod.object({
 });
 
 export const GetLeaseResponse = LeaseDetails;
+
+/**
+ * 管理員與租賃員工可作廢收款，物業已結束代管、租約已到期或尚未開始時也可作廢。
+ * 原因去掉首尾空白後須為 1 至 200 字。作廢不能復原，原收款保留但不再計入已收。
+ * 作廢已結清項目的任何一筆收款會一併取消結清。
+ *
+ * - 404 leasing.receipt_not_found「找不到此收款紀錄」（含收款不屬於這份租約）
+ * - 409 leasing.receipt_already_voided「此筆收款已作廢」
+ * - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
+ * - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
+ * @summary 作廢一筆租金或押金收款
+ */
+export const VoidReceiptParams = zod.object({
+  id: zod.uuid(),
+  receiptId: zod.uuid(),
+});
+
+export const voidReceiptHeaderIdempotencyKeyMin = 1;
+export const voidReceiptHeaderIdempotencyKeyMax = 200;
+
+export const voidReceiptHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const VoidReceiptHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(voidReceiptHeaderIdempotencyKeyMin)
+    .max(voidReceiptHeaderIdempotencyKeyMax)
+    .regex(voidReceiptHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const VoidReceiptBody = zod.object({
+  reason: zod.string(),
+});
+
+export const VoidReceiptResponse = VoidedReceipt;
 
 /**
  * 管理員與租賃員工可用 tenantId 選擇既有客戶，或用 newTenant 填寫新客戶，兩者擇一。

@@ -44,6 +44,9 @@ import type {
   Room,
   RoomList,
   RoomUpdate,
+  VoidReceiptBody,
+  VoidReceiptHeaders,
+  VoidedReceipt,
   WorkbenchList,
 } from '../model';
 
@@ -575,7 +578,7 @@ export class LeasingService {
     });
   }
   /**
-   * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+   * 管理員與租賃員工可查看，物業已結束代管仍可查詢。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
    * @summary 查看單筆租約、押金與各期應繳
    */
   getLease<TData = LeaseDetails>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -609,6 +612,154 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
     });
+  }
+  /**
+   * 管理員與租賃員工可作廢收款，物業已結束代管、租約已到期或尚未開始時也可作廢。
+   * 原因去掉首尾空白後須為 1 至 200 字。作廢不能復原，原收款保留但不再計入已收。
+   * 作廢已結清項目的任何一筆收款會一併取消結清。
+   *
+   * - 404 leasing.receipt_not_found「找不到此收款紀錄」（含收款不屬於這份租約）
+   * - 409 leasing.receipt_already_voided「此筆收款已作廢」
+   * - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
+   * - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
+   * @summary 作廢一筆租金或押金收款
+   */
+  voidReceipt<TData = VoidedReceipt>(
+    id: string,
+    receiptId: string,
+    voidReceiptBody: VoidReceiptBody,
+    headers: VoidReceiptHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  voidReceipt<TData = VoidedReceipt>(
+    id: string,
+    receiptId: string,
+    voidReceiptBody: VoidReceiptBody,
+    headers: VoidReceiptHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  voidReceipt<TData = VoidedReceipt>(
+    id: string,
+    receiptId: string,
+    voidReceiptBody: VoidReceiptBody,
+    headers: VoidReceiptHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  voidReceipt<TData = VoidedReceipt>(
+    id: string,
+    receiptId: string,
+    voidReceiptBody: VoidReceiptBody,
+    headers: VoidReceiptHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(
+        `/api/v1/leases/${id}/receipts/${receiptId}/void`,
+        voidReceiptBody,
+        {
+          ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+          observe: 'events',
+          headers:
+            options?.headers instanceof HttpHeaders
+              ? Object.entries(
+                  Object.fromEntries(
+                    Object.entries(headers ?? {})
+                      .filter(([, value]) => value !== undefined)
+                      .map(([key, value]) => [
+                        key,
+                        Array.isArray(value) ? value.map(String) : String(value),
+                      ]),
+                  ),
+                ).reduce(
+                  (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                  options.headers,
+                )
+              : {
+                  ...Object.fromEntries(
+                    Object.entries(headers ?? {})
+                      .filter(([, value]) => value !== undefined)
+                      .map(([key, value]) => [
+                        key,
+                        Array.isArray(value) ? value.map(String) : String(value),
+                      ]),
+                  ),
+                  ...options?.headers,
+                },
+        },
+      );
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(
+        `/api/v1/leases/${id}/receipts/${receiptId}/void`,
+        voidReceiptBody,
+        {
+          ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+          observe: 'response',
+          headers:
+            options?.headers instanceof HttpHeaders
+              ? Object.entries(
+                  Object.fromEntries(
+                    Object.entries(headers ?? {})
+                      .filter(([, value]) => value !== undefined)
+                      .map(([key, value]) => [
+                        key,
+                        Array.isArray(value) ? value.map(String) : String(value),
+                      ]),
+                  ),
+                ).reduce(
+                  (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                  options.headers,
+                )
+              : {
+                  ...Object.fromEntries(
+                    Object.entries(headers ?? {})
+                      .filter(([, value]) => value !== undefined)
+                      .map(([key, value]) => [
+                        key,
+                        Array.isArray(value) ? value.map(String) : String(value),
+                      ]),
+                  ),
+                  ...options?.headers,
+                },
+        },
+      );
+    }
+
+    return this.http.post<TData>(
+      `/api/v1/leases/${id}/receipts/${receiptId}/void`,
+      voidReceiptBody,
+      {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'body',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      },
+    );
   }
   /**
    * 管理員與租賃員工可用 tenantId 選擇既有客戶，或用 newTenant 填寫新客戶，兩者擇一。
@@ -1834,6 +1985,7 @@ export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListWorkbenchRowsClientResult = NonNullable<WorkbenchList>;
 export type GetLeaseClientResult = NonNullable<LeaseDetails>;
+export type VoidReceiptClientResult = NonNullable<VoidedReceipt>;
 export type CreateLeaseClientResult = NonNullable<Lease>;
 export type ListRoomsClientResult = NonNullable<RoomList>;
 export type CreateRoomClientResult = NonNullable<Room>;

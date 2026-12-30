@@ -28,6 +28,7 @@
 | `leasing.property.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.view` | `admin`、`leasing_staff` | 否 |
+| `leasing.receipt.void` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.deactivate` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.delete` | `admin` | 是 |
