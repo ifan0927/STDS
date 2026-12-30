@@ -328,7 +328,7 @@ paths:
             maxLength: 100
         - name: view
           in: query
-          description: 全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。
+          description: 全部、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。
           schema:
             type: string
             enum: [all, expiring, vacant]
@@ -1436,7 +1436,7 @@ components:
     RoomStatus:
       type: string
       enum: [rentable, inactive]
-      description: 可出租、已停用
+      description: 啟用中、已停用
     RoomListItem:
       type: object
       additionalProperties: false

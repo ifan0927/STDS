@@ -432,7 +432,7 @@ export const RoomUpdate = zod.object({
 export type RoomUpdate = zod.input<typeof RoomUpdate>;
 export type RoomUpdateOutput = zod.output<typeof RoomUpdate>;
 
-export const RoomStatus = zod.enum(['rentable', 'inactive']).describe('可出租、已停用');
+export const RoomStatus = zod.enum(['rentable', 'inactive']).describe('啟用中、已停用');
 
 export type RoomStatus = zod.input<typeof RoomStatus>;
 export type RoomStatusOutput = zod.output<typeof RoomStatus>;

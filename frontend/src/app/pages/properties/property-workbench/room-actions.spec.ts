@@ -266,7 +266,7 @@ describe('room actions', () => {
     await vi.waitFor(() => expect(success).toHaveBeenCalledWith('已恢復 山景大樓 203'));
     await stable();
     expect(field('[role=option][aria-selected=true]').textContent).not.toContain('已停用');
-    expect(field('nz-descriptions').textContent).toContain('可出租');
+    expect(field('nz-descriptions').textContent).toContain('啟用中');
     expect(url()).toBe(at('203'));
   });
 
@@ -346,7 +346,7 @@ describe('room actions', () => {
   it('hides both status actions without permission', async () => {
     rooms[1].allowedActions = [update];
     await harness.navigateByUrl(at('204'));
-    expect(field('nz-descriptions').textContent).toContain('可出租');
+    expect(field('nz-descriptions').textContent).toContain('啟用中');
     expect(button('停用')).toBeUndefined();
     expect(button('恢復')).toBeUndefined();
   });
@@ -420,7 +420,7 @@ describe('room actions', () => {
     reject('POST', id('205') + '/deactivate');
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith(failed));
     expect(field('[role=option][aria-selected=true]').textContent.trim()).toBe('205 空房');
-    expect(field('nz-descriptions').textContent).toContain('可出租');
+    expect(field('nz-descriptions').textContent).toContain('啟用中');
     expect(button('恢復')).toBeUndefined();
   });
 
