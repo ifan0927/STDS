@@ -1,4 +1,4 @@
-import { computed, DestroyRef, inject, signal } from '@angular/core';
+import { computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CanDeactivateFn } from '@angular/router';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -20,17 +20,27 @@ interface PanelOptions<Result, Reloaded> extends FormSubmissionOptions<Result> {
 export class PanelSubmission<Result, Reloaded = unknown> {
   private readonly messages = inject(NzMessageService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly generation = signal(0);
+  private readonly entry = signal(0);
+  private readonly generation = computed(() => [this.options.record(), this.entry()]);
+  private readonly confirmed = linkedSignal({ source: this.generation, computation: () => false });
   readonly submission: FormSubmission<Result>;
   readonly reloading = signal(false);
   readonly reloadFailed = signal(false);
   readonly canSwitch = computed(() => !this.submission.outcomeUnknown());
-  readonly busy = computed(() => this.reloading() || this.submission.saving());
+  readonly busy = computed(
+    () => this.reloading() || (this.submission.saving() && !this.confirmed()),
+  );
 
   constructor(readonly options: PanelOptions<Result, Reloaded>) {
-    // Each restart starts a fresh form, including its feedback and saving state.
-    const record = computed(() => [options.record(), this.generation()]);
-    this.submission = new FormSubmission({ ...options, record });
+    this.submission = new FormSubmission({ ...options, record: this.generation });
+    // FormSubmission keeps saving true after success. Allow restart from saved onward.
+    this.options = {
+      ...options,
+      saved: (result) => {
+        this.confirmed.set(true);
+        options.saved(result);
+      },
+    };
   }
 
   trySwitch(): boolean {
@@ -51,13 +61,20 @@ export class PanelSubmission<Result, Reloaded = unknown> {
 
   /** Call after a confirmed save to enter another record in this panel. */
   restart(): void {
+    if (!this.canSwitch() || this.busy()) return;
+    this.resetEntry();
+  }
+
+  private resetEntry(): void {
+    this.reloadFailed.set(false);
     this.options.idempotent.forget();
     this.options.form.reset();
-    this.generation.update((value) => value + 1);
+    this.entry.update((value) => value + 1);
   }
 
   reload(): void {
     if (this.busy() || this.canSwitch()) return;
+    const generation = this.generation();
     this.reloading.set(true);
     this.reloadFailed.set(false);
     defer(() => this.options.reload())
@@ -68,7 +85,8 @@ export class PanelSubmission<Result, Reloaded = unknown> {
       )
       .subscribe({
         next: (value) => {
-          this.restart();
+          if (this.generation() !== generation) return;
+          this.resetEntry();
           this.options.reloaded?.(value);
         },
         error: () => this.reloadFailed.set(true),

@@ -137,6 +137,39 @@ describe('PanelForm', () => {
     expect(page.panel.canSwitch()).toBe(true);
   });
 
+  it('refuses restart while the outcome is unknown or reloading', async () => {
+    await unknown();
+    page.panel.restart();
+    await settle();
+    expect(field.disabled).toBe(true);
+    expect(field.value).toBe('週三下午聯絡');
+    expect(root.querySelector('.ant-alert-warning')).not.toBeNull();
+    expect(page.panel.canSwitch()).toBe(false);
+    button('重新讀取確認').click();
+    page.panel.restart();
+    page.reads[0].error(failure(500));
+    await settle();
+    expect(page.panel.canSwitch()).toBe(false);
+    button('重新送出').click();
+    expect(page.attempts[1].key).toBe(page.attempts[0].key);
+  });
+
+  it('does not cancel the first save on restart', async () => {
+    button(page.label()).click();
+    page.panel.restart();
+    await settle();
+    expect(field.disabled).toBe(true);
+    expect(field.value).toBe('週三下午聯絡');
+    page.attempts[0].answer.next('created');
+    expect(page.saved).toBe('created');
+  });
+
+  it('clears a previous reload failure on restart', () => {
+    page.panel.reloadFailed.set(true);
+    page.panel.restart();
+    expect(page.panel.reloadFailed()).toBe(false);
+  });
+
   it('starts another entry with a new key when the page restarts after saving', async () => {
     button(page.label()).click();
     page.attempts[0].answer.next('created');
@@ -213,7 +246,7 @@ describe('PanelForm', () => {
   });
 
   it.each(['selection', 'search', 'filter', 'property', 'lease', 'close'])(
-    'blocks %s before changing the panel',
+    'blocks a query change (%s) before changing the panel',
     async (action) => {
       await unknown();
       const router = TestBed.inject(Router);

@@ -514,13 +514,14 @@ an `IdempotentSubmission`. Add `saved` for a successful send or resend and
 `reload` for checking records on this screen. Call
 `panel.submission.send(() => creation.submit(body), panel.options.saved)`.
 After a successful save the form stays locked. To start another entry in
-the same panel, call `panel.restart()` from `saved` or when the page is ready.
+the same panel, call `panel.restart()` from `saved` or later when the page is ready.
+It does nothing while saving, reloading or waiting for a definite outcome.
 It forgets the key, resets the fields and starts a fresh submission.
 
 Have `reload` emit once after refreshing the records, or error on failure.
 Completion without a value counts as a failed reload. On success the template
-calls `restart()` before passing the emitted value to the optional
-`reloaded: (value) => …` callback. Prefill fields in that callback.
+resets the form before passing the emitted value to the optional
+`reloaded: (value) => …` callback. The hook runs before fields unlock, so only set values there and leave locking to the template through `applyEditable`.
 Keep typed fields empty initially. The warning and retry controls belong to the template.
 
 Read `panel.canSwitch()` for state. Call `panel.trySwitch()` before any local
