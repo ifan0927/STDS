@@ -61,6 +61,11 @@ func checkLeaseTrigger(t *testing.T, tx pgx.Tx, table, trigger string, updates m
 		check("update "+col, "UPDATE "+table+" SET "+col+" = "+updates[col])
 	}
 	for _, op := range operations {
+		if op == "TRUNCATE" && table == "leasing_receipt" {
+			// Include the referencing table, but fire the receipt trigger first.
+			check(op, "TRUNCATE leasing_receipt, leasing_receipt_void")
+			continue
+		}
 		check(op, op+" "+table)
 	}
 }
