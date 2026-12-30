@@ -1,0 +1,27 @@
+<div nz-flex nzVertical nzGap="middle">
+  @if (loading()) {
+    <span role="status">{{ common.loading }}</span>
+  }
+  @if (result(); as preview) {
+    <div nz-flex nzJustify="space-between">
+      <strong>共 {{ preview.periods.length }} 期</strong>
+      <strong>{{ money(preview.totalAmount) }}</strong>
+    </div>
+    <div nz-flex nzJustify="space-between"><strong>期別</strong><strong>應繳</strong></div>
+    @for (period of preview.periods; track period.startDate) {
+      <div nz-flex nzJustify="space-between" nzAlign="center">
+        <span
+          >{{ date(period.startDate) }}<br />至 {{ date(period.endDate) }}
+          @if (period.partial) {
+            <br />不滿一期
+          }
+        </span>
+        <span>{{ money(period.amountDue) }}</span>
+      </div>
+    }
+  } @else if (failure()) {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="failure()" />
+  } @else if (!loading()) {
+    <span>填妥租期與月租金後顯示</span>
+  }
+</div>
