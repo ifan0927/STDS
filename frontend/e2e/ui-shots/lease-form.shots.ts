@@ -91,7 +91,10 @@ for (const [room, reason] of [
     await expect(page.getByText(reason, { exact: true })).toBeVisible();
     if (room !== 'loading') await expect(page.locator('app-page-frame form')).toHaveCount(0);
     if (!['loading', 'forbidden'].includes(room))
-      await expect(page.getByText('返回工作台')).toHaveAttribute('href', '/workbench');
+      await expect(page.getByText('返回工作台')).toHaveAttribute(
+        'href',
+        room ? '/workbench?room=' + roomId : '/workbench',
+      );
     if (room === '6')
       await expect(page.getByRole('link', { name: '編輯房間' })).toHaveAttribute(
         'href',

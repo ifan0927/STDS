@@ -11,7 +11,7 @@ const page = 'src/app/pages/sample-page';
 const routes = 'src/app/app.routes.ts';
 const productionShots = 'src/app/shot-routes.ts';
 const developmentShots = 'src/app/shot-routes.development.ts';
-const hostImport = "import('../../e2e/ui-shots/panel-table-host')";
+const hostImport = "import('../../e2e/ui-shots/form-with-result-host')";
 const emptyRoutes = 'export const shotRoutes = [];';
 const staticImportError = 'Disallowed static import in shot routes.';
 const shared = 'src/app/core/shared-text.ts';

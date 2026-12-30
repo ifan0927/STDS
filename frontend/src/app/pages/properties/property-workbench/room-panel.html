@@ -1,6 +1,18 @@
 <ng-template #panel>
   @if (selected(); as row) {
     <app-panel [title]="roomTitle(row.room) + (row.lease ? ' ' + row.lease.tenantName : '')">
+      <ng-container *appPanelActions>
+        @if ((details.room() ?? row.room).status === 'rentable' && leaseQuery(); as query) {
+          <a
+            nz-button
+            nzType="link"
+            nzSize="small"
+            routerLink="/workbench/leases/new"
+            [queryParams]="query"
+            >{{ pageNames.createLease }}</a
+          >
+        }
+      </ng-container>
       <nz-tabs
         [nzSelectedIndex]="index()"
         (nzSelectedIndexChange)="switchTab($event)"

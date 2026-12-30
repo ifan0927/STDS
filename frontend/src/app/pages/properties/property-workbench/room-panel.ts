@@ -7,11 +7,12 @@ import {
   output,
   input,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/model';
 import { UrlValue } from '../../../core/list-query';
-import { common } from '../../../core/shared-text';
+import { PanelActions } from '../../../templates/panel/panel-actions';
+import { common, pageNames } from '../../../core/shared-text';
 import { ViewState } from '../../../core/view-state';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
@@ -34,6 +35,7 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
     NzButtonModule,
     ActionButton,
     Panel,
+    PanelActions,
     NzTabsModule,
     NzFlexModule,
     LeaseData,
@@ -46,6 +48,8 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
 export class RoomPanel {
   // Render directly in the grid item so the panel stretches to the full row height.
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
+  protected readonly pageNames = pageNames;
+  readonly leaseQuery = input.required<Params | null>();
   readonly roomId = input.required<UrlValue>();
   readonly selected = input.required<WorkbenchRow | null>();
   readonly listLoading = input.required<boolean>();
