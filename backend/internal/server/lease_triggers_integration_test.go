@@ -81,6 +81,7 @@ func TestLEASE_031_ReceiptAppendOnly(t *testing.T) {
 		"method":        "'transfer'",
 		"handled_by":    "(SELECT id FROM platform_user WHERE email = 'other@example.test')",
 		"recorded_at":   "recorded_at + interval '1 minute'",
+		"is_settlement": "true",
 		"source_system": "'sample'",
 		"legacy_id":     "'42'",
 	}, "DELETE FROM", "TRUNCATE")
@@ -103,4 +104,40 @@ func TestLEASE_031_ChargeNoUpdate(t *testing.T) {
 		"source_system":     "'sample'",
 		"legacy_id":         "'42'",
 	})
+}
+
+func TestLEASE_040_ReceiptVoidAppendOnly(t *testing.T) {
+	tx, charge, handler := balanceFixture(t)
+	addHandler(t, tx, "other@example.test")
+	first := insertLeaseRow(t, tx, insertPayment, charge, 3000, handler, false)
+	second := insertLeaseRow(t, tx, insertPayment, charge, 2000, handler, true)
+	insertLeaseRow(t, tx, insertVoid, first, handler, "duplicate", second)
+	checkLeaseTrigger(t, tx, "leasing_receipt_void", "leasing_receipt_void_append_only", map[string]string{
+		"id":                     "gen_random_uuid()",
+		"receipt_id":             "canceled_settlement_id",
+		"voided_by":              "(SELECT id FROM platform_user WHERE email = 'other@example.test')",
+		"voided_at":              "voided_at + interval '1 minute'",
+		"reason":                 "'wrong amount'",
+		"canceled_settlement_id": "NULL",
+		"source_system":          "'sample'",
+		"legacy_id":              "'42'",
+	}, "DELETE FROM", "TRUNCATE")
+}
+
+func TestLEASE_039_ChargeAdjustmentAppendOnly(t *testing.T) {
+	tx, charge, handler := balanceFixture(t)
+	addHandler(t, tx, "other@example.test")
+	lease := addLease(t, tx, addRoom(t, tx, pendingID, "102"))
+	insertLeaseRow(t, tx, insertCharge, lease, "deposit", nil, nil, 16000)
+	insertLeaseRow(t, tx, insertAdjustment, charge, 5800, 5500, handler, "2026-05-01 10:00:00+00")
+	checkLeaseTrigger(t, tx, "leasing_charge_adjustment", "leasing_charge_adjustment_append_only", map[string]string{
+		"id":              "DEFAULT",
+		"charge_id":       "(SELECT id FROM leasing_charge WHERE kind = 'deposit')",
+		"previous_amount": "5900",
+		"new_amount":      "0",
+		"adjusted_by":     "(SELECT id FROM platform_user WHERE email = 'other@example.test')",
+		"adjusted_at":     "adjusted_at + interval '1 minute'",
+		"source_system":   "'sample'",
+		"legacy_id":       "'42'",
+	}, "DELETE FROM", "TRUNCATE")
 }
