@@ -6,7 +6,6 @@ import { pageNames } from './core/shared-text';
 import { requireAction, requireLogin } from './core/auth-guard';
 import { CurrentUser } from './core/current-user';
 import { Shell } from './templates/shell/shell';
-import { shotRoutes } from './shot-routes';
 import { workbenchRoutes } from './pages/properties/workbench.routes';
 
 // Where each address leads. The backend decides the actions (on /me); the
@@ -109,7 +108,6 @@ export const routes: Routes = [
     path: '',
     component: Shell,
     children: [
-      ...shotRoutes,
       ...partyForm('parties/new', pageNames.createParty, 'leasing.party.create'),
       ...partyForm('parties/:id/edit', pageNames.editParty, 'leasing.party.view'),
       {
