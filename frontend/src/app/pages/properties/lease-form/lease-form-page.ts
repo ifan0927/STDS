@@ -106,7 +106,7 @@ export class LeaseFormPage {
   readonly preview = new RentPreviewState(this.form, () => this.checks.canSubmit());
 
   private refreshed?: Room;
-  private readonly save = leaseSave((room) => (this.refreshed = room));
+  protected readonly save = leaseSave((room) => (this.refreshed = room));
   readonly recovery = this.save.recovery;
   readonly submission = new FormSubmission({
     record: computed(() => this.source.room()?.id),
@@ -120,6 +120,7 @@ export class LeaseFormPage {
       if (editable && this.refreshed) {
         const room = this.refreshed;
         this.refreshed = undefined;
+        if (room.id !== this.source.room()?.id) return;
         this.source.room.set(room);
         if (!room.rents.length) {
           this.source.reason.set(noPrices);

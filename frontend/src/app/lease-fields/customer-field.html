@@ -19,11 +19,13 @@
       <app-field-errors [control]="customerId" />
     } @else if (missing) {
       此客戶沒有{{ missing }}，請先補上客戶資料
+    } @else {
+      請選擇客戶
+    }
+    @if (missing || (customerId.hasError('server') && missingOnSave())) {
       <a [routerLink]="['/parties', customerId.value, 'edit']" target="_blank" rel="noopener"
         >補上客戶資料（開新分頁）</a
       >
-    } @else {
-      請選擇客戶
     }
   </ng-template>
   <ng-template #details>

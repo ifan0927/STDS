@@ -240,7 +240,9 @@ for (const width of [1280, 1920]) {
       await expect(page.locator('app-customer-field')).toContainText('A12*****89');
       await page.keyboard.press('Tab');
       await expect(page.getByRole('button', { name: '儲存' })).toBeFocused();
+      const submitted = page.waitForRequest('**/api/v1/leases');
       await page.keyboard.press('Enter');
+      expect((await submitted).method()).toBe('POST');
       await expect(page.getByText(message, { exact: true })).toBeVisible();
       if (state === 'repriced') {
         await expect(page.getByText('每期收 12 個月租金')).toBeVisible();

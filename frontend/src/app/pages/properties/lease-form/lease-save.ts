@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { catchError, switchMap, tap, throwError } from 'rxjs';
@@ -15,12 +15,14 @@ export function leaseSave(refresh: (room: Room) => void) {
   const route = inject(ActivatedRoute);
   const router = inject(Router);
   const message = inject(NzMessageService);
+  const missingTenantData = signal(false);
   const creation = new IdempotentSubmission(
     { name: pageNames.createLease, listName: pageNames.workbench, list: '/workbench' },
     (body: NewLease, key: string) =>
       api.createLease(body, { 'Idempotency-Key': key }).pipe(
         catchError((error: unknown) => {
-          const { reload, response } = leaseErrors(error);
+          const { reload, response, missingTenantData: missing } = leaseErrors(error);
+          missingTenantData.set(missing);
           const rejected = throwError(() => response);
           if (!reload) return rejected;
           return api.getRoom(body.roomId).pipe(
@@ -43,5 +45,5 @@ export function leaseSave(refresh: (room: Room) => void) {
       },
     });
   }
-  return { creation, recovery: { description, saved } };
+  return { creation, missingTenantData, recovery: { description, saved } };
 }

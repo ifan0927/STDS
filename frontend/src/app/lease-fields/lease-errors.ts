@@ -20,6 +20,11 @@ export function leaseErrors(error: unknown) {
   });
   return {
     reload,
+    missingTenantData: errors.some(
+      ({ code }) =>
+        code === 'leasing.lease_tenant_phone_required' ||
+        code === 'leasing.lease_tenant_identity_required',
+    ),
     response: new HttpErrorResponse({
       ...error,
       error: { ...problem, errors },

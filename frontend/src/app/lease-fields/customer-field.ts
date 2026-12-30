@@ -23,6 +23,7 @@ import {
   merge,
   of,
   switchMap,
+  tap,
 } from 'rxjs';
 import { LeasingService } from '../api/generated/client';
 import type { Party } from '../api/generated/client/model';
@@ -52,6 +53,7 @@ export class CustomerField implements OnInit {
   private readonly select = viewChild.required(RecordSelect);
   readonly pageNames = pageNames;
   readonly search = partySearch(this.api);
+  readonly missingOnSave = input(false);
   readonly control = input.required<FormControl<string | null>>();
   get customerId() {
     return this.control();
@@ -76,16 +78,23 @@ export class CustomerField implements OnInit {
       .pipe(
         switchMap((id) => {
           if (id !== this.party()?.id) this.party.set(null);
-          return id ? this.api.getParty(id).pipe(catchError(() => of(null))) : of(null);
+          if (!id) return of(null);
+          // A lookup started before a save must not clear a newer rejection.
+          const server = this.customerId.getError('server');
+          return this.api.getParty(id).pipe(
+            tap((party) => {
+              if (server !== this.customerId.getError('server')) return;
+              const missing = missingData(party);
+              this.customerId.setErrors(missing ? { missing } : null);
+            }),
+            catchError(() => of(null)),
+          );
         }),
         takeUntilDestroyed(destroy),
       )
       .subscribe((party) => {
         this.party.set(party);
         changes.markForCheck();
-        const missing = party && missingData(party);
-        if (this.customerId.value && !this.customerId.hasError('server'))
-          this.customerId.setErrors(missing ? { missing } : null);
       });
   }
 

@@ -865,6 +865,51 @@ describe('LeaseFormPage', () => {
     } else expect(alert?.textContent).toContain(message);
   });
 
+  it.each(['phone', 'identity'])(
+    'rechecks a rejected tenant after editing %s in another tab',
+    (field) => {
+      const { root, api, render, page } = ready();
+      const code = 'leasing.lease_tenant_' + field + '_required';
+      const pending = new Subject();
+      api.createLease.mockReturnValueOnce(pending);
+      save(root);
+      render();
+      refusal(422, { field: 'tenantId', code, message: '請先補上客戶資料' }).subscribe(pending);
+      render();
+      expect(page.fields.tenantId.hasError('server')).toBe(true);
+      const link = root.querySelector<HTMLAnchorElement>('app-customer-field a')!;
+      expect(link.getAttribute('href')).toBe('/parties/' + customer.id + '/edit');
+      expect(link.target).toBe('_blank');
+      if (field === 'identity') {
+        api.getParty.mockReturnValueOnce(of({ ...customer, identityDisplay: undefined }));
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(render()).toContain('此客戶沒有證號');
+        expect(page.fields.tenantId.hasError('missing')).toBe(true);
+      }
+      document.dispatchEvent(new Event('visibilitychange'));
+      render();
+      expect(page.fields.tenantId.valid).toBe(true);
+      expect(root.querySelector('app-customer-field a')).toBeNull();
+      save(root);
+      expect(api.createLease).toHaveBeenCalledTimes(2);
+      expect(api.createLease.mock.calls[1][0].tenantId).toBe(customer.id);
+    },
+  );
+
+  it('discards repricing for a room replaced before the cancellation effect', () => {
+    const { root, api, page, render } = ready();
+    const pending = new Subject<ReturnType<typeof leaseData>['room']>();
+    api.getRoom.mockReturnValueOnce(pending);
+    api.createLease.mockReturnValueOnce(refusal(409, changed));
+    save(root);
+    const current = { ...page.source.room()!, id: 'another-room' };
+    page.source.room.set(current);
+    pending.next(leaseData('7').room);
+    render();
+    expect(page.source.room()).toBe(current);
+    expect(page.fields.cycle.value).toBe('monthly');
+  });
+
   it('focuses the first visible error even when tenant comes first in a 422', async () => {
     const { root, api, render } = ready();
     const pending = new Subject();
@@ -996,9 +1041,12 @@ describe('LeaseFormPage', () => {
     const input = form.querySelector<HTMLInputElement>('#customerId')!;
     input.focus();
     function press(key: string, keyCode: number) {
-      input.dispatchEvent(
+      const target = document.activeElement!;
+      const allowed = target.dispatchEvent(
         new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
       );
+      // jsdom does not activate a focused button on an uncancelled Enter.
+      if (allowed && key === 'Enter' && target instanceof HTMLButtonElement) target.click();
       render();
     }
     press('ArrowDown', 40);
@@ -1007,7 +1055,9 @@ describe('LeaseFormPage', () => {
     submit.focus();
     expect(document.activeElement).toBe(submit);
     api.createLease.mockReturnValue(new Subject());
-    form.requestSubmit(submit);
+    expect(api.createLease).not.toHaveBeenCalled();
+    press('Enter', 13);
+    expect(api.createLease).toHaveBeenCalledTimes(1);
     expect(api.createLease).toHaveBeenCalledWith(
       expect.objectContaining({
         startDate: '2026-12-01',
