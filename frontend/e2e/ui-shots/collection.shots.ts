@@ -61,6 +61,9 @@ test('collection receipt, void and adjustment', async ({ page, api, shot }) => {
   await expect(page.getByText('待收 59 筆')).toBeVisible();
   await shot('collection-received');
   await page.getByText('下一筆：A06 陳小華').click();
+  // A05's unchecked next period also has #amount-0 until the new draft renders.
+  await expect(page.locator('.ant-card-head-title')).toHaveText('和安大樓 A06 陳小華');
+  await expect(page.locator('#select-charge')).toBeChecked();
   await page.locator('#amount-0').fill('17150');
   await page.getByLabel('以此金額結清').check();
   await page.getByText('確認收款 $17,150').click();
