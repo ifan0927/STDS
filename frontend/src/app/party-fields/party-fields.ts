@@ -8,6 +8,8 @@ import {
   inject,
   Injector,
   input,
+  output,
+  TemplateRef,
   runInInjectionContext,
   signal,
   viewChild,
@@ -66,6 +68,8 @@ const missing = {
 })
 export class PartyFields {
   readonly model = input.required<PartyFieldsModel>();
+  readonly identityHint = input<TemplateRef<void>>();
+  readonly identityBlur = output<void>();
   readonly prefix = input('');
   // For new parties only. Do not combine with masked or replacing.
   readonly requireContact = input(false);

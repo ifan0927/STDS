@@ -54,13 +54,14 @@
         <nz-form-label [nzFor]="prefix() + 'identityNumber'" [nzRequired]="!replacing()">
           {{ labels.identityNumber }}
         </nz-form-label>
-        <nz-form-control [nzErrorTip]="tip">
+        <nz-form-control [nzErrorTip]="tip" [nzExtra]="identityHint()">
           <div nz-flex nzGap="small">
             <input
               nz-input
               [id]="prefix() + 'identityNumber'"
               autocomplete="off"
               formControlName="identityNumber"
+              (focusout)="identityBlur.emit()"
             />
             <ng-content />
           </div>

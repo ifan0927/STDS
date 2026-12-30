@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, input, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NzButtonModule } from 'ng-zorro-antd/button';
+import { TenantLookup } from './tenant-lookup';
+import type { Party } from '../api/generated/client/model';
 import { FormControl, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
@@ -15,6 +18,7 @@ export class TenantModel {
   readonly source = new FormControl<'new' | 'existing'>('new', { nonNullable: true });
   readonly current = toSignal(this.source.valueChanges, { initialValue: this.source.value });
   readonly party = new PartyFieldsModel(new IdentityInput(true));
+  readonly lookup = new TenantLookup(this.party);
   readonly tenantId = CustomerField.createControl();
   private previousErrors: ValidationErrors | null = null;
 
@@ -57,6 +61,7 @@ export class TenantModel {
   imports: [
     ReactiveFormsModule,
     NzFormModule,
+    NzButtonModule,
     NzRadioModule,
     FormSection,
     CustomerField,
@@ -74,8 +79,29 @@ export class TenantModel {
       </nz-form-control>
     </nz-form-item>
     @let fresh = model().current() === 'new';
-    <app-party-fields [hidden]="!fresh" [model]="model().party" [requireContact]="true" />
-    @if (!fresh || model().tenantId.value) {
+    @let match = model().lookup.match();
+    <ng-template #hint>
+      @if (match) {
+        此證號已是客戶 {{ match.name }}，<button
+          type="button"
+          nz-button
+          nzType="link"
+          nzSize="small"
+          [disabled]="model().source.disabled"
+          (click)="choose(match)"
+        >
+          選用此客戶
+        </button>
+      }
+    </ng-template>
+    <app-party-fields
+      [hidden]="!fresh"
+      [model]="model().party"
+      [requireContact]="true"
+      [identityHint]="match ? hint : undefined"
+      (identityBlur)="model().lookup.lookup()"
+    />
+    @if (!fresh || model().tenantId.value || match) {
       <app-customer-field
         [hidden]="fresh"
         [control]="model().tenantId"
@@ -90,6 +116,11 @@ export class TenantFields {
   readonly missingOnSave = input(false);
   private readonly customer = viewChild(CustomerField);
   private readonly party = viewChild.required(PartyFields);
+
+  protected choose(party: Party) {
+    this.model().source.setValue('existing');
+    this.customer()!.choose(party);
+  }
 
   validate(focus: boolean): Pick<NewLease, 'tenantId' | 'newTenant'> | undefined {
     if (this.model().source.value === 'existing') {

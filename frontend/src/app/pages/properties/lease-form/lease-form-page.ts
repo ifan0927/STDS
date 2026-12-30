@@ -108,7 +108,10 @@ export class LeaseFormPage {
   readonly preview = new RentPreviewState(this.form, () => this.checks.canSubmit());
 
   private refreshed?: Room;
-  protected readonly save = leaseSave((room) => (this.refreshed = room));
+  protected readonly save = leaseSave(
+    (room) => (this.refreshed = room),
+    () => this.tenant.lookup.lookup(true),
+  );
   readonly recovery = this.save.recovery;
   readonly submission = new FormSubmission({
     record: computed(() => this.source.room()?.id),

@@ -287,3 +287,22 @@ for (const width of [1280, 1920]) {
     });
   }
 }
+
+for (const width of [1280, 1920]) {
+  test(`lease identity match ${width}`, async ({ page, api, shot }) => {
+    api({
+      ...answers('1'),
+      'POST /api/v1/parties/find-by-identity': { json: customer },
+    });
+    await page.setViewportSize({ width, height: 1280 });
+    await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
+    await page.goto(path + '?room=' + roomId);
+    await expect(page.getByText('共 12 期')).toBeVisible();
+    await page.locator('#name').fill(customer.name);
+    await page.locator('#identityNumber').fill('A123456789');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: '選用此客戶' })).toBeVisible();
+    await page.locator('app-tenant-fields').evaluate((el) => el.scrollIntoView());
+    await shot(`lease-identity-match-${width}`);
+  });
+}
