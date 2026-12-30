@@ -1,3 +1,7 @@
+import { Walkthrough } from './walkthrough';
+import { Charge, balance, validAdjustment } from '../../../lease-fields/collection';
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzInputModule } from 'ng-zorro-antd/input';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,6 +36,8 @@ const labels = { active: '租用中', upcoming: '未開始', expired: '已到期
 @Component({
   selector: 'app-lease-data',
   imports: [
+    NzModalModule,
+    NzInputModule,
     NzButtonModule,
     NzTableModule,
     NzTypographyModule,
@@ -52,13 +58,38 @@ const labels = { active: '租用中', upcoming: '未開始', expired: '已到期
 export class LeaseData {
   readonly leaseId = input.required<string>();
   readonly leaseChange = output<string>();
+  protected readonly demo = inject(Walkthrough, { optional: true });
+  protected readonly schedule = computed(() => {
+    this.demo?.revision();
+    return this.demo?.find(this.leaseId())?.charges.filter((c) => c.period);
+  });
+  protected readonly balance = balance;
+  protected readonly adjusting = linkedSignal({
+    source: this.leaseId,
+    computation: (): Charge | null => null,
+  });
+  protected amount = '';
+  protected validAmount() {
+    return validAdjustment(this.amount);
+  }
+  protected adjust(charge: Charge) {
+    if (!this.demo || charge.paid || !this.validAmount()) return;
+    charge.amount = Number(this.amount);
+    this.demo.refreshSchedule(this.demo.find(this.leaseId())!);
+    this.demo.revision.update((v) => v + 1);
+    this.adjusting.set(null);
+  }
   protected readonly expanded = linkedSignal({ source: this.leaseId, computation: () => false });
   private readonly api = inject(LeasingService);
   private readonly detail = rxResource({
     params: this.leaseId,
     stream: ({ params }) => this.api.getLease(params),
   });
-  protected readonly lease = computed(() => (this.detail.hasValue() ? this.detail.value() : null));
+  protected readonly lease = computed(() => {
+    this.demo?.revision();
+    if (!this.detail.hasValue()) return null;
+    return this.demo ? { ...this.detail.value() } : this.detail.value();
+  });
   protected readonly state = computed(() => viewStateFor({ resources: [this.detail] }));
   protected readonly labels = labels;
   protected readonly date = formatDate;

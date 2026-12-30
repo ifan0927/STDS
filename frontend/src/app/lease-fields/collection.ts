@@ -1,0 +1,99 @@
+import { formatMoney } from '../core/format';
+import { taipeiToday } from './deposit-fields-model';
+
+export interface Charge {
+  item: string;
+  period: string;
+  due: string;
+  amount: number;
+  original: number;
+  paid: number;
+  settled: boolean;
+}
+
+export function balance(charge: Charge) {
+  return charge.settled ? 0 : charge.amount - charge.paid;
+}
+
+export function dueStatus(days: number) {
+  if (days < 0) return { text: '未到期', color: 'default' as const };
+  return {
+    text: days ? `逾期 ${days} 天` : '今日到期',
+    color: days > 30 ? ('error' as const) : ('warning' as const),
+  };
+}
+
+export class CollectionAmount {
+  readonly remaining: number;
+  readonly days: number;
+  checked: boolean;
+  value: string;
+  settle = false;
+  touched = false;
+
+  constructor(readonly charge: Charge) {
+    this.remaining = balance(charge);
+    this.days = (Date.parse(taipeiToday()) - Date.parse(charge.due)) / 86400000;
+    this.checked = this.days >= 0;
+    this.value = String(this.remaining);
+  }
+
+  get error() {
+    if (!this.checked) return '';
+    if (!this.value) return '請填寫金額';
+    if (!/^\d+$/.test(this.value) || !Number(this.value)) return '金額須為大於 0 的整數';
+    const excess = Number(this.value) - this.remaining;
+    if (excess <= 0) return '';
+    const max = '最多可收 ' + formatMoney(this.remaining);
+    return this.charge.period ? max + '，超出的 ' + formatMoney(excess) + ' 請另記於下一期' : max;
+  }
+
+  get shortfall() {
+    return this.checked && !this.error ? this.remaining - Number(this.value) : 0;
+  }
+
+  edit(value: string, checked = this.checked) {
+    this.value = value;
+    this.checked = checked;
+    if (!this.shortfall) this.settle = false;
+  }
+}
+
+export class Collection {
+  readonly rows: CollectionAmount[];
+  count: number;
+  method = '匯款';
+  date = taipeiToday();
+  dateTouched = false;
+  attempted = false;
+
+  constructor(charges: Charge[]) {
+    this.rows = charges.filter(balance).map((charge) => new CollectionAmount(charge));
+    this.count = this.rows.filter((row) => row.checked).length + 1;
+  }
+
+  get selected() {
+    return this.rows.filter((row) => row.checked);
+  }
+
+  get total() {
+    return this.selected.reduce((total, row) => total + (row.error ? 0 : Number(row.value)), 0);
+  }
+
+  get dateError() {
+    if (!this.date) return '請填寫收款日期';
+    return this.date > taipeiToday() ? '收款日期不可晚於今天' : '';
+  }
+
+  submit() {
+    this.attempted = true;
+    if (!this.selected.length) return 'select-charge';
+    const first = this.rows.findIndex((row) => row.error);
+    if (first >= 0) return 'amount-' + first;
+    return this.dateError ? 'received' : null;
+  }
+}
+
+export function validAdjustment(amount: string) {
+  return /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount));
+}

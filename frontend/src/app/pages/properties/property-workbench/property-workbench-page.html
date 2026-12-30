@@ -62,6 +62,9 @@
           hidden
           #panel
           [roomId]="room()"
+          [queue]="queue() ?? []"
+          [filter]="[property(), view(), search()].join('/')"
+          (nextRoom)="selectRoom($event)"
           [selected]="selected()"
           [leaseQuery]="leaseQuery()"
           [tab]="tab()"

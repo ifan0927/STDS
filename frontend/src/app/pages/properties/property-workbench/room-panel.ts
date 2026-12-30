@@ -1,3 +1,7 @@
+import { inject } from '@angular/core';
+import { Example, Walkthrough } from './walkthrough';
+import { CollectionPanel } from './collection-panel';
+import { PaymentRecords } from './payment-records';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -31,6 +35,8 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
 @Component({
   selector: 'app-room-panel',
   imports: [
+    CollectionPanel,
+    PaymentRecords,
     RouterLink,
     NzButtonModule,
     ActionButton,
@@ -55,17 +61,30 @@ export class RoomPanel {
   readonly listLoading = input.required<boolean>();
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();
+  readonly queue = input.required<Example[]>();
+  readonly filter = input.required<string>();
+  readonly nextRoom = output<string>();
+  protected readonly demo = inject(Walkthrough, { optional: true });
+  protected readonly entry = computed(() => this.demo?.find(this.selected()?.lease?.id));
   readonly tab = input<UrlValue>();
   readonly tabChange = output<string | null>();
   readonly leaseChange = output<string>();
-  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 1));
+  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 2));
   protected readonly index = computed(() =>
-    this.tab() === 'room' ? 1 : this.tab() === 'lease' ? 0 : this.defaultIndex(),
+    this.tab() === 'payments'
+      ? 1
+      : this.tab() === 'room'
+        ? 2
+        : this.tab() === 'lease'
+          ? 0
+          : this.defaultIndex(),
   );
 
   protected switchTab(index: number) {
     if (index !== this.index())
-      this.tabChange.emit(index === this.defaultIndex() ? null : index ? 'room' : 'lease');
+      this.tabChange.emit(
+        index === this.defaultIndex() ? null : index === 1 ? 'payments' : index ? 'room' : 'lease',
+      );
   }
 
   protected readonly common = common;

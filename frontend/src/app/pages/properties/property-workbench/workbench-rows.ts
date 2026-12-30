@@ -1,3 +1,4 @@
+import { Walkthrough, pendingItem } from './walkthrough';
 import type { ListWorkbenchRowsView as View } from '../../../api/generated/client/model';
 import { computed, inject } from '@angular/core';
 import { LeasingService } from '../../../api/generated/client';
@@ -14,7 +15,7 @@ import { roomItem } from './workbench-items';
 import type { workbenchScope } from './workbench-scope';
 import { roomListResource } from './room-actions';
 
-const views = [
+const regular = [
   { value: 'expiring', label: '快到期', empty: '沒有符合條件的房間或房客' },
   { value: 'vacant', label: '空房', empty: '沒有空房' },
   { value: 'all', label: common.all, empty: '尚無房間' },
@@ -38,7 +39,18 @@ export function workbenchRows(
   search: () => string,
 ) {
   const api = inject(LeasingService);
-  const current = computed(() => views.find((option) => option.value === view()) ?? views[2]);
+  const demo = inject(Walkthrough, { optional: true });
+  const pending = { value: 'pending', label: '待收', empty: '沒有待收款項' } as const;
+  const views = demo ? [pending, ...regular] : regular;
+  const current = computed(
+    () =>
+      views.find((option) => option.value === view()) ?? (demo && !view() ? pending : regular[2]),
+  );
+  const queue = computed(() =>
+    demo && !q() && current().value === 'pending'
+      ? demo.pending().filter((e) => !propertyId() || e.row.room.propertyId === propertyId())
+      : null,
+  );
   const q = computed(() => Array.from(search()).slice(0, listWorkbenchRowsQueryQMax).join(''));
 
   function loadRows(propertyId: string, view: View, q?: string) {
@@ -60,7 +72,9 @@ export function workbenchRows(
     () => {
       const propertyId = scope();
       const view = current().value;
-      return propertyId === undefined || view === 'all' ? undefined : { propertyId, view };
+      return propertyId === undefined || view === 'pending' || view === 'all'
+        ? undefined
+        : { propertyId, view };
     },
     ({ propertyId, view }) => loadRows(propertyId, view),
   );
@@ -73,6 +87,7 @@ export function workbenchRows(
     return (current().value === 'all' ? scopeRooms : filteredRooms).list;
   });
   const roomList = computed(() => {
+    if (queue()) return queue()!.map((e) => e.row);
     const rooms = shown();
     const rows = rooms.hasValue() ? rooms.value() : [];
     const property = propertyId();
@@ -90,14 +105,17 @@ export function workbenchRows(
       if (properties.isLoading()) return { ...none, loading: loadingProperties };
       if (propertyId() === null) return { ...none, emptyText: propertyNotFound };
     }
+    if (queue()) return { items: queue()!.map(pendingItem), emptyText: pending.empty };
     const rooms = shown();
     if (rooms.isLoading()) return { ...none, loading: loadingRooms };
     if (rooms.error()) return { ...none, error: readProblem(rooms.error()).message };
     return {
-      items: roomList().map((room) => roomItem(room, q() ? 'search' : current().value, allShown())),
+      items: roomList().map((room) =>
+        roomItem(room, q() ? 'search' : (current().value as View), allShown()),
+      ),
       emptyText: q() ? noMatch : current().empty,
     };
   });
 
-  return { views, current, scopeRooms, filteredRooms, searchRooms, roomList, left };
+  return { queue, views, current, scopeRooms, filteredRooms, searchRooms, roomList, left };
 }

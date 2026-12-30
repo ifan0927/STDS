@@ -32,6 +32,7 @@ export abstract class WorkbenchList {
   readonly search = this.history.search;
 
   private readonly rows = workbenchRows(this.picker, this.view, this.search);
+  readonly queue = this.rows.queue;
   readonly views = this.rows.views;
   readonly current = this.rows.current;
   readonly scopeRooms = this.rows.scopeRooms;

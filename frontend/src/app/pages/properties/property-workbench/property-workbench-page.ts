@@ -1,3 +1,5 @@
+import { LeasingService } from '../../../api/generated/client';
+import { Walkthrough, demoProvider, workbenchService } from './walkthrough';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
@@ -24,7 +26,11 @@ import { WorkbenchList } from './workbench-list';
 
 @Component({
   selector: 'app-property-workbench-page',
-  providers: [ConfirmDialog],
+  providers: [
+    ConfirmDialog,
+    { provide: Walkthrough, useFactory: demoProvider },
+    { provide: LeasingService, useFactory: workbenchService },
+  ],
   imports: [
     NgTemplateOutlet,
     ActionButton,

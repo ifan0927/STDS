@@ -1,0 +1,62 @@
+<app-panel-table [rows]="records()" [loading]="false" [error]="undefined" emptyText="尚無繳款紀錄">
+  <ng-container *appListTable>
+    <thead>
+      <tr appListColumns>
+        <th appColumn="date">收款日期</th>
+        <th appColumn="freeText">項目</th>
+        <th appColumn="category">方式</th>
+        <th appColumn="amount" nzAlign="right">金額</th>
+        <th appColumn="category">經手人</th>
+        <th appColumn="oneAction">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (payment of records(); track payment) {
+        <tr>
+          @if (payment.reason) {
+            <td colspan="6">
+              <del>
+                {{ date(payment.date) }}　{{ payment.charge.item }}　{{ payment.charge.period }}
+                {{ payment.method }}　{{ money(payment.amount) }}　許怡君
+              </del>
+              <br />
+              許怡君於 {{ payment.voided }} 作廢，原因：{{ payment.reason }}
+            </td>
+          } @else {
+            <td>{{ date(payment.date) }}</td>
+            <td>
+              {{ payment.charge.item }}<br /><small>{{ payment.charge.period }}</small>
+            </td>
+            <td>{{ payment.method }}</td>
+            <td nzAlign="right">{{ money(payment.amount) }}</td>
+            <td>許怡君</td>
+            <td>
+              <button nz-button nzSize="small" (click)="open(payment)">作廢</button>
+            </td>
+          }
+        </tr>
+      }
+    </tbody>
+  </ng-container>
+</app-panel-table>
+@if (selected(); as payment) {
+  <nz-modal
+    nzTitle="作廢繳款紀錄"
+    [nzVisible]="true"
+    nzOkText="確認作廢"
+    [nzOkDanger]="true"
+    (nzOnCancel)="selected.set(null)"
+    (nzOnOk)="confirm(payment)"
+  >
+    <div *nzModalContent>
+      <p>{{ payment.charge.item }}　{{ payment.charge.period }}　{{ money(payment.amount) }}</p>
+      <label for="void-reason">作廢原因</label>
+      <nz-form-control
+        [nzValidateStatus]="attempted && !reason.trim() ? 'error' : ''"
+        nzErrorTip="請填寫作廢原因"
+      >
+        <textarea nz-input id="void-reason" #field (input)="reason = field.value"></textarea>
+      </nz-form-control>
+    </div>
+  </nz-modal>
+}
