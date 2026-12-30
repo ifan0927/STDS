@@ -60,6 +60,7 @@ describe('LeaseFormPage', () => {
     const data = leaseData(room);
     const preview = vi.fn(() => of(result(12, 69600)));
     const api = {
+      findPartyByIdentity: () => of(customer),
       getParty: vi.fn(() => of(customer)),
       listParties: vi.fn(() => of({ items: [customer], total: 1 })),
       createLease: vi.fn(),

@@ -10,7 +10,7 @@ import { pageNames } from '../../../core/shared-text';
 
 const description = '租約可能已新增。請以相同內容重新送出，或回到工作台確認。';
 
-export function leaseSave(refresh: (room: Room) => void) {
+export function leaseSave(refresh: (room: Room) => void, findTenant: () => void) {
   const api = inject(LeasingService);
   const route = inject(ActivatedRoute);
   const router = inject(Router);
@@ -21,7 +21,13 @@ export function leaseSave(refresh: (room: Room) => void) {
     (body: NewLease, key: string) =>
       api.createLease(body, { 'Idempotency-Key': key }).pipe(
         catchError((error: unknown) => {
-          const { reload, response, missingTenantData: missing } = leaseErrors(error);
+          const {
+            reload,
+            response,
+            missingTenantData: missing,
+            duplicateIdentity,
+          } = leaseErrors(error);
+          if (body.newTenant && duplicateIdentity) findTenant();
           // A new tenant rejection must preserve the hidden customer's repair link.
           if (body.tenantId) missingTenantData.set(missing);
           const rejected = throwError(() => response);

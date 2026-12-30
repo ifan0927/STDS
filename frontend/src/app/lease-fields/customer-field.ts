@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  computed,
   Component,
   DOCUMENT,
   DestroyRef,
@@ -22,12 +23,13 @@ import {
   map,
   merge,
   of,
+  Subject,
   switchMap,
   tap,
 } from 'rxjs';
 import { LeasingService } from '../api/generated/client';
 import type { Party } from '../api/generated/client/model';
-import { partySearch } from '../core/party-option';
+import { partyOption, partySearch } from '../core/party-option';
 import { pageNames } from '../core/shared-text';
 import { FieldErrors } from '../templates/field-errors/field-errors';
 import { RecordSelect } from '../templates/record-select/record-select';
@@ -58,6 +60,17 @@ export class CustomerField implements OnInit {
     return this.control();
   }
   readonly party = signal<Party | null>(null);
+  readonly current = computed(() => {
+    const party = this.party();
+    return party ? partyOption(party) : null;
+  });
+  private readonly chosen = new Subject<{ id: string; party: Party }>();
+
+  choose(party: Party) {
+    this.customerId.setValue(party.id, { emitEvent: false });
+    this.chosen.next({ id: party.id, party });
+  }
+
   readonly submitted = signal(false);
 
   private readonly doc = inject(DOCUMENT);
@@ -71,16 +84,21 @@ export class CustomerField implements OnInit {
       .subscribe(() => changes.markForCheck());
     const returned = fromEvent(doc, 'visibilitychange').pipe(
       filter(() => doc.visibilityState === 'visible' && this.customerId.enabled),
-      map(() => this.customerId.value),
+      map(() => ({ id: this.customerId.value, party: null })),
     );
-    merge(this.customerId.valueChanges.pipe(distinctUntilChanged()), returned)
+    const ids = this.customerId.valueChanges.pipe(map((id) => ({ id, party: null })));
+    const selections = merge(ids, this.chosen).pipe(
+      distinctUntilChanged((previous, next) => !next.party && previous.id === next.id),
+    );
+    merge(selections, returned)
       .pipe(
-        switchMap((id) => {
+        switchMap(({ id, party }) => {
           if (id !== this.party()?.id) this.party.set(null);
           if (!id) return of(null);
           // A lookup started before a save must not clear a newer rejection.
           const server = this.customerId.getError('server');
-          return this.api.getParty(id).pipe(
+          const details = party ? of(party) : this.api.getParty(id);
+          return details.pipe(
             tap((party) => {
               if (server !== this.customerId.getError('server')) return;
               const missing = missingData(party);

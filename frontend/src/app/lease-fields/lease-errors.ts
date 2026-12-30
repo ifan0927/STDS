@@ -20,6 +20,7 @@ export function leaseErrors(error: unknown) {
   });
   return {
     reload,
+    duplicateIdentity: errors.some(({ code }) => code === 'leasing.party_identity_taken'),
     missingTenantData: errors.some(
       ({ code }) =>
         code === 'leasing.lease_tenant_phone_required' ||

@@ -50,17 +50,18 @@
     @if (masked()) {
       <ng-content select="nz-form-item" />
     } @else {
-      <nz-form-item (focusout)="checks().blur('identityNumber')">
+      <nz-form-item>
         <nz-form-label [nzFor]="prefix() + 'identityNumber'" [nzRequired]="!replacing()">
           {{ labels.identityNumber }}
         </nz-form-label>
-        <nz-form-control [nzErrorTip]="tip">
+        <nz-form-control [nzErrorTip]="tip" [nzExtra]="identityHint()">
           <div nz-flex nzGap="small">
             <input
               nz-input
               [id]="prefix() + 'identityNumber'"
               autocomplete="off"
               formControlName="identityNumber"
+              (focusout)="checks().blur('identityNumber'); identityBlur.emit()"
             />
             <ng-content />
           </div>
