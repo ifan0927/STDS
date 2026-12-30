@@ -16,12 +16,13 @@
     <button
       nz-button
       nzType="primary"
+      [nzDanger]="danger()"
       type="button"
       [nzLoading]="submission().saving()"
       [disabled]="submission().saving()"
       (click)="save.emit()"
     >
-      {{ common.save }}
+      {{ saveLabel() ?? common.save }}
     </button>
   }
 </ng-container>

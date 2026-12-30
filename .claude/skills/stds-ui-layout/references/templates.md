@@ -10,6 +10,7 @@ All paths are under `frontend/src/app/`. Each template's doc comment is the auth
 | `templates/record-select/` | `app-record-select` | search for and pick one record in a form |
 | `templates/repeatable-rows/` | `app-repeatable-rows` | add and remove fields in a form list |
 | `templates/field-errors/` | `app-field-errors` | contract hint and backend messages for one control inside `nzErrorTip` |
+| `templates/panel-form/` | `app-panel-form`, `PanelSubmission` | short create form inside an existing panel |
 | `templates/form-page/` | `app-form-page`, `*appFormFields`, `[formActions]`, `app-form-section` | form panel, alerts, section headings and buttons |
 | `templates/grid/` | `app-grid`, `app-grid-item` | blocks side by side, 24px apart, equal height |
 | `templates/list/` | `app-list`, `app-list-search`, `*appListTable`, `appFilterWidth`, `app-row-actions` | filters + server-paged table in a panel |
@@ -494,6 +495,42 @@ Use `setEditable(this.phones, editable)` inside the page method for the list.
 Inside `checks.save`, build the body with `phones: this.phones.requestValues()`
 in the request callback. This records which controls were sent so indexed
 server errors reach the right rows. Keep the same body for a resend.
+
+## In-panel forms
+
+Import `PanelForm`, `FormFields`, `ReactiveFormsModule` and the field modules.
+Place this inside one `app-panel`. Follow the field and error rules above.
+
+```html
+<app-panel-form [panel]="panel" [saveLabel]="saveLabel()" (save)="save()">
+  <ng-container *appFormFields>
+    <nz-form-item>…</nz-form-item>
+  </ng-container>
+</app-panel-form>
+```
+
+Create one `PanelSubmission` with the same options as `FormSubmission`, including
+an `IdempotentSubmission`. Add `saved` for a successful send or resend and
+`reload` for checking records on this screen. Call
+`panel.submission.send(() => creation.submit(body), panel.options.saved)`.
+After a successful save the form stays locked. To start another entry in
+the same panel, call `panel.restart()` from `saved` or later when the page is ready.
+It does nothing while saving, reloading or waiting for a definite outcome.
+It forgets the key, resets the fields and starts a fresh submission.
+
+Have `reload` emit once after refreshing the records, or error on failure.
+Completion without a value counts as a failed reload. On success the template
+resets the form before passing the emitted value to the optional
+`reloaded: (value) => …` callback. The hook runs before fields unlock, so only set values there and leave locking to the template through `applyEditable`.
+Keep typed fields empty initially. The warning and retry controls belong to the template.
+
+`panel.canSwitch()` is false while saving or awaiting confirmation of an unknown
+outcome. Success or a definite refusal allows switching immediately. Call `panel.trySwitch()` before any local
+selection, search, filter, property or lease change or closing the panel.
+Return immediately on false. For URL changes, expose `panel` on the routed
+component and set `canDeactivate: [guardPanel], runGuardsAndResolvers: 'always'`
+on its route. This also checks Back and prompts before in-app navigation away
+while switching is blocked. Browser close and reload prompt only for an unknown outcome.
 
 ## Action button
 

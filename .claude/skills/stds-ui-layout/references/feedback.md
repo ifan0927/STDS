@@ -58,7 +58,8 @@ For in-panel forms and drawers (ADR 0033):
 For dialogs:
 
 - Never open a dialog from a dialog, or a drawer from a dialog.
-- A dialog's title names the action and the object: `指派角色：王小明`. Footer: `取消`, then the primary verb (`儲存`), ng-zorro's order and alignment.
+- A dialog's title names the action and the object: `指派角色：王小明`. Footer: `取消`, then the primary verb (default `儲存`), ng-zorro's order and alignment.
+- Set `saveLabel` on `app-dialog-form` to change the verb. For a destructive action use `saveLabel="作廢" [danger]="true"`.
 - Errors inside a dialog follow the same rules as on a page: under the field, or an alert at the top of the dialog's body. The dialog stays open until the save succeeds.
 - Width: ng-zorro's defaults (416 for a confirm, 520 for a form). Corner radius and the dimming behind come from the theme; do not set either.
 - Always `DialogForm` (`templates/dialog-form/`; usage in `templates.md`), never `NzModalService.create` in a page. It owns the width, alert area, footer and saving state.

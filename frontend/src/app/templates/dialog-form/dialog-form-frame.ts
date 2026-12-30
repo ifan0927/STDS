@@ -57,6 +57,8 @@ export class DialogFormFrame {
   protected readonly alerts = saveFeedback(this.submission, this.opened);
   /** Whether the backend allows saving; without it the dialog only shows. */
   readonly canSave = input.required<boolean>();
+  readonly saveLabel = input<string>();
+  readonly danger = input(false);
   readonly state = input<ViewState>({ kind: 'ready' });
   /** 儲存 was pressed; the content sends through its FormSubmission. */
   readonly save = output();
