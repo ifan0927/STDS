@@ -131,14 +131,14 @@ describe('LeaseFormPage', () => {
     ]);
   });
 
-  it('shows a single form with three shared calendar inputs, deposit, tenant and save', () => {
+  it('shows a single form with four shared calendar inputs, deposit, tenant and save', () => {
     const { fixture, root, preview, render } = open();
     const debug = fixture.debugElement;
     expect(debug.query(By.directive(PageFrame)).componentInstance.width()).toBe('formWithResult');
     expect(debug.queryAll(By.directive(GridItem)).map((el) => el.componentInstance.span())).toEqual(
       [16, 8],
     );
-    expect(debug.queryAll(By.directive(DateInput))).toHaveLength(3);
+    expect(debug.queryAll(By.directive(DateInput))).toHaveLength(4);
     expect(root.querySelector('h1')?.textContent).toBe('新增租約');
     expect(root.textContent).toContain('和安大樓 A01');
     expect(root.querySelectorAll('form')).toHaveLength(1);
@@ -152,9 +152,9 @@ describe('LeaseFormPage', () => {
     expect(root.querySelector('form a')?.getAttribute('href')).toContain('/workbench');
   });
 
-  it('marks all nine required labels with asterisks', () => {
+  it('marks all fourteen required labels with asterisks', () => {
     const { root } = open();
-    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(9);
+    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(14);
     expect(root.textContent).not.toContain('（必填）');
   });
 
@@ -568,8 +568,19 @@ describe('LeaseFormPage', () => {
     expect(document.activeElement).toBe(root.querySelector(amount));
   });
 
-  function withCustomer() {
+  function switchSource(view: ReturnType<typeof open>, source: 'new' | 'existing') {
+    view.root.querySelector<HTMLInputElement>(`[nzValue="${source}"] input`)!.click();
+    view.render();
+  }
+
+  function existingCustomer() {
     const view = open();
+    switchSource(view, 'existing');
+    return view;
+  }
+
+  function withCustomer() {
+    const view = existingCustomer();
     view.render(300);
     const field = view.fixture.debugElement.query(By.directive(CustomerField));
     const component: CustomerField = field.componentInstance;
@@ -1013,7 +1024,7 @@ describe('LeaseFormPage', () => {
   );
 
   it('supports keyboard entry from start date through customer selection and form submission', () => {
-    const { root, render, fill, api } = open();
+    const { root, render, fill, api } = existingCustomer();
     const form = root.querySelector('form')!;
     const order = [
       '#startDate',
@@ -1066,5 +1077,333 @@ describe('LeaseFormPage', () => {
       }),
       expect.anything(),
     );
+  });
+
+  const identity = 'A123456789';
+  function fillNew(view: ReturnType<typeof open>) {
+    view.fill('#name', '陳明文');
+    view.fill('#identityNumber', identity);
+    view.fill('#phones-0', '0912-345-678');
+  }
+
+  it('LEASE-036 defaults to a new person and shows all required and format errors together', () => {
+    const { root, page, fill, render, api } = open();
+    expect(root.querySelector('[nzValue=new] input:checked')).not.toBeNull();
+    expect(root.querySelector('app-party-fields')).not.toBeNull();
+    expect(page.fields.newTenant.controls.identityType.value).toBe('national_id');
+    expect(root.textContent).toContain('身分證字號');
+    expect(root.querySelector('nz-option[nzValue=""]')).toBeNull();
+    fill('#name', '林'.repeat(51));
+    fill('#identityNumber', '　');
+    fill('#phones-0', ' ');
+    fill('#birthDate', '2099-01-01');
+    save(root);
+    expect(render()).toContain('名稱最多 50 字');
+    expect(root.textContent).toContain('請填寫證號');
+    expect(root.textContent).toContain('請填寫電話');
+    expect(root.textContent).toContain('生日不可晚於今天');
+    expect(document.activeElement).toBe(root.querySelector('#name'));
+    expect(api.createLease).not.toHaveBeenCalled();
+  });
+
+  it('LEASE-036 restores new data, skips an incomplete selection and submits up to five phones', () => {
+    const view = open();
+    const { root, page, render, api } = view;
+    fillNew(view);
+    const add = () =>
+      Array.from(root.querySelectorAll('button')).find(
+        (button) => button.textContent.trim() === '新增電話',
+      )!;
+    for (let i = 1; i < 5; i++) {
+      add().click();
+      render();
+    }
+    expect(add().disabled).toBe(true);
+    page.tenant.party.phones.setValue(['0912', '　', '02-777', ' ', '0912']);
+    switchSource(view, 'existing');
+    api.getParty.mockReturnValueOnce(of({ ...customer, phones: [] }));
+    page.fields.tenantId.setValue(customer.id);
+    expect(render()).toContain('此客戶沒有電話');
+    switchSource(view, 'new');
+    expect(page.fields.tenantId.disabled).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('#identityNumber')?.value).toBe(identity);
+    api.createLease.mockReturnValue(new Subject());
+    save(root);
+    const body = api.createLease.mock.calls[0][0];
+    expect(body).not.toHaveProperty('tenantId');
+    expect(body.newTenant).toEqual({
+      name: '陳明文',
+      category: 'person',
+      identityType: 'national_id',
+      identityNumber: identity,
+      phones: ['0912', '02-777', '0912'],
+    });
+  });
+
+  it.each([true, false])(
+    'LEASE-036 restores selected customer and missing data link (missing %s)',
+    (missing) => {
+      const view = withCustomer();
+      const { root, page, render, api } = view;
+      view.choose(missing ? { ...customer, identityDisplay: undefined } : customer);
+      switchSource(view, 'new');
+      view.fill('#phones-0', '---');
+      switchSource(view, 'existing');
+      expect(page.fields.newTenant.disabled).toBe(true);
+      expect(page.fields.tenantId.value).toBe(customer.id);
+      const field = root.querySelector<HTMLElement>('app-customer-field')!;
+      expect(field.hidden).toBe(false);
+      expect(field.textContent).toContain('0912-345-678、02-2345-6789');
+      api.createLease.mockReturnValue(new Subject());
+      save(root);
+      render();
+      if (missing) {
+        expect(field.textContent).toContain('此客戶沒有證號');
+        expect(field.querySelector('a')?.getAttribute('href')).toBe(
+          '/parties/' + customer.id + '/edit',
+        );
+        expect(api.createLease).not.toHaveBeenCalled();
+      } else {
+        expect(field.textContent).toContain(customer.identityDisplay);
+        expect(api.createLease.mock.calls[0][0].tenantId).toBe(customer.id);
+        expect(api.createLease.mock.calls[0][0]).not.toHaveProperty('newTenant');
+      }
+    },
+  );
+
+  it('LEASE-036 restores a missing phone found while the selection is hidden', () => {
+    const view = withCustomer();
+    const pending = new Subject<Party>();
+    view.api.getParty.mockReturnValueOnce(pending);
+    view.component.customerId.setValue(customer.id);
+    switchSource(view, 'new');
+    pending.next({ ...customer, phones: [] });
+    switchSource(view, 'existing');
+    save(view.root);
+    expect(view.render()).toContain('此客戶沒有電話');
+    expect(view.api.createLease).not.toHaveBeenCalled();
+  });
+
+  it('LEASE-028 restores personal fields and resets identity on each category change', () => {
+    const view = open();
+    const { root, page, render, api, fill } = view;
+    fillNew(view);
+    const controls = page.fields.newTenant.controls;
+    fill('#birthDate', '2099-12-31');
+    fill('#occupation', '工程師');
+    fill('#registeredAddress', '松山區');
+    fill('#emergencyContact', '陳小姐 0912');
+    function category(value: 'company' | 'person') {
+      root.querySelector<HTMLInputElement>(`[nzValue="${value}"] input`)!.click();
+      render();
+      expect(controls.identityNumber.value).toBe('');
+    }
+    category('company');
+    expect(controls.identityType.value).toBe('business_id');
+    for (const name of ['birthDate', 'occupation', 'registeredAddress'])
+      expect(root.querySelector('#' + name)).toBeNull();
+    fill('#identityNumber', '04595257');
+    api.createLease.mockReturnValue(refusal(409, overlap));
+    save(root);
+    render();
+    expect(api.createLease.mock.calls[0][0].newTenant).toEqual({
+      category: 'company',
+      name: '陳明文',
+      identityType: 'business_id',
+      identityNumber: '04595257',
+      phones: ['0912-345-678'],
+      emergencyContact: '陳小姐 0912',
+    });
+    expect(controls.birthDate.disabled).toBe(true);
+    category('person');
+    expect(controls.identityType.value).toBe('national_id');
+    expect(controls.birthDate.value).toBe('2099-12-31');
+    expect(controls.occupation.value).toBe('工程師');
+    expect(controls.registeredAddress.value).toBe('松山區');
+  });
+
+  it.each(['new', 'existing'] as const)(
+    'LEASE-036 keeps the inactive side disabled after refusal and resend for %s',
+    (source) => {
+      const view = open();
+      const { root, page, api, render } = view;
+      if (source === 'new') fillNew(view);
+      else {
+        switchSource(view, 'existing');
+        page.fields.tenantId.setValue(customer.id);
+        render();
+      }
+      const hidden = source === 'new' ? 'tenantId' : 'newTenant';
+      api.createLease
+        .mockReturnValueOnce(refusal(409, overlap))
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })))
+        .mockReturnValueOnce(refusal(409, overlap))
+        .mockReturnValue(new Subject());
+      save(root);
+      render();
+      expect(page.fields[hidden].disabled).toBe(true);
+      view.fill('#startDate', '2026-12-28');
+      save(root);
+      render();
+      expect(page.tenant.source.disabled).toBe(true);
+      root.querySelector<HTMLButtonElement>('nz-alert button')!.click();
+      render();
+      expect(page.tenant.source.enabled).toBe(true);
+      expect(page.fields[hidden].disabled).toBe(true);
+      view.fill('#startDate', '2026-12-28');
+      save(root);
+      expect(api.createLease).toHaveBeenCalledTimes(4);
+      for (const [body] of api.createLease.mock.calls) expect(body).not.toHaveProperty(hidden);
+    },
+  );
+
+  it('LEASE-036 keeps the existing customer repair link after a new tenant overlap', () => {
+    const view = ready();
+    const { root, api, render } = view;
+    const missing = {
+      field: 'tenantId',
+      code: 'leasing.lease_tenant_phone_required',
+      message: '請先補上客戶電話',
+    };
+    api.createLease
+      .mockReturnValueOnce(refusal(422, missing))
+      .mockReturnValueOnce(refusal(409, overlap));
+
+    function expectRepairLink() {
+      const field = root.querySelector<HTMLElement>('app-customer-field')!;
+      expect(field.hidden).toBe(false);
+      expect(field.textContent).toContain(missing.message);
+      const link = field.querySelector('a')!;
+      expect(link.textContent).toContain('補上客戶資料（開新分頁）');
+      expect(link.getAttribute('href')).toBe('/parties/' + customer.id + '/edit');
+      expect(link.target).toBe('_blank');
+    }
+
+    save(root);
+    render();
+    expectRepairLink();
+    switchSource(view, 'new');
+    fillNew(view);
+    save(root);
+    expect(render()).toContain(overlap.message);
+    expect(api.createLease.mock.calls[1][0].newTenant.identityNumber).toBe(identity);
+    switchSource(view, 'existing');
+    expectRepairLink();
+  });
+
+  it('LEASE-036 locks new tenant fields through double submit and unknown outcome until refusal', async () => {
+    const view = open();
+    const { root, page, api, render } = view;
+    fillNew(view);
+    const pending = new Subject();
+    api.createLease.mockReturnValueOnce(pending).mockReturnValueOnce(refusal(409, overlap));
+
+    async function expectLocked(locked: boolean) {
+      render();
+      await Promise.resolve();
+      render();
+      expect(page.tenant.source.disabled).toBe(locked);
+      expect(page.fields.tenantId.disabled).toBe(true);
+      expect(page.fields.newTenant.disabled).toBe(locked);
+      for (const field of Object.values(page.fields.newTenant.controls))
+        expect(field.disabled).toBe(locked);
+      expect(page.tenant.party.phones.at(0).disabled).toBe(locked);
+      for (const id of ['name', 'identityNumber', 'phones-0'])
+        expect(root.querySelector<HTMLInputElement>('#' + id)!.disabled).toBe(locked);
+    }
+
+    save(root);
+    save(root);
+    await expectLocked(true);
+    pending.error(new HttpErrorResponse({ status: 0 }));
+    await expectLocked(true);
+    expect(page.submission.outcomeUnknown()).toBe(true);
+    expect(api.createLease).toHaveBeenCalledTimes(1);
+    root.querySelector<HTMLButtonElement>('nz-alert button')!.click();
+    await expectLocked(false);
+    expect(api.createLease.mock.calls[1]).toEqual(api.createLease.mock.calls[0]);
+    expect(root.textContent).toContain(overlap.message);
+  });
+
+  it('LEASE-036 maps submitted phone rows and focuses duplicate identity first', async () => {
+    const view = open();
+    const { root, page, api, render } = view;
+    fillNew(view);
+    const phones = page.tenant.party.phones;
+    phones.push([phones.createRow(), phones.createRow()]);
+    phones.setValue(['0912', '', '02-6789']);
+    render();
+    const pending = new Subject();
+    api.createLease.mockReturnValue(pending);
+    save(root);
+    render();
+    refusal(
+      409,
+      { field: 'newTenant.phones[1]', message: '請確認電話', code: 'platform.invalid_request' },
+      {
+        field: 'newTenant.identityNumber',
+        message: '此證號已有客戶',
+        code: 'leasing.party_identity_taken',
+      },
+    ).subscribe(pending);
+    render();
+    render();
+    await Promise.resolve();
+    expect(root.querySelector('#phones-2')?.closest('nz-form-control')?.textContent).toContain(
+      '請確認電話',
+    );
+    expect(phones.at(1).errors).toBeNull();
+    const number = root.querySelector('#identityNumber')!;
+    expect(number.closest('nz-form-control')?.textContent).toContain('此證號已有客戶');
+    expect(document.activeElement).toBe(number);
+  });
+
+  it('LEASE-026 keeps identity out of URLs, console, storage and the resend reminder', () => {
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    const logs = (['debug', 'log', 'info', 'warn', 'error'] as const).map((method) =>
+      vi.spyOn(console, method),
+    );
+    const view = open();
+    const { root, api, render } = view;
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(NzMessageService), 'success');
+    const reminder = TestBed.inject(CreateReminder);
+    reminder.restore('lease-test');
+    try {
+      fillNew(view);
+      api.createLease
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })))
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 401 })))
+        .mockReturnValueOnce(of({ id: 'new', roomId }));
+      save(root);
+      render();
+      const resend = root.querySelector<HTMLButtonElement>('nz-alert button')!;
+      resend.click();
+      render();
+      expect(JSON.parse(sessionStorage.getItem('stds.unconfirmed.lease-test')!)).toEqual({
+        name: '新增租約',
+        listName: '物業工作台',
+        list: '/workbench',
+        sentAt: expect.any(String),
+      });
+      resend.click();
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(api.createLease.mock.calls[2]).toEqual(api.createLease.mock.calls[0]);
+      expect(
+        JSON.stringify([
+          location.href,
+          navigate.mock.calls,
+          api.previewRentPeriods.mock.calls,
+          writes.mock.calls,
+          localStorage,
+          sessionStorage,
+          ...logs.map((log) => log.mock.calls),
+        ]),
+      ).not.toContain(identity);
+    } finally {
+      reminder.dismiss();
+      writes.mockRestore();
+      for (const log of logs) log.mockRestore();
+    }
   });
 });

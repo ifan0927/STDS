@@ -1,4 +1,4 @@
-import { CustomerField } from '../../../lease-fields/customer-field';
+import { TenantFields, TenantModel } from '../../../lease-fields/tenant-fields';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -58,7 +58,7 @@ const labels = { startDate: '起租日', endDate: '到期日', cycle: '繳法', 
     NzRadioModule,
     DateInput,
     DepositFields,
-    CustomerField,
+    TenantFields,
     FieldErrors,
     FormFields,
     FormPage,
@@ -83,7 +83,8 @@ export class LeaseFormPage {
   readonly price = signal<RoomRent | undefined>(undefined);
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly deposit = new DepositFieldsModel();
-  private readonly customer = viewChild.required(CustomerField);
+  readonly tenant = new TenantModel();
+  private readonly tenantFields = viewChild.required(TenantFields);
   private readonly depositFields = viewChild.required(DepositFields);
   readonly form = this.fb.group({
     startDate: '',
@@ -91,7 +92,8 @@ export class LeaseFormPage {
     cycle: this.fb.control<RentCycle>('monthly'),
     monthlyRent: 0,
     deposit: this.deposit.form,
-    tenantId: CustomerField.createControl(),
+    tenantId: this.tenant.tenantId,
+    newTenant: this.tenant.party.form,
   });
   readonly fields = this.form.controls;
 
@@ -114,9 +116,14 @@ export class LeaseFormPage {
     form: this.form,
     idempotent: this.save.creation,
     applyEditable: (editable) => {
-      setEditable(this.form, editable);
+      if (!editable) setEditable(this.tenant.source, false);
+      const { startDate, endDate, cycle, monthlyRent, deposit } = this.fields;
+      for (const control of [startDate, endDate, cycle, monthlyRent, deposit])
+        setEditable(control, editable);
       // Enabling this last restores the conditional receipt controls.
       setEditable(this.deposit.received, editable);
+      if (editable) setEditable(this.tenant.source, true);
+
       if (editable && this.refreshed) {
         const room = this.refreshed;
         this.refreshed = undefined;
@@ -141,17 +148,20 @@ export class LeaseFormPage {
     this.checks.save(() => undefined);
     const first = Object.keys(labels).find((name) => this.form.get(name)?.invalid);
     const depositValid = this.depositFields().validate(!first);
-    const customerValid = this.customer().validate(!first && depositValid);
+    const tenant = this.tenantFields().validate(!first && depositValid);
     if (first) {
       const selector = first === 'cycle' ? '[formControlName="cycle"] input' : '#' + first;
       this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
       return;
     }
-    if (!depositValid || !customerValid) return;
-    const { tenantId, deposit, ...terms } = this.form.getRawValue();
+    if (!depositValid || !tenant) return;
+    const { startDate, endDate, cycle, monthlyRent, deposit } = this.form.getRawValue();
     const body = {
-      ...terms,
-      tenantId: tenantId!,
+      startDate,
+      endDate,
+      cycle,
+      monthlyRent,
+      ...tenant,
       roomId: this.source.room()!.id,
       billingHalfMonths: this.price()!.billingHalfMonths,
       deposit: this.deposit.receipt.enabled ? deposit : { amount: deposit.amount },
@@ -180,13 +190,16 @@ export class LeaseFormPage {
               this.checks.reset();
               this.deposit.reset();
               this.form.reset({ startDate, cycle: price.cycle });
+              this.tenant.reset();
               return this.form.events.pipe(
                 filter(
                   (event) =>
                     event instanceof ValueChangeEvent &&
+                    this.tenant.source.enabled &&
                     event.source.parent === this.form &&
                     event.source !== this.deposit.form &&
-                    event.source !== this.fields.tenantId,
+                    event.source !== this.fields.tenantId &&
+                    event.source !== this.fields.newTenant,
                 ),
                 startWith(null),
                 switchMap(() => this.request(this.source.room()!)),

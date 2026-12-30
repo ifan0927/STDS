@@ -30,7 +30,6 @@ import type { Party } from '../api/generated/client/model';
 import { partySearch } from '../core/party-option';
 import { pageNames } from '../core/shared-text';
 import { FieldErrors } from '../templates/field-errors/field-errors';
-import { FormSection } from '../templates/form-page/form-page-frame';
 import { RecordSelect } from '../templates/record-select/record-select';
 
 function missingData(party: Party) {
@@ -40,7 +39,7 @@ function missingData(party: Party) {
 
 @Component({
   selector: 'app-customer-field',
-  imports: [ReactiveFormsModule, RouterLink, NzFormModule, FormSection, RecordSelect, FieldErrors],
+  imports: [ReactiveFormsModule, RouterLink, NzFormModule, RecordSelect, FieldErrors],
   templateUrl: './customer-field.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -71,7 +70,7 @@ export class CustomerField implements OnInit {
       .pipe(takeUntilDestroyed(destroy))
       .subscribe(() => changes.markForCheck());
     const returned = fromEvent(doc, 'visibilitychange').pipe(
-      filter(() => doc.visibilityState === 'visible'),
+      filter(() => doc.visibilityState === 'visible' && this.customerId.enabled),
       map(() => this.customerId.value),
     );
     merge(this.customerId.valueChanges.pipe(distinctUntilChanged()), returned)
