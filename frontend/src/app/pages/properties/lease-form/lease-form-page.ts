@@ -1,26 +1,34 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, ValueChangeEvent } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { addDays, addMonths, subDays } from 'date-fns';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
-import { startWith, switchMap } from 'rxjs';
+import { filter, startWith, switchMap } from 'rxjs';
 import type { RentCycle, Room, RoomRent } from '../../../api/generated/client/model';
 import { PreviewRentPeriodsQueryParams } from '../../../api/generated/zod/leasing/leasing.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import {
   calendarDate,
   formatDate,
-  formatDateTime,
   formatMoney,
   pickerDate,
   typedPickerDate,
 } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
 import { pageNames } from '../../../core/shared-text';
+import { DepositFields } from '../../../lease-fields/deposit-fields';
+import { DepositFieldsModel, taipeiToday } from '../../../lease-fields/deposit-fields-model';
 import { DateInput } from '../../../templates/date-input/date-input';
 import { FieldErrors } from '../../../templates/field-errors/field-errors';
 import { FormFields, FormPage, FormSection } from '../../../templates/form-page/form-page-frame';
@@ -45,6 +53,7 @@ const labels = { startDate: '起租日', endDate: '到期日', cycle: '繳法', 
     NzInputModule,
     NzRadioModule,
     DateInput,
+    DepositFields,
     FieldErrors,
     FormFields,
     FormPage,
@@ -74,23 +83,35 @@ export class LeaseFormPage {
     resend: () => undefined,
   };
   private readonly fb = inject(FormBuilder).nonNullable;
+  readonly deposit = new DepositFieldsModel();
+  private readonly depositFields = viewChild.required(DepositFields);
   readonly form = this.fb.group({
     startDate: '',
     endDate: '',
     cycle: this.fb.control<RentCycle>('monthly'),
     monthlyRent: 0,
+    deposit: this.deposit.form,
   });
   readonly fields = this.form.controls;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly checks = contractChecks(PreviewRentPeriodsQueryParams, this.fields, labels, (name) =>
-    this.host.nativeElement.querySelector<HTMLElement>('#' + name)?.focus(),
+  readonly checks = contractChecks(
+    PreviewRentPeriodsQueryParams,
+    this.fields,
+    labels,
+    () => undefined,
   );
 
   readonly preview = new RentPreviewState(this.form, () => this.checks.canSubmit());
 
   validate() {
     this.checks.save(() => undefined);
+    const first = Object.keys(labels).find((name) => this.form.get(name)?.invalid);
+    this.depositFields().validate(!first);
+    if (first) {
+      const selector = first === 'cycle' ? '[formControlName="cycle"] input' : '#' + first;
+      this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+    }
   }
 
   constructor() {
@@ -105,13 +126,22 @@ export class LeaseFormPage {
           return this.source.load(params).pipe(
             switchMap((room) => {
               const last = this.source.last();
-              const startDate = last
-                ? calendarDate(addDays(pickerDate(last.endDate)!, 1))
-                : formatDateTime(new Date().toISOString()).slice(0, 10);
+              const today = taipeiToday();
+              const startDate =
+                last && last.endDate >= today
+                  ? calendarDate(addDays(pickerDate(last.endDate)!, 1))
+                  : today;
               const price = room.rents.find((r) => r.cycle === 'monthly') ?? room.rents[0];
               this.checks.reset();
+              this.deposit.reset();
               this.form.reset({ startDate, cycle: price.cycle });
-              return this.form.valueChanges.pipe(
+              return this.form.events.pipe(
+                filter(
+                  (event) =>
+                    event instanceof ValueChangeEvent &&
+                    event.source.parent === this.form &&
+                    event.source !== this.deposit.form,
+                ),
                 startWith(null),
                 switchMap(() => this.request(room)),
               );
@@ -133,6 +163,7 @@ export class LeaseFormPage {
         onlySelf: true,
       });
     if (!monthlyRent.dirty) monthlyRent.setValue(price.monthlyRent, { emitEvent: false });
+    this.deposit.updateDefaults(monthlyRent.value, startDate.value);
     for (const field of Object.values(this.fields)) {
       if (field.hasError('server')) field.updateValueAndValidity({ onlySelf: true });
     }

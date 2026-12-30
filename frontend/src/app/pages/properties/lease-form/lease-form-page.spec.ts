@@ -122,20 +122,20 @@ describe('LeaseFormPage', () => {
     ]);
   });
 
-  it('shows a single form with two shared calendar inputs, no static tenant or deposit and inert save', () => {
+  it('shows a single form with three shared calendar inputs, deposit, no static tenant and inert save', () => {
     const { fixture, root, preview, render } = open();
     const debug = fixture.debugElement;
     expect(debug.query(By.directive(PageFrame)).componentInstance.width()).toBe('formWithResult');
     expect(debug.queryAll(By.directive(GridItem)).map((el) => el.componentInstance.span())).toEqual(
       [16, 8],
     );
-    expect(debug.queryAll(By.directive(DateInput))).toHaveLength(2);
+    expect(debug.queryAll(By.directive(DateInput))).toHaveLength(3);
     expect(root.querySelector('h1')?.textContent).toBe('新增租約');
     expect(root.textContent).toContain('和安大樓 A01');
     expect(root.querySelectorAll('form')).toHaveLength(1);
     expect(root.querySelectorAll('input:disabled')).toHaveLength(0);
     expect(root.textContent).not.toContain('房客');
-    expect(root.textContent).not.toContain('押金');
+    expect(root.textContent).toContain('押金');
     render(300);
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     render(300);
@@ -143,9 +143,9 @@ describe('LeaseFormPage', () => {
     expect(root.querySelector('form a')?.getAttribute('href')).toContain('/workbench');
   });
 
-  it('marks all four required labels with asterisks', () => {
+  it('marks all eight required labels with asterisks', () => {
     const { root } = open();
-    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(4);
+    expect(root.querySelectorAll('form .ant-form-item-required')).toHaveLength(8);
     expect(root.textContent).not.toContain('（必填）');
   });
 
@@ -169,10 +169,10 @@ describe('LeaseFormPage', () => {
 
   it('uses the last of several leases and the sole price', () => {
     const { page, root } = open('3');
-    expect(root.textContent).toContain('目前房客 王小明 的租約至 2027-12-26');
+    expect(root.textContent).toContain('最後一份租約：王小明，至 2027-12-26');
     expect(page.fields.startDate.value).toBe('2027-12-27');
     expect(page.fields.endDate.value).toBe('2028-12-26');
-    expect(root.querySelectorAll('[nz-radio]')).toHaveLength(1);
+    expect(root.querySelectorAll('[formControlName=cycle] [nz-radio]')).toHaveLength(1);
     expect(page.fields.cycle.value).toBe('monthly');
   });
 
@@ -334,5 +334,228 @@ describe('LeaseFormPage', () => {
     preview.mockReturnValueOnce(of(result(12, 64800)));
     fill('#monthlyRent', '5400');
     expect(panel(300)).toContain('$64,800');
+  });
+
+  it.each([
+    ['2029-01-03', '2029-01-03'],
+    ['2027-12-27', '2027-12-27'],
+    ['2027-12-26', '2027-12-27'],
+    ['2027-12-01', '2027-12-27'],
+  ])(
+    'starts after the last lease or on Taipei today (%s), whichever is later',
+    (today, expected) => {
+      vi.setSystemTime(new Date(today + 'T00:00:00+08:00'));
+      expect(open('3').page.fields.startDate.value).toBe(expected);
+    },
+  );
+
+  it('shows only the ended property reason for an inactive room', () => {
+    const data = leaseData('4');
+    data.property.status = 'ended';
+    TestBed.overrideProvider(LeasingService, {
+      useValue: {
+        getRoom: () => of(data.room),
+        getProperty: () => of(data.property),
+        listWorkbenchRows: () => of(data.rows),
+      },
+    });
+    vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(
+      of(convertToParamMap({ room: roomId })),
+    );
+    const fixture = TestBed.createComponent(LeaseFormPage);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('此物業已結束代管，不能新增租約');
+    expect(root.textContent).not.toContain('已停用');
+    expect(root.querySelector('form')).toBeNull();
+  });
+
+  it.each([
+    ['#startDate', '2026-12-'],
+    ['#endDate', 'bad'],
+    ['#monthlyRent', '1.5'],
+  ])('clears a successful preview for malformed %s', (selector, value) => {
+    const { render, fill, preview } = open();
+    expect(render(300)).toContain('$69,600');
+    fill(selector, value);
+    expect(render()).not.toContain('$69,600');
+    expect(render(300)).toContain('填妥租期與月租金後顯示');
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  const amount = '[id="deposit.amount"]';
+  const date = '[id="deposit.receipt.receivedDate"]';
+
+  function save(root: HTMLElement) {
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+  }
+
+  function choose(root: HTMLElement, label: string) {
+    const radio = Array.from(
+      root.querySelectorAll<HTMLElement>('app-deposit-fields [nz-radio]'),
+    ).find((el) => el.textContent.trim() === label)!;
+    radio.querySelector('input')!.click();
+  }
+
+  it('defaults to received by transfer at twice the rent and marks every visible label', () => {
+    const { page, root } = open();
+    expect(page.form.get('deposit.amount')?.value).toBe(11600);
+    expect(page.form.get('deposit.receipt.method')?.value).toBe('transfer');
+    expect(page.form.get('deposit.receipt.receivedDate')?.value).toBe('2026-12-27');
+    expect(
+      Array.from(root.querySelectorAll('app-deposit-fields input:checked'), (el) =>
+        el.closest('[nz-radio]')?.textContent.trim(),
+      ),
+    ).toEqual(['已收', '匯款']);
+    expect(
+      Array.from(root.querySelectorAll('app-deposit-fields .ant-form-item-required'), (el) =>
+        el.textContent.trim(),
+      ),
+    ).toEqual(['押金（元）', '押金狀態', '押金收款方式', '押金收款日期']);
+  });
+
+  it('tracks rent and price changes until the amount is edited', () => {
+    const { page, fill, root, render } = open();
+    const input = root.querySelector<HTMLInputElement>(amount)!;
+    page.fields.cycle.setValue('annual');
+    render();
+    expect(input.value).toBe('11000');
+    fill('#monthlyRent', '5400');
+    expect(input.value).toBe('10800');
+    fill(amount, '0');
+    fill('#monthlyRent', '5300');
+    expect(input.value).toBe('0');
+  });
+
+  it('caps the default receipt at Taipei today and preserves an edited date', () => {
+    const { fill, page } = open('3');
+    const input = page.form.get('deposit.receipt.receivedDate')!;
+    expect(input.value).toBe('2026-12-27');
+    fill('#startDate', '2026-11-10');
+    expect(input.value).toBe('2026-11-10');
+    fill('#startDate', '2027-01-01');
+    expect(input.value).toBe('2026-12-27');
+    fill(date, '2026-12-01');
+    fill('#startDate', '2026-11-11');
+    expect(input.value).toBe('2026-12-01');
+  });
+
+  it('omits an unpaid receipt, skips its checks and restores edits without previewing', () => {
+    const { root, page, render, fill, preview } = open();
+    render(300);
+    choose(root, '現金');
+    fill(date, '');
+    choose(root, '未收');
+    expect(render()).toContain('押金狀態');
+    expect(root.textContent).not.toContain('押金收款方式');
+    expect(root.querySelector(date)).toBeNull();
+    expect(page.form.value.deposit).toEqual({ amount: 11600 });
+    save(root);
+    expect(render()).not.toContain('請填寫押金收款日期');
+    expect(page.form.get('deposit.receipt.receivedDate')?.errors).toBeNull();
+    choose(root, '已收');
+    render();
+    expect(root.querySelector<HTMLInputElement>(date)?.value).toBe('');
+    expect(
+      root.querySelector('#receiptMethod input:checked')?.closest('[nz-radio]')?.textContent.trim(),
+    ).toBe('現金');
+    render(300);
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides all receipt fields at zero and restores them at positive amounts', () => {
+    const { fill, root, page, preview, render } = open();
+    render(300);
+    fill(date, '2026-12-28');
+    fill(amount, '0');
+    save(root);
+    expect(render()).not.toContain('押金狀態');
+    expect(root.textContent).not.toContain('押金收款');
+    expect(root.textContent).not.toContain('不可晚於今天');
+    expect(page.form.value.deposit).toEqual({ amount: 0 });
+    expect(page.form.valid).toBe(true);
+    fill(amount, '500');
+    expect(root.textContent).toContain('押金狀態');
+    expect(root.textContent).toContain('押金收款方式');
+    expect(page.form.get('deposit.receipt.receivedDate')?.value).toBe('2026-12-28');
+    save(root);
+    expect(render(300)).toContain('收款日期不可晚於今天');
+    expect(document.activeElement).toBe(root.querySelector(date));
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [amount, '-1', '押金不可小於 0'],
+    [amount, '1.5', '押金格式不正確'],
+    [amount, '2147483648', '押金不可大於 2147483647'],
+    [date, '2026-12-', '押金收款日期格式不正確'],
+    [date, '2026-12-28', '收款日期不可晚於今天'],
+  ])('checks %s with %s only on blur', (selector, value, message) => {
+    const { root, fill, render } = open();
+    fill(selector, value);
+    expect(render()).not.toContain(message);
+    root.querySelector(selector)!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(render()).toContain(message);
+    fill(selector, selector === amount ? '1' : '2026-12-27');
+    expect(render()).not.toContain(message);
+  });
+
+  it.each([
+    [amount, '請填寫押金'],
+    [date, '請填寫押金收款日期'],
+  ])('shows all errors on save and focuses the first before %s', (selector, message) => {
+    const { root, fill, render } = open();
+    fill('#endDate', '');
+    fill('#monthlyRent', '1.5');
+    fill(selector, '');
+    expect(render()).not.toContain(message);
+    save(root);
+    expect(render()).toContain('請填寫到期日');
+    expect(root.textContent).toContain('月租金格式不正確');
+    expect(root.textContent).toContain(message);
+    expect(document.activeElement).toBe(root.querySelector('#endDate'));
+    fill('#endDate', '2027-12-26');
+    fill('#monthlyRent', '5800');
+    save(root);
+    expect(document.activeElement).toBe(root.querySelector(selector));
+  });
+
+  it.each(['', '-5800', '1.5'])(
+    'keeps the untouched deposit while rent is invalid (%s)',
+    (value) => {
+      const { fill, root, render, page } = open();
+      fill('#monthlyRent', value);
+      expect(page.deposit.amount.value).toBe(11600);
+      expect(root.querySelector(date)).not.toBeNull();
+      save(root);
+      expect(render()).not.toContain('押金不可小於 0');
+      expect(document.activeElement).toBe(root.querySelector('#monthlyRent'));
+      fill('#monthlyRent', '6000');
+      expect(page.deposit.amount.value).toBe(12000);
+    },
+  );
+
+  it('focuses the preview error on end date before an empty deposit', () => {
+    const { fill, root, render, preview } = open();
+    preview.mockReturnValueOnce(rejected(beforeStart));
+    fill('#endDate', '2026-12-26');
+    expect(render(300)).toContain('到期日不可早於起租日');
+    fill(amount, '');
+    save(root);
+    expect(render()).toContain('請填寫押金');
+    expect(root.querySelector('#endDate')?.closest('nz-form-item')?.textContent).toContain(
+      '到期日不可早於起租日',
+    );
+    expect(document.activeElement).toBe(root.querySelector('#endDate'));
+  });
+
+  it('focuses the invalid deposit amount before the missing receipt date', () => {
+    const { fill, root, render } = open();
+    fill(amount, '1.5');
+    fill(date, '');
+    save(root);
+    expect(render()).toContain('押金格式不正確');
+    expect(root.textContent).toContain('請填寫押金收款日期');
+    expect(document.activeElement).toBe(root.querySelector(amount));
   });
 });

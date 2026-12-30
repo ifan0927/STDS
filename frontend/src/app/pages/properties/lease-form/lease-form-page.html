@@ -39,7 +39,7 @@
                     [errorTip]="tip"
                   />
                   @if (source.last(); as lease) {
-                    <p>目前房客 {{ lease.tenantName }} 的租約至 {{ date(lease.endDate) }}</p>
+                    <p>最後一份租約：{{ lease.tenantName }}，至 {{ date(lease.endDate) }}</p>
                   }
                 </div>
                 <div nz-col [nzSpan]="12">
@@ -85,6 +85,7 @@
                   </nz-form-item>
                 </div>
               </div>
+              <app-deposit-fields [model]="deposit" />
             </ng-container>
           </app-form-page>
         </app-grid-item>

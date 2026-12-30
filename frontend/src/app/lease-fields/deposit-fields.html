@@ -1,0 +1,58 @@
+@let fields = model();
+<app-form-section>押金</app-form-section>
+<ng-template #tip let-control><app-field-errors [control]="control" /></ng-template>
+<div nz-row [nzGutter]="24">
+  <div nz-col [nzSpan]="12">
+    <nz-form-item>
+      <nz-form-label nzRequired nzFor="deposit.amount">押金（元）</nz-form-label>
+      <nz-form-control [nzErrorTip]="tip">
+        <input
+          nz-input
+          id="deposit.amount"
+          type="number"
+          [formControl]="fields.amount"
+          (focusout)="fields.checks.blur('deposit.amount')"
+        />
+      </nz-form-control>
+    </nz-form-item>
+  </div>
+</div>
+@if (fields.currentAmount() > 0) {
+  <div nz-row [nzGutter]="24">
+    <div nz-col [nzSpan]="12">
+      <nz-form-item>
+        <nz-form-label nzRequired>押金狀態</nz-form-label>
+        <nz-form-control>
+          <nz-radio-group [formControl]="fields.received">
+            <span nz-radio [nzValue]="true">已收</span>
+            <span nz-radio [nzValue]="false">未收</span>
+          </nz-radio-group>
+        </nz-form-control>
+      </nz-form-item>
+    </div>
+    @if (fields.receipt.enabled) {
+      <div nz-col [nzSpan]="12">
+        <nz-form-item>
+          <nz-form-label nzRequired>押金收款方式</nz-form-label>
+          <nz-form-control [nzErrorTip]="tip">
+            <nz-radio-group id="receiptMethod" [formControl]="fields.receipt.controls.method">
+              <span nz-radio nzValue="transfer">匯款</span>
+              <span nz-radio nzValue="cash">現金</span>
+            </nz-radio-group>
+          </nz-form-control>
+        </nz-form-item>
+      </div>
+    }
+  </div>
+  @if (fields.receipt.enabled) {
+    <app-date-input
+      fieldId="deposit.receipt.receivedDate"
+      label="押金收款日期"
+      [requiredMark]="true"
+      [latest]="latest"
+      [control]="fields.receipt.controls.receivedDate"
+      (focusout)="fields.checks.blur('deposit.receipt.receivedDate')"
+      [errorTip]="tip"
+    />
+  }
+}
