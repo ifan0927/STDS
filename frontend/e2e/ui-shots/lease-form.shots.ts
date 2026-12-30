@@ -40,7 +40,7 @@ for (const width of [1200, 1280, 1920]) {
   for (const [state, room, end, expected] of [
     ['normal', '1', '', '共 12 期'],
     ['partial', '1', '2027-01-27', '不滿一期'],
-    ['occupied', '3', '', '目前房客 王小明'],
+    ['occupied', '3', '', '最後一份租約：王小明，至 2027-12-26'],
     ['invalid', '1', '2026-12-26', '到期日不可早於起租日'],
     ['long', '2', '2029-12-26', '共 36 期'],
     ['failure', 'failure', '', '系統發生錯誤'],
@@ -123,3 +123,29 @@ test('lease calendar dates survive edits outside Taipei and leaving needs no con
   await page.getByText('返回清單').click();
   await expect(page).toHaveURL('https://stds.test/workbench?room=' + roomId);
 });
+
+for (const width of [1280, 1920]) {
+  for (const state of ['received', 'zero']) {
+    test(`lease deposit ${state} ${width}`, async ({ page, api, shot }) => {
+      api(answers('1'));
+      await page.setViewportSize({ width, height: 720 });
+      await page.clock.setFixedTime(new Date('2026-12-26T16:30:00Z'));
+      await page.goto(path + '?room=' + roomId);
+      await expect(page.getByText('共 12 期')).toBeVisible();
+      const amount = page.locator('[id="deposit.amount"]');
+      await expect(amount).toHaveValue('11600');
+      if (state === 'zero') {
+        await amount.fill('0');
+        await amount.blur();
+        await expect(page.getByText('押金狀態')).toHaveCount(0);
+      } else {
+        await expect(page.locator('[id="deposit.receipt.receivedDate"]')).toHaveValue('2026-12-27');
+        await expect(
+          page.locator('[nz-radio]').filter({ hasText: '已收' }).locator('input'),
+        ).toBeChecked();
+      }
+      await page.getByRole('button', { name: '儲存' }).scrollIntoViewIfNeeded();
+      await shot(`lease-deposit-${state}-${width}`);
+    });
+  }
+}

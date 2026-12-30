@@ -24,7 +24,8 @@ export class RentPreviewState {
       this.result.set(undefined);
       return EMPTY;
     }
-    const params = this.form.getRawValue();
+    const { startDate, endDate, monthlyRent, cycle } = this.form.getRawValue();
+    const params = { startDate, endDate, monthlyRent, cycle };
     return timer(300).pipe(
       switchMap(() => this.api.previewRentPeriods(room.id, params)),
       tap((result) => {
