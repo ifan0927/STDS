@@ -61,6 +61,17 @@ export class PropertyWorkbenchPage extends WorkbenchList {
     };
   });
 
+  protected readonly leaseQuery = computed(() => {
+    const room = this.selected()?.room;
+    if (!room || !this.user.can('leasing.lease.create')) return null;
+    const property = this.properties.hasValue()
+      ? this.properties.value().find((item) => item.id === room.propertyId)
+      : undefined;
+    return property?.status === 'managed'
+      ? { room: room.id, property: this.property(), view: this.view() }
+      : null;
+  });
+
   protected acceptRoom(room: RoomListItem): void {
     this.scopeRooms.accept(room);
     this.filteredRooms.refresh();
