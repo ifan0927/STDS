@@ -31,7 +31,7 @@ func TestLEASE_024_RoomTransitionTable(t *testing.T) {
 func TestLEASE_024_RoomStateNames(t *testing.T) {
 	_, section, found := strings.Cut(stateDiagramsBody(), "## internal/leasing/domain.roomTransitions\n")
 	section, _, _ = strings.Cut(section, "```\n")
-	if !found || !strings.Contains(section, `state "可出租" as s_Rentable`) ||
+	if !found || !strings.Contains(section, `state "啟用中" as s_Rentable`) ||
 		!strings.Contains(section, `state "已停用" as s_RoomInactive`) ||
 		!strings.Contains(section, "s_Rentable --> s_RoomInactive") || !strings.Contains(section, "s_RoomInactive --> s_Rentable") {
 		t.Errorf("missing room state names or transitions in:\n%s", section)

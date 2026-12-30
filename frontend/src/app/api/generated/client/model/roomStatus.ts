@@ -4,7 +4,7 @@
  */
 
 /**
- * 可出租、已停用
+ * 啟用中、已停用
  */
 export type RoomStatus = (typeof RoomStatus)[keyof typeof RoomStatus];
 

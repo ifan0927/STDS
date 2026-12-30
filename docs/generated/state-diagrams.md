@@ -38,7 +38,7 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    state "可出租" as s_Rentable
+    state "啟用中" as s_Rentable
     state "已停用" as s_RoomInactive
     s_Rentable --> s_RoomInactive
     s_RoomInactive --> s_Rentable

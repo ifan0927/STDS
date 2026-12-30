@@ -389,7 +389,7 @@ describe('PropertyWorkbenchPage', () => {
       '備註 —',
     ]);
     await pickRoom('車位2');
-    expect(details()).toEqual(['狀態 可出租', '房型 車位', '樓層 —', '坪數 —', '設備 —', '備註 —']);
+    expect(details()).toEqual(['狀態 啟用中', '房型 車位', '樓層 —', '坪數 —', '設備 —', '備註 —']);
   });
 
   it('clears the room when the property changes', async () => {
@@ -455,7 +455,7 @@ describe('PropertyWorkbenchPage', () => {
     await pickRoom('301');
     expect(right()).toContain('天晴大廈 301');
     expect(details()).toEqual([
-      '狀態 可出租',
+      '狀態 啟用中',
       '房型 套房',
       '樓層 2 樓',
       '坪數 8.25 坪',
@@ -692,7 +692,7 @@ describe('PropertyWorkbenchPage', () => {
     expect(selectedText()).toBeUndefined();
     expect(detailRequests).toEqual([skyRoom.id]);
     expect(right()).toContain('天晴大廈 301');
-    expect(details()[0]).toBe('狀態 可出租');
+    expect(details()[0]).toBe('狀態 啟用中');
   });
 
   it('shows the property list failure on the left and keeps the page', async () => {
@@ -1068,7 +1068,7 @@ describe('PropertyWorkbenchPage', () => {
   it('lists facilities in the given order, marks inactive ones and keeps the note on its lines', async () => {
     await open(at(hill, a2));
     expect(details()).toEqual([
-      ...['狀態 可出租', '房型 套房', '樓層 2 樓', '坪數 8.25 坪'],
+      ...['狀態 啟用中', '房型 套房', '樓層 2 樓', '坪數 8.25 坪'],
       '設備 冷氣、第四台（已停用）、書桌',
       '備註 靠電梯，窗戶朝東。 陽台不得加裝鐵窗。 押金兩個月。',
     ]);

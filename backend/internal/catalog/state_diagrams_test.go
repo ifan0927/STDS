@@ -22,7 +22,7 @@ var propertyStatusNames = map[domain.PropertyStatus]string{
 }
 
 var roomStatusNames = map[domain.RoomStatus]string{
-	domain.Rentable:     "可出租",
+	domain.Rentable:     "啟用中",
 	domain.RoomInactive: "已停用",
 }
 

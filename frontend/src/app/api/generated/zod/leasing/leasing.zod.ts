@@ -196,7 +196,7 @@ export const ListWorkbenchRowsQueryParams = zod.object({
     .enum(['all', 'expiring', 'vacant'])
     .default(listWorkbenchRowsQueryViewDefault)
     .describe(
-      '全部、快到期（含已到期與剩 60 天以內）、空房（代管中且可出租、沒有租約）。與物業條件同時套用。',
+      '全部、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
     ),
 });
 

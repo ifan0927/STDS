@@ -13,7 +13,7 @@ const me = {
 
 for (const width of [1280, 1920]) {
   for (const [state, number, ready] of [
-    ['vacant', 'A10', '可出租'],
+    ['vacant', 'A10', '啟用中'],
     ['occupied', 'A05', '已收，匯款'],
   ]) {
     test(`create lease from ${state} room at ${width}`, async ({ page, api, shot }) => {
