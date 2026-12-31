@@ -243,7 +243,7 @@ LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
 LEFT JOIN platform_user vu ON vu.id = v.voided_by
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = $1
-ORDER BY c.period_start_date, d.received_date, d.id
+ORDER BY c.period_start_date, c.id, d.received_date, d.id
 `
 
 type LeaseDetailsRow struct {

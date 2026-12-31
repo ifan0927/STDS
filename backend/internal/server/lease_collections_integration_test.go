@@ -21,14 +21,15 @@ func TestLEASE_043_CollectionHistory(t *testing.T) {
 	adjuster := user("adjust@example.test", "調整丙")
 	insertLeaseRow(t, tx, insertAdjustment, ids[0], 5800, 5500, handler, "2025-12-31T01:00:00Z")
 	insertLeaseRow(t, tx, insertAdjustment, ids[0], 5500, 5100, adjuster, "2025-12-31T02:00:00Z")
-	record := func(amount int, date, at string) string {
+	record := func(id string, amount int, date, at string) string {
 		return insertLeaseRow(t, tx, `INSERT INTO leasing_receipt
-   (charge_id,amount,received_date,method,handled_by,recorded_at)
-   VALUES ($1,$2,$3,'transfer',$4,$5) RETURNING id`, ids[0], amount, date, handler, at)
+   (id,charge_id,amount,received_date,method,handled_by,recorded_at)
+   VALUES ($1,$2,$3,$4,'transfer',$5,$6) RETURNING id`, id, ids[0], amount, date, handler, at)
 	}
-	first := record(500, "2025-12-31", "2026-01-01T04:00:00Z")
-	middle := record(900, "2026-01-01", "2026-01-01T02:00:00Z")
-	last := record(1200, "2026-01-01", "2026-01-01T03:00:00Z")
+	first := record("00000000-0000-4000-8000-000000000001", 500, "2025-12-31", "2026-01-01T04:00:00Z")
+	// SQL returns same-day receipts by ascending ID, opposite to the required registration order.
+	last := record("00000000-0000-4000-8000-000000000003", 1200, "2026-01-01", "2026-01-01T03:00:00Z")
+	middle := record("00000000-0000-4000-8000-000000000002", 900, "2026-01-01", "2026-01-01T02:00:00Z")
 	insertLeaseRow(t, tx, `INSERT INTO leasing_receipt_void(receipt_id,voided_by,voided_at,reason)
  VALUES ($1,$2,'2026-01-01T05:00:00Z','重複') RETURNING id`, middle, voider)
 	check := func(t *testing.T) {
@@ -69,12 +70,12 @@ func TestLEASE_043_CollectionHistory(t *testing.T) {
 			}
 		}
 	}
-	t.Run("LEASE-041 history", check)
+	t.Run("LEASE-043 history", check)
 	tag, err := tx.Exec(t.Context(), "UPDATE platform_user SET is_active=false WHERE id IN ($1,$2,$3)", handler, voider, adjuster)
 	if err != nil || tag.RowsAffected() != 3 {
 		t.Fatalf("disable users: %v %v", tag, err)
 	}
-	t.Run("LEASE-042 disabled accounts", check)
+	t.Run("LEASE-043 disabled accounts", check)
 }
 
 func TestLEASE_040_ViewSettlementCancellation(t *testing.T) {
