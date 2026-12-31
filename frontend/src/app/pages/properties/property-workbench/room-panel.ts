@@ -23,6 +23,7 @@ import { CollectionPanel } from './collection-panel';
 import { ViewState, errorState } from '../../../core/view-state';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
+import { ReceiptHistory } from './receipt-history';
 import { LeaseData } from './lease-data';
 import { ActionButton } from '../../../templates/action-button/action-button';
 import { Panel } from '../../../templates/panel/panel';
@@ -46,6 +47,7 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
     NzTabsModule,
     NzFlexModule,
     LeaseData,
+    ReceiptHistory,
     CollectionPanel,
     ViewStateDisplay,
     RoomData,
@@ -115,14 +117,16 @@ export class RoomPanel {
   readonly tab = input<UrlValue>();
   readonly tabChange = output<string | null>();
   readonly leaseChange = output<string>();
-  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 1));
-  protected readonly index = computed(() =>
-    this.tab() === 'room' ? 1 : this.tab() === 'lease' ? 0 : this.defaultIndex(),
-  );
+  private readonly tabs = ['lease', 'receipts', 'room'];
+  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 2));
+  protected readonly index = computed(() => {
+    const index = this.tabs.findIndex((tab) => tab === this.tab());
+    return index < 0 ? this.defaultIndex() : index;
+  });
 
   protected switchTab(index: number) {
     if (index !== this.index())
-      this.tabChange.emit(index === this.defaultIndex() ? null : index ? 'room' : 'lease');
+      this.tabChange.emit(index === this.defaultIndex() ? null : this.tabs[index]);
   }
 
   protected readonly common = common;

@@ -99,6 +99,9 @@ export class LeaseData {
     const deposit = charges.at(-1);
     return deposit?.kind === 'deposit' ? [deposit, ...charges.slice(0, -1)] : charges;
   });
+  protected readonly depositOutstanding = computed(
+    () => this.charges().find((charge) => charge.kind === 'deposit')?.outstandingAmount,
+  );
   protected readonly summary = computed(() => summary(this.charges()));
   protected readonly tag = chargeTag;
   protected readonly adjustedDate = (iso: string) => formatDateTime(iso).split(' ')[0];

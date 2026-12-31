@@ -1,0 +1,90 @@
+<app-panel-table
+  [rows]="lease().receipts"
+  [loading]="false"
+  [error]="undefined"
+  emptyText="沒有繳款紀錄"
+>
+  <ng-container *appListTable>
+    <thead>
+      <tr appListColumns>
+        <th
+          appColumn="date"
+          [appColumnWidth]="104"
+          appColumnReason="固定十碼日期，保留期別整行寬度"
+        >
+          收款日期
+        </th>
+        <th appColumn="freeText">項目</th>
+        <th
+          appColumn="category"
+          [appColumnWidth]="56"
+          appColumnReason="收款方式固定兩字，留空間給租金期別"
+        >
+          方式
+        </th>
+        <th
+          appColumn="amount"
+          [appColumnWidth]="96"
+          appColumnReason="六欄並列時保留期別整行寬度"
+          nzAlign="right"
+        >
+          金額
+        </th>
+        <th
+          appColumn="person"
+          [appColumnWidth]="80"
+          appColumnReason="工作台需並列六欄，長姓名可換行"
+        >
+          經手人
+        </th>
+        <th
+          appColumn="status"
+          [appColumnWidth]="84"
+          appColumnReason="狀態最長三字，保留期別整行寬度"
+        >
+          狀態
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (receipt of lease().receipts; track receipt.id) {
+        @let charge = charges().get(receipt.chargeId);
+        <tr>
+          <td>{{ date(receipt.receivedDate) }}</td>
+          <td>
+            @if (charge?.kind === 'rent') {
+              {{ cycles[lease().cycle] }}租金 <br /><span nz-typography nzType="secondary">
+                {{ date(charge?.startDate) }} 至 {{ date(charge?.endDate) }}
+              </span>
+            } @else if (charge?.kind === 'deposit') {
+              押金
+            } @else {
+              —
+            }
+          </td>
+          <td>{{ receipt.method === 'cash' ? '現金' : '匯款' }}</td>
+          <td nzAlign="right">
+            @if (receipt.voidedAt) {
+              <del>{{ money(receipt.amount) }}</del>
+            } @else {
+              {{ money(receipt.amount) }}
+            }
+          </td>
+          <td>{{ receipt.handlerName }}</td>
+          <td>
+            <nz-tag>{{ receipt.voidedAt ? '已作廢' : '已收' }}</nz-tag>
+          </td>
+        </tr>
+        @if (receipt.voidedAt) {
+          <tr>
+            <td colspan="6">
+              {{ receipt.voidedByName }} 於 {{ time(receipt.voidedAt) }} 作廢，原因：{{
+                receipt.reason
+              }}
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </ng-container>
+</app-panel-table>

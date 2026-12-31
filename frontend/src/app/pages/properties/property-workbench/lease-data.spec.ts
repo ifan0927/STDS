@@ -437,8 +437,8 @@ describe('workbench lease and room tabs', () => {
   });
 
   it.each([
-    ['A05', '$11,600（已收，匯款，2026-01-10，林雅琪）'],
-    ['A06', '$11,600（已收，現金，2026-02-27，林雅琪）'],
+    ['A05', '$11,600（已收 $11,600）'],
+    ['A06', '$11,600（已收 $11,600）'],
     ['A01', '$11,600（未收）'],
     ['B01', '$11,600（未收）'],
     ['A07', '無'],
@@ -476,7 +476,7 @@ describe('workbench lease and room tabs', () => {
     await open();
     await pick('A05');
     expect(text()).toContain('2026-01-10 至 2027-01-09');
-    expect(text()).toContain('已收，匯款，2026-01-08');
+    expect(text()).toContain('$11,600（已收 $11,600）');
   });
 
   it('uses supplied amounts, counts rent charges and shows only the masked ID', async () => {
@@ -538,7 +538,7 @@ describe('workbench lease and room tabs', () => {
     await stable();
     expect(earlier.cancelled).toBe(true);
     expect(title()).toBe('和安大樓 A06 何文清');
-    expect(text()).toContain('現金');
+    expect(text()).toContain('$11,600（已收 $11,600）');
     expect(text()).not.toMatch(/匯款|240 期|陳小華/);
   });
 

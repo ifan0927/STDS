@@ -42,6 +42,15 @@
             <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
           }
         </nz-tab>
+        <nz-tab nzTitle="繳款紀錄">
+          @if (!row.lease) {
+            <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
+          } @else if (lease(); as data) {
+            <app-receipt-history [lease]="data" />
+          } @else {
+            <app-view-state [state]="leaseState()" />
+          }
+        </nz-tab>
         <nz-tab nzTitle="房間資料">
           @if (details.room(); as detail) {
             <div nz-flex nzVertical nzGap="middle">
