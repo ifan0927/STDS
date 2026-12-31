@@ -6,6 +6,7 @@
 
 | 操作 | 可執行角色 | 稽核 |
 | --- | --- | --- |
+| `leasing.charge.adjust` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.deactivate` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.list` | `admin`、`leasing_staff` | 否 |
@@ -28,6 +29,7 @@
 | `leasing.property.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.update` | `admin`、`leasing_staff` | 是 |
 | `leasing.property.view` | `admin`、`leasing_staff` | 否 |
+| `leasing.receipt.void` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.deactivate` | `admin`、`leasing_staff` | 是 |
 | `leasing.room.delete` | `admin` | 是 |

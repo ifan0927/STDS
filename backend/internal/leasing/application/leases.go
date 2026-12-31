@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"stds/backend/internal/leasing/domain"
@@ -181,7 +182,28 @@ type OtherLease struct {
 	Status             domain.LeaseStatus
 }
 
+type LeaseCharge struct {
+	RentPeriod
+	ID, Kind, AdjustedByName                          string
+	AdjustedAt                                        time.Time
+	OriginalAmount, ReceivedAmount, OutstandingAmount int
+	Settled                                           bool
+	Status                                            string
+	OverdueDays                                       int
+	AllowedActions                                    []string
+	BlockedActions                                    []BlockedAction
+}
+
+type LeaseReceipt struct {
+	VoidedReceipt
+	RecordedAt     time.Time
+	IsSettlement   bool
+	AllowedActions []string
+}
+
 type LeaseDetails struct {
+	Charges         []LeaseCharge
+	Receipts        []LeaseReceipt
 	OtherLeases     []OtherLease
 	DepositReceipts []DepositReceipt
 	Lease
@@ -210,11 +232,103 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	if err != nil {
 		return LeaseDetails{}, err
 	}
-	for _, receipt := range lease.DepositReceipts {
-		lease.DepositReceivedAmount += receipt.Amount
-	}
+	lease.describeCollections(c.Actor, today)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}
 	return lease, nil
+}
+
+type VoidReceiptInput struct {
+	LeaseID, ReceiptID, Reason string
+}
+
+type Receipt struct {
+	ID, ChargeID, Method, HandlerName string
+	Amount                            int
+	ReceivedDate                      time.Time
+}
+
+type VoidedReceipt struct {
+	Receipt
+	Reason, VoidedByName string
+	VoidedAt             time.Time
+}
+
+func (l leaseCases) voidReceipt(ctx context.Context, c usecase.Call, in VoidReceiptInput) (VoidedReceipt, error) {
+	receipt, voided, err := l.store.LockLeaseAndReadReceipt(ctx, in.LeaseID, in.ReceiptID)
+	if err != nil {
+		return VoidedReceipt{}, err
+	}
+	reason, invalid := domain.ValidateReceiptVoid(voided, in.Reason)
+	if invalid != nil {
+		return VoidedReceipt{}, invalid
+	}
+	out := VoidedReceipt{Receipt: receipt, Reason: reason, VoidedAt: c.Now.Truncate(time.Microsecond)}
+	out.VoidedByName, err = l.store.InsertReceiptVoid(ctx, out, c.Actor.UserID)
+	if err != nil {
+		return VoidedReceipt{}, err
+	}
+	return out, nil
+}
+
+type AdjustChargeInput struct {
+	LeaseID, ChargeID string
+	Amount            int
+}
+
+type AdjustedCharge struct {
+	ChargeID, AdjustedByName  string
+	OriginalAmount, AmountDue int
+	AdjustedAt                time.Time
+}
+
+func (l leaseCases) adjustCharge(ctx context.Context, c usecase.Call, in AdjustChargeInput) (AdjustedCharge, error) {
+	original, current, hasReceipts, err := l.store.LockLeaseAndReadCharge(ctx, in.LeaseID, in.ChargeID)
+	if err != nil {
+		return AdjustedCharge{}, err
+	}
+	if invalid := domain.ValidateChargeAdjustment(current, in.Amount, hasReceipts); invalid != nil {
+		return AdjustedCharge{}, invalid
+	}
+	out := AdjustedCharge{
+		ChargeID: in.ChargeID, OriginalAmount: original, AmountDue: in.Amount,
+		AdjustedAt: c.Now.Truncate(time.Microsecond),
+	}
+	out.AdjustedByName, err = l.store.InsertChargeAdjustment(ctx, out, current, c.Actor.UserID)
+	if err != nil {
+		return AdjustedCharge{}, err
+	}
+	return out, nil
+}
+
+func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain.Date) {
+	for i := range lease.Charges {
+		charge := &lease.Charges[i]
+		charge.Status, charge.OverdueDays = domain.CollectionState(today, calendarDate(charge.DueDate),
+			charge.AmountDue, charge.ReceivedAmount, charge.OutstandingAmount, charge.Settled)
+		charge.AllowedActions = []string{}
+		charge.BlockedActions = nil
+		if usecase.Allowed(actor, usecase.ActionChargeAdjust) {
+			action := string(usecase.ActionChargeAdjust)
+			if charge.ReceivedAmount > 0 {
+				charge.BlockedActions = []BlockedAction{{Action: action, Reason: domain.ErrChargeHasReceipts.Message()}}
+			} else {
+				charge.AllowedActions = append(charge.AllowedActions, action)
+			}
+		}
+	}
+	for i := range lease.Receipts {
+		receipt := &lease.Receipts[i]
+		receipt.AllowedActions = []string{}
+		if receipt.VoidedAt.IsZero() && usecase.Allowed(actor, usecase.ActionReceiptVoid) {
+			receipt.AllowedActions = append(receipt.AllowedActions, string(usecase.ActionReceiptVoid))
+		}
+	}
+	slices.SortStableFunc(lease.Receipts, func(a, b LeaseReceipt) int {
+		if order := b.ReceivedDate.Compare(a.ReceivedDate); order != 0 {
+			return order
+		}
+		return b.RecordedAt.Compare(a.RecordedAt)
+	})
 }

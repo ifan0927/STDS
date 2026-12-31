@@ -5,6 +5,7 @@
 import * as zod from 'zod';
 
 import {
+  AdjustedCharge,
   Facility,
   FacilityCategory,
   FacilityList,
@@ -30,6 +31,7 @@ import {
   Room,
   RoomList,
   RoomUpdate,
+  VoidedReceipt,
   WorkbenchList,
 } from '../stdsApi.schemas.zod';
 
@@ -141,7 +143,7 @@ export const RestorePropertyParams = zod.object({
 export const RestorePropertyResponse = Property;
 
 /**
- * 未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+ * 待收每份有待收的租約各一列，先依最早應繳日升冪，同日沿用下述順序。其他篩選未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
  * @summary 工作台清單
  */
 export const listWorkbenchRowsQueryPageDefault = 1;
@@ -193,17 +195,17 @@ export const ListWorkbenchRowsQueryParams = zod.object({
       '不分大小寫比對房號或房客名稱的任一部分，% _ \\ 都當成一般文字，不接受控制字元。 房號符合時列出該房間的全部租約，沒有租約時只列房間。只有房客名稱或電話符合時，只列出符合的租約。 只有數字、連字號、# 與空格且至少有四碼數字時，也比對房客任一電話的一部分，雙方都忽略連字號、# 與空格。',
     ),
   view: zod
-    .enum(['all', 'expiring', 'vacant'])
+    .enum(['all', 'expiring', 'vacant', 'due'])
     .default(listWorkbenchRowsQueryViewDefault)
     .describe(
-      '全部、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
+      '全部、待收（台北今天或之前應繳且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
     ),
 });
 
 export const ListWorkbenchRowsResponse = WorkbenchList;
 
 /**
- * 管理員與租賃員工可查看，物業已結束代管仍可查詢。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+ * 管理員與租賃員工可查看，物業已結束代管仍可查詢。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
  * @summary 查看單筆租約、押金與各期應繳
  */
 export const GetLeaseParams = zod.object({
@@ -211,6 +213,83 @@ export const GetLeaseParams = zod.object({
 });
 
 export const GetLeaseResponse = LeaseDetails;
+
+/**
+ * 管理員與租賃員工可調整沒有收款或收款都已作廢的項目。金額為整數元，0 表示不用收款。
+ * 保留原本金額及每次調整紀錄。成功後以相同冪等鍵與內容重送會回傳原結果。
+ *
+ * - 404 leasing.charge_not_found「找不到此收款項目」（含項目不屬於這份租約）
+ * - 409 leasing.charge_has_receipts「此款項已有收款，請先作廢收款紀錄」
+ * - 422 amount 錯誤 leasing.charge_amount_unchanged「應繳金額沒有變更」
+ * @summary 調整一期租金或押金的應繳金額
+ */
+export const AdjustChargeParams = zod.object({
+  id: zod.uuid(),
+  chargeId: zod.uuid(),
+});
+
+export const adjustChargeHeaderIdempotencyKeyMin = 1;
+export const adjustChargeHeaderIdempotencyKeyMax = 200;
+
+export const adjustChargeHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const AdjustChargeHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(adjustChargeHeaderIdempotencyKeyMin)
+    .max(adjustChargeHeaderIdempotencyKeyMax)
+    .regex(adjustChargeHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const adjustChargeBodyAmountMin = 0;
+export const adjustChargeBodyAmountMax = 2147483647;
+
+export const AdjustChargeBody = zod.object({
+  amount: zod.int().min(adjustChargeBodyAmountMin).max(adjustChargeBodyAmountMax),
+});
+
+export const AdjustChargeResponse = AdjustedCharge;
+
+/**
+ * 管理員與租賃員工可作廢收款，物業已結束代管、租約已到期或尚未開始時也可作廢。
+ * 原因去掉首尾空白後須為 1 至 200 字。作廢不能復原，原收款保留但不再計入已收。
+ * 作廢已結清項目的任何一筆收款會一併取消結清。
+ *
+ * - 404 leasing.receipt_not_found「找不到此收款紀錄」（含收款不屬於這份租約）
+ * - 409 leasing.receipt_already_voided「此筆收款已作廢」
+ * - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
+ * - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
+ * @summary 作廢一筆租金或押金收款
+ */
+export const VoidReceiptParams = zod.object({
+  id: zod.uuid(),
+  receiptId: zod.uuid(),
+});
+
+export const voidReceiptHeaderIdempotencyKeyMin = 1;
+export const voidReceiptHeaderIdempotencyKeyMax = 200;
+
+export const voidReceiptHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const VoidReceiptHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(voidReceiptHeaderIdempotencyKeyMin)
+    .max(voidReceiptHeaderIdempotencyKeyMax)
+    .regex(voidReceiptHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const VoidReceiptBody = zod.object({
+  reason: zod.string(),
+});
+
+export const VoidReceiptResponse = VoidedReceipt;
 
 /**
  * 管理員與租賃員工可用 tenantId 選擇既有客戶，或用 newTenant 填寫新客戶，兩者擇一。

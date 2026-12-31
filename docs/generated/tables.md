@@ -34,6 +34,35 @@
 - `CREATE INDEX leasing_charge_lease_id_idx ON public.leasing_charge USING btree (lease_id)`
 - `CREATE UNIQUE INDEX leasing_charge_one_deposit_key ON public.leasing_charge USING btree (lease_id) WHERE (kind = 'deposit'::text)`
 
+## leasing_charge_adjustment
+
+收款項目的應繳金額調整紀錄，只能新增
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `bigint` | 否 | `GENERATED ALWAYS AS IDENTITY` | 調整紀錄的遞增序號，同一收款項目以序號最大者為最後一次調整 |
+| `charge_id` | `uuid` | 否 |  | 調整的收款項目識別碼 |
+| `previous_amount` | `bigint` | 否 |  | 調整前的應繳金額，整數元 |
+| `new_amount` | `bigint` | 否 |  | 調整後的應繳金額，整數元，0 表示該期不用收款 |
+| `adjusted_by` | `uuid` | 否 |  | 調整人的使用者識別碼 |
+| `adjusted_at` | `timestamp with time zone` | 否 |  | 調整時間（UTC） |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 調整紀錄在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_charge_adjustment_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_charge_adjustment_adjusted_by_fkey` | 外鍵 | `FOREIGN KEY (adjusted_by) REFERENCES platform_user(id)` |
+| `leasing_charge_adjustment_charge_id_fkey` | 外鍵 | `FOREIGN KEY (charge_id) REFERENCES leasing_charge(id)` |
+| `leasing_charge_adjustment_amount_changed_check` | CHECK | `CHECK ((new_amount <> previous_amount))` |
+| `leasing_charge_adjustment_new_amount_check` | CHECK | `CHECK ((new_amount >= 0))` |
+| `leasing_charge_adjustment_previous_amount_check` | CHECK | `CHECK ((previous_amount >= 0))` |
+
+索引：
+
+- `CREATE INDEX leasing_charge_adjustment_adjusted_by_idx ON public.leasing_charge_adjustment USING btree (adjusted_by)`
+- `CREATE INDEX leasing_charge_adjustment_latest_idx ON public.leasing_charge_adjustment USING btree (charge_id, id DESC)`
+
 ## leasing_facility
 
 設施項目，同一份清單內名稱唯一
@@ -216,6 +245,7 @@
 | `recorded_at` | `timestamp with time zone` | 否 |  | 登記時間（UTC） |
 | `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
 | `legacy_id` | `text` | 是 |  | 收款紀錄在舊系統的編號 |
+| `is_settlement` | `boolean` | 否 | `false` | 登記這筆收款時是否選擇以此金額結清 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
@@ -229,6 +259,35 @@
 
 - `CREATE INDEX leasing_receipt_charge_id_idx ON public.leasing_receipt USING btree (charge_id)`
 - `CREATE INDEX leasing_receipt_handled_by_idx ON public.leasing_receipt USING btree (handled_by)`
+
+## leasing_receipt_void
+
+收款作廢紀錄，每筆收款最多作廢一次，只能新增
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 作廢紀錄識別碼 |
+| `receipt_id` | `uuid` | 否 |  | 被作廢的收款紀錄識別碼 |
+| `voided_by` | `uuid` | 否 |  | 作廢人的使用者識別碼 |
+| `voided_at` | `timestamp with time zone` | 否 |  | 作廢時間（UTC） |
+| `reason` | `text` | 否 |  | 作廢原因，去掉首尾空白後為 1 到 200 字 |
+| `canceled_settlement_id` | `uuid` | 是 |  | 這次作廢取消結清的收款紀錄識別碼，沒有取消結清時為空 |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 作廢紀錄在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_receipt_void_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_receipt_void_canceled_settlement_id_fkey` | 外鍵 | `FOREIGN KEY (canceled_settlement_id) REFERENCES leasing_receipt(id)` |
+| `leasing_receipt_void_receipt_id_fkey` | 外鍵 | `FOREIGN KEY (receipt_id) REFERENCES leasing_receipt(id)` |
+| `leasing_receipt_void_voided_by_fkey` | 外鍵 | `FOREIGN KEY (voided_by) REFERENCES platform_user(id)` |
+| `leasing_receipt_void_receipt_id_key` | 唯一 | `UNIQUE (receipt_id)` |
+| `leasing_receipt_void_reason_check` | CHECK | `CHECK (((char_length(regexp_replace(reason, '^[[:space:]　]+\|[[:space:]　]+$'::text, ''::text, 'g'::text)) >= 1) AND (char_length(regexp_replace(reason, '^[[:space:]　]+\|[[:space:]　]+$'::text, ''::text, 'g'::text)) <= 200)))` |
+
+索引：
+
+- `CREATE INDEX leasing_receipt_void_canceled_settlement_id_idx ON public.leasing_receipt_void USING btree (canceled_settlement_id)`
+- `CREATE INDEX leasing_receipt_void_voided_by_idx ON public.leasing_receipt_void USING btree (voided_by)`
 
 ## leasing_room
 

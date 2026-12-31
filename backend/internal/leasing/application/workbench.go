@@ -15,6 +15,10 @@ type LeaseStore interface {
 	LeasePeriodOverlaps(context.Context, string, time.Time, time.Time) (bool, error)
 	InsertLease(context.Context, Lease) (string, error)
 	InsertDepositReceipt(ctx context.Context, lease Lease, handlerID string, recordedAt time.Time) (id, handlerName string, err error)
+	LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeID string) (originalAmount, amountDue int, hasReceipts bool, err error)
+	InsertChargeAdjustment(ctx context.Context, charge AdjustedCharge, previousAmount int, actorID string) (adjustedByName string, err error)
+	LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (receipt Receipt, voided bool, err error)
+	InsertReceiptVoid(ctx context.Context, receipt VoidedReceipt, actorID string) (voidedByName string, err error)
 	ListWorkbenchRows(context.Context, WorkbenchFilter, time.Time) (WorkbenchPage, error)
 }
 
@@ -41,6 +45,13 @@ type WorkbenchRow struct {
 	ID, Number, PropertyID, PropertyDisplayName string
 	Status                                      domain.RoomStatus
 	Lease                                       *WorkbenchLease
+	Due                                         *WorkbenchDue
+}
+
+type WorkbenchDue struct {
+	RentOutstanding, DepositOutstanding int
+	EarliestDueDate                     time.Time
+	OverdueDays                         int
 }
 
 type WorkbenchLease struct {
@@ -60,7 +71,7 @@ type leaseCases struct {
 }
 
 func (l leaseCases) listWorkbenchRows(ctx context.Context, c usecase.Call, f WorkbenchFilter) (WorkbenchPage, error) {
-	if f.View != "all" && f.View != "expiring" && f.View != "vacant" {
+	if f.View != "all" && f.View != "expiring" && f.View != "vacant" && f.View != "due" {
 		return WorkbenchPage{}, platform.AtField(platform.ErrInvalidRequest, "view")
 	}
 	if platform.HasControlCharacter(f.Query) {

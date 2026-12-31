@@ -1,3 +1,2 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-# 查詢租約一律回傳同房間的其他租約，沒有時回傳空陣列。前後端合約同步更新。
-GET /leases/{id} added the required property `otherLeases` to the response with the `200` status
+GET /workbench-rows added the optional property `items/items/due` to the response with the `200` status

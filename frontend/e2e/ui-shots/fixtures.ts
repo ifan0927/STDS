@@ -260,6 +260,8 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
           ]
         : [],
     },
+    charges: [],
+    receipts: [],
     rentCharges: Array.from({ length: long ? 240 : 12 }, (_, i) => {
       const dueDate = date(addMonths(start, i));
       return {

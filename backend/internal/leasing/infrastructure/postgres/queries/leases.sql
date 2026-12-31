@@ -37,7 +37,12 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
-       c.kind, c.period_start_date, c.period_end_date, c.due_date, c.amount,
+       c.kind, c.period_start_date, c.period_end_date, c.due_date, b.amount_due::bigint AS amount,
+       c.id AS charge_id, c.amount AS original_amount, b.amount_received::bigint AS paid,
+       b.amount_outstanding::bigint AS outstanding, b.is_settled::boolean AS settled,
+       a.adjusted_at, coalesce(ad.display_name, '')::text AS adjusted_by_name,
+       d.recorded_at, coalesce(d.is_settlement, false)::boolean AS is_settlement,
+       v.voided_at, coalesce(v.reason, '')::text AS reason, coalesce(vu.display_name, '')::text AS voided_by_name,
        coalesce(d.id::text, '')::text AS receipt_id, coalesce(d.amount, 0)::bigint AS received_amount,
        d.received_date, coalesce(d.method, '')::text AS method, coalesce(u.display_name, '')::text AS handler_name
 FROM leasing_lease l
@@ -45,10 +50,18 @@ JOIN leasing_room r ON r.id = l.room_id
 JOIN leasing_property p ON p.id = r.property_id
 JOIN leasing_party t ON t.id = l.tenant_id
 JOIN leasing_charge c ON c.lease_id = l.id
-LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+LEFT JOIN LATERAL (
+    SELECT adjusted_by, adjusted_at FROM leasing_charge_adjustment
+    WHERE charge_id = c.id ORDER BY id DESC LIMIT 1
+) a ON true
+LEFT JOIN platform_user ad ON ad.id = a.adjusted_by
+LEFT JOIN leasing_receipt d ON d.charge_id = c.id
+LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
+LEFT JOIN platform_user vu ON vu.id = v.voided_by
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = @id
-ORDER BY c.period_start_date, d.received_date, d.id;
+ORDER BY c.period_start_date, c.id, d.received_date, d.id;
 
 -- name: OtherLeases :many
 SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date
@@ -56,3 +69,44 @@ FROM leasing_lease l
 JOIN leasing_party t ON t.id = l.tenant_id
 WHERE l.room_id = @room_id AND l.id <> @id
 ORDER BY l.start_date;
+
+-- name: LockLease :one
+SELECT id FROM leasing_lease WHERE id = @id FOR UPDATE;
+
+-- name: ReceiptForVoid :one
+-- Read after the lease lock so a waiting writer sees the previous commit.
+SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, u.display_name AS handler_name,
+       EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id) AS voided
+FROM leasing_receipt r
+JOIN leasing_charge c ON c.id = r.charge_id
+JOIN platform_user u ON u.id = r.handled_by
+WHERE c.lease_id = @lease_id AND r.id = @receipt_id;
+
+-- name: InsertReceiptVoid :one
+WITH void AS (
+    INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
+    VALUES (@receipt_id, @voided_by, @voided_at, @reason, (
+        SELECT s.id FROM leasing_receipt s
+        WHERE s.charge_id = @charge_id AND s.is_settlement
+          AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v
+                          WHERE v.receipt_id = s.id OR v.canceled_settlement_id = s.id)
+    ))
+    RETURNING voided_by
+)
+SELECT u.display_name FROM void JOIN platform_user u ON u.id = void.voided_by;
+
+-- name: ChargeForAdjustment :one
+-- Run after LockLease so a concurrent receipt is visible after waiting.
+SELECT c.amount AS original_amount, b.amount_due::bigint AS amount_due,
+       (b.amount_received > 0)::boolean AS has_receipts
+FROM leasing_charge c
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+WHERE c.lease_id = @lease_id AND c.id = @charge_id;
+
+-- name: InsertChargeAdjustment :one
+WITH adjustment AS (
+    INSERT INTO leasing_charge_adjustment (charge_id, previous_amount, new_amount, adjusted_by, adjusted_at)
+    VALUES (@charge_id, @previous_amount, @new_amount, @adjusted_by, @adjusted_at)
+    RETURNING adjusted_by
+)
+SELECT u.display_name FROM adjustment JOIN platform_user u ON u.id = adjustment.adjusted_by;

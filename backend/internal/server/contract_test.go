@@ -205,6 +205,8 @@ func contractCases() []contractCase {
 		{name: "LEASE-015 delete property no role", req: deleteProperty(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 
 		// listWorkbenchRows
+		{name: "LEASE-046 workbench due", req: contractRequest{method: "GET", path: "/workbench-rows?view=due", actor: asStaff}, status: 200},
+		{name: "LEASE-046 workbench due forbidden", req: contractRequest{method: "GET", path: "/workbench-rows?view=due", actor: activeID + ":scrivener_staff"}, status: 403, code: "platform.forbidden"},
 		{name: "LEASE-037 workbench long query", req: contractRequest{method: "GET", path: "/workbench-rows?q=" + longestName + "甲", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "LEASE-037 workbench control character", req: contractRequest{method: "GET", path: "/workbench-rows?q=a%00b", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 		{name: "LEASE-038 workbench staff", req: contractRequest{method: "GET", path: "/workbench-rows", actor: asStaff}, status: 200},
@@ -254,7 +256,25 @@ func contractCases() []contractCase {
 		{name: "view room no role", req: viewRoom(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
+		// adjustCharge
+		{name: "LEASE-042 adjust charge", req: adjustCharge(asStaff, activeID, pendingID, 5500), status: 200},
+		{name: "LEASE-042 missing charge", req: adjustCharge(asAdmin, activeID, unknownID, 5500),
+			status: 404, code: "leasing.charge_not_found"},
+
+		// voidReceipt
+		{name: "LEASE-041 void receipt", req: voidReceipt(asAdmin, activeID, sampleReceiptID, "重複"), status: 200},
+		{name: "LEASE-041 missing receipt", req: voidReceipt(asStaff, activeID, unknownID, "重複"),
+			status: 404, code: "leasing.receipt_not_found"},
+
 		// getLease
+		{name: "LEASE-043 paid installment", req: getLease(asAdmin, activeID), status: 200, check: func(t *testing.T, body []byte) {
+			var details apigen.LeaseDetails
+			if json.Unmarshal(body, &details) != nil || len(details.Charges) != 1 || details.Charges[0].Status != "paid" ||
+				len(details.Charges[0].AllowedActions) != 0 || len(details.Receipts) != 1 || details.Receipts[0].ChargeId != details.Charges[0].Id {
+				t.Errorf("unexpected collections: %s", body)
+			}
+		}},
+		{name: "LEASE-043 forbidden collections", req: getLease(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-031 lease details", req: getLease(asStaff, activeID), status: 200},
 		{name: "LEASE-031 missing lease", req: getLease(asAdmin, unknownID), status: 404, code: "leasing.lease_not_found"},
 

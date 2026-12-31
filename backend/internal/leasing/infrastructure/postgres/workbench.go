@@ -53,6 +53,12 @@ func (s LeaseStore) ListWorkbenchRows(ctx context.Context, f application.Workben
 			ID: row.ID, Number: row.Number, Status: status,
 			PropertyID: row.PropertyID, PropertyDisplayName: row.PropertyDisplayName,
 		}
+		if row.EarliestDueDate.Valid {
+			page.Items[i].Due = &application.WorkbenchDue{
+				RentOutstanding: int(row.RentOutstanding), DepositOutstanding: int(row.DepositOutstanding),
+				EarliestDueDate: row.EarliestDueDate.Time, OverdueDays: int(row.OverdueDays),
+			}
+		}
 		if row.LeaseID != "" {
 			page.Items[i].Lease = &application.WorkbenchLease{
 				ID: row.LeaseID, TenantName: row.TenantName, StartDate: row.StartDate.Time, EndDate: row.EndDate.Time, HasNext: row.HasNext,

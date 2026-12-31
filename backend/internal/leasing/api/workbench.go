@@ -46,6 +46,12 @@ func (h LeasingHandlers) ListWorkbenchRows(ctx context.Context, req apigen.ListW
 		item.Room.PropertyDisplayName = row.PropertyDisplayName
 		item.Room.Number = row.Number
 		item.Room.Status = apigen.RoomStatus(row.Status)
+		if d := row.Due; d != nil {
+			item.Due = &apigen.WorkbenchDue{
+				RentOutstanding: d.RentOutstanding, DepositOutstanding: d.DepositOutstanding,
+				EarliestDueDate: types.Date{Time: d.EarliestDueDate}, OverdueDays: d.OverdueDays,
+			}
+		}
 		if l := row.Lease; l != nil {
 			item.Lease = &apigen.WorkbenchLease{
 				TenantName: l.TenantName, StartDate: types.Date{Time: l.StartDate}, EndDate: types.Date{Time: l.EndDate},

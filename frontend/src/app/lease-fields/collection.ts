@@ -1,4 +1,5 @@
 import { formatMoney } from '../core/format';
+import { parse } from '../core/room-decimal';
 import { taipeiToday } from './deposit-fields-model';
 
 export interface Charge {
@@ -31,25 +32,36 @@ export class CollectionAmount {
   settle = false;
   touched = false;
 
-  constructor(readonly charge: Charge) {
+  constructor(
+    readonly charge: Charge,
+    private readonly hasLaterRent = false,
+  ) {
     this.remaining = balance(charge);
     this.days = (Date.parse(taipeiToday()) - Date.parse(charge.due)) / 86400000;
     this.checked = this.days >= 0;
     this.value = String(this.remaining);
   }
 
+  get amount() {
+    const parsed = parse(this.value);
+    return parsed && !/[.．]/.test(this.value) && parsed.value > 0 ? parsed.value : 0;
+  }
+
   get error() {
     if (!this.checked) return '';
     if (!this.value) return '請填寫金額';
-    if (!/^\d+$/.test(this.value) || !Number(this.value)) return '金額須為大於 0 的整數';
-    const excess = Number(this.value) - this.remaining;
+    const amount = this.amount;
+    if (!amount) return '金額須為大於 0 的整數';
+    const excess = amount - this.remaining;
     if (excess <= 0) return '';
     const max = '最多可收 ' + formatMoney(this.remaining);
-    return this.charge.period ? max + '，超出的 ' + formatMoney(excess) + ' 請另記於下一期' : max;
+    return this.charge.period && this.hasLaterRent
+      ? max + '，超出的 ' + formatMoney(excess) + ' 請另記於下一期'
+      : max;
   }
 
   get shortfall() {
-    return this.checked && !this.error ? this.remaining - Number(this.value) : 0;
+    return this.checked && !this.error ? this.remaining - this.amount : 0;
   }
 
   edit(value: string, checked = this.checked) {
@@ -68,7 +80,14 @@ export class Collection {
   attempted = false;
 
   constructor(charges: Charge[]) {
-    this.rows = charges.filter(balance).map((charge) => new CollectionAmount(charge));
+    const unpaidRent = charges.filter((charge) => charge.period && balance(charge) > 0);
+    this.rows = charges.filter(balance).map(
+      (charge) =>
+        new CollectionAmount(
+          charge,
+          unpaidRent.some((rent) => rent.due > charge.due),
+        ),
+    );
     this.count = this.rows.filter((row) => row.checked).length + 1;
   }
 
@@ -77,7 +96,7 @@ export class Collection {
   }
 
   get total() {
-    return this.selected.reduce((total, row) => total + (row.error ? 0 : Number(row.value)), 0);
+    return this.selected.reduce((total, row) => total + (row.error ? 0 : row.amount), 0);
   }
 
   get dateError() {

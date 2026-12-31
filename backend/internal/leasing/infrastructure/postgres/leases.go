@@ -111,21 +111,44 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 			IdentityType: r.IdentityType.String, IdentityCiphertext: r.IdentityCiphertext,
 		},
 	}
+	// The same snapshot supplies balances and history. Rows for each period are contiguous.
 	for _, row := range rows {
-		switch row.Kind {
-		case "rent":
-			lease.RentCharges = append(lease.RentCharges, application.RentPeriod{
-				StartDate: row.PeriodStartDate.Time, EndDate: row.PeriodEndDate.Time,
-				DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
+		if row.ReceiptID != "" {
+			lease.Receipts = append(lease.Receipts, application.LeaseReceipt{
+				VoidedReceipt: application.VoidedReceipt{
+					Receipt: application.Receipt{
+						ID: row.ReceiptID, ChargeID: row.ChargeID, HandlerName: row.HandlerName,
+						Amount: int(row.ReceivedAmount), Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
+					},
+					VoidedByName: row.VoidedByName, VoidedAt: row.VoidedAt.Time, Reason: row.Reason,
+				},
+				RecordedAt: row.RecordedAt.Time, IsSettlement: row.IsSettlement,
 			})
-		case "deposit":
-			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
-			if row.ReceiptID != "" {
+			if row.Kind == "deposit" && !row.VoidedAt.Valid {
 				lease.DepositReceipts = append(lease.DepositReceipts, application.DepositReceipt{
 					ID: row.ReceiptID, HandlerName: row.HandlerName, Amount: int(row.ReceivedAmount),
 					Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
 				})
 			}
+		}
+		if n := len(lease.Charges); n > 0 && lease.Charges[n-1].ID == row.ChargeID {
+			continue
+		}
+		period := application.RentPeriod{
+			StartDate: row.PeriodStartDate.Time, EndDate: row.PeriodEndDate.Time,
+			DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
+		}
+		lease.Charges = append(lease.Charges, application.LeaseCharge{
+			ID: row.ChargeID, Kind: row.Kind, RentPeriod: period, OriginalAmount: int(row.OriginalAmount),
+			ReceivedAmount: int(row.Paid), OutstandingAmount: int(row.Outstanding), Settled: row.Settled,
+			AdjustedAt: row.AdjustedAt.Time, AdjustedByName: row.AdjustedByName,
+		})
+		switch row.Kind {
+		case "rent":
+			lease.RentCharges = append(lease.RentCharges, period)
+		case "deposit":
+			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
+			lease.DepositReceivedAmount = int(row.Paid)
 		}
 	}
 	others, err := q.OtherLeases(ctx, queries.OtherLeasesParams{RoomID: r.RoomID, ID: r.ID})
@@ -139,4 +162,85 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 		})
 	}
 	return lease, nil
+}
+
+func (s LeaseStore) LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (application.Receipt, bool, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return application.Receipt{}, false, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if _, err := q.LockLease(ctx, leaseID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return application.Receipt{}, false, platform.New(domain.ErrReceiptNotFound)
+		}
+		return application.Receipt{}, false, fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	r, err := q.ReceiptForVoid(ctx, queries.ReceiptForVoidParams{LeaseID: leaseID, ReceiptID: receiptID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return application.Receipt{}, false, platform.New(domain.ErrReceiptNotFound)
+	}
+	if err != nil {
+		return application.Receipt{}, false, fmt.Errorf("postgres: read receipt: %w", err)
+	}
+	return application.Receipt{
+		ID: r.ID, ChargeID: r.ChargeID, Amount: int(r.Amount), Method: r.Method,
+		HandlerName: r.HandlerName, ReceivedDate: r.ReceivedDate.Time,
+	}, r.Voided, nil
+}
+
+func (s LeaseStore) InsertReceiptVoid(ctx context.Context, receipt application.VoidedReceipt, actorID string) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: receipt void outside a transaction")
+	}
+	name, err := queries.New(tx).InsertReceiptVoid(ctx, queries.InsertReceiptVoidParams{
+		ReceiptID: receipt.ID, ChargeID: receipt.ChargeID, Reason: receipt.Reason,
+		VoidedBy: actorID, VoidedAt: pgtype.Timestamptz{Time: receipt.VoidedAt, Valid: true},
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "leasing_receipt_void_receipt_id_key" {
+			return "", platform.New(domain.ErrReceiptAlreadyVoided)
+		}
+		return "", fmt.Errorf("postgres: insert receipt void: %w", err)
+	}
+	return name, nil
+}
+
+func (s LeaseStore) LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeID string) (originalAmount, amountDue int, hasReceipts bool, err error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return 0, 0, false, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if _, err := q.LockLease(ctx, leaseID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, 0, false, platform.New(domain.ErrChargeNotFound)
+		}
+		return 0, 0, false, fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	row, err := q.ChargeForAdjustment(ctx, queries.ChargeForAdjustmentParams{LeaseID: leaseID, ChargeID: chargeID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, platform.New(domain.ErrChargeNotFound)
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("postgres: read charge: %w", err)
+	}
+	return int(row.OriginalAmount), int(row.AmountDue), row.HasReceipts, nil
+}
+
+func (s LeaseStore) InsertChargeAdjustment(ctx context.Context, charge application.AdjustedCharge, previousAmount int, actorID string) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: charge adjustment outside a transaction")
+	}
+	name, err := queries.New(tx).InsertChargeAdjustment(ctx, queries.InsertChargeAdjustmentParams{
+		ChargeID: charge.ChargeID, PreviousAmount: int64(previousAmount), NewAmount: int64(charge.AmountDue),
+		AdjustedBy: actorID, AdjustedAt: pgtype.Timestamptz{Time: charge.AdjustedAt, Valid: true},
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: insert charge adjustment: %w", err)
+	}
+	return name, nil
 }

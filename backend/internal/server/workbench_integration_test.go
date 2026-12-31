@@ -21,9 +21,14 @@ import (
 
 func workbenchServer(t *testing.T) (pgx.Tx, contractServer) {
 	t.Helper()
-	tx, _ := roomTestServer(t)
 	// January 1 in Taipei, still December 31 in UTC.
 	now := func() time.Time { return time.Date(2026, 12, 31, 16, 1, 0, 0, time.UTC) }
+	return workbenchServerAt(t, now)
+}
+
+func workbenchServerAt(t *testing.T, now func() time.Time) (pgx.Tx, contractServer) {
+	t.Helper()
+	tx, _ := roomTestServer(t)
 	h, err := server.New(server.Config{
 		Logger: slog.New(slog.DiscardHandler), Authenticate: authenticateFromHeader,
 		IdentityNumbers: testIdentityProtector(t),

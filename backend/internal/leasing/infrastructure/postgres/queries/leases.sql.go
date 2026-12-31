@@ -11,6 +11,63 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const chargeForAdjustment = `-- name: ChargeForAdjustment :one
+SELECT c.amount AS original_amount, b.amount_due::bigint AS amount_due,
+       (b.amount_received > 0)::boolean AS has_receipts
+FROM leasing_charge c
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+WHERE c.lease_id = $1 AND c.id = $2
+`
+
+type ChargeForAdjustmentParams struct {
+	LeaseID  string
+	ChargeID string
+}
+
+type ChargeForAdjustmentRow struct {
+	OriginalAmount int64
+	AmountDue      int64
+	HasReceipts    bool
+}
+
+// Run after LockLease so a concurrent receipt is visible after waiting.
+func (q *Queries) ChargeForAdjustment(ctx context.Context, arg ChargeForAdjustmentParams) (ChargeForAdjustmentRow, error) {
+	row := q.db.QueryRow(ctx, chargeForAdjustment, arg.LeaseID, arg.ChargeID)
+	var i ChargeForAdjustmentRow
+	err := row.Scan(&i.OriginalAmount, &i.AmountDue, &i.HasReceipts)
+	return i, err
+}
+
+const insertChargeAdjustment = `-- name: InsertChargeAdjustment :one
+WITH adjustment AS (
+    INSERT INTO leasing_charge_adjustment (charge_id, previous_amount, new_amount, adjusted_by, adjusted_at)
+    VALUES ($1, $2, $3, $4, $5)
+    RETURNING adjusted_by
+)
+SELECT u.display_name FROM adjustment JOIN platform_user u ON u.id = adjustment.adjusted_by
+`
+
+type InsertChargeAdjustmentParams struct {
+	ChargeID       string
+	PreviousAmount int64
+	NewAmount      int64
+	AdjustedBy     string
+	AdjustedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertChargeAdjustment(ctx context.Context, arg InsertChargeAdjustmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertChargeAdjustment,
+		arg.ChargeID,
+		arg.PreviousAmount,
+		arg.NewAmount,
+		arg.AdjustedBy,
+		arg.AdjustedAt,
+	)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
+}
+
 const insertDepositCharge = `-- name: InsertDepositCharge :exec
 INSERT INTO leasing_charge (lease_id, kind, due_date, amount)
 VALUES ($1, 'deposit', $2, $3)
@@ -96,6 +153,41 @@ func (q *Queries) InsertLease(ctx context.Context, arg InsertLeaseParams) (strin
 	return id, err
 }
 
+const insertReceiptVoid = `-- name: InsertReceiptVoid :one
+WITH void AS (
+    INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
+    VALUES ($1, $2, $3, $4, (
+        SELECT s.id FROM leasing_receipt s
+        WHERE s.charge_id = $5 AND s.is_settlement
+          AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v
+                          WHERE v.receipt_id = s.id OR v.canceled_settlement_id = s.id)
+    ))
+    RETURNING voided_by
+)
+SELECT u.display_name FROM void JOIN platform_user u ON u.id = void.voided_by
+`
+
+type InsertReceiptVoidParams struct {
+	ReceiptID string
+	VoidedBy  string
+	VoidedAt  pgtype.Timestamptz
+	Reason    string
+	ChargeID  string
+}
+
+func (q *Queries) InsertReceiptVoid(ctx context.Context, arg InsertReceiptVoidParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertReceiptVoid,
+		arg.ReceiptID,
+		arg.VoidedBy,
+		arg.VoidedAt,
+		arg.Reason,
+		arg.ChargeID,
+	)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
+}
+
 const insertRentCharges = `-- name: InsertRentCharges :exec
 INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount)
 SELECT $1::uuid, 'rent', unnest($2::date[]), unnest($3::date[]),
@@ -127,7 +219,12 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
-       c.kind, c.period_start_date, c.period_end_date, c.due_date, c.amount,
+       c.kind, c.period_start_date, c.period_end_date, c.due_date, b.amount_due::bigint AS amount,
+       c.id AS charge_id, c.amount AS original_amount, b.amount_received::bigint AS paid,
+       b.amount_outstanding::bigint AS outstanding, b.is_settled::boolean AS settled,
+       a.adjusted_at, coalesce(ad.display_name, '')::text AS adjusted_by_name,
+       d.recorded_at, coalesce(d.is_settlement, false)::boolean AS is_settlement,
+       v.voided_at, coalesce(v.reason, '')::text AS reason, coalesce(vu.display_name, '')::text AS voided_by_name,
        coalesce(d.id::text, '')::text AS receipt_id, coalesce(d.amount, 0)::bigint AS received_amount,
        d.received_date, coalesce(d.method, '')::text AS method, coalesce(u.display_name, '')::text AS handler_name
 FROM leasing_lease l
@@ -135,10 +232,18 @@ JOIN leasing_room r ON r.id = l.room_id
 JOIN leasing_property p ON p.id = r.property_id
 JOIN leasing_party t ON t.id = l.tenant_id
 JOIN leasing_charge c ON c.lease_id = l.id
-LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+LEFT JOIN LATERAL (
+    SELECT adjusted_by, adjusted_at FROM leasing_charge_adjustment
+    WHERE charge_id = c.id ORDER BY id DESC LIMIT 1
+) a ON true
+LEFT JOIN platform_user ad ON ad.id = a.adjusted_by
+LEFT JOIN leasing_receipt d ON d.charge_id = c.id
+LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
+LEFT JOIN platform_user vu ON vu.id = v.voided_by
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = $1
-ORDER BY c.period_start_date, d.received_date, d.id
+ORDER BY c.period_start_date, c.id, d.received_date, d.id
 `
 
 type LeaseDetailsRow struct {
@@ -163,6 +268,18 @@ type LeaseDetailsRow struct {
 	PeriodEndDate       pgtype.Date
 	DueDate             pgtype.Date
 	Amount              int64
+	ChargeID            string
+	OriginalAmount      int64
+	Paid                int64
+	Outstanding         int64
+	Settled             bool
+	AdjustedAt          pgtype.Timestamptz
+	AdjustedByName      string
+	RecordedAt          pgtype.Timestamptz
+	IsSettlement        bool
+	VoidedAt            pgtype.Timestamptz
+	Reason              string
+	VoidedByName        string
 	ReceiptID           string
 	ReceivedAmount      int64
 	ReceivedDate        pgtype.Date
@@ -201,6 +318,18 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 			&i.PeriodEndDate,
 			&i.DueDate,
 			&i.Amount,
+			&i.ChargeID,
+			&i.OriginalAmount,
+			&i.Paid,
+			&i.Outstanding,
+			&i.Settled,
+			&i.AdjustedAt,
+			&i.AdjustedByName,
+			&i.RecordedAt,
+			&i.IsSettlement,
+			&i.VoidedAt,
+			&i.Reason,
+			&i.VoidedByName,
 			&i.ReceiptID,
 			&i.ReceivedAmount,
 			&i.ReceivedDate,
@@ -237,6 +366,17 @@ func (q *Queries) LeasePeriodOverlaps(ctx context.Context, arg LeasePeriodOverla
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const lockLease = `-- name: LockLease :one
+SELECT id FROM leasing_lease WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockLease(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockLease, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const otherLeases = `-- name: OtherLeases :many
@@ -282,4 +422,44 @@ func (q *Queries) OtherLeases(ctx context.Context, arg OtherLeasesParams) ([]Oth
 		return nil, err
 	}
 	return items, nil
+}
+
+const receiptForVoid = `-- name: ReceiptForVoid :one
+SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, u.display_name AS handler_name,
+       EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id) AS voided
+FROM leasing_receipt r
+JOIN leasing_charge c ON c.id = r.charge_id
+JOIN platform_user u ON u.id = r.handled_by
+WHERE c.lease_id = $1 AND r.id = $2
+`
+
+type ReceiptForVoidParams struct {
+	LeaseID   string
+	ReceiptID string
+}
+
+type ReceiptForVoidRow struct {
+	ID           string
+	ChargeID     string
+	Amount       int64
+	Method       string
+	ReceivedDate pgtype.Date
+	HandlerName  string
+	Voided       bool
+}
+
+// Read after the lease lock so a waiting writer sees the previous commit.
+func (q *Queries) ReceiptForVoid(ctx context.Context, arg ReceiptForVoidParams) (ReceiptForVoidRow, error) {
+	row := q.db.QueryRow(ctx, receiptForVoid, arg.LeaseID, arg.ReceiptID)
+	var i ReceiptForVoidRow
+	err := row.Scan(
+		&i.ID,
+		&i.ChargeID,
+		&i.Amount,
+		&i.Method,
+		&i.ReceivedDate,
+		&i.HandlerName,
+		&i.Voided,
+	)
+	return i, err
 }

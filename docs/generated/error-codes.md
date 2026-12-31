@@ -4,6 +4,9 @@
 
 | 錯誤碼 | 種類 | 訊息 |
 | --- | --- | --- |
+| `leasing.charge_amount_unchanged` | 輸入不符規則 | 應繳金額沒有變更 |
+| `leasing.charge_has_receipts` | 目前狀態不允許 | 此款項已有收款，請先作廢收款紀錄 |
+| `leasing.charge_not_found` | 找不到 | 找不到此收款項目 |
 | `leasing.deposit_receipt_not_expected` | 輸入不符規則 | 押金為 0，不能記錄收款 |
 | `leasing.facility_name_invalid` | 輸入不符規則 | 設施名稱含有無法使用的字元 |
 | `leasing.facility_name_required` | 輸入不符規則 | 請輸入設施名稱 |
@@ -68,7 +71,9 @@
 | `leasing.property_short_name_invalid` | 輸入不符規則 | 物業簡稱含有無法使用的字元 |
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
+| `leasing.receipt_already_voided` | 目前狀態不允許 | 此筆收款已作廢 |
 | `leasing.receipt_date_in_future` | 輸入不符規則 | 收款日期不可晚於今天 |
+| `leasing.receipt_not_found` | 找不到 | 找不到此收款紀錄 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |
@@ -90,6 +95,8 @@
 | `leasing.room_rent_months_out_of_range` | 輸入不符規則 | 計費月數不能超過這種繳法的月數 |
 | `leasing.room_rents_required` | 輸入不符規則 | 至少填一種繳法 |
 | `leasing.room_state` | 目前狀態不允許 | 房間目前的狀態不允許此操作 |
+| `leasing.void_reason_required` | 輸入不符規則 | 請填寫作廢原因 |
+| `leasing.void_reason_too_long` | 輸入不符規則 | 作廢原因最多 200 個字 |
 | `platform.forbidden` | 沒有權限 | 您沒有執行此操作的權限 |
 | `platform.idempotency_in_progress` | 目前狀態不允許 | 相同的請求正在處理中，請稍後再試 |
 | `platform.idempotency_key_refused` | 目前狀態不允許 | 這次送出已被拒絕，請重新送出 |

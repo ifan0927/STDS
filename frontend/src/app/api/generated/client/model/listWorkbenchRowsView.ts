@@ -10,4 +10,5 @@ export const ListWorkbenchRowsView = {
   all: 'all',
   expiring: 'expiring',
   vacant: 'vacant',
+  due: 'due',
 } as const;
