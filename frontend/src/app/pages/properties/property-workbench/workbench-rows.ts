@@ -14,10 +14,12 @@ import { roomItem } from './workbench-items';
 import type { workbenchScope } from './workbench-scope';
 import { roomListResource } from './room-actions';
 
+const all = { value: 'all', label: common.all, empty: '尚無房間' } as const;
 const views = [
+  { value: 'due', label: '待收', empty: '沒有待收款項' },
   { value: 'expiring', label: '快到期', empty: '沒有符合條件的房間或房客' },
   { value: 'vacant', label: '空房', empty: '沒有空房' },
-  { value: 'all', label: common.all, empty: '尚無房間' },
+  all,
 ] satisfies { value: View; label: string; empty: string }[];
 const loadingProperties = '正在讀取物業';
 const loadingRooms = '正在讀取房間';
@@ -38,7 +40,7 @@ export function workbenchRows(
   search: () => string,
 ) {
   const api = inject(LeasingService);
-  const current = computed(() => views.find((option) => option.value === view()) ?? views[2]);
+  const current = computed(() => views.find((option) => option.value === view()) ?? all);
   const q = computed(() => Array.from(search()).slice(0, listWorkbenchRowsQueryQMax).join(''));
 
   function loadRows(propertyId: string, view: View, q?: string) {

@@ -288,9 +288,25 @@ describe('PropertyWorkbenchPage', () => {
     await stable();
   }
 
+  const workbenchLink = () =>
+    Array.from(root.querySelectorAll('nav a')).find(
+      (link) => link.textContent.trim() === '物業工作台',
+    ) ?? null;
+
+  it('keeps the workbench menu item selected for expiring and unfiltered URLs', async () => {
+    await open('/workbench?view=expiring', [list, 'leasing.property.list']);
+    const selectedMenu = () =>
+      root.querySelector('nav .ant-menu-item-selected a')?.textContent.trim();
+    expect(selectedMenu()).toBe('物業工作台');
+    await harness.navigateByUrl('/workbench');
+    await stable();
+    expect(url()).toBe('/workbench');
+    expect(selectedMenu()).toBe('物業工作台');
+  });
+
   it('puts 物業工作台 before 物業 in 租賃', async () => {
     await open('/workbench', [list, 'leasing.property.list', 'leasing.facility.list']);
-    const group = root.querySelector('nav a[href="/workbench"]')?.closest('[nz-submenu]');
+    const group = workbenchLink()?.closest('[nz-submenu]');
     expect(Array.from(group!.querySelectorAll('a'), (a) => a.textContent.trim())).toEqual([
       '物業工作台',
       '物業',
@@ -755,8 +771,10 @@ describe('PropertyWorkbenchPage', () => {
   const response = (items: WorkbenchRow[]) =>
     of(new HttpResponse({ body: { items, page: 1, pageSize: 100, total: items.length } }));
   const selectedText = () => root.querySelector('[role=option][aria-selected=true]')?.textContent;
-  async function filter(index: number) {
-    root.querySelectorAll<HTMLElement>('nz-segmented label')[index].click();
+  async function filter(label: string) {
+    [...root.querySelectorAll<HTMLElement>('nz-segmented label')]
+      .find((button) => button.textContent.trim() === label)!
+      .click();
     await stable();
   }
 
@@ -790,7 +808,7 @@ describe('PropertyWorkbenchPage', () => {
       'A2 陳小華 山景大樓 已到期 1 天',
     ]);
     roomReply = undefined;
-    await filter(1);
+    await filter('空房');
     expect(searchBox().value).toBe('');
     expect(url()).toBe(at(sky) + '&view=vacant');
     expect(left()).toContain('空房 1 筆');
@@ -848,7 +866,7 @@ describe('PropertyWorkbenchPage', () => {
       const original = address + '&lease=' + a2.id + '&room=' + a2.id;
       await open(original);
       expect(right()).toContain('山景大樓 A2');
-      if (condition === 'filter') await filter(1);
+      if (condition === 'filter') await filter('空房');
       else await pickProperty('大安花園');
       expect(url()).toBe(
         condition === 'filter' ? at(hill) + '&view=vacant' : at(park) + '&view=all',
@@ -868,7 +886,7 @@ describe('PropertyWorkbenchPage', () => {
     expect(roomRequests.some((r) => r['roomId'] === a2.id)).toBe(true);
     expect(selectedText()).toBeUndefined();
     expect(right()).toContain('山景大樓 A2');
-    await filter(2);
+    await filter('全部');
     expect(options()).toEqual(['A2 陳小華 已到期 3 天']);
     expect(url()).toBe(address);
     expect(right()).toContain('請從左側選擇房間');
@@ -935,13 +953,10 @@ describe('PropertyWorkbenchPage', () => {
     await open(at(park) + '&view=unknown');
     expect(left()).toContain('全部 0 筆');
     expect(left()).toContain('尚無房間');
-    const buttons = root.querySelectorAll<HTMLElement>('nz-segmented label');
-    buttons[0].click();
-    await stable();
+    await filter('快到期');
     const address = at(park) + '&view=expiring';
     expect(url()).toBe(address);
-    buttons[1].click();
-    await stable();
+    await filter('空房');
     expect(left()).toContain('空房 0 筆');
     expect(left()).toContain('沒有空房');
     TestBed.inject(Location).back();
@@ -1012,7 +1027,7 @@ describe('PropertyWorkbenchPage', () => {
   it('keeps the address, hides the entry and shows the forbidden screen', async () => {
     await open(at(hill, a2), ['leasing.facility.list'], false);
     expect(url()).toBe(at(hill, a2));
-    expect(root.querySelector('nav a[href="/workbench"]')).toBeNull();
+    expect(workbenchLink()).toBeNull();
     expect(root.textContent).toContain('您沒有檢視此頁的權限');
     expect(root.querySelector('app-selectable-list')).toBeNull();
     expect(roomRequests).toEqual([]);

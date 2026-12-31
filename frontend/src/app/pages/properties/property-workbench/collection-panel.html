@@ -1,7 +1,12 @@
 @let form = draft();
 <div nz-flex nzVertical nzGap="middle">
   @if (failed() !== 'saved' && success(); as message) {
-    <nz-alert nzType="success" nzShowIcon [nzMessage]="message" />
+    <nz-alert nzType="success" nzShowIcon [nzMessage]="message" [nzAction]="nextAction" />
+    <ng-template #nextAction>
+      @if (!panel.reloading() && nextDue(); as next) {
+        <button nz-button type="button" (click)="next.select()">下一筆：{{ next.text }}</button>
+      }
+    </ng-template>
   }
   @if (failed(); as failure) {
     <nz-alert

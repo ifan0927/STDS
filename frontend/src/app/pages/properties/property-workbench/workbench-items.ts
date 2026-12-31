@@ -5,6 +5,7 @@ import type {
   ListWorkbenchRowsView as View,
 } from '../../../api/generated/client/model';
 import type { SelectableItem } from '../../../templates/selectable-list/selectable-list';
+import { formatMoney } from '../../../core/format';
 import { roomStatuses } from '../room-labels';
 
 export function propertyOption({ id, displayName, status }: PropertyListItem) {
@@ -44,6 +45,30 @@ export function roomItem(
   allProperties: boolean,
 ): SelectableItem {
   const { room, lease } = row;
+  if (view === 'due' && row.due && lease) {
+    const { overdueDays: days, rentOutstanding, depositOutstanding } = row.due;
+    return {
+      id: rowId(row),
+      text: `${room.number} ${lease.tenantName}`,
+      secondary: [
+        room.propertyDisplayName,
+        rentOutstanding ? `租金 ${formatMoney(rentOutstanding)}` : '',
+        depositOutstanding ? `押金 ${formatMoney(depositOutstanding)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      status: {
+        text: days ? `逾期 ${days} 天` : '今日到期',
+        color: days > 30 ? 'error' : 'warning',
+      },
+      group:
+        days > 30
+          ? { id: 'late', name: '逾期超過 30 天' }
+          : days > 7
+            ? { id: 'middle', name: '逾期 8 至 30 天' }
+            : { id: 'week', name: '今日到期或逾期 7 天內' },
+    };
+  }
   const grouped = view !== 'search' && view !== 'expiring' && allProperties;
   const secondary = [
     view === 'search' || (allProperties && view === 'expiring') ? room.propertyDisplayName : '',

@@ -1,3 +1,4 @@
+import type { NextDue } from './next-due';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -72,6 +73,8 @@ export class RoomPanel {
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();
   readonly filter = input.required<string>();
+  readonly nextDue = input<NextDue>();
+  readonly collected = output<void>();
   readonly refreshCollection = input.required<() => Promise<boolean>>();
   private readonly api = inject(LeasingService);
   private readonly leaseId = computed(() => this.selected()?.lease?.id);

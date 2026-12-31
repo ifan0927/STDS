@@ -781,6 +781,19 @@ describe('LeaseFormPage', () => {
     message: '此繳法沒有定價',
   };
 
+  it('returns from due to the newly saved lease without a view filter', () => {
+    const { root, navigate, saved } = ready();
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = {
+      property: 'building',
+      view: 'due',
+      lease: 'old',
+    };
+    save(root);
+    expect(navigate).toHaveBeenCalledWith(['/workbench'], {
+      queryParams: { property: 'building', room: saved.roomId, lease: saved.id, view: undefined },
+    });
+  });
+
   it.each(['vacant', 'all', 'expiring'])(
     'saves displayed terms and returns from %s to the new lease',
     (view) => {
