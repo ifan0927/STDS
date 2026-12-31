@@ -72,7 +72,12 @@ export class PropertyWorkbenchPage extends WorkbenchList {
       : null;
   });
 
-  private readonly panel = viewChild.required(RoomPanel);
+  private readonly roomPanel = viewChild(RoomPanel);
+  readonly panel = {
+    canSwitch: () => this.roomPanel()?.canSwitch() ?? true,
+    trySwitch: () => this.roomPanel()?.trySwitch() ?? true,
+    canLeave: () => this.roomPanel()?.canLeave() ?? true,
+  };
   protected readonly refreshCollection = () => this.refresh();
 
   private refreshVersion = 0;
@@ -94,7 +99,7 @@ export class PropertyWorkbenchPage extends WorkbenchList {
       this.scopeRooms.prepare(),
       this.filteredRooms.prepare(),
       this.searchRooms.prepare(),
-      this.panel().refreshLease(),
+      this.roomPanel()?.refreshLease(),
     ]);
     if (
       version !== this.refreshVersion ||

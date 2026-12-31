@@ -1,3 +1,6 @@
+import { Location } from '@angular/common';
+import { provideLocationMocks } from '@angular/common/testing';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import {
   HttpResponse,
   provideHttpClient,
@@ -10,12 +13,16 @@ import {
   type TestRequest,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import {
+  NavigationCancel,
+  Router,
+  provideRouter,
+  withComponentInputBinding,
+} from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
-import { NzMessageService } from 'ng-zorro-antd/message';
-import { of } from 'rxjs';
+import { filter, firstValueFrom, of } from 'rxjs';
 import { addDeposit, collectionLease } from '../../../../../e2e/ui-shots/collection-data';
 import { tabReplies } from '../../../../../e2e/ui-shots/fixtures';
 import type { LeaseDetails } from '../../../api/generated/client/model';
@@ -68,6 +75,7 @@ describe('workbench receipt submission', () => {
     removed = false;
     TestBed.configureTestingModule({
       providers: [
+        provideLocationMocks(),
         provideRouter(workbenchRoutes, withComponentInputBinding()),
         provideNzIcons([PlusOutline]),
         provideHttpClient(withInterceptors([backend])),
@@ -162,6 +170,279 @@ describe('workbench receipt submission', () => {
     return first.request;
   }
 
+  describe('receipt switching', () => {
+    const searchBox = () => root().querySelector<HTMLInputElement>('input[type=search]')!;
+    const selectedRoom = () => root().querySelector('[role=option][aria-selected=true]');
+    const otherRoom = () =>
+      [...root().querySelectorAll<HTMLElement>('[role=option]')].find((item) =>
+        item.textContent.includes('A06'),
+      )!;
+    const warning = vi.fn();
+    let url: string;
+
+    beforeEach(() => {
+      // jsdom lacks the scrolling API used by the property dropdown.
+      if (!HTMLElement.prototype.scrollTo) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+          configurable: true,
+          value: vi.fn(),
+        });
+        onTestFinished(() => {
+          Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
+        });
+      }
+      warning.mockClear();
+      vi.spyOn(TestBed.inject(NzMessageService), 'warning').mockImplementation(warning);
+    });
+
+    async function search(value: string) {
+      searchBox().value = value;
+      searchBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await stable();
+    }
+
+    async function submit(pending = false, withSearch = false) {
+      await open();
+      if (withSearch) await search('A');
+      await enter('#amount-0', '3000');
+      url = TestBed.inject(Router).url;
+      confirm().click();
+      const request = post();
+      if (!pending) fail(request);
+      await stable();
+      return request;
+    }
+
+    function unchanged() {
+      expect(TestBed.inject(Router).url).toBe(url);
+      expect(TestBed.inject(Location).path()).toBe(url);
+      expect(selectedRoom()?.textContent).toContain('A05');
+      expect(page.selected()?.lease?.id).toBe(lease.id);
+      expect(field('#amount-0').value).toBe('3000');
+      expect(field('#amount-0').disabled).toBe(true);
+    }
+
+    function blocked(pending = false) {
+      unchanged();
+      expect(warning).toHaveBeenCalledExactlyOnceWith(
+        pending ? '正在儲存，請稍候' : '請先確認這筆是否已儲存',
+      );
+    }
+
+    for (const pending of [false, true]) {
+      const state = pending ? 'saving' : 'unknown';
+      it('blocks room selection while ' + state, async () => {
+        await submit(pending);
+        otherRoom().click();
+        await stable();
+        blocked(pending);
+      });
+
+      it('blocks Back and keeps search while ' + state, async () => {
+        await submit(pending, true);
+        const router = TestBed.inject(Router);
+        router.setUpLocationChangeListener();
+        const cancelled = firstValueFrom(
+          router.events.pipe(filter((e) => e instanceof NavigationCancel)),
+        );
+        TestBed.inject(Location).back();
+        await cancelled;
+        await stable();
+        blocked(pending);
+        expect(searchBox().value).toBe('A');
+        expect(page.search()).toBe('A');
+      });
+    }
+
+    it('restores search while unknown', async () => {
+      await submit(false, true);
+      await search('A06');
+      blocked();
+      expect(searchBox().value).toBe('A');
+      expect(page.search()).toBe('A');
+    });
+
+    it('restores the filter while unknown', async () => {
+      await submit();
+      root().querySelectorAll<HTMLElement>('.ant-segmented-item')[1].click();
+      await stable();
+      blocked();
+      expect(root().querySelector('.ant-segmented-item-selected')?.textContent).toContain('快到期');
+    });
+
+    it('blocks filter arrow keys while unknown', async () => {
+      await submit();
+      const selected = root().querySelector<HTMLInputElement>('nz-segmented input:checked')!;
+      selected.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true }),
+      );
+      await stable();
+      blocked();
+      expect(root().querySelector('nz-segmented input:checked')).toBe(selected);
+    });
+
+    it('restores the property while unknown', async () => {
+      await submit();
+      root().querySelector<HTMLElement>('.ant-select-selector')!.click();
+      await stable();
+      const option = [...document.querySelectorAll<HTMLElement>('nz-option-item')].find(
+        (item) => item.textContent.trim() !== '全部物業',
+      )!;
+      option.click();
+      await stable();
+      blocked();
+      expect(root().querySelector('.ant-select-selection-item')?.textContent.trim()).toBe(
+        '全部物業',
+      );
+    });
+
+    it('follows the property URL after a blocked selection', async () => {
+      await submit();
+      const property = page.options().find((item) => item.value === lease.room.propertyId)!;
+      root().querySelector<HTMLElement>('.ant-select-selector')!.click();
+      await stable();
+      const option = [...document.querySelectorAll<HTMLElement>('nz-option-item')].find(
+        (item) => item.textContent.trim() === property.label,
+      )!;
+      option.click();
+      await stable();
+      blocked();
+      const selected = () => root().querySelector('.ant-select-selection-item')?.textContent.trim();
+      expect(selected()).toBe('全部物業');
+
+      button('重新讀取確認').click();
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      await harness.navigateByUrl('/workbench?view=expiring&property=' + property.value);
+      await stable();
+      expect(page.propertyId()).toBe(property.value);
+      expect(selected()).toBe(property.label);
+    });
+
+    it('returns to the default tab when reselecting a room without a pending receipt', async () => {
+      await open();
+      const router = TestBed.inject(Router);
+      const original = router.url;
+      const activeTab = () =>
+        root().querySelector('[role=tab][aria-selected=true]')?.textContent.trim();
+      root().querySelectorAll<HTMLElement>('[role=tab]')[2].click();
+      await stable();
+      expect(activeTab()).toBe('房間資料');
+      expect(router.url).toContain('tab=room');
+
+      (selectedRoom() as HTMLElement).click();
+      await stable();
+      expect(activeTab()).toBe('租約');
+      expect(router.url).toBe(original);
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('ignores the current room, active filter and filter background while unknown', async () => {
+      await submit();
+      const filter = root().querySelector<HTMLElement>('nz-segmented')!;
+      const active = filter.querySelector<HTMLElement>('[aria-selected=true]')!;
+      (selectedRoom() as HTMLElement).click();
+      active.click();
+      filter.click();
+      await stable();
+      unchanged();
+      expect(filter.querySelector('[aria-selected=true]')).toBe(active);
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('keeps the active tab while unknown', async () => {
+      await submit();
+      root().querySelectorAll<HTMLElement>('[role=tab]')[1].click();
+      await stable();
+      blocked();
+      expect(root().querySelector('[role=tab][aria-selected=true]')?.textContent.trim()).toBe(
+        '租約',
+      );
+    });
+
+    it('blocks another lease while unknown', async () => {
+      lease.otherLeases = [
+        {
+          id: '0193f0a0-0000-7000-8000-000000001182',
+          tenantName: '林美月',
+          startDate: '2024-01-01',
+          endDate: '2024-12-31',
+          status: 'expired',
+        },
+      ];
+      await submit();
+      const view = root().querySelector<HTMLButtonElement>(
+        'app-lease-data app-row-actions button',
+      )!;
+      view.click();
+      await stable();
+      blocked();
+      expect(view.isConnected).toBe(true);
+    });
+
+    it('warns before unloading while unknown', async () => {
+      await submit();
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      unchanged();
+    });
+
+    it('confirms leaving the workbench while unknown', async () => {
+      await submit();
+      const leave = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      expect(await TestBed.inject(Router).navigateByUrl('/workbench/rooms/new')).toBe(false);
+      expect(leave).toHaveBeenCalledWith('無法確認這筆是否已儲存，仍要離開此頁面嗎？');
+      unchanged();
+    });
+
+    it('allows switching immediately after refusal', async () => {
+      const request = await submit(true);
+      refuse(request);
+      await stable();
+      const refresh = read();
+      otherRoom().click();
+      await stable();
+      expect(selectedRoom()?.textContent).toContain('A06');
+      expect(warning).not.toHaveBeenCalled();
+      if (!refresh.cancelled) refresh.flush(lease);
+    });
+
+    it('allows switching immediately after success', async () => {
+      accept(await submit(true));
+      await stable();
+      const refresh = read();
+      otherRoom().click();
+      await stable();
+      expect(selectedRoom()?.textContent).toContain('A06');
+      expect(warning).not.toHaveBeenCalled();
+      if (!refresh.cancelled) refresh.flush(lease);
+    });
+
+    it('allows switching from paid and vacant rooms', async () => {
+      paid(lease.charges.length);
+      await open();
+      expect(panel().textContent).toContain('此租約沒有未收款項');
+      await search('A');
+      page.selectRoom(page.left().items.find((item) => item.text.startsWith('A10'))!.id);
+      await stable();
+      expect(root().textContent).toContain('此房間目前沒有租約');
+      otherRoom().click();
+      await stable();
+      expect(selectedRoom()?.textContent).toContain('A06');
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('allows switching with an unsubmitted draft', async () => {
+      await open();
+      await enter('#amount-0', '3000');
+      otherRoom().click();
+      await stable();
+      expect(selectedRoom()?.textContent).toContain('A06');
+      expect(warning).not.toHaveBeenCalled();
+    });
+  });
   it.each([
     ['#amount-0', '', '請填寫金額'],
     ['#amount-0', '0', '金額須為大於 0 的整數'],

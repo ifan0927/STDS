@@ -196,6 +196,12 @@ for (const width of [1280, 1920]) {
         expect((await panel.locator('[type=submit]').boundingBox())!.x).toBe(form!.x);
       }
       await shot(`collection-${state}-${width}`, { fullPage: true });
+      if (state === 'unknown' || state === 'saving') {
+        await page.getByRole('option').filter({ hasText: 'A06' }).click();
+        const warning = state === 'unknown' ? '請先確認這筆是否已儲存' : '正在儲存，請稍候';
+        await expect(page.getByText(warning, { exact: true })).toBeVisible();
+        await shot(`collection-blocked-${state}-${width}`);
+      }
     });
   }
 }
