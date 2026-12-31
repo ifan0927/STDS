@@ -1,5 +1,8 @@
 import {
   Component,
+  DestroyRef,
+  afterNextRender,
+  Injector,
   computed,
   effect,
   ElementRef,
@@ -13,7 +16,12 @@ import { FormGroup } from '@angular/forms';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
-import { from, filter } from 'rxjs';
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { escapeHtml } from '../../../core/escape-html';
+import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
+import { duplicatePrompt, isDuplicate } from './duplicate-receipts';
+import { from, filter, tap } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import { IdempotentSubmission } from '../../../core/idempotency-key';
 import { pageNames } from '../../../core/shared-text';
@@ -29,6 +37,7 @@ import { formatDate, formatMoney } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
 import { Charge, Collection } from '../../../lease-fields/collection';
 import { CollectionFields } from './collection-fields';
+import { receiptMessage, withBalance } from './collection-messages';
 
 function collectionItems(lease: LeaseDetails): Charge[] {
   return lease.charges
@@ -62,26 +71,26 @@ function requestBody(form: Collection): CreateReceiptsBody {
   return {
     method: form.method === '現金' ? 'cash' : 'transfer',
     receivedDate: form.date,
-    items: form.selected.map((row) => ({ chargeId: row.charge.id, amount: row.amount })),
+    items: form.selected.map((row) => ({
+      chargeId: row.charge.id,
+      amount: row.amount,
+      ...(row.settle && { settle: true }),
+    })),
   };
-}
-
-function receiptMessage(lease: LeaseDetails, amount: number, draft?: Collection) {
-  const paid = '已收 ' + lease.room.number + ' ' + lease.tenant.name + ' ' + formatMoney(amount);
-  if (!draft) return paid;
-  const due = draft.rows.filter((row) => row.days >= 0);
-  const rent = due.filter((row) => row.charge.period).reduce((sum, row) => sum + row.remaining, 0);
-  const deposit = due.find((row) => !row.charge.period)?.remaining;
-  const remaining = [
-    rent && '租金 ' + formatMoney(rent),
-    deposit && '押金 ' + formatMoney(deposit),
-  ].filter(Boolean);
-  return remaining.length ? paid + '，尚有' + remaining.join('、') + ' 未收' : paid;
 }
 
 @Component({
   selector: 'app-collection-panel',
-  imports: [CollectionFields, PanelForm, FormFields, NzAlertModule, NzButtonModule, NzFlexModule],
+  providers: [ConfirmDialog],
+  imports: [
+    NzModalModule,
+    CollectionFields,
+    PanelForm,
+    FormFields,
+    NzAlertModule,
+    NzButtonModule,
+    NzFlexModule,
+  ],
   templateUrl: './collection-panel.html',
 })
 export class CollectionPanel {
@@ -105,19 +114,30 @@ export class CollectionPanel {
   });
   private readonly paid = linkedSignal({
     source: this.record,
-    computation: (): number | null => null,
+    computation: () => '',
   });
   protected readonly success = computed(() => {
-    const amount = this.paid();
-    if (amount === null) return '';
+    const paid = this.paid();
     const pending = this.panel.reloading() && this.panel.submission.saving();
-    return receiptMessage(this.lease(), amount, pending ? undefined : this.draft());
+    return !paid || pending ? paid : withBalance(paid, this.draft());
   });
   protected readonly editable = signal(false);
+  private readonly dialog = inject(ConfirmDialog);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly messages = inject(NzMessageService);
+  private duplicate?: CreateReceiptsBody;
+  private shortfall = 0;
   private readonly creation = new IdempotentSubmission(
     destination,
     (body: CreateReceiptsBody, key) =>
-      this.api.createReceipts(this.record(), body, { 'Idempotency-Key': key }),
+      this.api.createReceipts(this.record(), body, { 'Idempotency-Key': key }).pipe(
+        tap({
+          error: (error: unknown) => {
+            this.duplicate = !body.confirmDuplicate && isDuplicate(error) ? body : undefined;
+          },
+        }),
+      ),
   );
   protected readonly panel = new PanelSubmission({
     record: this.record,
@@ -132,7 +152,10 @@ export class CollectionPanel {
     applyEditable: (editable) => this.editable.set(editable),
     idempotent: this.creation,
     saved: (result: CreateReceipts201) => {
-      this.paid.set(result.receipts.reduce((sum, item) => sum + item.amount, 0));
+      const amount = result.receipts.reduce((sum, item) => sum + item.amount, 0);
+      const message = receiptMessage(this.lease(), amount, this.shortfall);
+      this.paid.set(message);
+      if (this.shortfall) this.messages.success(escapeHtml(message));
       void this.update();
     },
     reload: () => from(this.refresh()()).pipe(filter(Boolean)),
@@ -150,12 +173,17 @@ export class CollectionPanel {
     effect(() => {
       const submission = this.panel.submission;
       if (submission.formErrors().length && !submission.outcomeUnknown()) {
-        untracked(() => void this.update(true));
+        untracked(() => {
+          const body = this.duplicate;
+          this.duplicate = undefined;
+          if (body) this.panel.restart();
+          void this.update(true, body);
+        });
       }
     });
   }
 
-  protected save() {
+  protected save(confirmDuplicate = false) {
     if (this.panel.reloading()) return;
     const form = this.draft();
     const invalid = form.submit();
@@ -165,17 +193,42 @@ export class CollectionPanel {
     }
     this.panel.submission.send(() => {
       for (const row of form.selected) row.submitted = true;
-      return this.creation.submit(requestBody(form));
+      this.shortfall = form.selected.reduce(
+        (sum, row) => sum + (row.settle ? row.shortfall : 0),
+        0,
+      );
+      const body = requestBody(form);
+      if (confirmDuplicate) body.confirmDuplicate = true;
+      return this.creation.submit(body);
     }, this.panel.options.saved);
   }
 
-  protected async update(refused = false) {
+  protected async update(refused = false, body?: CreateReceiptsBody) {
     if (this.panel.reloading()) return;
     const id = this.record();
     this.panel.reloading.set(true);
     const ok = await this.refresh()();
     this.panel.reloading.set(false);
-    if (id !== this.record()) return;
+    if (this.destroyRef.destroyed || id !== this.record()) return;
+    if (body) {
+      // Wait for the refreshed lease input and restored draft before asking.
+      afterNextRender(
+        () => {
+          if (id !== this.record()) return;
+          this.dialog.ask(
+            duplicatePrompt(body, ok ? this.lease() : undefined),
+            () => {
+              if (id === this.record()) this.save(true);
+            },
+            () => {
+              if (!ok && id === this.record()) this.failed.set('refused');
+            },
+          );
+        },
+        { injector: this.injector },
+      );
+      return;
+    }
     this.failed.set(ok ? null : refused ? 'refused' : 'saved');
     if (ok && !refused) {
       this.resetDraft();

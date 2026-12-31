@@ -205,3 +205,48 @@ for (const width of [1280, 1920]) {
     });
   }
 }
+
+test('collection duplicate at 1280', async ({ page, api, shot }) => {
+  const lease = collectionLease();
+  const code = 'leasing.receipt_possible_duplicate';
+  const message = '已有相同日期、金額與方式的收款，請確認是否重複';
+  api({
+    ...loggedIn,
+    ...tabReplies,
+    'GET /api/v1/me': { json: me },
+    [activeLeasePath]: { json: lease },
+    ['POST /api/v1/leases/' + lease.id + '/receipts']: () => {
+      const charge = lease.charges[3];
+      charge.receivedAmount = 5800;
+      charge.outstandingAmount = 0;
+      charge.status = 'paid';
+      lease.receipts.push({
+        id: '0193f0a0-0000-7000-8000-000000000125',
+        chargeId: charge.id,
+        amount: 5800,
+        method: 'transfer',
+        receivedDate: '2026-03-10',
+        handlerName: '林雅琪',
+        recordedAt: '2026-03-10T01:00:00Z',
+        isSettlement: false,
+        allowedActions: [],
+      });
+      return problem(409, message, code, [{ field: 'items[0].amount', code, message }]);
+    },
+  });
+  await page.clock.setFixedTime(new Date('2026-03-10T04:00:00Z'));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/workbench');
+  await page.getByRole('option').filter({ hasText: 'A05' }).click();
+  await page.getByRole('button', { name: '確認收款 $17,400' }).click();
+  const dialog = page.getByRole('dialog', { name: '可能重複收款，仍要記錄嗎？' });
+  await expect(dialog).toContainText('匯款 $5,800（林雅琪 登記）');
+  await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+  const modal = dialog.locator('.ant-modal-content');
+  await expect(modal).toHaveCSS('width', '416px');
+  await expect.poll(async () => (await modal.boundingBox())!.x).toBe(432);
+  const cancel = await dialog.getByRole('button', { name: '取消' }).boundingBox();
+  const save = await dialog.getByRole('button', { name: '仍要記錄' }).boundingBox();
+  expect(cancel!.y).toBe(save!.y);
+  await shot('collection-duplicate-1280');
+});
