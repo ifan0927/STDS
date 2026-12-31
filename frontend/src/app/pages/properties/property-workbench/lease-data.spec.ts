@@ -328,6 +328,6 @@ describe('workbench lease and room tabs', () => {
     expect(text()).toContain(message);
     await tab('房間資料');
     expect(text()).toContain('冷氣、冰箱');
-    expect(text()).not.toContain(message);
+    expect(right().querySelector('app-panel:last-child')!.textContent).not.toContain(message);
   });
 });

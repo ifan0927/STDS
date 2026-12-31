@@ -1,0 +1,96 @@
+@let form = draft();
+@if (!form.rows.length) {
+  此租約沒有未收款項
+} @else {
+  <div nz-flex nzVertical nzGap="middle">
+    @if (form.rows[0].days < 0) {
+      目前沒有未收款項。如需提前收款，請勾選期別。
+    }
+    <app-panel-table
+      [rows]="form.rows"
+      [loading]="false"
+      [error]="undefined"
+      emptyText="此租約沒有未收款項"
+    >
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="freeText">收款項目</th>
+            <th appColumn="date">應繳日</th>
+            <th appColumn="amount" nzAlign="right">未收金額</th>
+            <th appColumn="shortText" nzAlign="right">本次收款</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of form.rows.slice(0, form.count); track row) {
+            @let charge = row.charge;
+            <tr>
+              <td>
+                <label
+                  ><input
+                    type="checkbox"
+                    #check
+                    [id]="$first ? 'select-charge' : 'charge-' + $index"
+                    [checked]="row.checked"
+                    (change)="row.edit(row.value, check.checked)"
+                  />
+                  {{ charge.item }}</label
+                >
+                <br /><small
+                  >{{ charge.period }}
+                  @if (charge.paid) {
+                    已收 {{ money(charge.paid) }}
+                  }
+                  @if (charge.amount !== charge.original) {
+                    原為 {{ money(charge.original) }}
+                  }
+                </small>
+              </td>
+              <td>
+                {{ charge.due }}<br /><nz-tag [nzColor]="status(row.days).color">{{
+                  status(row.days).text
+                }}</nz-tag>
+              </td>
+              <td nzAlign="right">{{ money(row.remaining) }}</td>
+              <td nzAlign="right">
+                <app-collection-amount
+                  [fieldId]="'amount-' + $index"
+                  [row]="row"
+                  [checked]="row.checked"
+                  [attempted]="form.attempted"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </ng-container>
+    </app-panel-table>
+    @if (form.count < form.rows.length) {
+      <button nz-button nzType="link" type="button" (click)="form.count = form.count + 1">
+        顯示下一期
+      </button>
+    }
+    <div nz-flex nzGap="small">
+      <nz-radio-group [(ngModel)]="form.method" [ngModelOptions]="{ standalone: true }">
+        <span nz-radio-button nzValue="匯款">匯款</span>
+        <span nz-radio-button nzValue="現金">現金</span>
+      </nz-radio-group>
+      <label for="received">收款日期</label>
+      <nz-form-item
+        ><nz-form-control
+          [nzValidateStatus]="form.dateTouched && form.dateError ? 'error' : ''"
+          [nzErrorTip]="form.dateError"
+        >
+          <input
+            nz-input
+            type="date"
+            id="received"
+            #received
+            [value]="form.date"
+            (input)="form.date = received.value"
+            (blur)="form.dateTouched = true"
+          /> </nz-form-control
+      ></nz-form-item>
+    </div>
+  </div>
+}

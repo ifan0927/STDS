@@ -38,7 +38,11 @@ export function roomListResource<T>(
     },
     stream: ({ params }) => load(params.criteria),
   });
-  const refresh = () => revision.update((value) => value + 1);
+  function refresh() {
+    // Keep the selected row and its payment draft while the same list reloads.
+    if (!list.isLoading() && list.hasValue() && list.reload()) return;
+    revision.update((value) => value + 1);
+  }
   function accept(updated: RoomListItem) {
     if (list.isLoading()) refresh();
     else if (list.hasValue()) {
