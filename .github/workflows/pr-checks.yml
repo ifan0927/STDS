@@ -20,8 +20,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: diff 行數上限（產生的檔案不計）
-        run: scripts/ci/pr-diff-size.sh "$BASE" 800
+      - name: 新增行數上限（程式與測試分開，產生的檔案不計）
+        run: scripts/ci/pr-diff-size.sh "$BASE" 450 700
       - name: 不得新增被略過的測試
         run: scripts/ci/no-new-skips.sh "$BASE"
       - name: domain 變動需有測試變動
