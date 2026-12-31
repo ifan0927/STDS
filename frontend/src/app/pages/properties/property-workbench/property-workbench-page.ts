@@ -74,7 +74,10 @@ export class PropertyWorkbenchPage extends WorkbenchList {
 
   private readonly panel = viewChild.required(RoomPanel);
 
-  /** Reports only the lease result. Failure or supersession by a new selection returns false. */
+  /**
+   * Reports only the lease result. Returns false on failure or when a newer selection
+   * or another refresh() call supersedes this request.
+   */
   refresh(): Promise<boolean> {
     this.scopeRooms.refresh();
     this.filteredRooms.refresh();

@@ -24,8 +24,8 @@ const changes = [
   },
 ] as const;
 
-// Update a loaded list in place. Restart an outstanding query so its older
-// response cannot undo a status change made while searching.
+// Apply accepted changes in place when the list has data and no request in flight.
+// Restart an initial load if a change arrives before any rows are available.
 export function roomListResource<T>(
   query: () => T | undefined,
   load: (params: T) => Observable<WorkbenchRow[]>,
@@ -55,6 +55,7 @@ export function roomListResource<T>(
     if (!list.reload() && !list.hasValue()) revision.update((value) => value + 1);
   }
   function accept(updated: RoomListItem) {
+    // During a background reload, defer the change to the queued reload.
     if (list.isLoading()) refresh();
     else if (list.hasValue()) {
       list.set(
