@@ -45,7 +45,7 @@ export class IdempotentSubmission<Body, Result> {
   private readonly reminder = inject(CreateReminder);
 
   constructor(
-    private readonly destination: CreateDestination,
+    private readonly destination: CreateDestination | null,
     private readonly send: (body: Body, key: string) => Observable<Result>,
   ) {}
 
@@ -88,6 +88,7 @@ export class IdempotentSubmission<Body, Result> {
         error: (error: unknown) => {
           if (
             isResend &&
+            this.destination &&
             error instanceof HttpErrorResponse &&
             error.status === HttpStatusCode.Unauthorized
           ) {

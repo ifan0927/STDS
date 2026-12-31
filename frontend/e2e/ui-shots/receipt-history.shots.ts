@@ -27,11 +27,12 @@ const receipts: LeaseReceipt[] = detail.charges
       handlerName: part ? '林雅琪' : '陳美玲',
       method: part ? 'transfer' : 'cash',
       isSettlement: false,
-      allowedActions: [],
+      allowedActions: ['leasing.receipt.void'],
     }));
     if ([2, 4, 6, 8, 11].includes(i)) {
       entries.push({
         ...entries[0],
+        allowedActions: [],
         id: `0193f0a0-0000-7000-8000-${String(i * 10 + 2).padStart(12, '0')}`,
         amount: 2950,
         recordedAt: charge.dueDate + 'T02:10:00Z',
@@ -80,5 +81,49 @@ for (const [state, number, message, response] of [
       page.locator('app-grid-item:last-child app-panel:last-child').getByText(message),
     ).toBeVisible();
     await shot('workbench-receipts-' + state);
+  });
+}
+
+for (const state of ['ready', 'field', 'unknown', 'refused']) {
+  test('void receipt ' + state, async ({ page, api, shot }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const receipt = receipts.find((r) => !r.voidedAt)!;
+    const code = 'leasing.void_reason_required';
+    api({
+      ...replies,
+      [activeLeasePath]: { json: { ...detail, receipts } },
+      ['POST /api/v1/leases/' + detail.id + '/receipts/' + receipt.id + '/void']:
+        state === 'field'
+          ? problem(422, '請填寫作廢原因', code, [
+              { field: 'reason', code, message: '請填寫作廢原因' },
+            ])
+          : state === 'refused'
+            ? problem(409, '此收款已作廢', 'leasing.receipt_already_voided')
+            : problem(500, '系統暫時無法處理', 'internal'),
+    });
+    await page.goto('/workbench');
+    await page.getByRole('option').filter({ hasText: 'A05' }).click();
+    await page.getByRole('tab', { name: '繳款紀錄' }).click();
+    await page.locator('app-receipt-history button').first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('最多 200 字')).toBeVisible();
+    if (state !== 'ready') {
+      if (state !== 'field') await dialog.locator('input').fill('金額誤植');
+      await dialog.locator('.ant-modal-footer .ant-btn-primary').click();
+      await expect(
+        dialog
+          .getByText(
+            state === 'field'
+              ? '請填寫作廢原因'
+              : state === 'refused'
+                ? '此收款已作廢'
+                : '無法確認是否已作廢',
+            { exact: false },
+          )
+          .first(),
+      ).toBeVisible();
+      await expect(dialog.locator('.ant-btn-loading')).toHaveCount(0);
+    }
+    await shot('workbench-void-' + state);
   });
 }
