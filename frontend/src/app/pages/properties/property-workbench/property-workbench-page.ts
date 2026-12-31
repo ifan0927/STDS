@@ -73,6 +73,7 @@ export class PropertyWorkbenchPage extends WorkbenchList {
   });
 
   private readonly panel = viewChild.required(RoomPanel);
+  protected readonly refreshCollection = () => this.refresh();
 
   private refreshVersion = 0;
   private readonly refreshTarget = computed(() => ({

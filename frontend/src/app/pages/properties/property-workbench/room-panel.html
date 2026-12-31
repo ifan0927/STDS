@@ -19,7 +19,7 @@
       @if (!row.lease) {
         此房間目前沒有租約
       } @else if (lease(); as data) {
-        <app-collection-panel [lease]="data" [filter]="filter()" />
+        <app-collection-panel [refresh]="refreshCollection()" [lease]="data" [filter]="filter()" />
       } @else {
         <app-view-state [state]="leaseState()" />
       }

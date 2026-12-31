@@ -64,6 +64,7 @@ export class RoomPanel {
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();
   readonly filter = input.required<string>();
+  readonly refreshCollection = input.required<() => Promise<boolean>>();
   private readonly api = inject(LeasingService);
   private readonly leaseId = computed(() => this.selected()?.lease?.id);
   private readonly reload = new Subject<(update: RefreshUpdate) => void>();

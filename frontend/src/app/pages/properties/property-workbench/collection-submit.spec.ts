@@ -1,0 +1,353 @@
+import {
+  HttpResponse,
+  provideHttpClient,
+  withInterceptors,
+  type HttpInterceptorFn,
+} from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { PlusOutline } from '@ant-design/icons-angular/icons';
+import { provideNzIcons } from 'ng-zorro-antd/icon';
+import { of } from 'rxjs';
+import { addDeposit, collectionLease } from '../../../../../e2e/ui-shots/collection-data';
+import { tabReplies } from '../../../../../e2e/ui-shots/fixtures';
+import type { LeaseDetails } from '../../../api/generated/client/model';
+import { CreateReminder } from '../../../core/create-reminder';
+import { workbenchRoutes } from '../workbench.routes';
+import { PropertyWorkbenchPage } from './property-workbench-page';
+
+describe('workbench receipt submission', () => {
+  let harness: RouterTestingHarness;
+  let page: PropertyWorkbenchPage;
+  let http: HttpTestingController;
+  let lease: LeaseDetails;
+  let removed: boolean;
+  let refreshed: () => Promise<boolean>;
+  const stable = () => harness.fixture.whenStable();
+  const root = () => harness.routeNativeElement!;
+  const panel = () => root().querySelector('app-collection-panel')!;
+  const field = (selector: string) => panel().querySelector<HTMLInputElement>(selector)!;
+  const confirm = () => field('button[type=submit]');
+  const button = (text: string) =>
+    [...panel().querySelectorAll('button')].find((b) => b.textContent.trim() === text)!;
+  const path = () => '/api/v1/leases/' + lease.id;
+  const read = () => http.expectOne({ method: 'GET', url: path() });
+  const post = () => http.expectOne({ method: 'POST', url: path() + '/receipts' });
+  const backend: HttpInterceptorFn = (req, next) => {
+    const reply = (body: unknown) => of(new HttpResponse({ body }));
+    if (req.url === '/api/v1/me')
+      return reply({
+        allowedActions: ['leasing.room.list', 'leasing.room.view', 'leasing.lease.view'],
+      });
+    if (req.url === '/api/v1/workbench-rows') {
+      const { json } = tabReplies['GET /api/v1/workbench-rows'](
+        new URLSearchParams(req.params.toString()),
+      );
+      if (removed && req.params.get('view') === 'expiring') {
+        const items = json.items.filter((item) => item.room.id !== lease.room.id);
+        return reply({ ...json, items, total: items.length });
+      }
+      return reply(json);
+    }
+    if (req.url.startsWith(path())) return next(req);
+    const replies: Record<string, unknown> = tabReplies;
+    return reply((replies['GET ' + req.url] as { json: unknown }).json);
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-10T04:00:00Z'));
+    lease = collectionLease();
+    removed = false;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(workbenchRoutes, withComponentInputBinding()),
+        provideNzIcons([PlusOutline]),
+        provideHttpClient(withInterceptors([backend])),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    page = await harness.navigateByUrl('/workbench?view=expiring', PropertyWorkbenchPage);
+    const refresh = vi.spyOn(page, 'refresh');
+    refreshed = () => refresh.mock.results.at(-1)!.value;
+    await stable();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
+
+  async function open() {
+    page.selectRoom(page.left().items.find((item) => item.text.startsWith('A05'))!.id);
+    await stable();
+    read().flush(structuredClone(lease));
+    await stable();
+  }
+  async function enter(selector: string, value: string) {
+    const el = field(selector);
+    el.value = value;
+    el.dispatchEvent(new Event('input'));
+    await stable();
+  }
+  function fail(req: TestRequest, status = 500, code = 'internal') {
+    req.flush(
+      { type: 'about:blank', title: '無法記錄收款', status, code },
+      { status, statusText: 'Error', headers: { 'Content-Type': 'application/problem+json' } },
+    );
+  }
+  function accept(req: TestRequest) {
+    req.flush({
+      receipts: req.request.body.items.map((item: object, i: number) => ({
+        ...item,
+        id: String(i),
+      })),
+      allowedActions: [],
+    });
+    TestBed.tick();
+  }
+  function paid(count: number) {
+    for (const c of lease.charges.slice(0, count)) {
+      c.outstandingAmount = 0;
+      c.receivedAmount = c.amountDue;
+      c.status = 'paid';
+    }
+  }
+  async function unknown() {
+    await open();
+    await enter('#amount-0', '3000');
+    confirm().click();
+    const first = post();
+    fail(first);
+    await stable();
+    expect(panel().textContent).toContain('無法確認是否已儲存');
+    expect(confirm()).toBeNull();
+    expect(field('#amount-0').disabled).toBe(true);
+    return first.request;
+  }
+
+  it.each([
+    ['#amount-0', '', '請填寫金額'],
+    ['#amount-0', '0', '金額須為大於 0 的整數'],
+    ['#amount-0', '5801', '最多可收 $5,800'],
+    ['#received', '', '請填寫收款日期'],
+    ['#received', '2026-03-11', '收款日期不可晚於今天'],
+  ])('rejects %s = "%s" before posting', async (selector, value, message) => {
+    await open();
+    await enter(selector, value);
+    confirm().click();
+    await stable();
+    expect(field(selector).closest('nz-form-control')!.textContent).toContain(message);
+    expect(document.activeElement).toBe(field(selector));
+  });
+
+  it('shows both errors and focuses the first invalid field', async () => {
+    await open();
+    await enter('#amount-1', '0');
+    await enter('#received', '');
+    confirm().click();
+    await stable();
+    expect(panel().textContent).toContain('請填寫收款日期');
+    expect(panel().textContent).toContain('金額須為大於 0 的整數');
+    expect(document.activeElement).toBe(field('#amount-1'));
+  });
+
+  it('requires a selection and omits zero from the label', async () => {
+    await open();
+    for (const id of ['#select-charge', '#charge-1', '#charge-2']) field(id).click();
+    await stable();
+    expect(confirm().textContent.trim()).toBe('確認收款');
+    confirm().click();
+    await stable();
+    expect(panel().textContent).toContain('請勾選要收款的項目');
+    expect(document.activeElement).toBe(field('#select-charge'));
+    field('#charge-2').click();
+    await stable();
+    expect(panel().textContent).not.toContain('請勾選要收款的項目');
+  });
+
+  it('does not offer confirmation without the charge action', async () => {
+    lease.charges.forEach((c) => (c.allowedActions = []));
+    await open();
+    expect(confirm()).toBeNull();
+  });
+
+  it('checks today again at Taipei midnight', async () => {
+    await open();
+    await enter('#received', '2026-03-11');
+    vi.setSystemTime(new Date('2026-03-10T16:00:00Z'));
+    confirm().click();
+    expect(post().request.body.receivedDate).toBe('2026-03-11');
+  });
+
+  it('posts only selected parsed amounts once and locks until refresh completes', async () => {
+    await open();
+    expect(confirm().textContent.trim()).toBe('確認收款 $17,400');
+    field('#charge-1').click();
+    field('[nzValue="現金"]').click();
+    await enter('#amount-0', '5,800');
+    await enter('#amount-2', '５８００');
+    await enter('#received', '2026-03-01');
+    expect(confirm().textContent.trim()).toBe('確認收款 $11,600');
+    confirm().click();
+    confirm().click();
+    const req = post();
+    expect(req.request.body).toEqual({
+      method: 'cash',
+      receivedDate: '2026-03-01',
+      items: [
+        { chargeId: lease.charges[0].id, amount: 5800 },
+        { chargeId: lease.charges[2].id, amount: 5800 },
+      ],
+    });
+    await stable();
+    expect(confirm().disabled).toBe(true);
+    accept(req);
+    await stable();
+    expect(confirm().disabled).toBe(true);
+    confirm().click();
+    http.expectNone((r) => r.method === 'POST');
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(confirm().disabled).toBe(false);
+    expect(field('#received').value).toBe('2026-03-10');
+    expect(field('#charge-1').checked).toBe(true);
+    expect(field('[nzValue="匯款"] input').checked).toBe(true);
+  });
+
+  it('refreshes both panels and keeps the tenant after leaving the filtered list', async () => {
+    await open();
+    button('顯示下一期').click();
+    await stable();
+    expect(panel().querySelectorAll('tbody tr')).toHaveLength(5);
+    confirm().click();
+    removed = true;
+    accept(post());
+    paid(3);
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(page.left().items.some((i) => i.text.startsWith('A05'))).toBe(false);
+    expect(root().querySelector('app-lease-data')!.textContent).toContain('已收 3 筆');
+    expect(panel().querySelector('nz-alert')!.textContent.trim()).toBe('已收 A05 陳小華 $17,400');
+    expect(panel().querySelectorAll('tbody tr')).toHaveLength(1);
+    page.selectRoom(page.left().items.find((item) => item.text.startsWith('A06'))!.id);
+    await stable();
+    expect(root().textContent).not.toContain('已收 A05');
+  });
+
+  it('shows remaining due rent and deposit without including future rent', async () => {
+    addDeposit(lease);
+    await open();
+    field('#select-charge').click();
+    field('#charge-3').click();
+    confirm().click();
+    accept(post());
+    paid(2);
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(panel().textContent).toContain(
+      '已收 A05 陳小華 $11,600，尚有租金 $5,800、押金 $11,600 未收',
+    );
+  });
+
+  it('retries the read alone after a confirmed receipt', async () => {
+    await open();
+    await enter('#amount-0', '3000');
+    confirm().click();
+    accept(post());
+    fail(read());
+    expect(await refreshed()).toBe(false);
+    await stable();
+    expect(panel().textContent).toContain('已收款，但畫面更新失敗。');
+    expect(confirm()).toBeNull();
+    button('重新讀取').click();
+    lease.charges[0].receivedAmount = 3000;
+    lease.charges[0].outstandingAmount = 2800;
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(panel().textContent).toContain('已收 A05 陳小華 $14,600，尚有租金 $14,400 未收');
+    expect(field('#amount-0').value).toBe('2800');
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('keeps edits on refusal and validates them against the updated balance', async () => {
+    await open();
+    await enter('#amount-0', '5000');
+    confirm().click();
+    fail(post(), 409, 'leasing.conflict');
+    await stable();
+    lease.charges[0].receivedAmount = 2000;
+    lease.charges[0].outstandingAmount = 3800;
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(panel().querySelector('nz-alert')!.textContent).toContain('無法記錄收款');
+    expect(field('#amount-0').value).toBe('5000');
+    expect(panel().textContent).toContain('最多可收 $3,800');
+  });
+
+  it('keeps the body and key locked through an in-progress resend until success', async () => {
+    const first = await unknown();
+    const key = first.headers.get('Idempotency-Key');
+    expect(key).toBeTruthy();
+    for (const pending of [true, false]) {
+      button('重新送出').click();
+      const retry = post();
+      expect(retry.request.body).toEqual(first.body);
+      expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+      if (pending) {
+        fail(retry, 409, 'platform.idempotency_in_progress');
+        await stable();
+        expect(panel().textContent).toContain('無法確認是否已儲存');
+        expect(field('input:enabled')).toBeNull();
+      } else {
+        accept(retry);
+        read().flush(lease);
+        expect(await refreshed()).toBe(true);
+        await stable();
+        expect(panel().textContent).toContain('已收 A05 陳小華 $14,600');
+      }
+    }
+  });
+
+  it('only resets the unknown draft after successful verification', async () => {
+    await unknown();
+    button('重新讀取確認').click();
+    fail(read());
+    expect(await refreshed()).toBe(false);
+    await stable();
+    expect(field('#amount-0').value).toBe('3000');
+    expect(field('#amount-0').disabled).toBe(true);
+    button('重新讀取確認').click();
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(field('#amount-0').value).toBe('5800');
+    expect(field('#amount-0').disabled).toBe(false);
+    expect(panel().querySelector('nz-alert')).toBeNull();
+  });
+
+  it('stores only the generic destination on expired login', async () => {
+    const remember = vi.spyOn(TestBed.inject(CreateReminder), 'remember');
+    await unknown();
+    button('重新送出').click();
+    fail(post(), 401);
+    await stable();
+    expect(remember).toHaveBeenCalledWith(
+      { name: '新增收款', listName: '物業工作台', list: '/workbench' },
+      expect.any(String),
+    );
+  });
+});

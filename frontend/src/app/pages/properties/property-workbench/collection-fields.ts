@@ -36,6 +36,7 @@ import { PanelTable } from '../../../templates/panel-table/panel-table';
 export class CollectionFields {
   readonly draft = input.required<Collection>();
   readonly disabled = input(false);
+  readonly attempted = input(false);
   readonly money = formatMoney;
   readonly status = dueStatus;
 }

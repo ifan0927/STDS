@@ -1,6 +1,31 @@
-import { Component, input, linkedSignal } from '@angular/core';
-import type { LeaseDetails } from '../../../api/generated/client/model';
-import { formatDate } from '../../../core/format';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
+import { FormGroup } from '@angular/forms';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
+import { NzButtonModule } from 'ng-zorro-antd/button';
+import { NzFlexModule } from 'ng-zorro-antd/flex';
+import { from, filter } from 'rxjs';
+import { LeasingService } from '../../../api/generated/client';
+import { IdempotentSubmission } from '../../../core/idempotency-key';
+import { pageNames } from '../../../core/shared-text';
+import { FormFields } from '../../../templates/form-page/form-page-frame';
+import { PanelForm } from '../../../templates/panel-form/panel-form';
+import { PanelSubmission } from '../../../templates/panel-form/panel-submission';
+import type {
+  CreateReceipts201,
+  CreateReceiptsBody,
+  LeaseDetails,
+} from '../../../api/generated/client/model';
+import { formatDate, formatMoney } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
 import { Charge, Collection } from '../../../lease-fields/collection';
 import { CollectionFields } from './collection-fields';
@@ -27,9 +52,35 @@ function collectionItems(lease: LeaseDetails): Charge[] {
     }));
 }
 
+const destination = {
+  name: '新增收款',
+  listName: pageNames.workbench,
+  list: '/workbench',
+} as const;
+
+function requestBody(form: Collection): CreateReceiptsBody {
+  return {
+    method: form.method === '現金' ? 'cash' : 'transfer',
+    receivedDate: form.date,
+    items: form.selected.map((row) => ({ chargeId: row.charge.id, amount: row.amount })),
+  };
+}
+
+function receiptMessage(lease: LeaseDetails, amount: number, draft: Collection) {
+  const due = draft.rows.filter((row) => row.days >= 0);
+  const rent = due.filter((row) => row.charge.period).reduce((sum, row) => sum + row.remaining, 0);
+  const deposit = due.find((row) => !row.charge.period)?.remaining;
+  const remaining = [
+    rent && '租金 ' + formatMoney(rent),
+    deposit && '押金 ' + formatMoney(deposit),
+  ].filter(Boolean);
+  const paid = '已收 ' + lease.room.number + ' ' + lease.tenant.name + ' ' + formatMoney(amount);
+  return remaining.length ? paid + '，尚有' + remaining.join('、') + ' 未收' : paid;
+}
+
 @Component({
   selector: 'app-collection-panel',
-  imports: [CollectionFields],
+  imports: [CollectionFields, PanelForm, FormFields, NzAlertModule, NzButtonModule, NzFlexModule],
   templateUrl: './collection-panel.html',
 })
 export class CollectionPanel {
@@ -42,4 +93,87 @@ export class CollectionPanel {
       return new Collection(collectionItems(lease), sameLease ? previous.value : undefined);
     },
   });
+  readonly refresh = input.required<() => Promise<boolean>>();
+  protected readonly money = formatMoney;
+  private readonly api = inject(LeasingService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly record = computed(() => this.lease().id);
+  protected readonly failed = linkedSignal({ source: this.record, computation: () => false });
+  private readonly paid = linkedSignal({
+    source: this.record,
+    computation: (): number | null => null,
+  });
+  protected readonly success = computed(() => {
+    const amount = this.paid();
+    return amount === null || this.panel.reloading()
+      ? ''
+      : receiptMessage(this.lease(), amount, this.draft());
+  });
+  protected readonly editable = signal(false);
+  private readonly creation = new IdempotentSubmission(
+    destination,
+    (body: CreateReceiptsBody, key) =>
+      this.api.createReceipts(this.record(), body, { 'Idempotency-Key': key }),
+  );
+  protected readonly panel = new PanelSubmission({
+    record: this.record,
+    form: new FormGroup({}),
+    canSave: computed(
+      () =>
+        !this.failed() &&
+        this.lease().charges.some(
+          (c) => c.outstandingAmount > 0 && c.allowedActions.includes('leasing.receipt.create'),
+        ),
+    ),
+    applyEditable: (editable) => this.editable.set(editable),
+    idempotent: this.creation,
+    saved: (result: CreateReceipts201) => {
+      this.paid.set(result.receipts.reduce((sum, item) => sum + item.amount, 0));
+      void this.update();
+    },
+    reload: () => from(this.refresh()()).pipe(filter(Boolean)),
+    reloaded: () => this.resetDraft(),
+  });
+
+  constructor() {
+    effect(() => {
+      const submission = this.panel.submission;
+      if (submission.formErrors().length && !submission.outcomeUnknown()) {
+        untracked(() => void this.update(true));
+      }
+    });
+  }
+
+  protected save() {
+    if (this.panel.reloading()) return;
+    const form = this.draft();
+    const invalid = form.submit();
+    if (invalid) {
+      this.host.nativeElement.querySelector<HTMLInputElement>('#' + invalid)?.focus();
+      return;
+    }
+    this.panel.submission.send(
+      () => this.creation.submit(requestBody(form)),
+      this.panel.options.saved,
+    );
+  }
+
+  protected async update(refused = false) {
+    if (this.panel.reloading()) return;
+    const id = this.record();
+    this.panel.reloading.set(true);
+    const ok = await this.refresh()();
+    this.panel.reloading.set(false);
+    if (id !== this.record()) return;
+    if (refused) return;
+    this.failed.set(!ok);
+    if (ok) {
+      this.resetDraft();
+      this.panel.restart();
+    }
+  }
+
+  private resetDraft() {
+    this.draft.set(new Collection(collectionItems(this.lease())));
+  }
 }

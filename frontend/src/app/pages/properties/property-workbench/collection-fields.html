@@ -59,7 +59,7 @@
                   [row]="row"
                   [disabled]="disabled()"
                   [checked]="row.checked"
-                  [attempted]="form.attempted"
+                  [attempted]="attempted()"
                 />
               </td>
             </tr>
@@ -90,7 +90,7 @@
       <nz-form-label nzFor="received" [nzNoColon]="true">收款日期</nz-form-label>
       <nz-form-item
         ><nz-form-control
-          [nzValidateStatus]="form.dateTouched && form.dateError ? 'error' : ''"
+          [nzValidateStatus]="(form.dateTouched || attempted()) && form.dateError ? 'error' : ''"
           [nzErrorTip]="form.dateError"
         >
           <input

@@ -14,7 +14,7 @@ export function collectionLease(): LeaseDetails {
     outstandingAmount: rent.amountDue,
     status: index < 2 ? 'overdue' : index === 2 ? 'due_today' : 'upcoming',
     overdueDays: [59, 28][index] ?? 0,
-    allowedActions: [],
+    allowedActions: ['leasing.receipt.create'],
     blockedActions: [],
   }));
   return lease;
@@ -33,7 +33,7 @@ export function addDeposit(lease: LeaseDetails) {
     dueDate: lease.startDate,
     status: lease.charges[0].status,
     overdueDays: lease.charges[0].overdueDays,
-    allowedActions: [],
+    allowedActions: ['leasing.receipt.create'],
     blockedActions: [],
   });
 }
