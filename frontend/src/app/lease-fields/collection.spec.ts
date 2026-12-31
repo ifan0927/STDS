@@ -1,0 +1,160 @@
+import { type Charge, Collection, dueStatus, validAdjustment } from './collection';
+
+const rent: Charge = {
+  item: '租金',
+  period: '2026-12',
+  due: '2026-12-31',
+  amount: 6000,
+  original: 6000,
+  paid: 200,
+  settled: false,
+};
+const deposit: Charge = {
+  ...rent,
+  item: '押金',
+  period: '',
+  amount: 11600,
+  original: 11600,
+  paid: 0,
+};
+const next = { ...rent, period: '2027-01', due: '2027-01-31' };
+
+describe('Collection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T04:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('defaults to transfer at Taipei noon and selects only overdue and due balances', () => {
+    const form = new Collection([{ ...rent, due: '2026-11-09' }, deposit, next]);
+    expect(form.date).toBe('2026-12-31');
+    expect(form.method).toBe('匯款');
+    expect(form.rows.map((row) => [row.days, row.checked, row.value])).toEqual([
+      [52, true, '5800'],
+      [0, true, '11600'],
+      [-31, false, '5800'],
+    ]);
+    expect(form.total).toBe(17400);
+    expect(form.submit()).toBeNull();
+  });
+
+  it('changes the date and selects newly due charges at Taipei midnight', () => {
+    const tomorrow = { ...next, due: '2027-01-01' };
+    vi.setSystemTime(new Date('2026-12-31T15:59:59.999Z'));
+    const before = new Collection([tomorrow]);
+    expect(before.date).toBe('2026-12-31');
+    expect(before.rows[0].checked).toBe(false);
+    vi.setSystemTime(new Date('2026-12-31T16:00:00Z'));
+    const after = new Collection([tomorrow]);
+    expect(after.date).toBe('2027-01-01');
+    expect(after.rows[0].checked).toBe(true);
+  });
+
+  it('keeps outstanding charges in order and exposes one more period per count increment', () => {
+    const overdue = { ...rent, period: '2026-11', due: '2026-11-30' };
+    const feb = { ...rent, period: '2027-02', due: '2027-02-28' };
+    const mar = { ...rent, period: '2027-03', due: '2027-03-31' };
+    const form = new Collection([
+      { ...deposit, settled: true },
+      { ...rent, paid: 6000 },
+      overdue,
+      rent,
+      next,
+      feb,
+      mar,
+    ]);
+    const listed = () => form.rows.slice(0, form.count).map((row) => row.charge);
+    expect(form.count).toBe(3);
+    expect(listed()).toEqual([overdue, rent, next]);
+    form.count++;
+    expect(listed()).toEqual([overdue, rent, next, feb]);
+    form.count++;
+    expect(listed()).toEqual([overdue, rent, next, feb, mar]);
+  });
+
+  it('retains edits but excludes unchecked amounts from totals and validation', () => {
+    const form = new Collection([deposit, rent]);
+    const row = form.rows[1];
+    row.edit('5000');
+    expect(form.total).toBe(16600);
+    row.edit(row.value, false);
+    expect(row.value).toBe('5000');
+    expect(form.total).toBe(11600);
+    row.edit(row.value, true);
+    expect(row.value).toBe('5000');
+    expect(form.total).toBe(16600);
+    row.edit('');
+    expect(row.error).toBe('請填寫金額');
+    row.edit(row.value, false);
+    expect(row.error).toBe('');
+    expect(form.submit()).toBeNull();
+    row.edit(row.value, true);
+    expect(row.value).toBe('');
+    expect(form.submit()).toBe('amount-1');
+  });
+
+  it.each([
+    [rent, '', '請填寫金額'],
+    [rent, '0', '金額須為大於 0 的整數'],
+    [rent, '-1', '金額須為大於 0 的整數'],
+    [rent, '1.5', '金額須為大於 0 的整數'],
+    [rent, '6000', '最多可收 $5,800，超出的 $200 請另記於下一期'],
+    [deposit, '11601', '最多可收 $11,600'],
+  ] as const)('targets the invalid amount for %o with input "%s"', (charge, value, message) => {
+    const form = new Collection([rent, charge]);
+    form.rows[1].edit(value);
+    expect(form.rows[1].error).toBe(message);
+    expect(form.submit()).toBe('amount-1');
+    expect(form.attempted).toBe(true);
+  });
+
+  it.each([
+    ['', '請填寫收款日期'],
+    ['2027-01-01', '收款日期不可晚於今天'],
+  ])('targets the invalid receipt date "%s"', (date, message) => {
+    const form = new Collection([rent]);
+    form.date = date;
+    expect(form.dateError).toBe(message);
+    expect(form.submit()).toBe('received');
+  });
+
+  it('targets charge selection when nothing is checked', () => {
+    const form = new Collection([rent]);
+    form.rows[0].edit('5800', false);
+    expect(form.submit()).toBe('select-charge');
+  });
+
+  it('targets the first invalid amount before later amounts and the date', () => {
+    const form = new Collection([deposit, rent]);
+    form.rows[0].edit('');
+    form.rows[1].edit('0');
+    form.date = '';
+    expect(form.submit()).toBe('amount-0');
+  });
+});
+
+describe('dueStatus', () => {
+  it.each([
+    [-1, '未到期', 'default'],
+    [0, '今日到期', 'warning'],
+    [30, '逾期 30 天', 'warning'],
+    [31, '逾期 31 天', 'error'],
+    [52, '逾期 52 天', 'error'],
+  ] as const)('labels and colors day %i', (days, text, color) => {
+    expect(dueStatus(days)).toEqual({ text, color });
+  });
+});
+
+describe('validAdjustment', () => {
+  it('accepts nonnegative safe integers written in digits', () => {
+    expect(validAdjustment('0')).toBe(true);
+    expect(validAdjustment('5800')).toBe(true);
+    for (const value of ['', '-1', '1.5', '1e3', '9007199254740992']) {
+      expect(validAdjustment(value)).toBe(false);
+    }
+  });
+});
