@@ -111,3 +111,23 @@ func TestLEASE_046_DuePagination(t *testing.T) {
 	}
 	workbench(t, s, asStaff, "?view=due&pageSize=1&page=4", 3)
 }
+
+func TestLEASE_046_EarliestDueSkipsClearedCharges(t *testing.T) {
+	tx, s := workbenchServer(t)
+	handler := addHandler(t, tx, "handler@example.test")
+	lease := addWorkbenchLease(t, tx, addRoom(t, tx, pendingID, "101"), -122, 30)
+	paid := workbenchRent(t, tx, lease, "2026-09-01")
+	settled := workbenchRent(t, tx, lease, "2026-10-01")
+	adjusted := workbenchRent(t, tx, lease, "2026-11-01")
+	workbenchRent(t, tx, lease, "2026-12-01")
+	insertLeaseRow(t, tx, insertPayment, paid, 6000, handler, false)
+	insertLeaseRow(t, tx, insertPayment, settled, 4000, handler, true)
+	insertLeaseRow(t, tx, insertAdjustment, adjusted, 6000, 0, handler, "2026-11-01 10:00:00+08")
+
+	other := addWorkbenchLease(t, tx, addRoom(t, tx, pendingID, "102"), -47, 30)
+	workbenchRent(t, tx, other, "2026-11-15")
+
+	page := workbench(t, s, asStaff, "?view=due", 2, "102", "101")
+	checkWorkbenchDue(t, page.Items[0], other, "2026-11-15", 47, 6000, 0)
+	checkWorkbenchDue(t, page.Items[1], lease, "2026-12-01", 31, 6000, 0)
+}

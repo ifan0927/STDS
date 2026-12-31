@@ -198,7 +198,7 @@ export const ListWorkbenchRowsQueryParams = zod.object({
     .enum(['all', 'expiring', 'vacant', 'due'])
     .default(listWorkbenchRowsQueryViewDefault)
     .describe(
-      '全部、待收（台北今天或之前到期且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
+      '全部、待收（台北今天或之前應繳且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
     ),
 });
 

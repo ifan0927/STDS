@@ -328,7 +328,7 @@ paths:
             maxLength: 100
         - name: view
           in: query
-          description: 全部、待收（台北今天或之前到期且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。
+          description: 全部、待收（台北今天或之前應繳且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。
           schema:
             type: string
             enum: [all, expiring, vacant, due]
@@ -1518,15 +1518,19 @@ components:
       required: [rentOutstanding, depositOutstanding, earliestDueDate, overdueDays]
       properties:
         rentOutstanding:
+          description: 待收租金的未收金額合計（元）
           type: integer
           minimum: 0
         depositOutstanding:
+          description: 待收押金的未收金額合計（元）
           type: integer
           minimum: 0
         earliestDueDate:
+          description: 這份租約所有待收項目中最早的應繳日
           type: string
           format: date
         overdueDays:
+          description: 從最早的待收應繳日到台北今天的天數，今天應繳為 0
           type: integer
           minimum: 0
     WorkbenchRow:

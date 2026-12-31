@@ -480,10 +480,19 @@ export const workbenchDueDepositOutstandingMin = 0;
 export const workbenchDueOverdueDaysMin = 0;
 
 export const WorkbenchDue = zod.object({
-  rentOutstanding: zod.int().min(workbenchDueRentOutstandingMin),
-  depositOutstanding: zod.int().min(workbenchDueDepositOutstandingMin),
-  earliestDueDate: zod.iso.date(),
-  overdueDays: zod.int().min(workbenchDueOverdueDaysMin),
+  rentOutstanding: zod
+    .int()
+    .min(workbenchDueRentOutstandingMin)
+    .describe('待收租金的未收金額合計（元）'),
+  depositOutstanding: zod
+    .int()
+    .min(workbenchDueDepositOutstandingMin)
+    .describe('待收押金的未收金額合計（元）'),
+  earliestDueDate: zod.iso.date().describe('這份租約所有待收項目中最早的應繳日'),
+  overdueDays: zod
+    .int()
+    .min(workbenchDueOverdueDaysMin)
+    .describe('從最早的待收應繳日到台北今天的天數，今天應繳為 0'),
 });
 
 export type WorkbenchDue = zod.input<typeof WorkbenchDue>;

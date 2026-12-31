@@ -4,11 +4,21 @@
  */
 
 export interface WorkbenchDue {
-  /** @minimum 0 */
+  /**
+   * 待收租金的未收金額合計（元）
+   * @minimum 0
+   */
   rentOutstanding: number;
-  /** @minimum 0 */
+  /**
+   * 待收押金的未收金額合計（元）
+   * @minimum 0
+   */
   depositOutstanding: number;
+  /** 這份租約所有待收項目中最早的應繳日 */
   earliestDueDate: string;
-  /** @minimum 0 */
+  /**
+   * 從最早的待收應繳日到台北今天的天數，今天應繳為 0
+   * @minimum 0
+   */
   overdueDays: number;
 }
