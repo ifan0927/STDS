@@ -16,6 +16,8 @@ import { addDeposit, collectionLease } from '../../../../../e2e/ui-shots/collect
 import { tabReplies } from '../../../../../e2e/ui-shots/fixtures';
 import type { LeaseDetails, Room } from '../../../api/generated/client/model';
 import { workbenchRoutes } from '../workbench.routes';
+import { CollectionPanel } from './collection-panel';
+import { CollectionFields } from './collection-fields';
 import { RoomPanel } from './room-panel';
 import { PropertyWorkbenchPage } from './property-workbench-page';
 
@@ -271,6 +273,153 @@ describe('workbench collection panel', () => {
       field('#received').value,
     ];
   }
+
+  it('resets the draft after changing the search text for the same tenant', async () => {
+    await select('A05');
+    await changeDraft();
+    page.selectSearch('陳小華');
+    await stable();
+    expect(panel().textContent).toContain('A05 陳小華');
+    expect(draft()).toEqual(['5800', true, '匯款', '2026-03-10']);
+  });
+
+  it('shows the deposit and first rent unchecked before the lease starts', async () => {
+    vi.setSystemTime(new Date('2026-01-09T04:00:00Z'));
+    addDeposit(lease);
+    await select('A05');
+    expect(
+      rows().map((row) => [
+        row.querySelector('label')!.textContent.trim(),
+        row.querySelector('input')!.checked,
+      ]),
+    ).toEqual([
+      ['押金', false],
+      ['月繳租金', false],
+    ]);
+    field('button').click();
+    await stable();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('shows overdue rent and both charges on the nearest future date', async () => {
+    lease.charges = [lease.charges[0], ...lease.charges.slice(3)];
+    addDeposit(lease);
+    lease.charges.at(-1)!.dueDate = lease.charges[1].dueDate;
+    await select('A05');
+    expect(rows().map((row) => row.querySelector('input')!.checked)).toEqual([false, true, false]);
+    expect(rows()[1].textContent).toContain('2026-01-10');
+    expect(panel().textContent).not.toContain('目前沒有未收款項');
+  });
+
+  it('keeps due rent visible when the deposit falls after the next rent', async () => {
+    addDeposit(lease);
+    lease.charges.at(-1)!.dueDate = '2026-05-10';
+    await select('A05');
+    expect(rows().map((row) => row.querySelector('nz-tag')!.textContent.trim())).toEqual([
+      '逾期 59 天',
+      '逾期 28 天',
+      '今日到期',
+      '未到期',
+    ]);
+    expect(rows()[3].textContent).toContain('2026-04-10');
+    expect(panel().textContent).not.toContain('押金');
+  });
+
+  it('reveals the earlier rent before a later deposit and puts the deposit first on ties', async () => {
+    lease.charges = lease.charges.slice(3);
+    addDeposit(lease);
+    lease.charges.at(-1)!.dueDate = lease.charges[2].dueDate;
+    await select('A05');
+    expect(rows()).toHaveLength(1);
+    field('button').click();
+    await stable();
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1].textContent).toContain('月繳租金');
+    expect(rows()[1].textContent).toContain('2026-05-10');
+    field('button').click();
+    await stable();
+    expect(rows()).toHaveLength(3);
+    expect(rows()[2].textContent).toContain('押金');
+    expect(rows()[2].textContent).toContain('2026-06-10');
+  });
+
+  function reloadablePanel() {
+    const fixture = TestBed.createComponent(CollectionPanel);
+    fixture.componentRef.setInput('filter', 'all');
+    const reload = () => {
+      fixture.componentRef.setInput('lease', structuredClone(lease));
+      fixture.detectChanges();
+      return fixture.componentInstance.draft();
+    };
+    return { fixture, form: reload(), reload };
+  }
+
+  it('keeps edited amounts, settlement, method and date by charge id on reload', () => {
+    const { form, reload } = reloadablePanel();
+    form.rows[0].edit('3000');
+    form.rows[0].settle = true;
+    form.method = '現金';
+    form.date = '2026-03-01';
+    addDeposit(lease);
+    lease.charges[0].receivedAmount = 500;
+    lease.charges[0].outstandingAmount = 5300;
+    const updated = reload();
+    expect(updated.rows[1].charge.id).toBe(lease.charges[0].id);
+    expect(updated.rows[1].value).toBe('3000');
+    expect(updated.rows[1].settle).toBe(true);
+    expect(updated.method).toBe('現金');
+    expect(updated.date).toBe('2026-03-01');
+  });
+
+  it('updates unedited amounts on reload', () => {
+    const { reload } = reloadablePanel();
+    lease.charges[0].receivedAmount = 500;
+    lease.charges[0].outstandingAmount = 5300;
+    expect(reload().rows[0].value).toBe('5300');
+  });
+
+  it('follows the new balance after reverting an amount before reload', () => {
+    const { form, reload } = reloadablePanel();
+    form.rows[0].edit('3000');
+    form.rows[0].edit('5800');
+    lease.charges[0].receivedAmount = 500;
+    lease.charges[0].outstandingAmount = 5300;
+    expect(reload().rows[0].value).toBe('5300');
+  });
+
+  it('drops paid rows on reload', () => {
+    const { reload } = reloadablePanel();
+    lease.charges[0].outstandingAmount = 0;
+    expect(reload().rows.map((row) => row.charge.id)).toEqual(
+      lease.charges.slice(1).map((item) => item.id),
+    );
+  });
+
+  it('keeps unchecked due and checked expanded charges on reload', () => {
+    const { form, reload } = reloadablePanel();
+    form.rows[0].checked = false;
+    form.count++;
+    form.rows[4].checked = true;
+    const updated = reload();
+    expect(updated.count).toBe(5);
+    expect(updated.rows[0].checked).toBe(false);
+    expect(updated.rows[4].checked).toBe(true);
+  });
+
+  it('disables all collection controls together without a submit button', async () => {
+    const { form } = reloadablePanel();
+    form.rows[0].edit('3000');
+    const fixture = TestBed.createComponent(CollectionFields);
+    fixture.componentRef.setInput('draft', form);
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelectorAll('button')).toHaveLength(1);
+    expect(root.querySelector('button')!.textContent.trim()).toBe('顯示下一期');
+    expect(root.querySelectorAll('input[type=checkbox]')).toHaveLength(5);
+    expect(root.querySelectorAll('input[type=radio]')).toHaveLength(2);
+    expect(root.querySelectorAll('input:enabled, button:enabled')).toHaveLength(0);
+  });
 
   it.each(['tenant', 'filter', 'property'])(
     'resets the draft after changing %s',

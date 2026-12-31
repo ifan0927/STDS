@@ -14,6 +14,7 @@ import { CollectionAmount } from './collection';
       <nz-form-control [nzValidateStatus]="message ? 'error' : ''" [nzErrorTip]="message">
         <input
           nz-input
+          [disabled]="disabled()"
           #amount
           [id]="fieldId()"
           inputmode="numeric"
@@ -28,16 +29,19 @@ import { CollectionAmount } from './collection';
       <label
         ><input
           type="checkbox"
+          [disabled]="disabled()"
           #box
           [checked]="field.settle"
           (change)="field.settle = box.checked"
-        />以此金額結清</label
+        />
+        以此金額結清</label
       >
       <br />尚差 {{ money(field.shortfall) }}
     }
   `,
 })
 export class CollectionAmountField {
+  readonly disabled = input(false);
   readonly row = input.required<CollectionAmount>();
   readonly fieldId = input.required<string>();
   readonly attempted = input.required<boolean>();

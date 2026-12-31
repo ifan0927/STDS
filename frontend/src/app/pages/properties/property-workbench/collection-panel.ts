@@ -1,20 +1,9 @@
-import { Component, computed, input } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, input, linkedSignal } from '@angular/core';
 import type { LeaseDetails } from '../../../api/generated/client/model';
+import { formatDate } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
-import { NzButtonModule } from 'ng-zorro-antd/button';
-import { NzFlexModule } from 'ng-zorro-antd/flex';
-import { NzFormModule } from 'ng-zorro-antd/form';
-import { NzInputModule } from 'ng-zorro-antd/input';
-import { NzRadioModule } from 'ng-zorro-antd/radio';
-import { NzTableModule } from 'ng-zorro-antd/table';
-import { NzTagModule } from 'ng-zorro-antd/tag';
-import { formatDate, formatMoney } from '../../../core/format';
-import { Charge, Collection, dueStatus } from '../../../lease-fields/collection';
-import { CollectionAmountField } from '../../../lease-fields/collection-amount';
-import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
-import { ListTable } from '../../../templates/list/list-table';
-import { PanelTable } from '../../../templates/panel-table/panel-table';
+import { Charge, Collection } from '../../../lease-fields/collection';
+import { CollectionFields } from './collection-fields';
 
 function collectionItems(lease: LeaseDetails): Charge[] {
   return lease.charges
@@ -24,6 +13,7 @@ function collectionItems(lease: LeaseDetails): Charge[] {
       return (a.startDate ?? a.dueDate).localeCompare(b.startDate ?? b.dueDate);
     })
     .map((item) => ({
+      id: item.id,
       item: item.kind === 'deposit' ? '押金' : cycles[lease.cycle] + '租金',
       period:
         item.kind === 'deposit'
@@ -39,30 +29,17 @@ function collectionItems(lease: LeaseDetails): Charge[] {
 
 @Component({
   selector: 'app-collection-panel',
-  imports: [
-    FormsModule,
-    NzButtonModule,
-    NzFlexModule,
-    NzFormModule,
-    NzInputModule,
-    NzRadioModule,
-    NzTableModule,
-    NzTagModule,
-    CollectionAmountField,
-    ListColumn,
-    ListColumns,
-    ListTable,
-    PanelTable,
-  ],
+  imports: [CollectionFields],
   templateUrl: './collection-panel.html',
 })
 export class CollectionPanel {
   readonly lease = input.required<LeaseDetails>();
   readonly filter = input.required<string>();
-  readonly money = formatMoney;
-  readonly status = dueStatus;
-  readonly draft = computed(() => {
-    this.filter();
-    return new Collection(collectionItems(this.lease()));
+  readonly draft = linkedSignal<{ lease: LeaseDetails; filter: string }, Collection>({
+    source: () => ({ lease: this.lease(), filter: this.filter() }),
+    computation: ({ lease, filter }, previous): Collection => {
+      const sameLease = previous?.source.lease.id === lease.id && previous.source.filter === filter;
+      return new Collection(collectionItems(lease), sameLease ? previous.value : undefined);
+    },
   });
 }

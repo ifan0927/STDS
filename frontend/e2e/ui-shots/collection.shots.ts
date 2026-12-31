@@ -9,6 +9,7 @@ const me = {
 const cases = [
   ['three', '今日到期'],
   ['partial', '已收 $5,000'],
+  ['before-start', '押金'],
   ['deposit', '押金'],
   ['errors', '今日到期'],
   ['paid', '此租約沒有未收款項'],
@@ -19,9 +20,9 @@ for (const width of [1280, 1920]) {
   for (const [name, waitFor] of cases) {
     test(`collection ${name} at ${width}`, async ({ page, api, shot }) => {
       const lease = collectionLease();
-      if (name === 'deposit') {
+      if (name === 'deposit' || name === 'before-start') {
         lease.charges.forEach((item, i) => {
-          item.status = i === 0 ? 'due_today' : 'upcoming';
+          item.status = name === 'deposit' && i === 0 ? 'due_today' : 'upcoming';
           item.overdueDays = 0;
         });
         addDeposit(lease);
@@ -45,7 +46,9 @@ for (const width of [1280, 1920]) {
         [activeLeasePath]: { json: lease },
       });
       await page.clock.setFixedTime(
-        new Date((name === 'deposit' ? lease.startDate : '2026-03-10') + 'T04:00:00Z'),
+        name === 'before-start'
+          ? new Date('2026-01-09T04:00:00Z')
+          : new Date((name === 'deposit' ? lease.startDate : '2026-03-10') + 'T04:00:00Z'),
       );
       await page.setViewportSize({ width, height: 960 });
       await page.goto('/workbench');
@@ -71,6 +74,38 @@ for (const width of [1280, 1920]) {
         }
       }
       await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      if (name !== 'paid' && name !== 'vacant') {
+        const metrics = await panel.locator('app-collection-fields').evaluate((fields) => {
+          const box = (selector: string) => fields.querySelector(selector)!.getBoundingClientRect();
+          const mid = (rect: DOMRect) => rect.top + rect.height / 2;
+          const label = document.createRange();
+          label.selectNodeContents(fields.querySelector('label[for="received"]')!);
+          const gap = (selector: string) => {
+            const input = fields.querySelector(selector)!;
+            const text = input.nextSibling!;
+            const range = document.createRange();
+            range.setStart(text, text.textContent!.search(/\S/));
+            range.setEndAfter(text);
+            return range.getBoundingClientRect().left - input.getBoundingClientRect().right;
+          };
+          return {
+            offset: mid(label.getBoundingClientRect()) - mid(box('#received')),
+            tableWidth: box('table').width,
+            panelWidth: fields.closest('.ant-card-body')!.getBoundingClientRect().width,
+            itemGap: gap('#select-charge'),
+            settleGap: fields.querySelector('app-collection-amount [type=checkbox]')
+              ? gap('app-collection-amount [type=checkbox]')
+              : null,
+          };
+        });
+        console.log(name, width, metrics);
+        expect(Math.abs(metrics.offset)).toBeLessThanOrEqual(1);
+        expect(metrics.tableWidth).toBeCloseTo(metrics.panelWidth - 48, 0);
+        if (name === 'partial') {
+          expect(metrics.itemGap).toBeGreaterThan(0);
+          expect(metrics.settleGap).toBe(metrics.itemGap);
+        }
+      }
       await shot(`collection-${name}-${width}`, { fullPage: true });
     });
   }
