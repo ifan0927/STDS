@@ -3,6 +3,9 @@
  * Change the contract and run `make generate` instead.
  */
 
+export * from './adjustChargeBody';
+export * from './adjustChargeHeaders';
+export * from './adjustedCharge';
 export * from './blockedAction';
 export * from './changedFacilityResponse';
 export * from './changedPropertyResponse';
@@ -13,6 +16,7 @@ export * from './createPartyHeaders';
 export * from './createPropertyHeaders';
 export * from './createRoomHeaders';
 export * from './createUserHeaders';
+export * from './currentRentCharge';
 export * from './depositReceipt';
 export * from './facility';
 export * from './facilityCategory';

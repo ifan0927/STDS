@@ -347,7 +347,7 @@ paths:
       operationId: getLease
       tags: [leasing]
       summary: 查看單筆租約、押金與各期應繳
-      description: 管理員與租賃員工可查看，物業已結束代管仍可查詢。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+      description: 管理員與租賃員工可查看，物業已結束代管仍可查詢。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
       parameters:
         - name: id
           in: path
@@ -362,6 +362,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LeaseDetails"
+        default:
+          $ref: "#/components/responses/Problem"
+  /leases/{id}/charges/{chargeId}/adjust:
+    post:
+      operationId: adjustCharge
+      tags: [leasing]
+      summary: 調整一期租金或押金的應繳金額
+      description: |
+        管理員與租賃員工可調整沒有收款或收款都已作廢的項目。金額為整數元，0 表示不用收款。
+        保留原本金額及每次調整紀錄。成功後以相同冪等鍵與內容重送會回傳原結果。
+
+        - 404 leasing.charge_not_found「找不到此收款項目」（含項目不屬於這份租約）
+        - 409 leasing.charge_has_receipts「此款項已有收款，請先作廢收款紀錄」
+        - 422 amount 錯誤 leasing.charge_amount_unchanged「應繳金額沒有變更」
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: chargeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties:
+                amount:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        "200":
+          description: 收款項目及本次調整資訊
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdjustedCharge"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /leases/{id}/receipts/{receiptId}/void:
@@ -1753,7 +1807,7 @@ components:
           description: 依成立時的月租金與計費月數計算的完整一期應繳
         rentTotalAmount:
           type: integer
-          minimum: 1
+          minimum: 0
           description: 各期租金應繳合計，不含押金
         otherLeases:
           type: array
@@ -1809,7 +1863,7 @@ components:
           type: array
           minItems: 1
           items:
-            $ref: "#/components/schemas/RentCharge"
+            $ref: "#/components/schemas/CurrentRentCharge"
         allowedActions:
           type: array
           maxItems: 0
@@ -1881,6 +1935,33 @@ components:
           maxItems: 0
           items:
             type: string
+    AdjustedCharge:
+      type: object
+      additionalProperties: false
+      required: [chargeId, originalAmount, amountDue, adjustedByName, adjustedAt, allowedActions]
+      properties:
+        chargeId:
+          type: string
+          format: uuid
+        originalAmount:
+          type: integer
+          minimum: 1
+          description: 租約成立時的原本金額，整數元
+        amountDue:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: 本次調整後的應繳金額，整數元
+        adjustedByName:
+          type: string
+        adjustedAt:
+          type: string
+          format: date-time
+        allowedActions:
+          type: array
+          maxItems: 0
+          items:
+            type: string
     RentCharge:
       type: object
       additionalProperties: false
@@ -1899,6 +1980,24 @@ components:
           type: integer
           description: 本期租金應繳，整數元
           minimum: 1
+    CurrentRentCharge:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate, dueDate, amountDue]
+      properties:
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        amountDue:
+          type: integer
+          description: 本期目前應繳的租金，整數元
+          minimum: 0
     RentPreview:
       type: object
       additionalProperties: false

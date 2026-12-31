@@ -5,6 +5,7 @@
 import * as zod from 'zod';
 
 import {
+  AdjustedCharge,
   Facility,
   FacilityCategory,
   FacilityList,
@@ -204,7 +205,7 @@ export const ListWorkbenchRowsQueryParams = zod.object({
 export const ListWorkbenchRowsResponse = WorkbenchList;
 
 /**
- * 管理員與租賃員工可查看，物業已結束代管仍可查詢。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+ * 管理員與租賃員工可查看，物業已結束代管仍可查詢。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
  * @summary 查看單筆租約、押金與各期應繳
  */
 export const GetLeaseParams = zod.object({
@@ -212,6 +213,45 @@ export const GetLeaseParams = zod.object({
 });
 
 export const GetLeaseResponse = LeaseDetails;
+
+/**
+ * 管理員與租賃員工可調整沒有收款或收款都已作廢的項目。金額為整數元，0 表示不用收款。
+ * 保留原本金額及每次調整紀錄。成功後以相同冪等鍵與內容重送會回傳原結果。
+ *
+ * - 404 leasing.charge_not_found「找不到此收款項目」（含項目不屬於這份租約）
+ * - 409 leasing.charge_has_receipts「此款項已有收款，請先作廢收款紀錄」
+ * - 422 amount 錯誤 leasing.charge_amount_unchanged「應繳金額沒有變更」
+ * @summary 調整一期租金或押金的應繳金額
+ */
+export const AdjustChargeParams = zod.object({
+  id: zod.uuid(),
+  chargeId: zod.uuid(),
+});
+
+export const adjustChargeHeaderIdempotencyKeyMin = 1;
+export const adjustChargeHeaderIdempotencyKeyMax = 200;
+
+export const adjustChargeHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const AdjustChargeHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(adjustChargeHeaderIdempotencyKeyMin)
+    .max(adjustChargeHeaderIdempotencyKeyMax)
+    .regex(adjustChargeHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const adjustChargeBodyAmountMin = 0;
+export const adjustChargeBodyAmountMax = 2147483647;
+
+export const AdjustChargeBody = zod.object({
+  amount: zod.int().min(adjustChargeBodyAmountMin).max(adjustChargeBodyAmountMax),
+});
+
+export const AdjustChargeResponse = AdjustedCharge;
 
 /**
  * 管理員與租賃員工可作廢收款，物業已結束代管、租約已到期或尚未開始時也可作廢。

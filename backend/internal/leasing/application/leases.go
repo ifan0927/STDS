@@ -251,3 +251,33 @@ func (l leaseCases) voidReceipt(ctx context.Context, c usecase.Call, in VoidRece
 	}
 	return out, nil
 }
+
+type AdjustChargeInput struct {
+	LeaseID, ChargeID string
+	Amount            int
+}
+
+type AdjustedCharge struct {
+	ChargeID, AdjustedByName  string
+	OriginalAmount, AmountDue int
+	AdjustedAt                time.Time
+}
+
+func (l leaseCases) adjustCharge(ctx context.Context, c usecase.Call, in AdjustChargeInput) (AdjustedCharge, error) {
+	original, current, hasReceipts, err := l.store.LockLeaseAndReadCharge(ctx, in.LeaseID, in.ChargeID)
+	if err != nil {
+		return AdjustedCharge{}, err
+	}
+	if invalid := domain.ValidateChargeAdjustment(current, in.Amount, hasReceipts); invalid != nil {
+		return AdjustedCharge{}, invalid
+	}
+	out := AdjustedCharge{
+		ChargeID: in.ChargeID, OriginalAmount: original, AmountDue: in.Amount,
+		AdjustedAt: c.Now.Truncate(time.Microsecond),
+	}
+	out.AdjustedByName, err = l.store.InsertChargeAdjustment(ctx, out, current, c.Actor.UserID)
+	if err != nil {
+		return AdjustedCharge{}, err
+	}
+	return out, nil
+}

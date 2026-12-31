@@ -6,6 +6,7 @@
 
 | 操作 | 可執行角色 | 稽核 |
 | --- | --- | --- |
+| `leasing.charge.adjust` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.create` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.deactivate` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.list` | `admin`、`leasing_staff` | 否 |

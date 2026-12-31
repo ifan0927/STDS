@@ -90,6 +90,10 @@ func TestLEASE_032_ViewLeaseOriginalPricing(t *testing.T) {
 	})
 }
 
+func sameRentCharge(current apigen.CurrentRentCharge, created apigen.RentCharge) bool {
+	return apigen.RentCharge(current) == created
+}
+
 func TestLEASE_033_ViewLeaseStoredCharges(t *testing.T) {
 	tx, s, in := leaseFixture(t)
 	lease := createForDetails(t, s, in, receiptDeposit(9300, "", ""))
@@ -110,7 +114,7 @@ func TestLEASE_033_ViewLeaseStoredCharges(t *testing.T) {
 		t.Fatalf("created %d charges", len(lease.RentCharges))
 	}
 	lease.RentCharges[1].AmountDue = 1234
-	if !slices.Equal(got.RentCharges, lease.RentCharges) || got.RentTotalAmount != 5800+1234+11*193 {
+	if !slices.EqualFunc(got.RentCharges, lease.RentCharges, sameRentCharge) || got.RentTotalAmount != 5800+1234+11*193 {
 		t.Errorf("charges %+v, total %d", got.RentCharges, got.RentTotalAmount)
 	}
 }
@@ -139,7 +143,7 @@ func TestLEASE_032_ViewLeaseTwentyYears(t *testing.T) {
 	in.EndDate = "2045-12-31"
 	lease := createForDetails(t, s, in, receiptDeposit(0, "", ""))
 	got, _ := readDetails(t, s, lease.Id.String())
-	if len(got.RentCharges) != 240 || !slices.Equal(got.RentCharges, lease.RentCharges) || got.RentTotalAmount != 240*5800 {
+	if len(got.RentCharges) != 240 || !slices.EqualFunc(got.RentCharges, lease.RentCharges, sameRentCharge) || got.RentTotalAmount != 240*5800 {
 		t.Errorf("got %d periods totaling %d", len(got.RentCharges), got.RentTotalAmount)
 	}
 }
