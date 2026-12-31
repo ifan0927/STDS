@@ -45,6 +45,13 @@ type WorkbenchRow struct {
 	ID, Number, PropertyID, PropertyDisplayName string
 	Status                                      domain.RoomStatus
 	Lease                                       *WorkbenchLease
+	Due                                         *WorkbenchDue
+}
+
+type WorkbenchDue struct {
+	RentOutstanding, DepositOutstanding int
+	EarliestDueDate                     time.Time
+	OverdueDays                         int
 }
 
 type WorkbenchLease struct {
@@ -64,7 +71,7 @@ type leaseCases struct {
 }
 
 func (l leaseCases) listWorkbenchRows(ctx context.Context, c usecase.Call, f WorkbenchFilter) (WorkbenchPage, error) {
-	if f.View != "all" && f.View != "expiring" && f.View != "vacant" {
+	if f.View != "all" && f.View != "expiring" && f.View != "vacant" && f.View != "due" {
 		return WorkbenchPage{}, platform.AtField(platform.ErrInvalidRequest, "view")
 	}
 	if platform.HasControlCharacter(f.Query) {
