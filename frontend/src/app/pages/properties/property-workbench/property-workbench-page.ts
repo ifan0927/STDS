@@ -74,6 +74,7 @@ export class PropertyWorkbenchPage extends WorkbenchList {
 
   private readonly roomPanel = viewChild(RoomPanel);
   readonly panel = {
+    canSwitch: () => this.roomPanel()?.canSwitch() ?? true,
     trySwitch: () => this.roomPanel()?.trySwitch() ?? true,
     canLeave: () => this.roomPanel()?.canLeave() ?? true,
   };

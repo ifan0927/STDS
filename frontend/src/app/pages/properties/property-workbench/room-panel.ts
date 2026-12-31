@@ -60,6 +60,7 @@ export class RoomPanel {
   // Render directly in the grid item so the panel stretches to the full row height.
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
   private readonly collection = viewChild(CollectionPanel);
+  readonly canSwitch = () => this.collection()?.switchGuard?.canSwitch() ?? true;
   readonly trySwitch = () => this.collection()?.switchGuard?.trySwitch() ?? true;
   readonly canLeave = () => this.collection()?.switchGuard?.canLeave() ?? true;
 

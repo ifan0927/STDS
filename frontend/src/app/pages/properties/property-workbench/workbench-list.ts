@@ -21,7 +21,7 @@ import { workbenchRows } from './workbench-rows';
 
 @Directive()
 export abstract class WorkbenchList {
-  abstract readonly panel: { trySwitch(): boolean };
+  abstract readonly panel: { canSwitch(): boolean; trySwitch(): boolean };
   readonly property = input<UrlValue>();
   readonly view = input<UrlValue>();
   readonly lease = input<UrlValue>();
@@ -169,7 +169,7 @@ export abstract class WorkbenchList {
   }
 
   selectRoom(id: string): void {
-    if (id === this.selectedId()) return;
+    if (id === this.selectedId() && !this.panel.canSwitch()) return;
     const row = this.rows.roomList().find((item) => rowId(item) === id);
     if (!row || !this.panel.trySwitch()) return;
     this.history.remember();

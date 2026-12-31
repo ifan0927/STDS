@@ -320,6 +320,24 @@ describe('workbench receipt submission', () => {
       expect(selected()).toBe(property.label);
     });
 
+    it('returns to the default tab when reselecting a room without a pending receipt', async () => {
+      await open();
+      const router = TestBed.inject(Router);
+      const original = router.url;
+      const activeTab = () =>
+        root().querySelector('[role=tab][aria-selected=true]')?.textContent.trim();
+      root().querySelectorAll<HTMLElement>('[role=tab]')[2].click();
+      await stable();
+      expect(activeTab()).toBe('房間資料');
+      expect(router.url).toContain('tab=room');
+
+      (selectedRoom() as HTMLElement).click();
+      await stable();
+      expect(activeTab()).toBe('租約');
+      expect(router.url).toBe(original);
+      expect(warning).not.toHaveBeenCalled();
+    });
+
     it('ignores the current room, active filter and filter background while unknown', async () => {
       await submit();
       const filter = root().querySelector<HTMLElement>('nz-segmented')!;
