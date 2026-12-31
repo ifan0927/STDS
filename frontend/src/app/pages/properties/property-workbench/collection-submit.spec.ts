@@ -1057,11 +1057,28 @@ describe('workbench receipt submission', () => {
 
     it('shows an already voided refusal and refreshes', async () => {
       await history();
-      fail(await start(), 409, 'leasing.receipt_already_voided');
+      (await start()).flush(
+        {
+          type: 'about:blank',
+          title: '此筆收款已作廢',
+          status: 409,
+          code: 'leasing.receipt_already_voided',
+          operationRefused: true,
+        },
+        {
+          status: 409,
+          statusText: 'Conflict',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
       await stable();
-      expect(dialog().querySelector('nz-alert')?.textContent).toContain('無法記錄收款');
       read().flush(lease);
       expect(await refreshed()).toBe(true);
+      await stable();
+      expect(dialog()).not.toBeNull();
+      expect(dialog().querySelector('nz-alert')?.textContent).toContain('此筆收款已作廢');
+      expect(dialog().textContent).not.toContain('無法確認是否已作廢');
+      expect(reason().disabled).toBe(false);
     });
 
     it.each([false, true])(
@@ -1103,6 +1120,12 @@ describe('workbench receipt submission', () => {
       fail(post());
       await stable();
       expect(action().disabled).toBe(true);
+      button('重新送出').click();
+      accept(post());
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      expect(action().disabled).toBe(false);
     });
 
     it('warns when refresh after void fails', async () => {

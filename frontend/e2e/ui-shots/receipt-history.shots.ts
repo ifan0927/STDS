@@ -98,7 +98,7 @@ for (const state of ['ready', 'field', 'unknown', 'refused']) {
               { field: 'reason', code, message: '請填寫作廢原因' },
             ])
           : state === 'refused'
-            ? problem(409, '此收款已作廢', 'leasing.receipt_already_voided')
+            ? problem(409, '此筆收款已作廢', 'leasing.receipt_already_voided')
             : problem(500, '系統暫時無法處理', 'internal'),
     });
     await page.goto('/workbench');
@@ -116,7 +116,7 @@ for (const state of ['ready', 'field', 'unknown', 'refused']) {
             state === 'field'
               ? '請填寫作廢原因'
               : state === 'refused'
-                ? '此收款已作廢'
+                ? '此筆收款已作廢'
                 : '無法確認是否已作廢',
             { exact: false },
           )
