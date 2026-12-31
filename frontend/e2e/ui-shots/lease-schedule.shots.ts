@@ -1,4 +1,5 @@
-import { adminMe, loggedIn, scheduleReplies, tabReplies } from './fixtures';
+import { addDeposit, collectionLease } from './collection-data';
+import { activeLeasePath, adminMe, loggedIn, scheduleReplies, tabReplies } from './fixtures';
 import { expect, test } from './harness';
 
 const me = {
@@ -12,6 +13,56 @@ const me = {
 };
 
 for (const width of [1280, 1920]) {
+  test(`seven charge statuses at ${width}`, async ({ page, api, shot }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.clock.setFixedTime(new Date('2026-03-10T04:00:00Z'));
+    const lease = collectionLease();
+    addDeposit(lease);
+    const charges = lease.charges;
+    Object.assign(charges[1], {
+      status: 'settled',
+      receivedAmount: 5000,
+      outstandingAmount: 0,
+      overdueDays: 0,
+    });
+    Object.assign(charges[3], { status: 'partial', receivedAmount: 300, outstandingAmount: 5500 });
+    Object.assign(charges[5], { status: 'paid', receivedAmount: 5800, outstandingAmount: 0 });
+    Object.assign(charges.at(-1)!, {
+      status: 'waived',
+      amountDue: 0,
+      outstandingAmount: 0,
+      overdueDays: 0,
+      adjustedByName: '林雅琪',
+      adjustedAt: '2026-03-01T01:00:00Z',
+    });
+    lease.deposit.amount = 0;
+    api({
+      ...loggedIn,
+      ...tabReplies,
+      [activeLeasePath]: { json: lease },
+      'GET /api/v1/me': { json: me },
+    });
+    await page.goto('/workbench');
+    await page.getByRole('option').filter({ hasText: 'A05' }).click();
+    const toggle = page.getByRole('button', { name: /顯示各期明細.*免收/ });
+    await expect(toggle).toBeVisible();
+    await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await toggle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    expect(
+      await toggle.evaluate(
+        (el) => el.getBoundingClientRect().width <= el.parentElement!.clientWidth,
+      ),
+    ).toBe(true);
+    await shot(`lease-counts-${width}`);
+    await toggle.click();
+    const table = page.locator('app-lease-data app-panel-table');
+    await table.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect(table.locator('tbody nz-tag').nth(6)).toBeInViewport();
+    expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await shot(`lease-statuses-${width}`);
+  });
+
   for (const [room, periods] of [
     ['A05', 12],
     ['A02', 240],
@@ -25,7 +76,7 @@ for (const width of [1280, 1920]) {
       const table = page.locator('app-lease-data app-panel-table');
       if (periods) {
         await page.getByRole('button', { name: '顯示各期明細' }).click();
-        await expect(table.locator('tbody tr')).toHaveCount(periods);
+        await expect(table.locator('tbody tr')).toHaveCount(periods + 1);
         await table.evaluate((el) => el.scrollIntoView({ block: 'center' }));
         if (periods === 240) {
           const header = table.locator('thead tr');
@@ -85,7 +136,7 @@ for (const visible of [false, true]) {
       await page.goto('/workbench');
       await page.getByRole('option').filter({ hasText: 'A02' }).click();
       await page.getByRole('button', { name: '顯示各期明細' }).click();
-      await expect(rows).toHaveCount(count);
+      await expect(rows).toHaveCount(count + 1);
       await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
       await panel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     }
@@ -156,7 +207,7 @@ for (const visible of [false, true]) {
         const headings = await columns.evaluateAll(widths);
         const cells = await middle.evaluateAll(widths);
         console.log({ box, headings, cells });
-        const expected = [periodWidth, 120, box.table - periodWidth - 120];
+        const expected = [periodWidth, 120, 120, box.table - periodWidth - 240];
         expect(headings).toHaveLength(expected.length);
         expect(cells).toHaveLength(expected.length);
         expected.forEach((value, i) => {
