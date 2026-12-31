@@ -106,6 +106,41 @@ describe('Collection', () => {
     expect(form.submit()).toBe('amount-1');
   });
 
+  it('shows only the maximum for the last unpaid rent by due date', () => {
+    const form = new Collection([
+      rent,
+      { ...rent, due: '2026-11-30' },
+      { ...deposit, due: next.due },
+      { ...next, paid: next.amount },
+      { ...next, settled: true },
+    ]);
+    form.rows[0].edit('6000');
+    expect(form.rows[0].error).toBe('最多可收 $5,800');
+    expect(form.submit()).toBe('amount-0');
+  });
+
+  it('accepts full-width digits and grouped thousands but rejects malformed grouping', () => {
+    const form = new Collection([rent]);
+    const row = form.rows[0];
+    for (const value of ['５８００', '5,800']) {
+      row.edit(value);
+      expect(row.error).toBe('');
+      expect(form.total).toBe(5800);
+      expect(row.shortfall).toBe(0);
+    }
+    row.edit('５,０００');
+    expect(row.shortfall).toBe(800);
+    row.edit('5,80');
+    expect(row.error).toBe('金額須為大於 0 的整數');
+  });
+
+  it('excludes a checked row with an amount error from the total', () => {
+    const form = new Collection([deposit, rent, next]);
+    form.rows[1].edit('6,000');
+    expect(form.rows[1].error).toBe('最多可收 $5,800，超出的 $200 請另記於下一期');
+    expect(form.total).toBe(11600);
+  });
+
   it.each([
     [rent, '', '請填寫金額'],
     [rent, '0', '金額須為大於 0 的整數'],
@@ -114,7 +149,7 @@ describe('Collection', () => {
     [rent, '6000', '最多可收 $5,800，超出的 $200 請另記於下一期'],
     [deposit, '11601', '最多可收 $11,600'],
   ] as const)('targets the invalid amount for %o with input "%s"', (charge, value, message) => {
-    const form = new Collection([rent, charge]);
+    const form = new Collection([next, charge]);
     form.rows[1].edit(value);
     expect(form.rows[1].error).toBe(message);
     expect(form.submit()).toBe('amount-1');
