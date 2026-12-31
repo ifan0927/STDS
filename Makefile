@@ -93,7 +93,7 @@ check: ## Types, lint, format, fast tests (must stay within a few minutes)
 	cd frontend && npm test
 
 pr-check: ## Run the PR checks on committed changes against the local origin/dev (git fetch first)
-	scripts/ci/pr-diff-size.sh origin/dev 800
+	scripts/ci/pr-diff-size.sh origin/dev 450 700
 	scripts/ci/no-new-skips.sh origin/dev
 	scripts/ci/domain-needs-tests.sh origin/dev
 	scripts/ci/commit-messages.sh origin/dev
