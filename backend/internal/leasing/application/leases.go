@@ -339,7 +339,12 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 type CreateReceiptsInput struct {
 	LeaseID, Method string
 	ReceivedDate    time.Time
-	Items           []domain.ReceiptItem
+	Items           []NewReceiptItem
+}
+
+type NewReceiptItem struct {
+	ChargeID string
+	Amount   int
 }
 
 type CreatedReceipt struct {
@@ -352,7 +357,11 @@ func (l leaseCases) createReceipts(ctx context.Context, c usecase.Call, in Creat
 	if err != nil {
 		return nil, err
 	}
-	errs := domain.ValidateReceipts(in.Items, outstanding, calendarDate(in.ReceivedDate), domain.TaipeiDate(c.Now))
+	items := make([]domain.ReceiptItem, len(in.Items))
+	for i, item := range in.Items {
+		items[i] = domain.ReceiptItem(item)
+	}
+	errs := domain.ValidateReceipts(items, outstanding, calendarDate(in.ReceivedDate), domain.TaipeiDate(c.Now))
 	if in.Method != "cash" && in.Method != "transfer" {
 		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "method"))
 	}
