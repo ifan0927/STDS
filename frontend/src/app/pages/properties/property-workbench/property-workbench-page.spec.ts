@@ -878,7 +878,9 @@ describe('PropertyWorkbenchPage', () => {
     await open(at(hill));
     const pending = new Subject<HttpEvent<unknown>>();
     roomReply = () => pending;
-    root.querySelectorAll<HTMLElement>('nz-segmented label')[1].click();
+    Array.from(root.querySelectorAll<HTMLElement>('nz-segmented label'))
+      .find((button) => button.textContent.trim() === '空房')!
+      .click();
     await vi.waitFor(() => expect(pending.observed).toBe(true));
     harness.fixture.detectChanges();
     expect(left()).toContain('正在讀取房間');

@@ -74,20 +74,41 @@ export class PropertyWorkbenchPage extends WorkbenchList {
 
   private readonly panel = viewChild.required(RoomPanel);
 
+  private refreshVersion = 0;
+  private readonly refreshTarget = computed(() => ({
+    selection: this.selectedId(),
+    property: this.propertyId(),
+    view: this.current(),
+    search: this.search(),
+  }));
+
   /**
-   * Reports only the lease result. Returns false on failure or when a newer selection
-   * or another refresh() call supersedes this request.
+   * Wait for all active lists and the current lease. Return false without applying
+   * background updates on failure or supersession by a new selection or refresh.
    */
-  refresh(): Promise<boolean> {
-    this.scopeRooms.refresh();
-    this.filteredRooms.refresh();
-    this.searchRooms.refresh();
-    return this.panel().refreshLease();
+  async refresh(): Promise<boolean> {
+    const version = ++this.refreshVersion;
+    const target = this.refreshTarget();
+    const updates = await Promise.all([
+      this.scopeRooms.prepare(),
+      this.filteredRooms.prepare(),
+      this.searchRooms.prepare(),
+      this.panel().refreshLease(),
+    ]);
+    if (
+      version !== this.refreshVersion ||
+      target !== this.refreshTarget() ||
+      updates.includes(null)
+    )
+      return false;
+    for (const update of updates) update?.apply?.();
+    return true;
   }
 
   protected acceptRoom(room: RoomListItem): void {
+    this.refreshVersion++;
     this.scopeRooms.accept(room);
-    this.filteredRooms.refresh();
+    void this.filteredRooms.refresh();
     this.searchRooms.accept(room);
   }
 }

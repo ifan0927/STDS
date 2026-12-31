@@ -255,7 +255,7 @@ describe('room actions', () => {
     const list = field('[role=listbox]');
     list.scrollTop = 36;
     await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
-    await workbench.refresh();
+    const refresh = workbench.refresh();
     const first = await vi.waitFor(filtered);
     http
       .expectOne({ method: 'POST', url: roomsUrl + '/' + id('203') + '/deactivate' })
@@ -266,6 +266,7 @@ describe('room actions', () => {
     expect(list.scrollTop).toBe(36);
     expect(root().textContent).not.toContain('正在讀取房間');
     first.flush(vacant);
+    expect(await refresh).toBe(false);
     const second = await vi.waitFor(filtered);
     expect(field('[role=listbox]')).toBe(list);
     expect(list.scrollTop).toBe(36);
@@ -413,7 +414,9 @@ describe('room actions', () => {
     );
     expect(field('app-lease-data').textContent).toContain(detail.tenant.phones[0]);
     expect(root().textContent).not.toContain('此房間目前沒有租約');
-    root().querySelectorAll<HTMLElement>('[role=tab]')[1].click();
+    Array.from(root().querySelectorAll<HTMLElement>('[role=tab]'))
+      .find((tab) => tab.textContent.trim() === '房間資料')!
+      .click();
     await stable();
     expect(button('停用')!.disabled).toBe(true);
   });

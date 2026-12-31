@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, effect, inject, linkedSignal, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
-import { finalize, tap, type Observable } from 'rxjs';
+import { computed, DestroyRef, inject, signal } from '@angular/core';
+import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { filter, finalize, firstValueFrom, takeUntil, tap, type Observable } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/model';
 import { common } from '../../../core/shared-text';
@@ -24,6 +24,9 @@ const changes = [
   },
 ] as const;
 
+// A failed or cancelled read returns null. Inactive queries have nothing to apply.
+export type RefreshUpdate = { apply?: () => void } | null;
+
 // Apply accepted changes in place when the list has data and no request in flight.
 // Restart an initial load if a change arrives before any rows are available.
 export function roomListResource<T>(
@@ -31,33 +34,54 @@ export function roomListResource<T>(
   load: (params: T) => Observable<WorkbenchRow[]>,
 ) {
   const revision = signal(0);
+  const criteria = computed(query);
+  const destroy = inject(DestroyRef);
+  const changes = toObservable(criteria);
   const list = rxResource({
     params: () => {
-      const criteria = query();
-      return criteria === undefined ? undefined : { criteria, revision: revision() };
+      const value = criteria();
+      return value === undefined ? undefined : { criteria: value, revision: revision() };
     },
     stream: ({ params }) => load(params.criteria),
   });
-  // A new query supersedes any queued reload of the previous list.
-  const pending = linkedSignal({ source: query, computation: () => false });
-  effect(() => {
-    if (!pending() || list.isLoading()) return;
-    pending.set(false);
-    list.reload();
-  });
 
-  function refresh() {
-    // Keep the selected row and its payment draft while the same list reloads.
-    if (list.hasValue() && list.isLoading()) {
-      pending.set(true);
+  // Serialize reads for the same query. A different query cancels those reads
+  // and uses the resource's normal loading and error states.
+  let active: Promise<WorkbenchRow[] | null> | undefined;
+  let version = 0;
+  async function prepare(): Promise<RefreshUpdate> {
+    const params = criteria();
+    if (params === undefined) return {};
+    const current = ++version;
+    if (active) await active;
+    if (destroy.destroyed || criteria() !== params || current !== version) return null;
+    const request = firstValueFrom(
+      load(params).pipe(
+        takeUntil(changes.pipe(filter(() => criteria() !== params))),
+        takeUntilDestroyed(destroy),
+      ),
+    ).catch(() => null);
+    active = request;
+    const rows = await request;
+    if (active === request) active = undefined;
+    if (!rows || current !== version || criteria() !== params) return null;
+    return { apply: () => list.set(rows) };
+  }
+
+  async function refresh() {
+    if (!list.hasValue()) {
+      if (!list.reload()) revision.update((value) => value + 1);
       return;
     }
-    if (!list.reload() && !list.hasValue()) revision.update((value) => value + 1);
+    const update = await prepare();
+    update?.apply?.();
   }
+
   function accept(updated: RoomListItem) {
     // During a background reload, defer the change to the queued reload.
-    if (list.isLoading()) refresh();
+    if (active || list.isLoading()) void refresh();
     else if (list.hasValue()) {
+      version++;
       list.set(
         list
           .value()
@@ -65,7 +89,7 @@ export function roomListResource<T>(
       );
     }
   }
-  return { list, accept, refresh };
+  return { list, accept, refresh, prepare };
 }
 
 export function roomAction(

@@ -177,11 +177,11 @@ describe('workbench lease and room tabs', () => {
       http.expectOne(
         (req) => req.url === '/api/v1/workbench-rows' && req.params.get('view') === 'expiring',
       );
-    await page.refresh();
+    const earlier = page.refresh();
     TestBed.tick();
     const first = filtered();
     check();
-    await page.refresh();
+    const later = page.refresh();
     TestBed.tick();
     check();
     expect(first.cancelled).toBe(false);
@@ -193,8 +193,100 @@ describe('workbench lease and room tabs', () => {
     const second = await vi.waitFor(filtered);
     check();
     second.flush(json);
+    expect(await earlier).toBe(false);
+    expect(await later).toBe(true);
     await stable();
     check();
+  });
+
+  it('keeps both sides and reports failure only after the last list finishes', async () => {
+    const { json } = tabReplies['GET /api/v1/workbench-rows'](new URLSearchParams('page=1'));
+    const row = json.items.find((item) => item.room.number === 'A05')!;
+    // A direct address has no clicked row to fall back to if the scope disappears.
+    await open('/workbench?room=' + row.room.id);
+    const list = root().querySelector('[role=listbox]')!;
+    const before = text();
+    const original = list.textContent;
+    expect(title()).toContain('A05 陳小華');
+    expect(before).toContain('2026-01-10 至 2027-01-09');
+    list.scrollTop = 72;
+    change = (lease) => {
+      lease.tenant.phones = ['0987-654-321'];
+    };
+    holdRows = true;
+    const finished = vi.fn();
+    const result = page.refresh();
+    void result.then(finished);
+    const pending = http.expectOne((req) => req.url === '/api/v1/workbench-rows');
+    await stable();
+    expect(finished).not.toHaveBeenCalled();
+    expect(text()).toBe(before);
+    pending.flush({}, { status: 500, statusText: 'Error' });
+    expect(await result).toBe(false);
+    await stable();
+    expect(root().querySelector('[role=listbox]')).toBe(list);
+    expect(list.textContent).toBe(original);
+    expect(list.scrollTop).toBe(72);
+    expect(list.querySelector('[aria-selected=true]')?.textContent).toContain('A05 陳小華');
+    expect(text()).toBe(before);
+    expect(root().querySelector('.ant-alert-error')).toBeNull();
+  });
+
+  it('waits for search results even when the filtered list already failed', async () => {
+    await open('/workbench?view=expiring');
+    page.selectSearch('陳小華');
+    await stable();
+    await pick('A05');
+    const before = text();
+    const list = root().querySelector('[role=listbox]')!;
+    const finished = vi.fn();
+    holdRows = true;
+    const result = page.refresh();
+    void result.then(finished);
+    const requests = http.match((req) => req.url === '/api/v1/workbench-rows');
+    expect(requests).toHaveLength(3);
+    const search = requests.find(({ request }) => request.params.has('q'))!;
+    for (const pending of requests) {
+      if (pending.request.params.has('view')) {
+        pending.flush({}, { status: 500, statusText: 'Error' });
+      } else if (pending !== search) {
+        pending.flush({ items: [], page: 1, pageSize: 100, total: 0 });
+      }
+    }
+    await stable();
+    expect(finished).not.toHaveBeenCalled();
+    expect(text()).toBe(before);
+    search.flush({ items: [], page: 1, pageSize: 100, total: 0 });
+    expect(await result).toBe(false);
+    await stable();
+    expect(root().querySelector('[role=listbox]')).toBe(list);
+    expect(list.querySelector('[aria-selected=true]')?.textContent).toContain('A05 陳小華');
+    expect(text()).toBe(before);
+  });
+
+  it('waits for the lease and discards changed rows when the lease fails', async () => {
+    await open();
+    await pick('A05');
+    const before = text();
+    const list = root().querySelector('[role=listbox]')!;
+    const original = list.textContent;
+    holdRows = true;
+    hold = true;
+    const finished = vi.fn();
+    const result = page.refresh();
+    void result.then(finished);
+    http
+      .expectOne((req) => req.url === '/api/v1/workbench-rows')
+      .flush({ items: [], page: 1, pageSize: 100, total: 0 });
+    await stable();
+    expect(finished).not.toHaveBeenCalled();
+    expect(list.textContent).toBe(original);
+    leaseRequest().flush({}, { status: 500, statusText: 'Error' });
+    expect(await result).toBe(false);
+    await stable();
+    expect(root().querySelector('[role=listbox]')).toBe(list);
+    expect(list.textContent).toBe(original);
+    expect(text()).toBe(before);
   });
 
   it('shows an error when refresh fails during the first lease load', async () => {

@@ -5,6 +5,7 @@ import {
   ViewChild,
   computed,
   inject,
+  linkedSignal,
   output,
   input,
 } from '@angular/core';
@@ -15,7 +16,7 @@ import { UrlValue } from '../../../core/list-query';
 import { PanelActions } from '../../../templates/panel/panel-actions';
 import { common, pageNames } from '../../../core/shared-text';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, finalize, map, of, startWith, switchMap, tap } from 'rxjs';
+import { EMPTY, Subject, catchError, finalize, of, startWith, switchMap } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import { formatDate } from '../../../core/format';
 import { CollectionPanel } from './collection-panel';
@@ -27,7 +28,7 @@ import { ActionButton } from '../../../templates/action-button/action-button';
 import { Panel } from '../../../templates/panel/panel';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { roomTitle } from './workbench-items';
-import { roomAction } from './room-actions';
+import { roomAction, type RefreshUpdate } from './room-actions';
 import { RoomData } from './room-data';
 import { roomDetails } from './room-details';
 
@@ -65,7 +66,7 @@ export class RoomPanel {
   readonly filter = input.required<string>();
   private readonly api = inject(LeasingService);
   private readonly leaseId = computed(() => this.selected()?.lease?.id);
-  private readonly reload = new Subject<(success: boolean) => void>();
+  private readonly reload = new Subject<(update: RefreshUpdate) => void>();
   private readonly detail = toSignal(
     toObservable(this.leaseId).pipe(
       switchMap((id) => {
@@ -74,34 +75,39 @@ export class RoomPanel {
         return this.reload.pipe(
           startWith(null),
           switchMap((done) => {
-            let success = false;
+            let update: RefreshUpdate = null;
             const request = this.api.getLease(id).pipe(
-              tap(() => {
+              switchMap((lease) => {
+                // Stage background results until all lists have succeeded.
+                if (done && hasLease) {
+                  update = { apply: () => this.lease.set(lease) };
+                  return EMPTY;
+                }
                 hasLease = true;
-                success = true;
+                update = {};
+                return of({ lease, state: { kind: 'ready' } as ViewState });
               }),
-              map((lease) => ({ lease, state: { kind: 'ready' } as ViewState })),
               catchError((error) =>
                 hasLease ? EMPTY : of({ lease: null, state: errorState(error) }),
               ),
             );
             if (!done) return request.pipe(startWith(null));
             // Cancellation also settles the caller.
-            return request.pipe(finalize(() => done(success)));
+            return request.pipe(finalize(() => done(update)));
           }),
         );
       }),
     ),
   );
 
-  /** Returns false on failure or when a newer selection or reload supersedes this one. */
-  refreshLease(): Promise<boolean> {
-    if (!this.leaseId()) return Promise.resolve(true);
-    if (!this.reload.observed) return Promise.resolve(false);
+  /** A failed or superseded lease read returns no update. */
+  refreshLease(): Promise<RefreshUpdate> {
+    if (!this.leaseId()) return Promise.resolve({});
+    if (!this.reload.observed) return Promise.resolve(null);
     return new Promise((done) => this.reload.next(done));
   }
 
-  protected readonly lease = computed(() => this.detail()?.lease ?? null);
+  protected readonly lease = linkedSignal(() => this.detail()?.lease ?? null);
   protected readonly leaseState = computed<ViewState>(
     () => this.detail()?.state ?? { kind: 'loading' },
   );
