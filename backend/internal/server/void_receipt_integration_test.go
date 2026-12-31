@@ -213,3 +213,34 @@ func TestLEASE_041_VoidAuditFailureRollsBack(t *testing.T) {
 		t.Errorf("audit failure = %d %s, want internal error", rec.Code, rec.Body)
 	}
 }
+
+func TestLEASE_040_VoidKeepsOtherPeriodSettled(t *testing.T) {
+	tx, s, lease, ids := adjustmentFixture(t)
+	first := insertLeaseRow(t, tx, insertPayment, ids[0], 3000, activeID, false)
+	insertLeaseRow(t, tx, insertPayment, ids[1], 5000, activeID, true)
+	checkBalance(t, tx, ids[1], chargeBalance{5800, 5000, 0, true})
+	_, rec := s.send(voidReceipt(asAdmin, lease, first, "誤記"))
+	if rec.Code != 200 {
+		t.Fatalf("void = %d %s", rec.Code, rec.Body)
+	}
+	checkBalance(t, tx, ids[0], chargeBalance{5800, 0, 5800, false})
+	checkBalance(t, tx, ids[1], chargeBalance{5800, 5000, 0, true})
+}
+
+func TestLEASE_041_VoidReceiptReplay(t *testing.T) {
+	tx, s, lease, receipt := paidDeposit(t)
+	request := voidReceipt(asAdmin, lease, receipt, "誤記")
+	_, first := s.send(request)
+	_, replay := s.send(request)
+	if first.Code != 200 || replay.Code != 200 || replay.Body.String() != first.Body.String() {
+		t.Fatalf("void = %d %s, replay = %d %s", first.Code, first.Body, replay.Code, replay.Body)
+	}
+	var voids, audits int
+	err := tx.QueryRow(t.Context(), `SELECT
+		(SELECT count(*) FROM leasing_receipt_void WHERE receipt_id=$1),
+		(SELECT count(*) FROM platform_audit_log WHERE action='leasing.receipt.void' AND target_id=$1::uuid::text)`,
+		receipt).Scan(&voids, &audits)
+	if err != nil || voids != 1 || audits != 1 {
+		t.Errorf("voids = %d, audits = %d, %v, want one each", voids, audits, err)
+	}
+}

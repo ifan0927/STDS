@@ -257,8 +257,12 @@ func contractCases() []contractCase {
 		{name: "view room malformed ID", req: viewRoom(asStaff, "bad"), status: 422, code: "platform.invalid_request", field: "id"},
 
 		// createReceipts
-		{name: "LEASE-044 create receipts", req: createReceipts(activeID, "collect", "cash", "2025-12-31", receiptItem{pendingID, 3000}), status: 201},
-		{name: "LEASE-044 missing charge", req: createReceipts(activeID, "missing", "cash", "2025-12-31", receiptItem{unknownID, 1}),
+		{name: "LEASE-040 confirmed settlement", req: receiptRequest(activeID, "confirm", "cash", "2025-12-31", true, receiptItem{pendingID, 5000, true}),
+			status: 201},
+		{name: "LEASE-045 possible duplicate", req: createReceipts(activeID, "warn", "cash", "2025-12-31", receiptItem{pendingID, 5000, true}),
+			status: 409, code: "leasing.receipt_possible_duplicate", field: "items[0].amount"},
+		{name: "LEASE-044 create receipts", req: createReceipts(activeID, "collect", "cash", "2025-12-31", receiptItem{pendingID, 3000, false}), status: 201},
+		{name: "LEASE-044 missing charge", req: createReceipts(activeID, "missing", "cash", "2025-12-31", receiptItem{unknownID, 1, false}),
 			status: 422, code: "leasing.receipt_charge_unknown", field: "items[0].chargeId"},
 
 		// adjustCharge
