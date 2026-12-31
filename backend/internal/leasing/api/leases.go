@@ -112,6 +112,44 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	for i, charge := range base.RentCharges {
 		out.RentCharges[i] = apigen.CurrentRentCharge(charge)
 	}
+	out.Charges = make([]apigen.LeaseCharge, len(lease.Charges))
+	for i, charge := range lease.Charges {
+		item := apigen.LeaseCharge{
+			Kind: apigen.LeaseChargeKind(charge.Kind), DueDate: types.Date{Time: charge.DueDate},
+			OriginalAmount: charge.OriginalAmount, AmountDue: charge.AmountDue,
+			ReceivedAmount: charge.ReceivedAmount, OutstandingAmount: charge.OutstandingAmount,
+			Status: apigen.LeaseChargeStatus(charge.Status), OverdueDays: charge.OverdueDays,
+			AllowedActions: charge.AllowedActions, BlockedActions: toBlockedActions(charge.BlockedActions),
+		}
+		if err := item.Id.UnmarshalText([]byte(charge.ID)); err != nil {
+			return nil, fmt.Errorf("api: invalid charge ID: %w", err)
+		}
+		if charge.Kind == "rent" {
+			item.StartDate, item.EndDate = &types.Date{Time: charge.StartDate}, &types.Date{Time: charge.EndDate}
+		}
+		if !charge.AdjustedAt.IsZero() {
+			item.AdjustedAt, item.AdjustedByName = &charge.AdjustedAt, &charge.AdjustedByName
+		}
+		out.Charges[i] = item
+	}
+	out.Receipts = make([]apigen.LeaseReceipt, len(lease.Receipts))
+	for i, receipt := range lease.Receipts {
+		item := apigen.LeaseReceipt{
+			Amount: receipt.Amount, Method: apigen.ReceiptMethod(receipt.Method),
+			ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: receipt.HandlerName,
+			RecordedAt: receipt.RecordedAt, IsSettlement: receipt.IsSettlement, AllowedActions: receipt.AllowedActions,
+		}
+		if err := item.Id.UnmarshalText([]byte(receipt.ID)); err != nil {
+			return nil, fmt.Errorf("api: invalid receipt ID: %w", err)
+		}
+		if err := item.ChargeId.UnmarshalText([]byte(receipt.ChargeID)); err != nil {
+			return nil, fmt.Errorf("api: invalid receipt charge ID: %w", err)
+		}
+		if !receipt.VoidedAt.IsZero() {
+			item.VoidedAt, item.VoidedByName, item.Reason = &receipt.VoidedAt, &receipt.VoidedByName, &receipt.Reason
+		}
+		out.Receipts[i] = item
+	}
 	out.OtherLeases = make([]apigen.OtherLease, len(lease.OtherLeases))
 	for i, other := range lease.OtherLeases {
 		item := apigen.OtherLease{

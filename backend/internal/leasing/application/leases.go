@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"stds/backend/internal/leasing/domain"
@@ -181,7 +182,28 @@ type OtherLease struct {
 	Status             domain.LeaseStatus
 }
 
+type LeaseCharge struct {
+	RentPeriod
+	ID, Kind, AdjustedByName                          string
+	AdjustedAt                                        time.Time
+	OriginalAmount, ReceivedAmount, OutstandingAmount int
+	Settled                                           bool
+	Status                                            string
+	OverdueDays                                       int
+	AllowedActions                                    []string
+	BlockedActions                                    []BlockedAction
+}
+
+type LeaseReceipt struct {
+	VoidedReceipt
+	RecordedAt     time.Time
+	IsSettlement   bool
+	AllowedActions []string
+}
+
 type LeaseDetails struct {
+	Charges         []LeaseCharge
+	Receipts        []LeaseReceipt
 	OtherLeases     []OtherLease
 	DepositReceipts []DepositReceipt
 	Lease
@@ -210,9 +232,7 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	if err != nil {
 		return LeaseDetails{}, err
 	}
-	for _, receipt := range lease.DepositReceipts {
-		lease.DepositReceivedAmount += receipt.Amount
-	}
+	lease.describeCollections(c.Actor, today)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}
@@ -280,4 +300,35 @@ func (l leaseCases) adjustCharge(ctx context.Context, c usecase.Call, in AdjustC
 		return AdjustedCharge{}, err
 	}
 	return out, nil
+}
+
+func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain.Date) {
+	for i := range lease.Charges {
+		charge := &lease.Charges[i]
+		charge.Status, charge.OverdueDays = domain.CollectionState(today, calendarDate(charge.DueDate),
+			charge.AmountDue, charge.ReceivedAmount, charge.OutstandingAmount, charge.Settled)
+		charge.AllowedActions = []string{}
+		charge.BlockedActions = nil
+		if usecase.Allowed(actor, usecase.ActionChargeAdjust) {
+			action := string(usecase.ActionChargeAdjust)
+			if charge.ReceivedAmount > 0 {
+				charge.BlockedActions = []BlockedAction{{Action: action, Reason: domain.ErrChargeHasReceipts.Message()}}
+			} else {
+				charge.AllowedActions = append(charge.AllowedActions, action)
+			}
+		}
+	}
+	for i := range lease.Receipts {
+		receipt := &lease.Receipts[i]
+		receipt.AllowedActions = []string{}
+		if receipt.VoidedAt.IsZero() && usecase.Allowed(actor, usecase.ActionReceiptVoid) {
+			receipt.AllowedActions = append(receipt.AllowedActions, string(usecase.ActionReceiptVoid))
+		}
+	}
+	slices.SortStableFunc(lease.Receipts, func(a, b LeaseReceipt) int {
+		if order := b.ReceivedDate.Compare(a.ReceivedDate); order != 0 {
+			return order
+		}
+		return b.RecordedAt.Compare(a.RecordedAt)
+	})
 }

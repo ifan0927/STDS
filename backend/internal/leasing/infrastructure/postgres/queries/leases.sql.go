@@ -220,6 +220,11 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
        c.kind, c.period_start_date, c.period_end_date, c.due_date, b.amount_due::bigint AS amount,
+       c.id AS charge_id, c.amount AS original_amount, b.amount_received::bigint AS paid,
+       b.amount_outstanding::bigint AS outstanding, b.is_settled::boolean AS settled,
+       a.adjusted_at, coalesce(ad.display_name, '')::text AS adjusted_by_name,
+       d.recorded_at, coalesce(d.is_settlement, false)::boolean AS is_settlement,
+       v.voided_at, coalesce(v.reason, '')::text AS reason, coalesce(vu.display_name, '')::text AS voided_by_name,
        coalesce(d.id::text, '')::text AS receipt_id, coalesce(d.amount, 0)::bigint AS received_amount,
        d.received_date, coalesce(d.method, '')::text AS method, coalesce(u.display_name, '')::text AS handler_name
 FROM leasing_lease l
@@ -228,11 +233,17 @@ JOIN leasing_property p ON p.id = r.property_id
 JOIN leasing_party t ON t.id = l.tenant_id
 JOIN leasing_charge c ON c.lease_id = l.id
 JOIN leasing_charge_balance b ON b.charge_id = c.id
-LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
-    AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = d.id)
+LEFT JOIN LATERAL (
+    SELECT adjusted_by, adjusted_at FROM leasing_charge_adjustment
+    WHERE charge_id = c.id ORDER BY id DESC LIMIT 1
+) a ON true
+LEFT JOIN platform_user ad ON ad.id = a.adjusted_by
+LEFT JOIN leasing_receipt d ON d.charge_id = c.id
+LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
+LEFT JOIN platform_user vu ON vu.id = v.voided_by
 LEFT JOIN platform_user u ON u.id = d.handled_by
 WHERE l.id = $1
-ORDER BY c.period_start_date, d.received_date, d.id
+ORDER BY c.period_start_date, c.id, d.received_date, d.id
 `
 
 type LeaseDetailsRow struct {
@@ -257,6 +268,18 @@ type LeaseDetailsRow struct {
 	PeriodEndDate       pgtype.Date
 	DueDate             pgtype.Date
 	Amount              int64
+	ChargeID            string
+	OriginalAmount      int64
+	Paid                int64
+	Outstanding         int64
+	Settled             bool
+	AdjustedAt          pgtype.Timestamptz
+	AdjustedByName      string
+	RecordedAt          pgtype.Timestamptz
+	IsSettlement        bool
+	VoidedAt            pgtype.Timestamptz
+	Reason              string
+	VoidedByName        string
 	ReceiptID           string
 	ReceivedAmount      int64
 	ReceivedDate        pgtype.Date
@@ -295,6 +318,18 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 			&i.PeriodEndDate,
 			&i.DueDate,
 			&i.Amount,
+			&i.ChargeID,
+			&i.OriginalAmount,
+			&i.Paid,
+			&i.Outstanding,
+			&i.Settled,
+			&i.AdjustedAt,
+			&i.AdjustedByName,
+			&i.RecordedAt,
+			&i.IsSettlement,
+			&i.VoidedAt,
+			&i.Reason,
+			&i.VoidedByName,
 			&i.ReceiptID,
 			&i.ReceivedAmount,
 			&i.ReceivedDate,

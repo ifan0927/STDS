@@ -1,4 +1,3 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-# 調整後可免收任一期或全部租金，租約明細的各期應繳與租金合計都可為 0。
-GET /leases/{id} the `rentCharges/items/amountDue` response property's min was decreased from `1.00` to `0.00` for the response status `200`
-GET /leases/{id} the `rentTotalAmount` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+GET /leases/{id} added the required property `charges` to the response with the `200` status
+GET /leases/{id} added the required property `receipts` to the response with the `200` status
