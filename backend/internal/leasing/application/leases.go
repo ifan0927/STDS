@@ -361,10 +361,11 @@ func (l leaseCases) createReceipts(ctx context.Context, c usecase.Call, in Creat
 	for i, item := range in.Items {
 		items[i] = domain.ReceiptItem(item)
 	}
-	errs := domain.ValidateReceipts(items, outstanding, calendarDate(in.ReceivedDate), domain.TaipeiDate(c.Now))
+	var errs platform.Errors
 	if in.Method != "cash" && in.Method != "transfer" {
 		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "method"))
 	}
+	errs = append(errs, domain.ValidateReceipts(items, outstanding, calendarDate(in.ReceivedDate), domain.TaipeiDate(c.Now))...)
 	if len(errs) != 0 {
 		return nil, errs
 	}

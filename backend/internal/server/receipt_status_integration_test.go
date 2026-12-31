@@ -2,7 +2,12 @@
 
 package server_test
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"stds/backend/internal/apigen"
+)
 
 func TestLEASE_044_ExpiredLeaseReceipt(t *testing.T) {
 	tx, s, in := receiptFixture(t)
@@ -24,4 +29,17 @@ func TestLEASE_044_EndedManagementReceipt(t *testing.T) {
 	request.actor = asAdmin
 	got, _ := postReceipts(t, s, request, 1)
 	checkStoredReceipts(t, tx, lease, storedReceipt{got[0].ID, "deposit", 9300, "transfer", "2026-01-02", adminID})
+}
+
+func TestLEASE_044_DateAndItemErrorsOrder(t *testing.T) {
+	tx, s, lease, ids := adjustmentFixture(t)
+	req, rec := s.send(createReceipts(lease, "future-overpayment", "cash", "2026-01-03", receiptItem{ids[0], 5801}))
+	loadContract(t).validate(t, req, rec)
+	p := decodeProblem(t, rec)
+	future := apigen.FieldError{Code: "leasing.receipt_date_in_future", Message: "收款日期不可晚於今天", Field: "receivedDate"}
+	if rec.Code != 422 || p.Status != 422 || p.Code != future.Code || p.Title != future.Message ||
+		p.Errors == nil || !slices.Equal(*p.Errors, []apigen.FieldError{future, exceedsOutstanding}) {
+		t.Errorf("want the date error before the overpayment: %d %s", rec.Code, rec.Body)
+	}
+	checkStoredReceipts(t, tx, lease)
 }
