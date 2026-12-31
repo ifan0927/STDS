@@ -181,6 +181,16 @@ describe('workbench receipt submission', () => {
     let url: string;
 
     beforeEach(() => {
+      // jsdom lacks the scrolling API used by the property dropdown.
+      if (!HTMLElement.prototype.scrollTo) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+          configurable: true,
+          value: vi.fn(),
+        });
+        onTestFinished(() => {
+          Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
+        });
+      }
       warning.mockClear();
       vi.spyOn(TestBed.inject(NzMessageService), 'warning').mockImplementation(warning);
     });
@@ -284,6 +294,43 @@ describe('workbench receipt submission', () => {
       expect(root().querySelector('.ant-select-selection-item')?.textContent.trim()).toBe(
         '全部物業',
       );
+    });
+
+    it('follows the property URL after a blocked selection', async () => {
+      await submit();
+      const property = page.options().find((item) => item.value === lease.room.propertyId)!;
+      root().querySelector<HTMLElement>('.ant-select-selector')!.click();
+      await stable();
+      const option = [...document.querySelectorAll<HTMLElement>('nz-option-item')].find(
+        (item) => item.textContent.trim() === property.label,
+      )!;
+      option.click();
+      await stable();
+      blocked();
+      const selected = () => root().querySelector('.ant-select-selection-item')?.textContent.trim();
+      expect(selected()).toBe('全部物業');
+
+      button('重新讀取確認').click();
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      await harness.navigateByUrl('/workbench?view=expiring&property=' + property.value);
+      await stable();
+      expect(page.propertyId()).toBe(property.value);
+      expect(selected()).toBe(property.label);
+    });
+
+    it('ignores the current room, active filter and filter background while unknown', async () => {
+      await submit();
+      const filter = root().querySelector<HTMLElement>('nz-segmented')!;
+      const active = filter.querySelector<HTMLElement>('[aria-selected=true]')!;
+      (selectedRoom() as HTMLElement).click();
+      active.click();
+      filter.click();
+      await stable();
+      unchanged();
+      expect(filter.querySelector('[aria-selected=true]')).toBe(active);
+      expect(warning).not.toHaveBeenCalled();
     });
 
     it('keeps the active tab while unknown', async () => {

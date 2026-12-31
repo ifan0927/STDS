@@ -81,6 +81,10 @@ export abstract class WorkbenchList {
       if (!filter) return;
       const guard = (event: Event) => {
         if (event instanceof KeyboardEvent && !event.key.startsWith('Arrow')) return;
+        if (event.type === 'click' && event.target instanceof Element) {
+          const option = event.target.closest('label');
+          if (!option || (!this.search() && option.querySelector('[aria-selected=true]'))) return;
+        }
         if (this.panel.trySwitch()) return;
         event.preventDefault();
         event.stopPropagation();
@@ -140,10 +144,11 @@ export abstract class WorkbenchList {
   }
 
   selectProperty(property: string, model?: NgModel): void {
+    const current = this.allShown() ? '' : this.propertyId();
+    if (property === current) return;
     if (!this.panel.trySwitch()) {
-      model?.control.setValue(this.allShown() ? '' : this.propertyId(), {
-        emitViewToModelChange: false,
-      });
+      // Let NgModel update its comparison value too. The restored value returns above.
+      model?.control.setValue(current);
       return;
     }
     this.beginChange();
@@ -164,6 +169,7 @@ export abstract class WorkbenchList {
   }
 
   selectRoom(id: string): void {
+    if (id === this.selectedId()) return;
     const row = this.rows.roomList().find((item) => rowId(item) === id);
     if (!row || !this.panel.trySwitch()) return;
     this.history.remember();
