@@ -1756,7 +1756,7 @@ components:
     LeaseDetails:
       type: object
       additionalProperties: false
-      required: [id, room, tenant, otherLeases, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, allowedActions, blockedActions]
+      required: [id, room, tenant, otherLeases, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, charges, receipts, allowedActions, blockedActions]
       properties:
         id:
           type: string
@@ -1864,6 +1864,16 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/CurrentRentCharge"
+        charges:
+          type: array
+          description: 租金依租期順序排列，成立時有押金則另列在最後。
+          items:
+            $ref: "#/components/schemas/LeaseCharge"
+        receipts:
+          type: array
+          description: 含作廢，依收款日期、登記時間由新到舊。
+          items:
+            $ref: "#/components/schemas/LeaseReceipt"
         allowedActions:
           type: array
           maxItems: 0
@@ -1874,6 +1884,97 @@ components:
           maxItems: 0
           items:
             $ref: "#/components/schemas/BlockedAction"
+    LeaseCharge:
+      type: object
+      additionalProperties: false
+      required: [id, kind, dueDate, originalAmount, amountDue, receivedAmount, outstandingAmount, status, overdueDays, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [rent, deposit]
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        originalAmount:
+          type: integer
+          minimum: 1
+        amountDue:
+          type: integer
+          minimum: 0
+        receivedAmount:
+          type: integer
+          minimum: 0
+        outstandingAmount:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [waived, settled, paid, overdue, partial, due_today, upcoming]
+        overdueDays:
+          type: integer
+          minimum: 0
+        adjustedByName:
+          type: string
+        adjustedAt:
+          type: string
+          format: date-time
+        allowedActions:
+          type: array
+          items:
+            type: string
+        blockedActions:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlockedAction"
+    LeaseReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, chargeId, amount, method, receivedDate, handlerName, recordedAt, isSettlement, allowedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        chargeId:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          minimum: 1
+          description: 原收款金額，整數元
+        method:
+          $ref: "#/components/schemas/ReceiptMethod"
+        receivedDate:
+          type: string
+          format: date
+        handlerName:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        isSettlement:
+          type: boolean
+        voidedByName:
+          type: string
+        voidedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+        allowedActions:
+          type: array
+          items:
+            type: string
     ReceiptMethod:
       type: string
       description: 收款方式，transfer 為匯款，cash 為現金

@@ -111,21 +111,44 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 			IdentityType: r.IdentityType.String, IdentityCiphertext: r.IdentityCiphertext,
 		},
 	}
+	// The same snapshot supplies balances and history. Rows for each period are contiguous.
 	for _, row := range rows {
-		switch row.Kind {
-		case "rent":
-			lease.RentCharges = append(lease.RentCharges, application.RentPeriod{
-				StartDate: row.PeriodStartDate.Time, EndDate: row.PeriodEndDate.Time,
-				DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
+		if row.ReceiptID != "" {
+			lease.Receipts = append(lease.Receipts, application.LeaseReceipt{
+				VoidedReceipt: application.VoidedReceipt{
+					Receipt: application.Receipt{
+						ID: row.ReceiptID, ChargeID: row.ChargeID, HandlerName: row.HandlerName,
+						Amount: int(row.ReceivedAmount), Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
+					},
+					VoidedByName: row.VoidedByName, VoidedAt: row.VoidedAt.Time, Reason: row.Reason,
+				},
+				RecordedAt: row.RecordedAt.Time, IsSettlement: row.IsSettlement,
 			})
-		case "deposit":
-			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
-			if row.ReceiptID != "" {
+			if row.Kind == "deposit" && !row.VoidedAt.Valid {
 				lease.DepositReceipts = append(lease.DepositReceipts, application.DepositReceipt{
 					ID: row.ReceiptID, HandlerName: row.HandlerName, Amount: int(row.ReceivedAmount),
 					Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
 				})
 			}
+		}
+		if n := len(lease.Charges); n > 0 && lease.Charges[n-1].ID == row.ChargeID {
+			continue
+		}
+		period := application.RentPeriod{
+			StartDate: row.PeriodStartDate.Time, EndDate: row.PeriodEndDate.Time,
+			DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
+		}
+		lease.Charges = append(lease.Charges, application.LeaseCharge{
+			ID: row.ChargeID, Kind: row.Kind, RentPeriod: period, OriginalAmount: int(row.OriginalAmount),
+			ReceivedAmount: int(row.Paid), OutstandingAmount: int(row.Outstanding), Settled: row.Settled,
+			AdjustedAt: row.AdjustedAt.Time, AdjustedByName: row.AdjustedByName,
+		})
+		switch row.Kind {
+		case "rent":
+			lease.RentCharges = append(lease.RentCharges, period)
+		case "deposit":
+			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
+			lease.DepositReceivedAmount = int(row.Paid)
 		}
 	}
 	others, err := q.OtherLeases(ctx, queries.OtherLeasesParams{RoomID: r.RoomID, ID: r.ID})

@@ -265,6 +265,14 @@ func contractCases() []contractCase {
 			status: 404, code: "leasing.receipt_not_found"},
 
 		// getLease
+		{name: "LEASE-043 paid installment", req: getLease(asAdmin, activeID), status: 200, check: func(t *testing.T, body []byte) {
+			var details apigen.LeaseDetails
+			if json.Unmarshal(body, &details) != nil || len(details.Charges) != 1 || details.Charges[0].Status != "paid" ||
+				len(details.Charges[0].AllowedActions) != 0 || len(details.Receipts) != 1 || details.Receipts[0].ChargeId != details.Charges[0].Id {
+				t.Errorf("unexpected collections: %s", body)
+			}
+		}},
+		{name: "LEASE-043 forbidden collections", req: getLease(pendingID+":", activeID), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-031 lease details", req: getLease(asStaff, activeID), status: 200},
 		{name: "LEASE-031 missing lease", req: getLease(asAdmin, unknownID), status: 404, code: "leasing.lease_not_found"},
 

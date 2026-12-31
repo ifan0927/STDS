@@ -788,6 +788,60 @@ export const CurrentRentCharge = zod.object({
 export type CurrentRentCharge = zod.input<typeof CurrentRentCharge>;
 export type CurrentRentChargeOutput = zod.output<typeof CurrentRentCharge>;
 
+export const leaseChargeOriginalAmountMin = 1;
+
+export const leaseChargeAmountDueMin = 0;
+
+export const leaseChargeReceivedAmountMin = 0;
+
+export const leaseChargeOutstandingAmountMin = 0;
+
+export const leaseChargeOverdueDaysMin = 0;
+
+export const LeaseCharge = zod.object({
+  id: zod.uuid(),
+  kind: zod.enum(['rent', 'deposit']),
+  startDate: zod.iso.date().optional(),
+  endDate: zod.iso.date().optional(),
+  dueDate: zod.iso.date(),
+  originalAmount: zod.int().min(leaseChargeOriginalAmountMin),
+  amountDue: zod.int().min(leaseChargeAmountDueMin),
+  receivedAmount: zod.int().min(leaseChargeReceivedAmountMin),
+  outstandingAmount: zod.int().min(leaseChargeOutstandingAmountMin),
+  status: zod.enum(['waived', 'settled', 'paid', 'overdue', 'partial', 'due_today', 'upcoming']),
+  overdueDays: zod.int().min(leaseChargeOverdueDaysMin),
+  adjustedByName: zod.string().optional(),
+  adjustedAt: zod.iso.datetime({ offset: true }).optional(),
+  allowedActions: zod.array(zod.string()),
+  blockedActions: zod.array(BlockedAction),
+});
+
+export type LeaseCharge = zod.input<typeof LeaseCharge>;
+export type LeaseChargeOutput = zod.output<typeof LeaseCharge>;
+
+export const leaseReceiptAmountMin = 1;
+
+export const leaseReceiptReasonMin = 1;
+export const leaseReceiptReasonMax = 200;
+
+export const LeaseReceipt = zod.object({
+  id: zod.uuid(),
+  chargeId: zod.uuid(),
+  amount: zod.int().min(leaseReceiptAmountMin).describe('原收款金額，整數元'),
+  method: ReceiptMethod,
+  receivedDate: zod.iso.date(),
+  handlerName: zod.string(),
+  recordedAt: zod.iso.datetime({ offset: true }),
+  isSettlement: zod.boolean(),
+  voidedByName: zod.string().optional(),
+  voidedAt: zod.iso.datetime({ offset: true }).optional(),
+  reason: zod.string().min(leaseReceiptReasonMin).max(leaseReceiptReasonMax).optional(),
+  allowedActions: zod.array(zod.string()),
+});
+
+export type LeaseReceipt = zod.input<typeof LeaseReceipt>;
+export type LeaseReceiptOutput = zod.output<typeof LeaseReceipt>;
+
 export const leaseDetailsTenantNameMin = 1;
 export const leaseDetailsTenantNameMax = 50;
 
@@ -872,6 +926,8 @@ export const LeaseDetails = zod.object({
     receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
   }),
   rentCharges: zod.array(CurrentRentCharge).min(leaseDetailsRentChargesMin),
+  charges: zod.array(LeaseCharge).describe('租金依租期順序排列，成立時有押金則另列在最後。'),
+  receipts: zod.array(LeaseReceipt).describe('含作廢，依收款日期、登記時間由新到舊。'),
   allowedActions: zod.array(zod.string()).max(leaseDetailsAllowedActionsMax),
   blockedActions: zod.array(BlockedAction).max(leaseDetailsBlockedActionsMax),
 });
