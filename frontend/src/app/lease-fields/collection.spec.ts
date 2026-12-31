@@ -87,6 +87,26 @@ describe('Collection', () => {
     expect(listed()).toEqual([overdue, rent, next, feb, mar]);
   });
 
+  it('reveals a deposit before same-day rent even when the rent comes first in the input', () => {
+    const feb = { ...rent, id: 'feb', period: '2027-02', due: '2027-02-28' };
+    const laterDeposit = { ...deposit, due: feb.due };
+    const form = new Collection([rent, next, feb, laterDeposit]);
+    const listed = () => form.rows.slice(0, form.count).map((row) => row.charge);
+    expect(listed()).toEqual([rent, next]);
+    form.count++;
+    expect(listed()).toEqual([rent, next, laterDeposit]);
+    form.count++;
+    expect(listed()).toEqual([rent, next, laterDeposit, feb]);
+  });
+
+  it('refreshes a grouped amount equal to the previous balance on reload', () => {
+    const form = new Collection([rent]);
+    expect(form.rows[0].remaining).toBe(5800);
+    form.rows[0].edit('5,800');
+    const updated = new Collection([{ ...rent, paid: 700 }], form);
+    expect(updated.rows[0].value).toBe('5300');
+  });
+
   it('retains edits but excludes unchecked amounts from totals and validation', () => {
     const form = new Collection([deposit, rent]);
     const row = form.rows[1];
