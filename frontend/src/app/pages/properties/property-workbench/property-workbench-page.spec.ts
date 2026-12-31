@@ -874,6 +874,22 @@ describe('PropertyWorkbenchPage', () => {
     expect(right()).toContain('請從左側選擇房間');
   });
 
+  it('shows loading while switching to a different filter', async () => {
+    await open(at(hill));
+    const pending = new Subject<HttpEvent<unknown>>();
+    roomReply = () => pending;
+    Array.from(root.querySelectorAll<HTMLElement>('nz-segmented label'))
+      .find((button) => button.textContent.trim() === '空房')!
+      .click();
+    await vi.waitFor(() => expect(pending.observed).toBe(true));
+    harness.fixture.detectChanges();
+    expect(left()).toContain('正在讀取房間');
+    pending.next(new HttpResponse({ body: { items: [], total: 0, page: 1, pageSize: 100 } }));
+    pending.complete();
+    await stable();
+    expect(left()).toContain('沒有空房');
+  });
+
   it('keeps the selection while loading and after a failed property change', async () => {
     await open(at(hill, a2));
     const pending = new Subject<HttpEvent<unknown>>();
@@ -885,6 +901,7 @@ describe('PropertyWorkbenchPage', () => {
       .click();
     await vi.waitFor(() => expect(pending.observed).toBe(true));
     harness.fixture.detectChanges();
+    expect(left()).toContain('正在讀取房間');
     expect(url()).toBe(at(park, a2));
     expect(right()).toContain('山景大樓 A2');
     pending.error(failure(500, '無法載入房間清單。', 'internal'));

@@ -91,7 +91,7 @@ export function workbenchRows(
       if (propertyId() === null) return { ...none, emptyText: propertyNotFound };
     }
     const rooms = shown();
-    if (rooms.isLoading()) return { ...none, loading: loadingRooms };
+    if (rooms.isLoading() && !rooms.hasValue()) return { ...none, loading: loadingRooms };
     if (rooms.error()) return { ...none, error: readProblem(rooms.error()).message };
     return {
       items: roomList().map((room) => roomItem(room, q() ? 'search' : current().value, allShown())),

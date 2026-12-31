@@ -33,7 +33,7 @@ export function workbenchSelection(
   // search may name a later lease or a room at a different property.
   const known = computed(() => {
     const previous = picked();
-    return match(scope() ?? []) ?? (previous && match([previous])) ?? match(shown());
+    return match(scope() ?? []) ?? match(shown()) ?? (previous && match([previous]));
   });
   const other = rxResource({
     params: () => {

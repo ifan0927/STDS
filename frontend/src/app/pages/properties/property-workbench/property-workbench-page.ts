@@ -1,6 +1,6 @@
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -72,9 +72,43 @@ export class PropertyWorkbenchPage extends WorkbenchList {
       : null;
   });
 
+  private readonly panel = viewChild.required(RoomPanel);
+
+  private refreshVersion = 0;
+  private readonly refreshTarget = computed(() => ({
+    selection: this.selectedId(),
+    property: this.propertyId(),
+    view: this.current(),
+    search: this.search(),
+  }));
+
+  /**
+   * Wait for all active lists and the current lease. Return false without applying
+   * background updates on failure or supersession by a new selection or refresh.
+   */
+  async refresh(): Promise<boolean> {
+    const version = ++this.refreshVersion;
+    const target = this.refreshTarget();
+    const updates = await Promise.all([
+      this.scopeRooms.prepare(),
+      this.filteredRooms.prepare(),
+      this.searchRooms.prepare(),
+      this.panel().refreshLease(),
+    ]);
+    if (
+      version !== this.refreshVersion ||
+      target !== this.refreshTarget() ||
+      updates.includes(null)
+    )
+      return false;
+    for (const update of updates) update?.apply?.();
+    return true;
+  }
+
   protected acceptRoom(room: RoomListItem): void {
+    this.refreshVersion++;
     this.scopeRooms.accept(room);
-    this.filteredRooms.refresh();
+    void this.filteredRooms.refresh();
     this.searchRooms.accept(room);
   }
 }
