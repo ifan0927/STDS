@@ -104,6 +104,33 @@ describe('workbench receipt submission', () => {
       { status, statusText: 'Error', headers: { 'Content-Type': 'application/problem+json' } },
     );
   }
+  const limitMessage = '金額超過未收金額，請重新確認';
+  function refuse(req: TestRequest) {
+    const code = 'leasing.receipt_exceeds_outstanding';
+    req.flush(
+      {
+        type: 'about:blank',
+        title: limitMessage,
+        status: 409,
+        code,
+        operationRefused: true,
+        errors: [{ field: 'items[0].amount', code, message: limitMessage }],
+      },
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+  }
+
+  function expectRefusal() {
+    expect(panel().textContent.split(limitMessage)).toHaveLength(2);
+    expect(
+      panel().querySelector('nz-alert + form')?.previousElementSibling?.textContent.trim(),
+    ).toBe(limitMessage);
+  }
+
   function accept(req: TestRequest) {
     req.flush({
       receipts: req.request.body.items.map((item: object, i: number) => ({
@@ -261,6 +288,22 @@ describe('workbench receipt submission', () => {
     );
   });
 
+  it('shows the returned total before refresh and adds only the refreshed balance', async () => {
+    await open();
+    confirm().click();
+    accept(post());
+    await stable();
+    expect(panel().querySelector('nz-alert')!.textContent.trim()).toBe('已收 A05 陳小華 $17,400');
+    expect(confirm().disabled).toBe(true);
+    addDeposit(lease);
+    paid(3);
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(panel().textContent).toContain('已收 A05 陳小華 $17,400，尚有押金 $11,600 未收');
+    expect(confirm().disabled).toBe(false);
+  });
+
   it('retries the read alone after a confirmed receipt', async () => {
     await open();
     await enter('#amount-0', '3000');
@@ -270,6 +313,8 @@ describe('workbench receipt submission', () => {
     expect(await refreshed()).toBe(false);
     await stable();
     expect(panel().textContent).toContain('已收款，但畫面更新失敗。');
+    expect(panel().textContent).not.toMatch(/收款失敗|無法記錄收款/);
+    expect(panel().querySelector('.ant-alert-error')).toBeNull();
     expect(confirm()).toBeNull();
     button('重新讀取').click();
     lease.charges[0].receivedAmount = 3000;
@@ -282,18 +327,62 @@ describe('workbench receipt submission', () => {
     expect(confirm().disabled).toBe(false);
   });
 
-  it('keeps edits on refusal and validates them against the updated balance', async () => {
+  it('preserves submitted defaults on refusal even when the balance shrinks', async () => {
     await open();
-    await enter('#amount-0', '5000');
     confirm().click();
-    fail(post(), 409, 'leasing.conflict');
+    const req = post();
+    expect(req.request.body.items[0]).toEqual({ chargeId: lease.charges[0].id, amount: 5800 });
+    refuse(req);
     await stable();
     lease.charges[0].receivedAmount = 2000;
     lease.charges[0].outstandingAmount = 3800;
     read().flush(lease);
     expect(await refreshed()).toBe(true);
     await stable();
-    expect(panel().querySelector('nz-alert')!.textContent).toContain('無法記錄收款');
+    expectRefusal();
+    expect(field('#amount-0').value).toBe('5800');
+    expect(field('#amount-0').closest('nz-form-control')!.textContent).toContain('最多可收 $3,800');
+    http.expectNone((req) => req.method === 'POST');
+  });
+
+  it('keeps the refusal and retries only the failed refresh', async () => {
+    await open();
+    await enter('#amount-0', '5000');
+    confirm().click();
+    refuse(post());
+    await stable();
+    fail(read());
+    expect(await refreshed()).toBe(false);
+    await stable();
+    expectRefusal();
+    expect(panel().textContent).toContain('畫面更新失敗。');
+    expect(panel().textContent).not.toContain('已收款');
+    button('重新讀取').click();
+    lease.charges[0].receivedAmount = 2000;
+    lease.charges[0].outstandingAmount = 3800;
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expectRefusal();
+    expect(panel().textContent).not.toContain('畫面更新失敗。');
+    expect(field('#amount-0').value).toBe('5000');
+    expect(panel().textContent).toContain('最多可收 $3,800');
+    expect(confirm().disabled).toBe(false);
+    http.expectNone((req) => req.method === 'POST');
+  });
+
+  it('keeps edits on refusal and validates them against the updated balance', async () => {
+    await open();
+    await enter('#amount-0', '5000');
+    confirm().click();
+    refuse(post());
+    await stable();
+    lease.charges[0].receivedAmount = 2000;
+    lease.charges[0].outstandingAmount = 3800;
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expectRefusal();
     expect(field('#amount-0').value).toBe('5000');
     expect(panel().textContent).toContain('最多可收 $3,800');
   });

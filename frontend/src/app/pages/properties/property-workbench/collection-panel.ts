@@ -66,7 +66,9 @@ function requestBody(form: Collection): CreateReceiptsBody {
   };
 }
 
-function receiptMessage(lease: LeaseDetails, amount: number, draft: Collection) {
+function receiptMessage(lease: LeaseDetails, amount: number, draft?: Collection) {
+  const paid = '已收 ' + lease.room.number + ' ' + lease.tenant.name + ' ' + formatMoney(amount);
+  if (!draft) return paid;
   const due = draft.rows.filter((row) => row.days >= 0);
   const rent = due.filter((row) => row.charge.period).reduce((sum, row) => sum + row.remaining, 0);
   const deposit = due.find((row) => !row.charge.period)?.remaining;
@@ -74,7 +76,6 @@ function receiptMessage(lease: LeaseDetails, amount: number, draft: Collection) 
     rent && '租金 ' + formatMoney(rent),
     deposit && '押金 ' + formatMoney(deposit),
   ].filter(Boolean);
-  const paid = '已收 ' + lease.room.number + ' ' + lease.tenant.name + ' ' + formatMoney(amount);
   return remaining.length ? paid + '，尚有' + remaining.join('、') + ' 未收' : paid;
 }
 
@@ -98,16 +99,19 @@ export class CollectionPanel {
   private readonly api = inject(LeasingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly record = computed(() => this.lease().id);
-  protected readonly failed = linkedSignal({ source: this.record, computation: () => false });
+  protected readonly failed = linkedSignal({
+    source: this.record,
+    computation: (): 'saved' | 'refused' | null => null,
+  });
   private readonly paid = linkedSignal({
     source: this.record,
     computation: (): number | null => null,
   });
   protected readonly success = computed(() => {
     const amount = this.paid();
-    return amount === null || this.panel.reloading()
-      ? ''
-      : receiptMessage(this.lease(), amount, this.draft());
+    if (amount === null) return '';
+    const pending = this.panel.reloading() && this.panel.submission.saving();
+    return receiptMessage(this.lease(), amount, pending ? undefined : this.draft());
   });
   protected readonly editable = signal(false);
   private readonly creation = new IdempotentSubmission(
@@ -152,10 +156,10 @@ export class CollectionPanel {
       this.host.nativeElement.querySelector<HTMLInputElement>('#' + invalid)?.focus();
       return;
     }
-    this.panel.submission.send(
-      () => this.creation.submit(requestBody(form)),
-      this.panel.options.saved,
-    );
+    this.panel.submission.send(() => {
+      for (const row of form.selected) row.submitted = true;
+      return this.creation.submit(requestBody(form));
+    }, this.panel.options.saved);
   }
 
   protected async update(refused = false) {
@@ -165,9 +169,8 @@ export class CollectionPanel {
     const ok = await this.refresh()();
     this.panel.reloading.set(false);
     if (id !== this.record()) return;
-    if (refused) return;
-    this.failed.set(!ok);
-    if (ok) {
+    this.failed.set(ok ? null : refused ? 'refused' : 'saved');
+    if (ok && !refused) {
       this.resetDraft();
       this.panel.restart();
     }

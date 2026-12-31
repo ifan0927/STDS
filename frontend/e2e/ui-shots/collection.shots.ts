@@ -117,12 +117,17 @@ for (const width of [1280, 1920]) {
     ['success', 'text=已收 A05 陳小華 $11,600，尚有租金 $5,800 未收'],
     ['saving', '.ant-btn-loading'],
     ['refused', '.ant-alert-error'],
+    ['refused-error', 'text=畫面更新失敗。'],
+    ['refreshing', '.ant-alert-success'],
+    ['reloading', '.ant-btn-loading'],
     ['unknown', '.ant-alert-warning'],
     ['reload-error', 'text=已收款，但畫面更新失敗。'],
     ['verify-error', 'text=重新讀取失敗，請再試一次。'],
   ]) {
     test(`collection ${state} at ${width}`, async ({ page, api, shot }) => {
       const lease = collectionLease();
+      const message = '金額超過未收金額，請重新確認';
+      const code = 'leasing.receipt_exceeds_outstanding';
       let submitted = false;
       const paid = lease.charges.slice(0, 2);
       api({
@@ -130,6 +135,7 @@ for (const width of [1280, 1920]) {
         ...tabReplies,
         'GET /api/v1/me': { json: me },
         [activeLeasePath]: () => {
+          if (submitted && (state === 'reloading' || state === 'refreshing')) return 'pending';
           if (submitted && state.endsWith('-error'))
             return problem(500, '無法讀取租約', 'internal');
           return { json: lease };
@@ -137,8 +143,13 @@ for (const width of [1280, 1920]) {
         ['POST /api/v1/leases/' + lease.id + '/receipts']: () => {
           submitted = true;
           if (state === 'saving') return 'pending';
-          if (state === 'refused') return problem(409, '收款金額超過未收金額', 'leasing.conflict');
-          if (state === 'unknown' || state === 'verify-error')
+          if (state.startsWith('refused')) {
+            const charge = lease.charges[0];
+            charge.receivedAmount = 2000;
+            charge.outstandingAmount = 3800;
+            return problem(409, message, code, [{ field: 'items[0].amount', code, message }]);
+          }
+          if (state === 'unknown' || state === 'verify-error' || state === 'reloading')
             return problem(500, '系統暫時無法處理您的要求，請稍後再試。', 'internal');
           const receipts = paid.map((charge, index) => {
             charge.status = 'paid';
@@ -157,12 +168,29 @@ for (const width of [1280, 1920]) {
       const panel = page.locator('app-collection-panel');
       await panel.locator('#charge-2').uncheck();
       await panel.getByRole('button', { name: '確認收款 $11,600' }).click();
-      if (state === 'verify-error') await panel.getByText('重新讀取確認').click();
+      if (state === 'verify-error' || state === 'reloading')
+        await panel.getByText('重新讀取確認').click();
       await expect(panel.locator(selector)).toBeVisible();
       await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      if (state.startsWith('refused')) {
+        await expect(panel.getByText(message, { exact: true })).toHaveCount(1);
+        await expect(panel.locator('nz-alert:has(+ form)')).toHaveText(message);
+        if (state === 'refused') {
+          await expect(panel.locator('#amount-0')).toHaveValue('5800');
+          await expect(panel.getByText(/最多可收 \$3,800/)).toBeVisible();
+        }
+      }
+      if (state === 'refreshing') {
+        await expect(panel.locator('nz-alert')).toHaveText('已收 A05 陳小華 $11,600');
+        await expect(panel.locator('[type=submit]')).toBeDisabled();
+      }
       const form = await panel.locator('form').boundingBox();
       if (state !== 'saving') {
-        const alert = await panel.locator('nz-alert').boundingBox();
+        const alert = await panel.locator('nz-alert').last().boundingBox();
+        if (state === 'refused-error') {
+          const warning = await panel.locator('nz-alert').first().boundingBox();
+          expect(alert!.y - warning!.y - warning!.height).toBe(16);
+        }
         expect(form!.y - alert!.y - alert!.height).toBe(16);
       } else {
         expect((await panel.locator('[type=submit]').boundingBox())!.x).toBe(form!.x);
