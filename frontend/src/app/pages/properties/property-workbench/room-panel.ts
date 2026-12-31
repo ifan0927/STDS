@@ -70,33 +70,31 @@ export class RoomPanel {
     toObservable(this.leaseId).pipe(
       switchMap((id) => {
         if (!id) return of(null);
+        let hasLease = false;
         return this.reload.pipe(
           startWith(null),
           switchMap((done) => {
-            const request = this.api
-              .getLease(id)
-              .pipe(map((lease) => ({ lease, state: { kind: 'ready' } as ViewState })));
-            if (!done) {
-              return request.pipe(
-                catchError((error) => of({ lease: null, state: errorState(error) })),
-                startWith(null),
-              );
-            }
-            // Refresh emits only on success. Cancellation also settles the caller.
             let success = false;
-            return request.pipe(
+            const request = this.api.getLease(id).pipe(
               tap(() => {
+                hasLease = true;
                 success = true;
               }),
-              catchError(() => EMPTY),
-              finalize(() => done(success)),
+              map((lease) => ({ lease, state: { kind: 'ready' } as ViewState })),
+              catchError((error) =>
+                hasLease ? EMPTY : of({ lease: null, state: errorState(error) }),
+              ),
             );
+            if (!done) return request.pipe(startWith(null));
+            // Cancellation also settles the caller.
+            return request.pipe(finalize(() => done(success)));
           }),
         );
       }),
     ),
   );
 
+  /** Returns false on failure or when a newer selection or reload supersedes this one. */
   refreshLease(): Promise<boolean> {
     if (!this.leaseId()) return Promise.resolve(true);
     if (!this.reload.observed) return Promise.resolve(false);

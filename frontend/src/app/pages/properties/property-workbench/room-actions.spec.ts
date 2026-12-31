@@ -20,6 +20,7 @@ import type { PropertyListItem, Room, RoomListItem } from '../../../api/generate
 import { RoomForm } from '../room-form/room-form';
 import { leaseDetails, tabReplies } from '../../../../../e2e/ui-shots/fixtures';
 import { routes } from '../../../app.routes';
+import { PropertyWorkbenchPage } from './property-workbench-page';
 
 const property = '0193f111-0000-7000-8000-000000000001';
 const managed = '0193f111-0000-7000-8000-000000000002';
@@ -237,6 +238,40 @@ describe('room actions', () => {
     await stable();
     expect(root().querySelectorAll('[role=option]')).toHaveLength(0);
     expect(root().textContent).toContain(`${label} 0 筆`);
+  });
+
+  it('queues the filtered reload when deactivation succeeds during a refresh', async () => {
+    const filtered = () =>
+      http.expectOne(
+        (req) => req.url === '/api/v1/workbench-rows' && req.params.get('view') === 'vacant',
+      );
+    const workbench = await harness.navigateByUrl(
+      at('203') + '&view=vacant',
+      PropertyWorkbenchPage,
+    );
+    const vacant = page([{ room: listItem(rooms[0]), allowedActions: [] }]);
+    (await vi.waitFor(filtered)).flush(vacant);
+    await stable();
+    const list = field('[role=listbox]');
+    list.scrollTop = 36;
+    await confirm('停用', '203', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    await workbench.refresh();
+    const first = await vi.waitFor(filtered);
+    http
+      .expectOne({ method: 'POST', url: roomsUrl + '/' + id('203') + '/deactivate' })
+      .flush({ ...rooms[0], status: 'inactive', allowedActions: [restore] });
+    TestBed.tick();
+    expect(first.cancelled).toBe(false);
+    expect(field('[role=listbox]')).toBe(list);
+    expect(list.scrollTop).toBe(36);
+    expect(root().textContent).not.toContain('正在讀取房間');
+    first.flush(vacant);
+    const second = await vi.waitFor(filtered);
+    expect(field('[role=listbox]')).toBe(list);
+    expect(list.scrollTop).toBe(36);
+    second.flush(page([]));
+    await stable();
+    expect(root().textContent).toContain('空房 0 筆');
   });
 
   it('updates both panels under search and shares the selection with edit', async () => {

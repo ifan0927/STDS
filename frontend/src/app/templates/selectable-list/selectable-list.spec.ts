@@ -21,6 +21,7 @@ const items: SelectableItem[] = [
       label="地點"
       [items]="rows()"
       [selectedId]="selected()"
+      [revealKey]="revealKey()"
       [searchLabel]="label()"
       [loading]="loading()"
       loadingText="讀取地點中"
@@ -35,6 +36,7 @@ const items: SelectableItem[] = [
 })
 class Host {
   readonly rows = signal(items);
+  readonly revealKey = signal<string | undefined>(undefined);
   readonly selected = signal<string | null>(null);
   readonly label = signal<string | undefined>('搜尋地點');
   readonly loading = signal(false);
@@ -187,6 +189,37 @@ describe('SelectableList', () => {
     expect(list.scrollTop).toBe(36);
     key('Home');
     expect(list.scrollTop).toBe(0);
+  });
+
+  it('keeps scroll when equivalent items replace the list with the same selection', () => {
+    const { host, root, render } = setup('a');
+    TestBed.tick();
+    const list = root.querySelector('[role=listbox]')!;
+    list.scrollTop = 72;
+    host.rows.set(structuredClone(items));
+    render();
+    TestBed.tick();
+    expect(root.querySelector('[role=listbox]')).toBe(list);
+    expect(list.scrollTop).toBe(72);
+  });
+
+  it('reveals a changed selection only when the reveal key changes', () => {
+    const { host, root, render, options } = setup('a');
+    host.revealKey.set('room');
+    render();
+    TestBed.tick();
+    const list = root.querySelector('[role=listbox]')!;
+    vi.spyOn(options()[2], 'offsetTop', 'get').mockReturnValue(36);
+    list.scrollTop = 108;
+    host.selected.set('b');
+    render();
+    TestBed.tick();
+    expect(options()[2].getAttribute('aria-selected')).toBe('true');
+    expect(list.scrollTop).toBe(108);
+    host.revealKey.set('another-room');
+    render();
+    TestBed.tick();
+    expect(list.scrollTop).toBe(36);
   });
 
   it('reveals the initial selection and reserves the sticky heading when moving back up', () => {

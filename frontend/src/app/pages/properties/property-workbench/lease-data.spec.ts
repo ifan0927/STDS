@@ -23,7 +23,7 @@ describe('workbench lease and room tabs', () => {
   let page: PropertyWorkbenchPage;
   let http: HttpTestingController;
   let hold: boolean;
-  let holdRows: boolean;
+  let holdRows: boolean | 'filtered';
   let change: (lease: LeaseDetails) => void;
   const leaseRequest = () =>
     http.expectOne({ method: 'GET', url: '/api/v1/leases/' + page.selected()!.lease!.id });
@@ -57,7 +57,8 @@ describe('workbench lease and room tabs', () => {
     if (req.url === '/api/v1/me')
       return reply({ allowedActions: ['leasing.room.list', 'leasing.room.view'] });
     if (req.url === '/api/v1/workbench-rows') {
-      if (holdRows) return next(req);
+      if (holdRows === true || (holdRows === 'filtered' && req.params.has('view')))
+        return next(req);
       const { json } = tabReplies['GET /api/v1/workbench-rows'](
         new URLSearchParams(req.params.toString()),
       );
@@ -154,6 +155,65 @@ describe('workbench lease and room tabs', () => {
     await stable();
     check();
     expect(right().querySelector('app-lease-data')?.textContent).toContain('0987-654-321');
+  });
+
+  it('queues a second refresh without clearing the list, showing loading or scrolling', async () => {
+    await open('/workbench?view=expiring');
+    await pick('A05');
+    const list = root().querySelector('[role=listbox]')!;
+    const selected = list.querySelector('[aria-selected=true]')!;
+    const check = () => {
+      harness.fixture.detectChanges();
+      expect(root().querySelector('[role=listbox]')).toBe(list);
+      expect(list.querySelector('[aria-selected=true]')).toBe(selected);
+      expect(selected.textContent).toContain('A05 陳小華');
+      expect(list.scrollTop).toBe(72);
+      expect(root().textContent).not.toContain('正在讀取房間');
+      expect(root().querySelector('.ant-spin-spinning')).toBeNull();
+    };
+    list.scrollTop = 72;
+    holdRows = 'filtered';
+    const filtered = () =>
+      http.expectOne(
+        (req) => req.url === '/api/v1/workbench-rows' && req.params.get('view') === 'expiring',
+      );
+    await page.refresh();
+    TestBed.tick();
+    const first = filtered();
+    check();
+    await page.refresh();
+    TestBed.tick();
+    check();
+    expect(first.cancelled).toBe(false);
+    http.expectNone((req) => req.params.has('view'));
+    const { json } = tabReplies['GET /api/v1/workbench-rows'](
+      new URLSearchParams('view=expiring&page=1'),
+    );
+    first.flush(json);
+    const second = await vi.waitFor(filtered);
+    check();
+    second.flush(json);
+    await stable();
+    check();
+  });
+
+  it('shows an error when refresh fails during the first lease load', async () => {
+    hold = true;
+    await open();
+    rows()[4].click();
+    await vi.waitFor(() => expect(text()).toContain('載入中'));
+    const initial = leaseRequest();
+    const result = page.refresh();
+    expect(initial.cancelled).toBe(true);
+    leaseRequest().flush(
+      { type: 'about:blank', title: '無法讀取租約', status: 500, code: 'internal' },
+      { status: 500, statusText: 'Error', headers: { 'Content-Type': 'application/problem+json' } },
+    );
+    expect(await result).toBe(false);
+    await stable();
+    expect(right().querySelector('app-lease-data')?.textContent).toContain('無法讀取租約');
+    expect(text()).not.toContain('載入中');
+    expect(right().querySelector('.ant-spin-spinning')).toBeNull();
   });
 
   it('reports a failed lease refresh and keeps both panels intact', async () => {

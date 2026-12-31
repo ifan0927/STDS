@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, signal } from '@angular/core';
+import { computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { finalize, tap, type Observable } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
@@ -38,10 +38,21 @@ export function roomListResource<T>(
     },
     stream: ({ params }) => load(params.criteria),
   });
+  // A new query supersedes any queued reload of the previous list.
+  const pending = linkedSignal({ source: query, computation: () => false });
+  effect(() => {
+    if (!pending() || list.isLoading()) return;
+    pending.set(false);
+    list.reload();
+  });
+
   function refresh() {
     // Keep the selected row and its payment draft while the same list reloads.
-    if (list.reload()) return;
-    revision.update((value) => value + 1);
+    if (list.hasValue() && list.isLoading()) {
+      pending.set(true);
+      return;
+    }
+    if (!list.reload() && !list.hasValue()) revision.update((value) => value + 1);
   }
   function accept(updated: RoomListItem) {
     if (list.isLoading()) refresh();
