@@ -52,7 +52,9 @@ for (const width of [1280, 1920]) {
     await page.getByRole('option').filter({ hasText: 'A05' }).click();
     await page.getByRole('tab', { name: '繳款紀錄' }).click();
     const table = page.locator('app-receipt-history app-panel-table');
-    await expect(table.locator('tbody tr:has(nz-tag)')).toHaveCount(30);
+    const rows = table.locator('tbody tr:has(td:nth-child(6))');
+    await expect(rows).toHaveCount(30);
+    await expect(rows.locator('nz-tag')).toHaveText(Array(5).fill('已作廢'));
     await expect(table.locator('del')).toHaveCount(5);
     await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
     await page.getByRole('tab', { name: '繳款紀錄' }).evaluate((el) => el.scrollIntoView());

@@ -72,7 +72,9 @@
           </td>
           <td>{{ receipt.handlerName }}</td>
           <td>
-            <nz-tag>{{ receipt.voidedAt ? '已作廢' : '已收' }}</nz-tag>
+            @if (receipt.voidedAt) {
+              <nz-tag>已作廢</nz-tag>
+            }
           </td>
         </tr>
         @if (receipt.voidedAt) {

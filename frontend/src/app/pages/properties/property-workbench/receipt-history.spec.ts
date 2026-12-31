@@ -112,6 +112,12 @@ describe('workbench receipts', () => {
     data.receipts = [
       receipt(3, rent.id),
       {
+        ...receipt(1, data.charges.at(-1)!.id),
+        method: 'cash',
+        receivedDate: '2026-01-08',
+        amount: 11600,
+      },
+      {
         ...receipt(2, rent.id),
         amount: 5720,
         receivedDate: '2026-12-20',
@@ -119,31 +125,28 @@ describe('workbench receipts', () => {
         voidedAt: '2026-12-24T02:12:00Z',
         reason: '金額誤植',
       },
-      {
-        ...receipt(1, data.charges.at(-1)!.id),
-        method: 'cash',
-        receivedDate: '2026-01-08',
-        amount: 11600,
-      },
     ];
     await open();
     const items = [...panel().querySelectorAll('tbody tr')];
     const cells = (i: number) =>
       [...items[i].querySelectorAll('td')].map((td) => td.textContent.replace(/\s+/g, '').trim());
     expect(items).toHaveLength(4);
+    expect([cells(0)[0], cells(1)[0], cells(2)[0]]).toEqual(
+      data.receipts.map((receipt) => receipt.receivedDate),
+    );
     expect(cells(0)).toEqual([
       '2026-12-23',
       '季繳租金2026-11-01至2027-01-31',
       '匯款',
       '$5,800',
       '陳小美',
-      '已收',
+      '',
     ]);
     expect(items[0].querySelector('del')).toBeNull();
-    expect(items[1].querySelector('del')?.textContent).toBe('$5,720');
-    expect(cells(1)[5]).toBe('已作廢');
-    expect(items[2].textContent.trim()).toBe('林雅琪 於 2026-12-24 10:12 作廢，原因：金額誤植');
-    expect(cells(3)).toEqual(['2026-01-08', '押金', '現金', '$11,600', '陳小美', '已收']);
+    expect(cells(1)).toEqual(['2026-01-08', '押金', '現金', '$11,600', '陳小美', '']);
+    expect(items[2].querySelector('del')?.textContent).toBe('$5,720');
+    expect(cells(2)[5]).toBe('已作廢');
+    expect(items[3].textContent.trim()).toBe('林雅琪 於 2026-12-24 10:12 作廢，原因：金額誤植');
   });
 
   it.each([
