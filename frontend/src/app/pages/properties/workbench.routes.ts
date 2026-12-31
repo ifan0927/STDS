@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 
+import { guardPanel } from '../../templates/panel-form/panel-submission';
 import { requireAction } from '../../core/auth-guard';
 import { pageNames } from '../../core/shared-text';
 
@@ -47,6 +48,8 @@ export const workbenchRoutes: Routes = [
     path: 'workbench',
     title: `${pageNames.workbench} | STDS`,
     canMatch: [requireAction(roomList, 'tryNextRoute')],
+    canDeactivate: [guardPanel],
+    runGuardsAndResolvers: 'always',
     loadComponent: workbench,
   },
   {

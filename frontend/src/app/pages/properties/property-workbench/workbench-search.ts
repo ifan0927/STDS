@@ -1,6 +1,6 @@
 import { inject, signal, type Signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationStart, Router } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { SelectableList } from '../../../templates/selectable-list/selectable-list';
 
 // Keep tenant names and phone numbers out of URLs and browser storage.
@@ -13,10 +13,15 @@ export function workbenchSearch(list: Signal<SelectableList | undefined>, cancel
     search.set(value);
     list()?.setSearch(value);
   }
+  let back: { id: number; search: string } | undefined;
   router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
     if (event instanceof NavigationStart && event.navigationTrigger === 'popstate') {
+      back = { id: event.id, search: history.get(event.restoredState?.navigationId ?? -1) ?? '' };
+    }
+    if (event instanceof NavigationEnd && event.id === back?.id) {
       cancel();
-      restore(history.get(event.restoredState?.navigationId ?? -1) ?? '');
+      restore(back.search);
+      back = undefined;
     }
   });
   function remember() {

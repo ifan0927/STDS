@@ -3,6 +3,7 @@ import {
   Component,
   TemplateRef,
   ViewChild,
+  viewChild,
   computed,
   inject,
   linkedSignal,
@@ -58,6 +59,10 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
 export class RoomPanel {
   // Render directly in the grid item so the panel stretches to the full row height.
   @ViewChild('panel', { static: true }) readonly template!: TemplateRef<void>;
+  private readonly collection = viewChild(CollectionPanel);
+  readonly trySwitch = () => this.collection()?.switchGuard?.trySwitch() ?? true;
+  readonly canLeave = () => this.collection()?.switchGuard?.canLeave() ?? true;
+
   protected readonly pageNames = pageNames;
   readonly leaseQuery = input.required<Params | null>();
   readonly roomId = input.required<UrlValue>();

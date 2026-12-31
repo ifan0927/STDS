@@ -35,16 +35,18 @@
           >
             <nz-select
               listFilters
+              #propertyModel="ngModel"
               nzShowSearch
               nzPlaceHolder="選擇物業"
               [attr.aria-label]="pageNames.properties"
               [nzLoading]="properties.isLoading()"
               [nzOptions]="options()"
               [ngModel]="allShown() ? '' : propertyId()"
-              (ngModelChange)="selectProperty($event)"
+              (ngModelChange)="selectProperty($event, propertyModel)"
             />
             <nz-segmented
               listFilters
+              #viewFilter
               nzBlock
               [nzOptions]="views"
               [ngModel]="search() ? null : current().value"
