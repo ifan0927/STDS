@@ -154,8 +154,8 @@ func (q *Queries) InsertLease(ctx context.Context, arg InsertLeaseParams) (strin
 }
 
 const insertReceipt = `-- name: InsertReceipt :one
-INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at, is_settlement)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id
 `
 
@@ -166,6 +166,7 @@ type InsertReceiptParams struct {
 	Method       string
 	HandledBy    string
 	RecordedAt   pgtype.Timestamptz
+	IsSettlement bool
 }
 
 func (q *Queries) InsertReceipt(ctx context.Context, arg InsertReceiptParams) (string, error) {
@@ -176,6 +177,7 @@ func (q *Queries) InsertReceipt(ctx context.Context, arg InsertReceiptParams) (s
 		arg.Method,
 		arg.HandledBy,
 		arg.RecordedAt,
+		arg.IsSettlement,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -487,7 +489,7 @@ func (q *Queries) OutstandingForReceipts(ctx context.Context, leaseID string) ([
 }
 
 const receiptForVoid = `-- name: ReceiptForVoid :one
-SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, u.display_name AS handler_name,
+SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, r.is_settlement, u.display_name AS handler_name,
        EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id) AS voided
 FROM leasing_receipt r
 JOIN leasing_charge c ON c.id = r.charge_id
@@ -506,6 +508,7 @@ type ReceiptForVoidRow struct {
 	Amount       int64
 	Method       string
 	ReceivedDate pgtype.Date
+	IsSettlement bool
 	HandlerName  string
 	Voided       bool
 }
@@ -520,8 +523,43 @@ func (q *Queries) ReceiptForVoid(ctx context.Context, arg ReceiptForVoidParams) 
 		&i.Amount,
 		&i.Method,
 		&i.ReceivedDate,
+		&i.IsSettlement,
 		&i.HandlerName,
 		&i.Voided,
 	)
 	return i, err
+}
+
+const recordedReceiptAmounts = `-- name: RecordedReceiptAmounts :many
+SELECT DISTINCT r.amount
+FROM leasing_receipt r
+JOIN leasing_charge c ON c.id = r.charge_id
+WHERE c.lease_id = $1 AND r.received_date = $2 AND r.method = $3
+  AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+`
+
+type RecordedReceiptAmountsParams struct {
+	LeaseID      string
+	ReceivedDate pgtype.Date
+	Method       string
+}
+
+func (q *Queries) RecordedReceiptAmounts(ctx context.Context, arg RecordedReceiptAmountsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, recordedReceiptAmounts, arg.LeaseID, arg.ReceivedDate, arg.Method)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var amount int64
+		if err := rows.Scan(&amount); err != nil {
+			return nil, err
+		}
+		items = append(items, amount)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

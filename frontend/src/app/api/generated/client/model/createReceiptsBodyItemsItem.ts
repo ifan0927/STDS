@@ -7,4 +7,6 @@ export type CreateReceiptsBodyItemsItem = {
   chargeId: string;
   /** @minimum 1 */
   amount: number;
+  /** 收款金額少於未收金額時，以此金額結清 */
+  settle?: boolean;
 };

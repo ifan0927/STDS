@@ -119,10 +119,11 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 					Receipt: application.Receipt{
 						ID: row.ReceiptID, ChargeID: row.ChargeID, HandlerName: row.HandlerName,
 						Amount: int(row.ReceivedAmount), Method: row.Method, ReceivedDate: row.ReceivedDate.Time,
+						IsSettlement: row.IsSettlement,
 					},
 					VoidedByName: row.VoidedByName, VoidedAt: row.VoidedAt.Time, Reason: row.Reason,
 				},
-				RecordedAt: row.RecordedAt.Time, IsSettlement: row.IsSettlement,
+				RecordedAt: row.RecordedAt.Time,
 			})
 			if row.Kind == "deposit" && !row.VoidedAt.Valid {
 				lease.DepositReceipts = append(lease.DepositReceipts, application.DepositReceipt{
@@ -185,7 +186,7 @@ func (s LeaseStore) LockLeaseAndReadReceipt(ctx context.Context, leaseID, receip
 	}
 	return application.Receipt{
 		ID: r.ID, ChargeID: r.ChargeID, Amount: int(r.Amount), Method: r.Method,
-		HandlerName: r.HandlerName, ReceivedDate: r.ReceivedDate.Time,
+		HandlerName: r.HandlerName, ReceivedDate: r.ReceivedDate.Time, IsSettlement: r.IsSettlement,
 	}, r.Voided, nil
 }
 
@@ -268,6 +269,24 @@ func (s LeaseStore) LockLeaseAndReadOutstanding(ctx context.Context, leaseID str
 	return outstanding, nil
 }
 
+func (s LeaseStore) RecordedReceiptAmounts(ctx context.Context, leaseID string, date time.Time, method string) (map[int]bool, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return nil, errors.New("postgres: duplicate receipt check outside a transaction")
+	}
+	amounts, err := queries.New(tx).RecordedReceiptAmounts(ctx, queries.RecordedReceiptAmountsParams{
+		LeaseID: leaseID, ReceivedDate: leaseDate(date), Method: method,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: read recorded receipt amounts: %w", err)
+	}
+	recorded := make(map[int]bool, len(amounts))
+	for _, amount := range amounts {
+		recorded[int(amount)] = true
+	}
+	return recorded, nil
+}
+
 func (s LeaseStore) InsertReceipt(ctx context.Context, receipt application.Receipt, handlerID string, recordedAt time.Time) (string, error) {
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
 	if !ok {
@@ -276,7 +295,8 @@ func (s LeaseStore) InsertReceipt(ctx context.Context, receipt application.Recei
 	id, err := queries.New(tx).InsertReceipt(ctx, queries.InsertReceiptParams{
 		ChargeID: receipt.ChargeID, Amount: int64(receipt.Amount), Method: receipt.Method,
 		ReceivedDate: leaseDate(receipt.ReceivedDate), HandledBy: handlerID,
-		RecordedAt: pgtype.Timestamptz{Time: recordedAt, Valid: true},
+		IsSettlement: receipt.IsSettlement,
+		RecordedAt:   pgtype.Timestamptz{Time: recordedAt, Valid: true},
 	})
 	if err != nil {
 		return "", fmt.Errorf("postgres: insert receipt: %w", err)

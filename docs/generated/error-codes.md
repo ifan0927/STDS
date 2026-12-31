@@ -77,6 +77,8 @@
 | `leasing.receipt_exceeds_outstanding` | 目前狀態不允許 | 金額超過未收金額，請重新確認 |
 | `leasing.receipt_not_found` | 找不到 | 找不到此收款紀錄 |
 | `leasing.receipt_nothing_outstanding` | 目前狀態不允許 | 此款項已沒有未收金額 |
+| `leasing.receipt_possible_duplicate` | 目前狀態不允許 | 已有相同日期、金額與方式的收款，請確認是否重複 |
+| `leasing.receipt_settle_not_needed` | 輸入不符規則 | 此金額已足額，不需要結清 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |

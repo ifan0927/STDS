@@ -197,7 +197,6 @@ type LeaseCharge struct {
 type LeaseReceipt struct {
 	VoidedReceipt
 	RecordedAt     time.Time
-	IsSettlement   bool
 	AllowedActions []string
 }
 
@@ -247,6 +246,7 @@ type Receipt struct {
 	ID, ChargeID, Method, HandlerName string
 	Amount                            int
 	ReceivedDate                      time.Time
+	IsSettlement                      bool
 }
 
 type VoidedReceipt struct {
@@ -337,14 +337,16 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 }
 
 type CreateReceiptsInput struct {
-	LeaseID, Method string
-	ReceivedDate    time.Time
-	Items           []NewReceiptItem
+	LeaseID, Method  string
+	ReceivedDate     time.Time
+	Items            []NewReceiptItem
+	ConfirmDuplicate bool `json:",omitempty"`
 }
 
 type NewReceiptItem struct {
 	ChargeID string
 	Amount   int
+	Settle   bool `json:",omitempty"`
 }
 
 type CreatedReceipt struct {
@@ -369,10 +371,20 @@ func (l leaseCases) createReceipts(ctx context.Context, c usecase.Call, in Creat
 	if len(errs) != 0 {
 		return nil, errs
 	}
+	if !in.ConfirmDuplicate {
+		recorded, err := l.store.RecordedReceiptAmounts(ctx, in.LeaseID, in.ReceivedDate, in.Method)
+		if err != nil {
+			return nil, err
+		}
+		if warnings := domain.ValidateReceiptDuplicates(items, recorded); len(warnings) != 0 {
+			return nil, warnings
+		}
+	}
 	out := make([]CreatedReceipt, len(in.Items))
 	for i, item := range in.Items {
 		receipt := Receipt{
 			ChargeID: item.ChargeID, Amount: item.Amount, Method: in.Method, ReceivedDate: in.ReceivedDate,
+			IsSettlement: item.Settle,
 		}
 		id, err := l.store.InsertReceipt(ctx, receipt, c.Actor.UserID, c.Now)
 		if err != nil {

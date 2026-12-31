@@ -8,6 +8,8 @@ import type { ReceiptMethod } from './receiptMethod';
 export type CreateReceiptsBody = {
   method: ReceiptMethod;
   receivedDate: string;
+  /** 確認仍要記錄本次收款，即使有疑似重複的項目 */
+  confirmDuplicate?: boolean;
   /**
    * @minItems 1
    * @maxItems 300

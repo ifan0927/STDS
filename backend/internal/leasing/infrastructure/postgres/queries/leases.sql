@@ -80,14 +80,21 @@ FROM leasing_charge c
 JOIN leasing_charge_balance b ON b.charge_id = c.id
 WHERE c.lease_id = @lease_id;
 
+-- name: RecordedReceiptAmounts :many
+SELECT DISTINCT r.amount
+FROM leasing_receipt r
+JOIN leasing_charge c ON c.id = r.charge_id
+WHERE c.lease_id = @lease_id AND r.received_date = @received_date AND r.method = @method
+  AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id);
+
 -- name: InsertReceipt :one
-INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at)
-VALUES (@charge_id, @amount, @received_date, @method, @handled_by, @recorded_at)
+INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at, is_settlement)
+VALUES (@charge_id, @amount, @received_date, @method, @handled_by, @recorded_at, @is_settlement)
 RETURNING id;
 
 -- name: ReceiptForVoid :one
 -- Read after the lease lock so a waiting writer sees the previous commit.
-SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, u.display_name AS handler_name,
+SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, r.is_settlement, u.display_name AS handler_name,
        EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id) AS voided
 FROM leasing_receipt r
 JOIN leasing_charge c ON c.id = r.charge_id
