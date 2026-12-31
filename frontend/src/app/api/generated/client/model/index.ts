@@ -101,6 +101,7 @@ export * from './userStatus';
 export * from './voidedReceipt';
 export * from './voidReceiptBody';
 export * from './voidReceiptHeaders';
+export * from './workbenchDue';
 export * from './workbenchLease';
 export * from './workbenchLeaseStatus';
 export * from './workbenchList';

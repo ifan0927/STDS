@@ -473,11 +473,28 @@ export const WorkbenchLease = zod.object({
 export type WorkbenchLease = zod.input<typeof WorkbenchLease>;
 export type WorkbenchLeaseOutput = zod.output<typeof WorkbenchLease>;
 
+export const workbenchDueRentOutstandingMin = 0;
+
+export const workbenchDueDepositOutstandingMin = 0;
+
+export const workbenchDueOverdueDaysMin = 0;
+
+export const WorkbenchDue = zod.object({
+  rentOutstanding: zod.int().min(workbenchDueRentOutstandingMin),
+  depositOutstanding: zod.int().min(workbenchDueDepositOutstandingMin),
+  earliestDueDate: zod.iso.date(),
+  overdueDays: zod.int().min(workbenchDueOverdueDaysMin),
+});
+
+export type WorkbenchDue = zod.input<typeof WorkbenchDue>;
+export type WorkbenchDueOutput = zod.output<typeof WorkbenchDue>;
+
 export const workbenchRowAllowedActionsMax = 0;
 
 export const WorkbenchRow = zod.object({
   room: WorkbenchRoom,
   lease: WorkbenchLease.optional(),
+  due: WorkbenchDue.optional(),
   allowedActions: zod.array(zod.string()).max(workbenchRowAllowedActionsMax),
 });
 

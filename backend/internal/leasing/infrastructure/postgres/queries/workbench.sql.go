@@ -17,32 +17,46 @@ WITH leases AS (
            row_number() OVER (PARTITION BY l.room_id ORDER BY l.start_date) AS seq,
            lead(l.start_date) OVER (PARTITION BY l.room_id ORDER BY l.start_date) IS NOT NULL AS has_next
     FROM leasing_lease l
+), due AS (
+    SELECT c.lease_id, min(c.due_date)::date AS earliest_due_date,
+           sum(b.amount_outstanding) FILTER (WHERE c.kind = 'rent') AS rent,
+           sum(b.amount_outstanding) FILTER (WHERE c.kind = 'deposit') AS deposit
+    FROM leasing_charge c
+    JOIN leasing_charge_balance b ON b.charge_id = c.id
+    WHERE c.due_date <= $1::date AND b.amount_outstanding > 0
+    GROUP BY c.lease_id
 )
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.status, coalesce(leases.id::text, '')::text AS lease_id,
        coalesce(t.name, '')::text AS tenant_name, leases.start_date, leases.end_date,
+       due.earliest_due_date, coalesce(due.rent, 0)::bigint AS rent_outstanding,
+       coalesce(due.deposit, 0)::bigint AS deposit_outstanding,
+       coalesce(d.today - due.earliest_due_date, 0)::int AS overdue_days,
        coalesce(leases.has_next, false)::boolean AS has_next, count(*) OVER () AS total
 FROM leasing_room r
 CROSS JOIN (SELECT $1::date AS today) d
 JOIN leasing_property p ON p.id = r.property_id
 LEFT JOIN leases ON leases.room_id = r.id
+LEFT JOIN due ON due.lease_id = leases.id
 LEFT JOIN leasing_party t ON t.id = leases.tenant_id
 WHERE ($2::text = '' OR r.property_id = nullif($2::text, '')::uuid)
   AND ($3::text = '' OR r.id = nullif($3::text, '')::uuid)
-  AND ($3::text <> '' OR $4::text <> '' OR leases.seq = 1 OR leases.id IS NULL)
+  AND ($3::text <> '' OR $4::text <> '' OR $5::text = 'due' OR leases.seq = 1 OR leases.id IS NULL)
   AND ($4::text = ''
        OR strpos(lower(r.number), lower($4::text)) > 0
        OR strpos(lower(t.name), lower(($4::text) COLLATE leasing_party_stroke)) > 0
-       OR ($5::text <> '' AND EXISTS (
+       OR ($6::text <> '' AND EXISTS (
            SELECT 1 FROM leasing_party_phone ph
            WHERE ph.party_id = t.id
-             AND strpos(translate(ph.number, '-# ', ''), $5::text) > 0
+             AND strpos(translate(ph.number, '-# ', ''), $6::text) > 0
        )))
-  AND ($6::text = 'all'
-       OR ($6::text = 'expiring' AND leases.end_date <= d.today + 60)
-       OR ($6::text = 'vacant' AND leases.id IS NULL AND r.status = 'rentable' AND p.status = 'managed'))
-ORDER BY CASE WHEN $6::text = 'expiring' THEN leases.end_date < d.today - 90 END,
-         CASE WHEN $6::text = 'expiring' THEN leases.end_date END,
+  AND ($5::text = 'all'
+       OR ($5::text = 'due' AND due.lease_id IS NOT NULL)
+       OR ($5::text = 'expiring' AND leases.end_date <= d.today + 60)
+       OR ($5::text = 'vacant' AND leases.id IS NULL AND r.status = 'rentable' AND p.status = 'managed'))
+ORDER BY CASE WHEN $5::text = 'due' THEN due.earliest_due_date END,
+         CASE WHEN $5::text = 'expiring' THEN leases.end_date < d.today - 90 END,
+         CASE WHEN $5::text = 'expiring' THEN leases.end_date END,
          coalesce(p.short_name, p.name) COLLATE leasing_party_stroke, p.id,
          r.number COLLATE leasing_room_number, r.id, leases.start_date
 LIMIT $8::bigint OFFSET $7::bigint
@@ -53,8 +67,8 @@ type ListWorkbenchRowsParams struct {
 	PropertyID string
 	RoomID     string
 	Query      string
-	Phone      string
 	Mode       string
+	Phone      string
 	RowOffset  int64
 	PageSize   int64
 }
@@ -69,6 +83,10 @@ type ListWorkbenchRowsRow struct {
 	TenantName          string
 	StartDate           pgtype.Date
 	EndDate             pgtype.Date
+	EarliestDueDate     pgtype.Date
+	RentOutstanding     int64
+	DepositOutstanding  int64
+	OverdueDays         int32
 	HasNext             bool
 	Total               int64
 }
@@ -80,8 +98,8 @@ func (q *Queries) ListWorkbenchRows(ctx context.Context, arg ListWorkbenchRowsPa
 		arg.PropertyID,
 		arg.RoomID,
 		arg.Query,
-		arg.Phone,
 		arg.Mode,
+		arg.Phone,
 		arg.RowOffset,
 		arg.PageSize,
 	)
@@ -102,6 +120,10 @@ func (q *Queries) ListWorkbenchRows(ctx context.Context, arg ListWorkbenchRowsPa
 			&i.TenantName,
 			&i.StartDate,
 			&i.EndDate,
+			&i.EarliestDueDate,
+			&i.RentOutstanding,
+			&i.DepositOutstanding,
+			&i.OverdueDays,
 			&i.HasNext,
 			&i.Total,
 		); err != nil {

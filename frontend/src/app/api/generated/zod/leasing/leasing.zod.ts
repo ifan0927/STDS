@@ -143,7 +143,7 @@ export const RestorePropertyParams = zod.object({
 export const RestorePropertyResponse = Property;
 
 /**
- * 未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+ * 待收每份有待收的租約各一列，先依最早應繳日升冪，同日沿用下述順序。其他篩選未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
  * @summary 工作台清單
  */
 export const listWorkbenchRowsQueryPageDefault = 1;
@@ -195,10 +195,10 @@ export const ListWorkbenchRowsQueryParams = zod.object({
       '不分大小寫比對房號或房客名稱的任一部分，% _ \\ 都當成一般文字，不接受控制字元。 房號符合時列出該房間的全部租約，沒有租約時只列房間。只有房客名稱或電話符合時，只列出符合的租約。 只有數字、連字號、# 與空格且至少有四碼數字時，也比對房客任一電話的一部分，雙方都忽略連字號、# 與空格。',
     ),
   view: zod
-    .enum(['all', 'expiring', 'vacant'])
+    .enum(['all', 'expiring', 'vacant', 'due'])
     .default(listWorkbenchRowsQueryViewDefault)
     .describe(
-      '全部、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
+      '全部、待收（台北今天或之前到期且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。',
     ),
 });
 
