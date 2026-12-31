@@ -213,3 +213,35 @@ func (h LeasingHandlers) AdjustCharge(ctx context.Context, req apigen.AdjustChar
 		AdjustedByName: charge.AdjustedByName, AdjustedAt: charge.AdjustedAt, AllowedActions: []string{},
 	}, nil
 }
+
+func (h LeasingHandlers) CreateReceipts(ctx context.Context, req apigen.CreateReceiptsRequestObject) (apigen.CreateReceiptsResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.CreateReceiptsInput{
+		LeaseID: req.Id.String(), Method: string(req.Body.Method), ReceivedDate: req.Body.ReceivedDate.Time,
+		Items: make([]application.NewReceiptItem, len(req.Body.Items)),
+	}
+	for i, item := range req.Body.Items {
+		in.Items[i] = application.NewReceiptItem{ChargeID: item.ChargeId.String(), Amount: item.Amount}
+	}
+	receipts, err := h.App.CreateReceipts.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.CreateReceipts201JSONResponse{
+		Receipts: make([]apigen.CreatedReceipt, len(receipts)), AllowedActions: []string{},
+	}
+	for i, receipt := range receipts {
+		item := &out.Receipts[i]
+		if err := item.Id.UnmarshalText([]byte(receipt.ID)); err != nil {
+			return nil, fmt.Errorf("api: invalid receipt ID: %w", err)
+		}
+		if err := item.ChargeId.UnmarshalText([]byte(receipt.ChargeID)); err != nil {
+			return nil, fmt.Errorf("api: invalid receipt charge ID: %w", err)
+		}
+		item.Amount = receipt.Amount
+	}
+	return out, nil
+}

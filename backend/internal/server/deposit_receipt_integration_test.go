@@ -19,6 +19,12 @@ import (
 
 func receiptFixture(t *testing.T) (pgx.Tx, contractServer, leaseTerms) {
 	t.Helper()
+	// 00:01 on January 2 in Taipei, still January 1 in UTC.
+	return receiptFixtureAt(t, func() time.Time { return time.Date(2026, 1, 1, 16, 1, 0, 0, time.UTC) })
+}
+
+func receiptFixtureAt(t *testing.T, now func() time.Time) (pgx.Tx, contractServer, leaseTerms) {
+	t.Helper()
 	tx, _, in := leaseFixture(t)
 	in.StartDate = "2026-01-07"
 	// The header actors must exist for the receipt's handled_by foreign key.
@@ -32,8 +38,6 @@ func receiptFixture(t *testing.T) (pgx.Tx, contractServer, leaseTerms) {
 			t.Fatal(err)
 		}
 	}
-	// 00:01 on January 2 in Taipei, still January 1 in UTC.
-	now := func() time.Time { return time.Date(2026, 1, 1, 16, 1, 0, 0, time.UTC) }
 	h, err := server.New(server.Config{
 		Logger: slog.New(slog.DiscardHandler), Authenticate: authenticateFromHeader,
 		IdentityNumbers: testIdentityProtector(t),

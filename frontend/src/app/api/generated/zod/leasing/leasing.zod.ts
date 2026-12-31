@@ -6,6 +6,7 @@ import * as zod from 'zod';
 
 import {
   AdjustedCharge,
+  CreatedReceipt,
   Facility,
   FacilityCategory,
   FacilityList,
@@ -26,6 +27,7 @@ import {
   Property,
   PropertyList,
   PropertyStatus,
+  ReceiptMethod,
   RentCycle,
   RentPreview,
   Room,
@@ -252,6 +254,71 @@ export const AdjustChargeBody = zod.object({
 });
 
 export const AdjustChargeResponse = AdjustedCharge;
+
+/**
+ * 管理員與租賃員工可收取部分或全部未收金額。尚未到應繳日、租約尚未開始或已到期、物業已結束代管時也可收款。
+ * 每個項目各記一筆，共用收款方式與收款日期，經手人為登記者。任一筆錯誤就整次不記錄。
+ * 成功後以相同冪等鍵與內容重送會回傳原結果。除了 404，錯誤一起回傳，狀態碼與主代碼依第一個錯誤。
+ *
+ * - 404 leasing.lease_not_found「找不到此租約」
+ * - 422 items[0].chargeId 錯誤 leasing.receipt_charge_unknown「找不到此收款項目，請重新整理」（含項目不屬於這份租約）
+ * - 422 items[1].chargeId 重複 platform.invalid_request「請求內容格式不正確」
+ * - 409 items[0].amount 錯誤 leasing.receipt_nothing_outstanding「此款項已沒有未收金額」
+ * - 409 items[0].amount 錯誤 leasing.receipt_exceeds_outstanding「金額超過未收金額，請重新確認」
+ * - 422 receivedDate 錯誤 leasing.receipt_date_in_future「收款日期不可晚於今天」（以台北時間為準）
+ * @summary 記錄同一份租約的一筆或多筆收款
+ */
+export const CreateReceiptsParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const createReceiptsHeaderIdempotencyKeyMin = 1;
+export const createReceiptsHeaderIdempotencyKeyMax = 200;
+
+export const createReceiptsHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const CreateReceiptsHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(createReceiptsHeaderIdempotencyKeyMin)
+    .max(createReceiptsHeaderIdempotencyKeyMax)
+    .regex(createReceiptsHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const createReceiptsBodyItemsItemAmountMin = 1;
+
+export const createReceiptsBodyItemsMin = 1;
+export const createReceiptsBodyItemsMax = 300;
+
+export const CreateReceiptsBody = zod.object({
+  method: ReceiptMethod,
+  receivedDate: zod.iso.date(),
+  items: zod
+    .array(
+      zod.object({
+        chargeId: zod.uuid(),
+        amount: zod.int().min(createReceiptsBodyItemsItemAmountMin),
+      }),
+    )
+    .min(createReceiptsBodyItemsMin)
+    .max(createReceiptsBodyItemsMax),
+});
+
+export const createReceiptsResponseReceiptsMin = 1;
+export const createReceiptsResponseReceiptsMax = 300;
+
+export const createReceiptsResponseAllowedActionsMax = 0;
+
+export const CreateReceiptsResponse = zod.object({
+  receipts: zod
+    .array(CreatedReceipt)
+    .min(createReceiptsResponseReceiptsMin)
+    .max(createReceiptsResponseReceiptsMax),
+  allowedActions: zod.array(zod.string()).max(createReceiptsResponseAllowedActionsMax),
+});
 
 /**
  * 管理員與租賃員工可作廢收款，物業已結束代管、租約已到期或尚未開始時也可作廢。

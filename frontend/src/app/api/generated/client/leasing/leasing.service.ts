@@ -20,6 +20,9 @@ import type {
   CreateLeaseHeaders,
   CreatePartyHeaders,
   CreatePropertyHeaders,
+  CreateReceipts201,
+  CreateReceiptsBody,
+  CreateReceiptsHeaders,
   CreateRoomHeaders,
   Facility,
   FacilityList,
@@ -761,6 +764,140 @@ export class LeasingService {
               },
       },
     );
+  }
+  /**
+   * 管理員與租賃員工可收取部分或全部未收金額。尚未到應繳日、租約尚未開始或已到期、物業已結束代管時也可收款。
+   * 每個項目各記一筆，共用收款方式與收款日期，經手人為登記者。任一筆錯誤就整次不記錄。
+   * 成功後以相同冪等鍵與內容重送會回傳原結果。除了 404，錯誤一起回傳，狀態碼與主代碼依第一個錯誤。
+   *
+   * - 404 leasing.lease_not_found「找不到此租約」
+   * - 422 items[0].chargeId 錯誤 leasing.receipt_charge_unknown「找不到此收款項目，請重新整理」（含項目不屬於這份租約）
+   * - 422 items[1].chargeId 重複 platform.invalid_request「請求內容格式不正確」
+   * - 409 items[0].amount 錯誤 leasing.receipt_nothing_outstanding「此款項已沒有未收金額」
+   * - 409 items[0].amount 錯誤 leasing.receipt_exceeds_outstanding「金額超過未收金額，請重新確認」
+   * - 422 receivedDate 錯誤 leasing.receipt_date_in_future「收款日期不可晚於今天」（以台北時間為準）
+   * @summary 記錄同一份租約的一筆或多筆收款
+   */
+  createReceipts<TData = CreateReceipts201>(
+    id: string,
+    createReceiptsBody: CreateReceiptsBody,
+    headers: CreateReceiptsHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  createReceipts<TData = CreateReceipts201>(
+    id: string,
+    createReceiptsBody: CreateReceiptsBody,
+    headers: CreateReceiptsHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  createReceipts<TData = CreateReceipts201>(
+    id: string,
+    createReceiptsBody: CreateReceiptsBody,
+    headers: CreateReceiptsHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  createReceipts<TData = CreateReceipts201>(
+    id: string,
+    createReceiptsBody: CreateReceiptsBody,
+    headers: CreateReceiptsHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/leases/${id}/receipts`, createReceiptsBody, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/leases/${id}/receipts`, createReceiptsBody, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/leases/${id}/receipts`, createReceiptsBody, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      headers:
+        options?.headers instanceof HttpHeaders
+          ? Object.entries(
+              Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+            ).reduce(
+              (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+              options.headers,
+            )
+          : {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+              ...options?.headers,
+            },
+    });
   }
   /**
    * 管理員與租賃員工可作廢收款，物業已結束代管、租約已到期或尚未開始時也可作廢。
@@ -2135,6 +2272,7 @@ export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListWorkbenchRowsClientResult = NonNullable<WorkbenchList>;
 export type GetLeaseClientResult = NonNullable<LeaseDetails>;
 export type AdjustChargeClientResult = NonNullable<AdjustedCharge>;
+export type CreateReceiptsClientResult = NonNullable<CreateReceipts201>;
 export type VoidReceiptClientResult = NonNullable<VoidedReceipt>;
 export type CreateLeaseClientResult = NonNullable<Lease>;
 export type ListRoomsClientResult = NonNullable<RoomList>;

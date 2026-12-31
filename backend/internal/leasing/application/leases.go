@@ -317,6 +317,9 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 				charge.AllowedActions = append(charge.AllowedActions, action)
 			}
 		}
+		if charge.OutstandingAmount > 0 && usecase.Allowed(actor, usecase.ActionReceiptCreate) {
+			charge.AllowedActions = append(charge.AllowedActions, string(usecase.ActionReceiptCreate))
+		}
 	}
 	for i := range lease.Receipts {
 		receipt := &lease.Receipts[i]
@@ -331,4 +334,51 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 		}
 		return b.RecordedAt.Compare(a.RecordedAt)
 	})
+}
+
+type CreateReceiptsInput struct {
+	LeaseID, Method string
+	ReceivedDate    time.Time
+	Items           []NewReceiptItem
+}
+
+type NewReceiptItem struct {
+	ChargeID string
+	Amount   int
+}
+
+type CreatedReceipt struct {
+	ID, ChargeID string
+	Amount       int
+}
+
+func (l leaseCases) createReceipts(ctx context.Context, c usecase.Call, in CreateReceiptsInput) ([]CreatedReceipt, error) {
+	outstanding, err := l.store.LockLeaseAndReadOutstanding(ctx, in.LeaseID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.ReceiptItem, len(in.Items))
+	for i, item := range in.Items {
+		items[i] = domain.ReceiptItem(item)
+	}
+	var errs platform.Errors
+	if in.Method != "cash" && in.Method != "transfer" {
+		errs = append(errs, platform.AtField(platform.ErrInvalidRequest, "method"))
+	}
+	errs = append(errs, domain.ValidateReceipts(items, outstanding, calendarDate(in.ReceivedDate), domain.TaipeiDate(c.Now))...)
+	if len(errs) != 0 {
+		return nil, errs
+	}
+	out := make([]CreatedReceipt, len(in.Items))
+	for i, item := range in.Items {
+		receipt := Receipt{
+			ChargeID: item.ChargeID, Amount: item.Amount, Method: in.Method, ReceivedDate: in.ReceivedDate,
+		}
+		id, err := l.store.InsertReceipt(ctx, receipt, c.Actor.UserID, c.Now)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = CreatedReceipt{ID: id, ChargeID: item.ChargeID, Amount: item.Amount}
+	}
+	return out, nil
 }
