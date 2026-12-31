@@ -223,9 +223,15 @@ export class CollectionPanel {
       afterNextRender(
         () => {
           if (id !== this.record()) return;
-          this.dialog.ask(duplicatePrompt(body, ok ? this.lease() : undefined), () => {
-            if (id === this.record()) this.save(true);
-          });
+          this.dialog.ask(
+            duplicatePrompt(body, ok ? this.lease() : undefined),
+            () => {
+              if (id === this.record()) this.save(true);
+            },
+            () => {
+              if (!ok && id === this.record()) this.failed.set('refused');
+            },
+          );
         },
         { injector: this.injector },
       );

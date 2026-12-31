@@ -114,6 +114,7 @@ export class ConfirmDialog {
   ask<Verb extends string>(
     options: Pick<ConfirmDialogOptions<Verb>, 'question' | 'consequence' | 'verb' | 'destructive'>,
     confirmed: () => void,
+    cancelled?: () => void,
   ): void {
     const dialog = this.modal.confirm({
       // ng-zorro renders these two as HTML; names must show as written.
@@ -124,6 +125,7 @@ export class ConfirmDialog {
       nzCancelText: common.cancel,
       // Returns nothing, so the dialog closes at once (see the class).
       nzOnOk: confirmed,
+      ...(cancelled && { nzOnCancel: cancelled }),
     });
     nameDialog(dialog, options.question);
     // A dialog left open after its page has gone would send for nothing.

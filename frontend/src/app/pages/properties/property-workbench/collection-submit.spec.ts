@@ -557,6 +557,27 @@ describe('workbench receipt submission', () => {
     http.expectNone((r) => r.method === 'POST');
   });
 
+  it('locks the draft on cancel after a failed reread until refresh succeeds', async () => {
+    await duplicate(true);
+    choose('取消');
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await stable();
+    expect(panel().textContent).toContain('畫面更新失敗。');
+    expect(field('#amount-0').value).toBe('5000');
+    expect(settlement()[0].checked).toBe(true);
+    expect(field('#amount-0').disabled).toBe(true);
+    expect(confirm()).toBeNull();
+    http.expectNone((r) => r.method === 'POST');
+    button('重新讀取').click();
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(panel().textContent).not.toContain('畫面更新失敗。');
+    expect(field('#amount-0').value).toBe('5000');
+    expect(settlement()[0].checked).toBe(true);
+    expect(confirm().disabled).toBe(false);
+  });
+
   it('allows confirmation after a failed read with a new key and shows a normal refusal', async () => {
     const first = await duplicate(true);
     expect(dialog().textContent).toContain('已有相同日期、金額與方式的收款。');
@@ -571,6 +592,7 @@ describe('workbench receipt submission', () => {
     await stable();
     read().flush(lease);
     await stable();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
     expectRefusal();
   });
 
@@ -579,8 +601,11 @@ describe('workbench receipt submission', () => {
       lease.charges[0].receivedAmount = 2000;
       lease.charges[0].outstandingAmount = 3800;
     });
+    const focus = vi.spyOn(field('#amount-0'), 'focus');
     choose('仍要記錄');
     await stable();
+    expect(focus).toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(panel().textContent).toContain('最多可收 $3,800');
     http.expectNone((r) => r.method === 'POST');
   });
@@ -602,6 +627,44 @@ describe('workbench receipt submission', () => {
     accept(retry);
     read().flush(lease);
     await stable();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(panel().textContent).toContain('差額 $800 已結清');
   });
+
+  it.each(['confirmation', 'resend'])(
+    'does not reopen the dialog on a duplicate refusal after %s',
+    async (step) => {
+      await duplicate();
+      choose('仍要記錄');
+      let request = post();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      if (step === 'resend') {
+        fail(request);
+        await stable();
+        button('重新送出').click();
+        request = post();
+      }
+      const title = '已有相同日期、金額與方式的收款，請確認是否重複';
+      request.flush(
+        {
+          type: 'about:blank',
+          status: 409,
+          title,
+          code: 'leasing.receipt_possible_duplicate',
+          operationRefused: true,
+        },
+        {
+          status: 409,
+          statusText: 'Conflict',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await stable();
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      expect(dialog()).toBeNull();
+      expect(panel().textContent).toContain(title);
+    },
+  );
 });
