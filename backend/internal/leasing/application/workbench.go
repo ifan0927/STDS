@@ -18,6 +18,7 @@ type LeaseStore interface {
 	LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeID string) (originalAmount, amountDue int, hasReceipts bool, err error)
 	InsertChargeAdjustment(ctx context.Context, charge AdjustedCharge, previousAmount int, actorID string) (adjustedByName string, err error)
 	LockLeaseAndReadOutstanding(ctx context.Context, leaseID string) (map[string]int, error)
+	RecordedReceiptAmounts(ctx context.Context, leaseID string, date time.Time, method string) (map[int]bool, error)
 	InsertReceipt(ctx context.Context, receipt Receipt, handlerID string, recordedAt time.Time) (string, error)
 	LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (receipt Receipt, voided bool, err error)
 	InsertReceiptVoid(ctx context.Context, receipt VoidedReceipt, actorID string) (voidedByName string, err error)

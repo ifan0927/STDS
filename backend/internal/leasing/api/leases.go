@@ -221,10 +221,14 @@ func (h LeasingHandlers) CreateReceipts(ctx context.Context, req apigen.CreateRe
 	}
 	in := application.CreateReceiptsInput{
 		LeaseID: req.Id.String(), Method: string(req.Body.Method), ReceivedDate: req.Body.ReceivedDate.Time,
-		Items: make([]application.NewReceiptItem, len(req.Body.Items)),
+		ConfirmDuplicate: req.Body.ConfirmDuplicate != nil && *req.Body.ConfirmDuplicate,
+		Items:            make([]application.NewReceiptItem, len(req.Body.Items)),
 	}
 	for i, item := range req.Body.Items {
-		in.Items[i] = application.NewReceiptItem{ChargeID: item.ChargeId.String(), Amount: item.Amount}
+		in.Items[i] = application.NewReceiptItem{
+			ChargeID: item.ChargeId.String(), Amount: item.Amount,
+			Settle: item.Settle != nil && *item.Settle,
+		}
 	}
 	receipts, err := h.App.CreateReceipts.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
 	if err != nil {

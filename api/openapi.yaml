@@ -426,13 +426,19 @@ paths:
       description: |
         管理員與租賃員工可收取部分或全部未收金額。尚未到應繳日、租約尚未開始或已到期、物業已結束代管時也可收款。
         每個項目各記一筆，共用收款方式與收款日期，經手人為登記者。任一筆錯誤就整次不記錄。
-        成功後以相同冪等鍵與內容重送會回傳原結果。除了 404，錯誤一起回傳，狀態碼與主代碼依第一個錯誤。
+        收款金額少於未收金額時，可在該筆指定 settle 為 true，結清後未收金額為 0，不能再收款。
+        除了 404，先列收款日期錯誤，再依送出順序列各筆的 chargeId、amount、settle 錯誤。狀態碼與主代碼依第一個錯誤。
+        沒有其他錯誤時，才比對同一份租約已記錄且未作廢的收款。同一次登記的各筆彼此不比。
+        收到疑似重複提醒後，原冪等鍵已作廢。確認仍要記錄時，請換新鍵並帶 confirmDuplicate 為 true。
+        成功後以相同冪等鍵與內容重送會回傳原結果，不會再提醒重複。
 
         - 404 leasing.lease_not_found「找不到此租約」
         - 422 items[0].chargeId 錯誤 leasing.receipt_charge_unknown「找不到此收款項目，請重新整理」（含項目不屬於這份租約）
         - 422 items[1].chargeId 重複 platform.invalid_request「請求內容格式不正確」
         - 409 items[0].amount 錯誤 leasing.receipt_nothing_outstanding「此款項已沒有未收金額」
         - 409 items[0].amount 錯誤 leasing.receipt_exceeds_outstanding「金額超過未收金額，請重新確認」
+        - 422 items[0].settle 錯誤 leasing.receipt_settle_not_needed「此金額已足額，不需要結清」
+        - 409 items[0].amount 錯誤 leasing.receipt_possible_duplicate「已有相同日期、金額與方式的收款，請確認是否重複」
         - 422 receivedDate 錯誤 leasing.receipt_date_in_future「收款日期不可晚於今天」（以台北時間為準）
       parameters:
         - name: id
@@ -456,6 +462,10 @@ paths:
                 receivedDate:
                   type: string
                   format: date
+                confirmDuplicate:
+                  type: boolean
+                  default: false
+                  description: 確認仍要記錄本次收款，即使有疑似重複的項目
                 items:
                   type: array
                   minItems: 1
@@ -471,6 +481,10 @@ paths:
                       amount:
                         type: integer
                         minimum: 1
+                      settle:
+                        type: boolean
+                        default: false
+                        description: 收款金額少於未收金額時，以此金額結清
       responses:
         "201":
           description: 本次新增的收款，依送出順序排列
