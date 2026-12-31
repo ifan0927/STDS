@@ -2,8 +2,8 @@
   @if (selected(); as row) {
     <app-panel [title]="roomTitle(row.room) + (row.lease ? ' ' + row.lease.tenantName : '')">
       <ng-container *appPanelActions>
-        @if (entry(); as data) {
-          {{ data.detail.tenant.phones[0] }}　租約至 {{ data.detail.endDate }}
+        @if (lease(); as data) {
+          {{ data.tenant.phones[0] || '—' }}　租約至 {{ date(data.endDate) }}
         }
         @if ((details.room() ?? row.room).status === 'rentable' && leaseQuery(); as query) {
           <a
@@ -16,15 +16,12 @@
           >
         }
       </ng-container>
-      @if (entry(); as data) {
-        <app-collection-panel
-          [queue]="queue()"
-          [entry]="data"
-          [filter]="filter()"
-          (nextRoom)="nextRoom.emit($event)"
-        />
-      } @else if (!row.lease) {
+      @if (!row.lease) {
         此房間目前沒有租約
+      } @else if (lease(); as data) {
+        <app-collection-panel [lease]="data" [filter]="filter()" />
+      } @else {
+        <app-view-state [state]="leaseState()" />
       }
     </app-panel>
     <app-panel>
@@ -36,14 +33,13 @@
       >
         <nz-tab nzTitle="租約">
           @if (row.lease && index() === 0) {
-            <app-lease-data (leaseChange)="leaseChange.emit($event)" [leaseId]="row.lease.id" />
+            <app-lease-data
+              (leaseChange)="leaseChange.emit($event)"
+              [lease]="lease()"
+              [state]="leaseState()"
+            />
           } @else if (!row.lease) {
             <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
-          }
-        </nz-tab>
-        <nz-tab nzTitle="繳款紀錄">
-          @if (entry(); as data) {
-            <app-payment-records [entry]="data" />
           }
         </nz-tab>
         <nz-tab nzTitle="房間資料">

@@ -1,13 +1,10 @@
-import { inject } from '@angular/core';
-import { Example, Walkthrough } from './walkthrough';
-import { CollectionPanel } from './collection-panel';
-import { PaymentRecords } from './payment-records';
 import {
   ChangeDetectionStrategy,
   Component,
   TemplateRef,
   ViewChild,
   computed,
+  inject,
   output,
   input,
 } from '@angular/core';
@@ -17,7 +14,12 @@ import type { RoomListItem, WorkbenchRow } from '../../../api/generated/client/m
 import { UrlValue } from '../../../core/list-query';
 import { PanelActions } from '../../../templates/panel/panel-actions';
 import { common, pageNames } from '../../../core/shared-text';
-import { ViewState } from '../../../core/view-state';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { LeasingService } from '../../../api/generated/client';
+import { formatDate } from '../../../core/format';
+import { CollectionPanel } from './collection-panel';
+import { ViewState, errorState } from '../../../core/view-state';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { LeaseData } from './lease-data';
@@ -35,8 +37,6 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
 @Component({
   selector: 'app-room-panel',
   imports: [
-    CollectionPanel,
-    PaymentRecords,
     RouterLink,
     NzButtonModule,
     ActionButton,
@@ -45,6 +45,7 @@ const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' 
     NzTabsModule,
     NzFlexModule,
     LeaseData,
+    CollectionPanel,
     ViewStateDisplay,
     RoomData,
   ],
@@ -61,30 +62,38 @@ export class RoomPanel {
   readonly listLoading = input.required<boolean>();
   readonly listFailed = input.required<boolean>();
   readonly changed = output<RoomListItem>();
-  readonly queue = input.required<Example[]>();
   readonly filter = input.required<string>();
-  readonly nextRoom = output<string>();
-  protected readonly demo = inject(Walkthrough, { optional: true });
-  protected readonly entry = computed(() => this.demo?.find(this.selected()?.lease?.id));
+  private readonly api = inject(LeasingService);
+  private readonly leaseId = computed(() => this.selected()?.lease?.id);
+  private readonly detail = toSignal(
+    toObservable(this.leaseId).pipe(
+      switchMap((id) =>
+        id
+          ? this.api.getLease(id).pipe(
+              map((lease) => ({ lease, state: { kind: 'ready' } as ViewState })),
+              catchError((error) => of({ lease: null, state: errorState(error) })),
+              startWith(null),
+            )
+          : of(null),
+      ),
+    ),
+  );
+  protected readonly lease = computed(() => this.detail()?.lease ?? null);
+  protected readonly leaseState = computed<ViewState>(
+    () => this.detail()?.state ?? { kind: 'loading' },
+  );
+  protected readonly date = formatDate;
   readonly tab = input<UrlValue>();
   readonly tabChange = output<string | null>();
   readonly leaseChange = output<string>();
-  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 2));
+  protected readonly defaultIndex = computed(() => (this.selected()?.lease ? 0 : 1));
   protected readonly index = computed(() =>
-    this.tab() === 'payments'
-      ? 1
-      : this.tab() === 'room'
-        ? 2
-        : this.tab() === 'lease'
-          ? 0
-          : this.defaultIndex(),
+    this.tab() === 'room' ? 1 : this.tab() === 'lease' ? 0 : this.defaultIndex(),
   );
 
   protected switchTab(index: number) {
     if (index !== this.index())
-      this.tabChange.emit(
-        index === this.defaultIndex() ? null : index === 1 ? 'payments' : index ? 'room' : 'lease',
-      );
+      this.tabChange.emit(index === this.defaultIndex() ? null : index ? 'room' : 'lease');
   }
 
   protected readonly common = common;

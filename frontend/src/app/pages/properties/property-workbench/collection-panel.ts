@@ -1,14 +1,7 @@
-import {
-  Component,
-  ElementRef,
-  computed,
-  inject,
-  input,
-  linkedSignal,
-  output,
-  signal,
-} from '@angular/core';
-import { FormGroup, FormsModule } from '@angular/forms';
+import { Component, computed, input } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import type { LeaseDetails } from '../../../api/generated/client/model';
+import { cycles } from '../../../core/room-rent';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzFormModule } from 'ng-zorro-antd/form';
@@ -16,18 +9,33 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
-import { EMPTY, noop } from 'rxjs';
-import { formatMoney } from '../../../core/format';
-import { Collection, dueStatus } from '../../../lease-fields/collection';
+import { formatDate, formatMoney } from '../../../core/format';
+import { Charge, Collection, dueStatus } from '../../../lease-fields/collection';
 import { CollectionAmountField } from '../../../lease-fields/collection-amount';
-import { FormFields } from '../../../templates/form-page/form-page-frame';
 import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
 import { ListTable } from '../../../templates/list/list-table';
-import { PanelForm } from '../../../templates/panel-form/panel-form';
-import { PanelSubmission } from '../../../templates/panel-form/panel-submission';
 import { PanelTable } from '../../../templates/panel-table/panel-table';
-import { Example, Walkthrough } from './walkthrough';
-import { rowId } from './workbench-items';
+
+function collectionItems(lease: LeaseDetails): Charge[] {
+  return lease.charges
+    .filter((item) => item.outstandingAmount > 0)
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'deposit' ? -1 : 1;
+      return (a.startDate ?? a.dueDate).localeCompare(b.startDate ?? b.dueDate);
+    })
+    .map((item) => ({
+      item: item.kind === 'deposit' ? '押金' : cycles[lease.cycle] + '租金',
+      period:
+        item.kind === 'deposit'
+          ? ''
+          : formatDate(item.startDate) + ' 至 ' + formatDate(item.endDate),
+      due: formatDate(item.dueDate),
+      amount: item.amountDue,
+      original: item.originalAmount,
+      paid: item.receivedAmount,
+      settled: item.status === 'settled',
+    }));
+}
 
 @Component({
   selector: 'app-collection-panel',
@@ -41,61 +49,20 @@ import { rowId } from './workbench-items';
     NzTableModule,
     NzTagModule,
     CollectionAmountField,
-    FormFields,
     ListColumn,
     ListColumns,
     ListTable,
-    PanelForm,
     PanelTable,
   ],
   templateUrl: './collection-panel.html',
 })
 export class CollectionPanel {
-  readonly entry = input.required<Example>();
+  readonly lease = input.required<LeaseDetails>();
   readonly filter = input.required<string>();
-  readonly queue = input.required<Example[]>();
-  readonly nextRoom = output<string>();
-  private readonly demo = inject(Walkthrough);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly money = formatMoney;
   readonly status = dueStatus;
-  readonly key = computed(() => [this.entry().detail.id, this.filter()].join('/'));
   readonly draft = computed(() => {
-    this.key();
-    this.demo.revision();
-    return new Collection(this.entry().charges);
+    this.filter();
+    return new Collection(collectionItems(this.lease()));
   });
-  readonly notice = linkedSignal({
-    source: () => [this.key(), this.demo.revision()],
-    computation: () => 0,
-  });
-  readonly next = computed(() => {
-    const first = this.queue().find((e) => e !== this.entry());
-    return (
-      first && {
-        id: rowId(first.row),
-        text: first.row.room.number + ' ' + first.row.lease?.tenantName,
-      }
-    );
-  });
-  readonly panel = new PanelSubmission({
-    record: this.key,
-    form: new FormGroup({}),
-    canSave: signal(true),
-    applyEditable: noop,
-    saved: noop,
-    reload: () => EMPTY,
-    idempotent: { forget: noop, resend: () => EMPTY, outcomeUnknown: signal(false) },
-  });
-
-  save() {
-    const form = this.draft();
-    const error = form.submit();
-    if (error) {
-      this.host.nativeElement.querySelector<HTMLElement>('#' + error)?.focus();
-      return;
-    }
-    this.demo.collect(this.entry(), form);
-    this.notice.set(form.total);
-  }
 }

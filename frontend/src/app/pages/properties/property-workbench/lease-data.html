@@ -20,8 +20,6 @@
       <nz-descriptions-item nzTitle="押金" [nzSpan]="3">
         @if (!data.deposit.amount) {
           無
-        } @else if (demo && demo.find(data.id)?.charges?.[0]?.paid; as paid) {
-          {{ money(data.deposit.amount) }}（已收 {{ money(paid) }}）
         } @else if (data.deposit.receipts[0]; as receipt) {
           {{ money(data.deposit.amount) }}（已收，{{
             receipt.method === 'cash' ? '現金' : '匯款'
@@ -56,10 +54,6 @@
               <th appColumn="dateRange">期別</th>
               <th appColumn="date">應繳日</th>
               <th appColumn="amount" nzAlign="right">應繳</th>
-              @if (schedule()) {
-                <th appColumn="status">狀態</th>
-                <th appColumn="twoActions">操作</th>
-              }
             </tr>
           </thead>
           <tbody>
@@ -68,22 +62,6 @@
                 <td>{{ date(charge.startDate) }} 至 {{ date(charge.endDate) }}</td>
                 <td>{{ date(charge.dueDate) }}</td>
                 <td nzAlign="right">{{ money(charge.amountDue) }}</td>
-                @if (schedule()?.[$index]; as bill) {
-                  <td>{{ scheduleStatus(bill) }}</td>
-                  <td>
-                    <button
-                      nz-button
-                      nzSize="small"
-                      [disabled]="!!bill.paid"
-                      (click)="amount = bill.amount.toString(); adjusting.set(bill)"
-                    >
-                      調整應繳
-                    </button>
-                    @if (bill.paid) {
-                      <small>此款項已有收款，請先作廢收款紀錄</small>
-                    }
-                  </td>
-                }
               </tr>
             }
           </tbody>
@@ -131,27 +109,4 @@
   </div>
 } @else {
   <app-view-state [state]="state()" />
-}
-
-@if (adjusting(); as bill) {
-  <nz-modal
-    nzTitle="調整應繳"
-    [nzVisible]="true"
-    nzOkText="確認調整"
-    (nzOnCancel)="adjusting.set(null)"
-    (nzOnOk)="adjust(bill)"
-    [nzOkDisabled]="!validAmount()"
-  >
-    <div *nzModalContent>
-      <label for="adjust">{{ bill.period }} 應繳金額</label>
-      <input
-        nz-input
-        id="adjust"
-        #value
-        inputmode="numeric"
-        [value]="amount"
-        (input)="amount = value.value"
-      />
-    </div>
-  </nz-modal>
 }
