@@ -264,7 +264,9 @@ describe('workbench receipt submission', () => {
 
     it('restores the filter while unknown', async () => {
       await submit();
-      root().querySelectorAll<HTMLElement>('.ant-segmented-item')[1].click();
+      [...root().querySelectorAll<HTMLElement>('.ant-segmented-item')]
+        .find((button) => button.textContent.trim() === '空房')!
+        .click();
       await stable();
       blocked();
       expect(root().querySelector('.ant-segmented-item-selected')?.textContent).toContain('快到期');

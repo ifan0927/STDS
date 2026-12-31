@@ -16,8 +16,20 @@
             <li nz-submenu [nzTitle]="entry.label" [nzIcon]="entry.icon" [nzOpen]="true">
               <ul>
                 @for (child of entry.children; track child.path) {
-                  <li nz-menu-item nzMatchRouter>
-                    <a [routerLink]="child.path">{{ child.label }}</a>
+                  <li nz-menu-item [nzSelected]="active.isActive">
+                    <a
+                      [routerLink]="child.path"
+                      [queryParams]="child.queryParams"
+                      routerLinkActive
+                      #active="routerLinkActive"
+                      [routerLinkActiveOptions]="{
+                        paths: 'subset',
+                        queryParams: 'ignored',
+                        matrixParams: 'ignored',
+                        fragment: 'ignored',
+                      }"
+                      >{{ child.label }}</a
+                    >
                   </li>
                 }
               </ul>

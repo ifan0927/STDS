@@ -122,7 +122,7 @@ export class RoomFormPage {
     void this.router.navigate(['/workbench'], {
       queryParams: {
         property: this.property() === undefined ? null : room.propertyId,
-        view: this.view(),
+        view: this.isNew() && this.view() === 'due' ? undefined : this.view(),
         lease: this.isNew() ? undefined : this.lease(),
         ...(!this.isNew() && this.lease() ? { tab: 'room' } : {}),
         room: room.id,

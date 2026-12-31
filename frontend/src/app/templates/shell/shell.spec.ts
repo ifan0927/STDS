@@ -200,7 +200,9 @@ describe('Shell', () => {
     'shows $label, linking to $path, when the backend allows $action',
     async (entry) => {
       const shell = await render({ ...amy, allowedActions: [entry.action] });
-      const link = shell.querySelector(`nav a[href="${entry.path}"]`);
+      const link = shell.querySelector(
+        `nav a[href="${entry.path === '/workbench' ? '/workbench?view=due' : entry.path}"]`,
+      );
       expect(link?.textContent).toContain(entry.label);
     },
   );
@@ -208,7 +210,11 @@ describe('Shell', () => {
   it.each(menu)('hides $label when the backend does not allow $action', async (entry) => {
     const others = menu.map((e) => e.action).filter((action) => action !== entry.action);
     const shell = await render({ ...amy, allowedActions: others });
-    expect(shell.querySelector(`nav a[href="${entry.path}"]`)).toBeNull();
+    expect(
+      shell.querySelector(
+        `nav a[href="${entry.path === '/workbench' ? '/workbench?view=due' : entry.path}"]`,
+      ),
+    ).toBeNull();
     // Whole link texts: 物業工作台 contains 物業.
     const links = Array.from(shell.querySelectorAll('nav a'), (a) => a.textContent.trim());
     expect(links).not.toContain(entry.label);

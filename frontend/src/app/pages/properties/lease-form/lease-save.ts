@@ -46,7 +46,7 @@ export function leaseSave(refresh: (room: Room) => void, findTenant: () => void)
     void router.navigate(['/workbench'], {
       queryParams: {
         property,
-        view: view === 'vacant' ? 'all' : view,
+        view: view === 'due' ? undefined : view === 'vacant' ? 'all' : view,
         room: lease.roomId,
         lease: lease.id,
       },

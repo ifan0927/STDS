@@ -10,6 +10,7 @@ type GroupKey = keyof typeof groups;
 interface MenuLink {
   /** Where the entry leads. */
   readonly path: string;
+  readonly queryParams?: Record<string, string>;
   readonly label: string;
   /**
    * The action the backend must allow (CurrentUser.can) for the entry to
@@ -29,6 +30,7 @@ export const menu: readonly MenuEntry[] = [
   { path: '/parties', label: pageNames.parties, icon: 'user', action: 'leasing.party.list' },
   {
     path: '/workbench',
+    queryParams: { view: 'due' },
     label: pageNames.workbench,
     group: 'leasing',
     action: 'leasing.room.list',

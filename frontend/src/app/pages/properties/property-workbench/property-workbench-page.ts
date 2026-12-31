@@ -1,6 +1,13 @@
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -20,6 +27,7 @@ import { PageFrame } from '../../../templates/page-frame/page-frame';
 import { Panel } from '../../../templates/panel/panel';
 import { SelectableList } from '../../../templates/selectable-list/selectable-list';
 import { RoomPanel } from './room-panel';
+import { remainingOrder, type NextDue } from './next-due';
 import { WorkbenchList } from './workbench-list';
 
 @Component({
@@ -87,6 +95,28 @@ export class PropertyWorkbenchPage extends WorkbenchList {
     view: this.current(),
     search: this.search(),
   }));
+
+  private readonly order = linkedSignal({
+    source: this.refreshTarget,
+    computation: (): string[] => [],
+  });
+
+  protected rememberOrder() {
+    if (this.current().value === 'due' && !this.search()) {
+      this.order.set(remainingOrder(this.left().items, this.selectedId()));
+    }
+  }
+
+  protected readonly nextDue = computed<NextDue | undefined>(() => {
+    const order = this.order();
+    if (!order.length) return undefined;
+    const listed = new Map(this.left().items.map((item) => [item.id, item]));
+    for (const id of order) {
+      const item = listed.get(id);
+      if (item) return { text: item.text, select: () => this.selectRoom(id) };
+    }
+    return undefined;
+  });
 
   /**
    * Wait for all active lists and the current lease. Return false without applying

@@ -65,6 +65,8 @@
           hidden
           #panel
           [refreshCollection]="refreshCollection"
+          [nextDue]="nextDue()"
+          (collected)="rememberOrder()"
           [roomId]="room()"
           [filter]="[property(), view(), search()].join('/')"
           [selected]="selected()"

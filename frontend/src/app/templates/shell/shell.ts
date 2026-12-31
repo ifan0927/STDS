@@ -8,7 +8,7 @@ import {
   InjectionToken,
   signal,
 } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { measureScrollbar } from 'ng-zorro-antd/core/util';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzIconModule } from 'ng-zorro-antd/icon';
@@ -31,6 +31,7 @@ export const SHELL_MENU = new InjectionToken('Shell menu', { factory: () => menu
   selector: 'app-shell',
   imports: [
     RouterLink,
+    RouterLinkActive,
     RouterOutlet,
     NzFlexModule,
     NzIconModule,

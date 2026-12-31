@@ -1,3 +1,4 @@
+import type { NextDue } from './next-due';
 import {
   Component,
   DestroyRef,
@@ -8,6 +9,7 @@ import {
   ElementRef,
   inject,
   input,
+  output,
   linkedSignal,
   signal,
   untracked,
@@ -103,6 +105,8 @@ export class CollectionPanel {
       return new Collection(collectionItems(lease), sameLease ? previous.value : undefined);
     },
   });
+  readonly nextDue = input<NextDue>();
+  readonly collected = output<void>();
   readonly refresh = input.required<() => Promise<boolean>>();
   protected readonly money = formatMoney;
   private readonly api = inject(LeasingService);
@@ -155,6 +159,7 @@ export class CollectionPanel {
       const amount = result.receipts.reduce((sum, item) => sum + item.amount, 0);
       const message = receiptMessage(this.lease(), amount, this.shortfall);
       this.paid.set(message);
+      this.collected.emit();
       if (this.shortfall) this.messages.success(escapeHtml(message));
       void this.update();
     },
