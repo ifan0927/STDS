@@ -139,7 +139,7 @@ describe('workbench due view', () => {
     expect(list.textContent).not.toContain('今日到期或逾期 7 天內');
   });
 
-  it('keeps the receipt and next lease after paying a later lease opened by URL in full', async () => {
+  it('shows the receipt and next lease when the room lookup is synchronous', async () => {
     const later = dueRow('A05');
     const earlier = {
       room: later.room,
