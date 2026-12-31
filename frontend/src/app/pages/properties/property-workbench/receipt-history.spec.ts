@@ -110,17 +110,19 @@ describe('workbench receipts', () => {
     rent.startDate = '2026-11-01';
     rent.endDate = '2027-01-31';
     data.receipts = [
-      receipt(3, rent.id),
+      { ...receipt(3, rent.id), recordedAt: '2026-12-23T04:00:00Z' },
       {
         ...receipt(1, data.charges.at(-1)!.id),
         method: 'cash',
         receivedDate: '2026-01-08',
+        recordedAt: '2026-01-08T03:00:00Z',
         amount: 11600,
       },
       {
         ...receipt(2, rent.id),
         amount: 5720,
         receivedDate: '2026-12-20',
+        recordedAt: '2026-12-24T01:00:00Z',
         voidedByName: '林雅琪',
         voidedAt: '2026-12-24T02:12:00Z',
         reason: '金額誤植',
