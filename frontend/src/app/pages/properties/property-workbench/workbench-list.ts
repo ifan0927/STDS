@@ -1,5 +1,15 @@
 import type { ListWorkbenchRowsView as View } from '../../../api/generated/client/model';
-import { Directive, computed, inject, input, effect, signal, viewChild } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  effect,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { NgModel } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { workbenchSelection } from './workbench-selection';
 import { workbenchSearch } from './workbench-search';
@@ -11,6 +21,7 @@ import { workbenchRows } from './workbench-rows';
 
 @Directive()
 export abstract class WorkbenchList {
+  abstract readonly panel: { canSwitch(): boolean; trySwitch(): boolean };
   readonly property = input<UrlValue>();
   readonly view = input<UrlValue>();
   readonly lease = input<UrlValue>();
@@ -59,7 +70,33 @@ export abstract class WorkbenchList {
     ),
   );
 
+  private readonly viewFilter = viewChild('viewFilter', {
+    read: ElementRef<HTMLElement>,
+  });
+
   constructor() {
+    // Stop native radio selection and segmented animation before either starts.
+    effect((cleanup) => {
+      const filter = this.viewFilter()?.nativeElement;
+      if (!filter) return;
+      const guard = (event: Event) => {
+        if (event instanceof KeyboardEvent && !event.key.startsWith('Arrow')) return;
+        if (event.type === 'click' && event.target instanceof Element) {
+          const option = event.target.closest('label');
+          if (!option || (!this.search() && option.querySelector('[aria-selected=true]'))) return;
+        }
+        if (this.panel.trySwitch()) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      filter.addEventListener('click', guard, true);
+      filter.addEventListener('keydown', guard, true);
+      cleanup(() => {
+        filter.removeEventListener('click', guard, true);
+        filter.removeEventListener('keydown', guard, true);
+      });
+    });
+
     effect(() => {
       const change = this.pending();
       if (!change || this.left().loading) return;
@@ -88,6 +125,10 @@ export abstract class WorkbenchList {
 
   selectSearch(text: string) {
     if (text === this.search()) return;
+    if (!this.panel.trySwitch()) {
+      this.list()?.setSearch(this.search());
+      return;
+    }
     this.beginChange();
     if (this.tab()) this.selectTab(null);
     this.search.set(text);
@@ -96,12 +137,20 @@ export abstract class WorkbenchList {
 
   selectView(view: View): void {
     if (!this.search() && view === this.current().value) return;
+    if (!this.panel.trySwitch()) return;
     this.beginChange();
     this.history.restore('');
     this.navigate({ view });
   }
 
-  selectProperty(property: string): void {
+  selectProperty(property: string, model?: NgModel): void {
+    const current = this.allShown() ? '' : this.propertyId();
+    if (property === current) return;
+    if (!this.panel.trySwitch()) {
+      // Let NgModel update its comparison value too. The restored value returns above.
+      model?.control.setValue(current);
+      return;
+    }
     this.beginChange();
     this.navigate({ property: property || null });
   }
@@ -120,8 +169,9 @@ export abstract class WorkbenchList {
   }
 
   selectRoom(id: string): void {
+    if (id === this.selectedId() && !this.panel.canSwitch()) return;
     const row = this.rows.roomList().find((item) => rowId(item) === id);
-    if (!row) return;
+    if (!row || !this.panel.trySwitch()) return;
     this.history.remember();
     this.selection.picked.set(row);
     void this.router.navigate([], {

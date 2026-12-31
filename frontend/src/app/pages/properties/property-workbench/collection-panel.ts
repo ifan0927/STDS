@@ -139,6 +139,13 @@ export class CollectionPanel {
     reloaded: () => this.resetDraft(),
   });
 
+  // A background refresh after success or refusal only locks the fields.
+  get switchGuard() {
+    return this.panel.reloading() && !this.panel.submission.outcomeUnknown()
+      ? undefined
+      : this.panel;
+  }
+
   constructor() {
     effect(() => {
       const submission = this.panel.submission;
