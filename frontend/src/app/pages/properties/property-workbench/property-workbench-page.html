@@ -62,6 +62,7 @@
         <app-room-panel
           hidden
           #panel
+          [refreshCollection]="refreshCollection"
           [roomId]="room()"
           [filter]="[property(), view(), search()].join('/')"
           [selected]="selected()"

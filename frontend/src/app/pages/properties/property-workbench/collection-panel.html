@@ -1,1 +1,39 @@
-<app-collection-fields [draft]="draft()" />
+@let form = draft();
+<div nz-flex nzVertical nzGap="middle">
+  @if (failed() !== 'saved' && success(); as message) {
+    <nz-alert nzType="success" nzShowIcon [nzMessage]="message" />
+  }
+  @if (failed(); as failure) {
+    <nz-alert
+      nzType="warning"
+      nzShowIcon
+      [nzMessage]="failure === 'saved' ? '已收款，但畫面更新失敗。' : '畫面更新失敗。'"
+      [nzAction]="retry"
+    />
+    <ng-template #retry>
+      <button
+        nz-button
+        type="button"
+        [nzLoading]="panel.reloading()"
+        (click)="update(failure === 'refused')"
+      >
+        重新讀取
+      </button>
+    </ng-template>
+  }
+  @if (form.attempted && !form.selected.length && form.rows.length) {
+    <nz-alert nzType="error" nzShowIcon nzMessage="請勾選要收款的項目" />
+  }
+  <app-panel-form
+    [panel]="panel"
+    [saveLabel]="form.selected.length ? '確認收款 ' + money(form.total) : '確認收款'"
+    (save)="save()"
+  >
+    <app-collection-fields
+      *appFormFields
+      [draft]="form"
+      [attempted]="form.attempted"
+      [disabled]="!editable() || panel.reloading()"
+    />
+  </app-panel-form>
+</div>

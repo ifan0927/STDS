@@ -1,5 +1,5 @@
 import { addDeposit, collectionLease } from './collection-data';
-import { activeLeasePath, adminMe, loggedIn, tabReplies } from './fixtures';
+import { activeLeasePath, adminMe, loggedIn, problem, tabReplies } from './fixtures';
 import { expect, test } from './harness';
 
 const me = {
@@ -62,14 +62,15 @@ for (const width of [1280, 1920]) {
         await expect(panel.getByText('尚差 $100')).toBeVisible();
       }
       if (name === 'errors') {
-        for (const [selector, value, message] of [
+        const errors = [
           ['#amount-0', '', '請填寫金額'],
           ['#amount-1', '0', '金額須為大於 0 的整數'],
           ['#amount-2', '6000', '最多可收 $5,800，超出的 $200 請另記於下一期'],
           ['#received', '2099-01-01', '收款日期不可晚於今天'],
-        ]) {
-          await panel.locator(selector).fill(value);
-          await panel.locator(selector).blur();
+        ];
+        for (const [selector, value] of errors) await panel.locator(selector).fill(value);
+        await panel.getByRole('button', { name: /確認收款/ }).click();
+        for (const [, , message] of errors) {
           await expect(panel.getByText(message)).toBeVisible();
         }
       }
@@ -107,6 +108,94 @@ for (const width of [1280, 1920]) {
         }
       }
       await shot(`collection-${name}-${width}`, { fullPage: true });
+    });
+  }
+}
+
+for (const width of [1280, 1920]) {
+  for (const [state, selector] of [
+    ['success', 'text=已收 A05 陳小華 $11,600，尚有租金 $5,800 未收'],
+    ['saving', '.ant-btn-loading'],
+    ['refused', '.ant-alert-error'],
+    ['refused-error', 'text="畫面更新失敗。"'],
+    ['refreshing', '.ant-alert-success'],
+    ['reloading', '.ant-btn-loading'],
+    ['unknown', '.ant-alert-warning'],
+    ['reload-error', 'text=已收款，但畫面更新失敗。'],
+    ['verify-error', 'text=重新讀取失敗，請再試一次。'],
+  ]) {
+    test(`collection ${state} at ${width}`, async ({ page, api, shot }) => {
+      const lease = collectionLease();
+      const message = '金額超過未收金額，請重新確認';
+      const code = 'leasing.receipt_exceeds_outstanding';
+      let submitted = false;
+      const paid = lease.charges.slice(0, 2);
+      api({
+        ...loggedIn,
+        ...tabReplies,
+        'GET /api/v1/me': { json: me },
+        [activeLeasePath]: () => {
+          if (submitted && (state === 'reloading' || state === 'refreshing')) return 'pending';
+          if (submitted && state.endsWith('-error'))
+            return problem(500, '無法讀取租約', 'internal');
+          return { json: lease };
+        },
+        ['POST /api/v1/leases/' + lease.id + '/receipts']: () => {
+          submitted = true;
+          if (state === 'saving') return 'pending';
+          if (state.startsWith('refused')) {
+            const charge = lease.charges[0];
+            charge.receivedAmount = 2000;
+            charge.outstandingAmount = 3800;
+            return problem(409, message, code, [{ field: 'items[0].amount', code, message }]);
+          }
+          if (state === 'unknown' || state === 'verify-error' || state === 'reloading')
+            return problem(500, '系統暫時無法處理您的要求，請稍後再試。', 'internal');
+          const receipts = paid.map((charge, index) => {
+            charge.status = 'paid';
+            charge.overdueDays = 0;
+            charge.receivedAmount = charge.amountDue;
+            charge.outstandingAmount = 0;
+            return { id: String(index), chargeId: charge.id, amount: charge.amountDue };
+          });
+          return { status: 201, json: { receipts, allowedActions: [] } };
+        },
+      });
+      await page.clock.setFixedTime(new Date('2026-03-10T04:00:00Z'));
+      await page.setViewportSize({ width, height: 960 });
+      await page.goto('/workbench');
+      await page.getByRole('option').filter({ hasText: 'A05' }).click();
+      const panel = page.locator('app-collection-panel');
+      await panel.locator('#charge-2').uncheck();
+      await panel.getByRole('button', { name: '確認收款 $11,600' }).click();
+      if (state === 'verify-error' || state === 'reloading')
+        await panel.getByText('重新讀取確認').click();
+      await expect(panel.locator(selector)).toBeVisible();
+      await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      if (state.startsWith('refused')) {
+        await expect(panel.getByText(message, { exact: true })).toHaveCount(1);
+        await expect(panel.locator('nz-alert:has(+ form)')).toHaveText(message);
+        if (state === 'refused') {
+          await expect(panel.locator('#amount-0')).toHaveValue('5800');
+          await expect(panel.getByText(/最多可收 \$3,800/)).toBeVisible();
+        }
+      }
+      if (state === 'refreshing') {
+        await expect(panel.locator('nz-alert')).toHaveText('已收 A05 陳小華 $11,600');
+        await expect(panel.locator('[type=submit]')).toBeDisabled();
+      }
+      const form = await panel.locator('form').boundingBox();
+      if (state !== 'saving') {
+        const alert = await panel.locator('nz-alert').last().boundingBox();
+        if (state === 'refused-error') {
+          const warning = await panel.locator('nz-alert').first().boundingBox();
+          expect(alert!.y - warning!.y - warning!.height).toBe(16);
+        }
+        expect(form!.y - alert!.y - alert!.height).toBe(16);
+      } else {
+        expect((await panel.locator('[type=submit]').boundingBox())!.x).toBe(form!.x);
+      }
+      await shot(`collection-${state}-${width}`, { fullPage: true });
     });
   }
 }

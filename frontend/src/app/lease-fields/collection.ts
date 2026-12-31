@@ -32,6 +32,7 @@ export class CollectionAmount {
   value: string;
   settle = false;
   touched = false;
+  submitted = false;
 
   constructor(
     readonly charge: Charge,
@@ -68,7 +69,8 @@ export class CollectionAmount {
   restore(previous: CollectionAmount) {
     this.checked = previous.checked;
     this.touched = previous.touched;
-    if (previous.amount !== previous.remaining) this.value = previous.value;
+    this.submitted = previous.submitted;
+    if (previous.submitted || previous.amount !== previous.remaining) this.value = previous.value;
     this.settle = previous.settle && this.shortfall > 0;
   }
 
