@@ -44,7 +44,7 @@ export class CollectionAmount {
 
   get amount() {
     const parsed = parse(this.value);
-    return parsed && !parsed.places && parsed.value > 0 ? parsed.value : 0;
+    return parsed && !/[.．]/.test(this.value) && parsed.value > 0 ? parsed.value : 0;
   }
 
   get error() {

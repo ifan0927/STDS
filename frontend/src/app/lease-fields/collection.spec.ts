@@ -130,8 +130,10 @@ describe('Collection', () => {
     }
     row.edit('５,０００');
     expect(row.shortfall).toBe(800);
-    row.edit('5,80');
-    expect(row.error).toBe('金額須為大於 0 的整數');
+    for (const value of ['5,80', '5800.', '５８００．']) {
+      row.edit(value);
+      expect(row.error).toBe('金額須為大於 0 的整數');
+    }
   });
 
   it('excludes a checked row with an amount error from the total', () => {
@@ -149,7 +151,11 @@ describe('Collection', () => {
     [rent, '6000', '最多可收 $5,800，超出的 $200 請另記於下一期'],
     [deposit, '11601', '最多可收 $11,600'],
   ] as const)('targets the invalid amount for %o with input "%s"', (charge, value, message) => {
-    const form = new Collection([next, charge]);
+    const overdue = { ...rent, period: '2026-11', due: '2026-11-30' };
+    const form = new Collection([overdue, charge, next]);
+    expect(form.rows[0].checked).toBe(true);
+    expect(form.rows[0].error).toBe('');
+    expect(form.rows[1].charge).toBe(charge);
     form.rows[1].edit(value);
     expect(form.rows[1].error).toBe(message);
     expect(form.submit()).toBe('amount-1');
