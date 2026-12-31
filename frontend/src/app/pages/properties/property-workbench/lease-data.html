@@ -19,7 +19,9 @@
       <nz-descriptions-item nzTitle="每期應繳">{{ money(data.amountDue) }}</nz-descriptions-item>
       <nz-descriptions-item nzTitle="押金" [nzSpan]="3">
         @if (!data.deposit.amount) {
-          無
+          {{
+            charges()[0]?.kind === 'deposit' && charges()[0]?.status === 'waived' ? '免收' : '無'
+          }}
         } @else if (data.deposit.receipts[0]; as receipt) {
           {{ money(data.deposit.amount) }}（已收，{{
             receipt.method === 'cash' ? '現金' : '匯款'
@@ -38,12 +40,16 @@
     </div>
     <div>
       <button nz-button [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">
-        {{ expanded() ? '隱藏各期明細' : '顯示各期明細' }}
+        @if (expanded()) {
+          隱藏各期明細
+        } @else {
+          顯示各期明細<small>（{{ summary() }}）</small>
+        }
       </button>
     </div>
     @if (expanded()) {
       <app-panel-table
-        [rows]="data.rentCharges"
+        [rows]="charges()"
         [loading]="false"
         [error]="undefined"
         emptyText="沒有各期應繳"
@@ -51,17 +57,35 @@
         <ng-container *appListTable>
           <thead>
             <tr appListColumns>
-              <th appColumn="dateRange">期別</th>
+              <th appColumn="dateRange">項目</th>
               <th appColumn="date">應繳日</th>
               <th appColumn="amount" nzAlign="right">應繳</th>
+              <th appColumn="status">狀態</th>
             </tr>
           </thead>
           <tbody>
-            @for (charge of data.rentCharges; track charge.startDate) {
+            @for (charge of charges(); track charge.id) {
               <tr>
-                <td>{{ date(charge.startDate) }} 至 {{ date(charge.endDate) }}</td>
+                <td>
+                  @if (charge.kind === 'deposit') {
+                    押金
+                  } @else {
+                    {{ date(charge.startDate) }} 至 {{ date(charge.endDate) }}
+                  }
+                  @if (charge.adjustedAt) {
+                    <div nz-typography nzType="secondary">
+                      原為 {{ money(charge.originalAmount) }}，{{ charge.adjustedByName }}
+                      {{ adjustedDate(charge.adjustedAt) }}
+                      調整
+                    </div>
+                  }
+                </td>
                 <td>{{ date(charge.dueDate) }}</td>
                 <td nzAlign="right">{{ money(charge.amountDue) }}</td>
+                @let status = tag(charge);
+                <td>
+                  <nz-tag [nzColor]="status.color">{{ status.text }}</nz-tag>
+                </td>
               </tr>
             }
           </tbody>

@@ -1,6 +1,7 @@
 import { addDays, addMonths, formatISO, parseISO, subDays } from 'date-fns';
 import type {
   LeaseDetails,
+  LeaseCharge,
   OtherLease,
   FacilityList,
   PropertyListItem,
@@ -219,6 +220,41 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
   const paid = status === 'active' && amount > 0;
   const date = (day: Date) => formatISO(day, { representation: 'date' });
   const start = parseISO(startDate);
+  const rentCharges = Array.from({ length: long ? 240 : 12 }, (_, i) => {
+    const dueDate = date(addMonths(start, i));
+    return {
+      startDate: dueDate,
+      endDate: date(subDays(addMonths(start, i + 1), 1)),
+      dueDate,
+      amountDue: 5800,
+    };
+  });
+  const charges = rentCharges.map((rent, index): LeaseCharge => ({
+    ...rent,
+    id: uuid(3000 + index),
+    kind: 'rent',
+    originalAmount: rent.amountDue,
+    receivedAmount: status === 'upcoming' ? 0 : rent.amountDue,
+    outstandingAmount: status === 'upcoming' ? rent.amountDue : 0,
+    status: status === 'upcoming' ? 'upcoming' : 'paid',
+    overdueDays: 0,
+    allowedActions: [],
+    blockedActions: [],
+  }));
+  if (amount)
+    charges.push({
+      id: uuid(3300),
+      kind: 'deposit',
+      dueDate: startDate,
+      amountDue: amount,
+      originalAmount: amount,
+      receivedAmount: paid ? amount : 0,
+      outstandingAmount: paid ? 0 : amount,
+      status: paid ? 'paid' : status === 'expired' ? 'overdue' : 'upcoming',
+      overdueDays: status === 'expired' ? 368 : 0,
+      allowedActions: [],
+      blockedActions: [],
+    });
   return {
     id,
     startDate,
@@ -260,17 +296,9 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
           ]
         : [],
     },
-    charges: [],
+    charges,
     receipts: [],
-    rentCharges: Array.from({ length: long ? 240 : 12 }, (_, i) => {
-      const dueDate = date(addMonths(start, i));
-      return {
-        startDate: dueDate,
-        endDate: date(subDays(addMonths(start, i + 1), 1)),
-        dueDate,
-        amountDue: 5800,
-      };
-    }),
+    rentCharges,
     allowedActions: [],
     blockedActions: [],
   };
@@ -376,6 +404,7 @@ export function scheduleReplies(count: 3 | 12 | 240) {
     ['GET /api/v1/leases/' + item.id]: {
       json: {
         ...data,
+        charges: [...data.charges.slice(0, count), data.charges.at(-1)!],
         rentCharges: data.rentCharges.slice(0, count),
         rentTotalAmount: data.amountDue * count,
       } satisfies LeaseDetails,
