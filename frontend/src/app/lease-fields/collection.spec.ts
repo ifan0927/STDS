@@ -54,6 +54,15 @@ describe('Collection', () => {
     expect(after.rows[0].checked).toBe(true);
   });
 
+  it('validates the receipt date against Taipei today just after midnight', () => {
+    vi.setSystemTime(new Date('2026-12-31T16:30:00Z'));
+    const form = new Collection([rent]);
+    form.date = '2027-01-01';
+    expect(form.dateError).toBe('');
+    form.date = '2027-01-02';
+    expect(form.dateError).toBe('收款日期不可晚於今天');
+  });
+
   it('keeps outstanding charges in order and exposes one more period per count increment', () => {
     const overdue = { ...rent, period: '2026-11', due: '2026-11-30' };
     const feb = { ...rent, period: '2027-02', due: '2027-02-28' };
