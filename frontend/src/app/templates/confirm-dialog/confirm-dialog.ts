@@ -107,6 +107,14 @@ export class ConfirmDialog {
   private readonly destroyRef = inject(DestroyRef);
 
   open<Verb extends string>(options: ConfirmDialogOptions<Verb>): void {
+    this.ask(options, () => this.run(options));
+  }
+
+  /** For panels that handle validation, submission and feedback themselves. */
+  ask<Verb extends string>(
+    options: Pick<ConfirmDialogOptions<Verb>, 'question' | 'consequence' | 'verb' | 'destructive'>,
+    confirmed: () => void,
+  ): void {
     const dialog = this.modal.confirm({
       // ng-zorro renders these two as HTML; names must show as written.
       nzTitle: escapeHtml(options.question),
@@ -115,7 +123,7 @@ export class ConfirmDialog {
       nzOkDanger: options.destructive,
       nzCancelText: common.cancel,
       // Returns nothing, so the dialog closes at once (see the class).
-      nzOnOk: () => this.run(options),
+      nzOnOk: confirmed,
     });
     nameDialog(dialog, options.question);
     // A dialog left open after its page has gone would send for nothing.

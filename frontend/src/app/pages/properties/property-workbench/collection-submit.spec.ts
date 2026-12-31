@@ -14,6 +14,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlusOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import { of } from 'rxjs';
 import { addDeposit, collectionLease } from '../../../../../e2e/ui-shots/collection-data';
 import { tabReplies } from '../../../../../e2e/ui-shots/fixtures';
@@ -465,5 +466,142 @@ describe('workbench receipt submission', () => {
       { name: '新增收款', listName: '物業工作台', list: '/workbench' },
       expect.any(String),
     );
+  });
+  const settlement = () =>
+    panel().querySelectorAll<HTMLInputElement>('app-collection-amount input[type=checkbox]');
+  it.each([
+    [1, '已收 A05 陳小華 $16,600，差額 $800 已結清'],
+    [2, '已收 A05 陳小華 $15,300，差額 $2,100 已結清'],
+  ] as const)(
+    'settles only the %i checked shortfalls and reports the total',
+    async (count, message) => {
+      const toast = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+      await open();
+      await enter('#amount-0', '5000');
+      settlement()[0].click();
+      if (count === 2) {
+        await enter('#amount-1', '4500');
+        settlement()[1].click();
+      }
+      confirm().click();
+      const req = post();
+      expect(req.request.body.items).toEqual([
+        { chargeId: lease.charges[0].id, amount: 5000, settle: true },
+        count === 2
+          ? { chargeId: lease.charges[1].id, amount: 4500, settle: true }
+          : { chargeId: lease.charges[1].id, amount: 5800 },
+        { chargeId: lease.charges[2].id, amount: 5800 },
+      ]);
+      accept(req);
+      expect(toast).toHaveBeenCalledWith(message);
+      paid(3);
+      read().flush(lease);
+      await stable();
+      expect(panel().querySelector('nz-alert')!.textContent.trim()).toBe(message);
+    },
+  );
+
+  const dialog = () => document.querySelector('[role=dialog]')!;
+  const choose = (label: string) =>
+    [...dialog().querySelectorAll('button')].find((b) => b.textContent.trim() === label)!.click();
+  async function duplicate(readFails = false, update?: () => void) {
+    await open();
+    await enter('#amount-0', '5000');
+    settlement()[0].click();
+    confirm().click();
+    const first = post();
+    expect(first.request.body.confirmDuplicate).toBeUndefined();
+    fail(first, 409, 'leasing.receipt_possible_duplicate');
+    await stable();
+    expect(dialog()).toBeNull();
+    update?.();
+    if (readFails) fail(read());
+    else read().flush(lease);
+    await stable();
+    await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1));
+    expect(dialog().textContent).toContain('可能重複收款，仍要記錄嗎？');
+    return first.request;
+  }
+
+  it('lists only matching active receipts from the reread once and keeps the draft on cancel', async () => {
+    const receipt = {
+      chargeId: lease.charges[3].id,
+      receivedDate: '2026-03-10',
+      amount: 5000,
+      method: 'transfer' as const,
+      recordedAt: '2026-03-10T01:00:00Z',
+      isSettlement: false,
+      allowedActions: [],
+    };
+    await duplicate(false, () => {
+      lease.receipts = [
+        { ...receipt, id: '1', handlerName: '林雅琪' },
+        { ...receipt, id: '2', handlerName: '陳瑋', amount: 5800 },
+        { ...receipt, id: '3', handlerName: '作廢者', voidedAt: receipt.recordedAt },
+        { ...receipt, id: '4', handlerName: '不同日期', receivedDate: '2026-03-09' },
+        { ...receipt, id: '5', handlerName: '不同方式', method: 'cash' },
+        { ...receipt, id: '6', handlerName: '不同金額', amount: 4000 },
+      ];
+    });
+    const text = dialog().textContent;
+    const charge = lease.charges[3];
+    expect(text).toContain(
+      `已有 2026-03-10 月繳租金 ${charge.startDate} 至 ${charge.endDate} 匯款 $5,000（林雅琪 登記）。`,
+    );
+    expect(text.split('匯款 $5,800（陳瑋 登記）')).toHaveLength(2);
+    expect(text).not.toMatch(/作廢者|不同日期|不同方式|不同金額/);
+    choose('取消');
+    await stable();
+    expect(field('#amount-0').value).toBe('5000');
+    expect(settlement()[0].checked).toBe(true);
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('allows confirmation after a failed read with a new key and shows a normal refusal', async () => {
+    const first = await duplicate(true);
+    expect(dialog().textContent).toContain('已有相同日期、金額與方式的收款。');
+    choose('仍要記錄');
+    const second = post();
+    expect(second.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(
+      first.headers.get('Idempotency-Key'),
+    );
+    expect(second.request.body).toEqual({ ...first.body, confirmDuplicate: true });
+    refuse(second);
+    await stable();
+    read().flush(lease);
+    await stable();
+    expectRefusal();
+  });
+
+  it('rechecks the refreshed balance before confirming', async () => {
+    await duplicate(false, () => {
+      lease.charges[0].receivedAmount = 2000;
+      lease.charges[0].outstandingAmount = 3800;
+    });
+    choose('仍要記錄');
+    await stable();
+    expect(panel().textContent).toContain('最多可收 $3,800');
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('resends a confirmed unknown outcome with the same confirmation and key', async () => {
+    await duplicate();
+    choose('仍要記錄');
+    const second = post();
+    expect(second.request.body.confirmDuplicate).toBe(true);
+    fail(second);
+    await stable();
+    expect(panel().textContent).toContain('無法確認是否已儲存');
+    button('重新送出').click();
+    const retry = post();
+    expect(retry.request.body).toEqual(second.request.body);
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(
+      second.request.headers.get('Idempotency-Key'),
+    );
+    accept(retry);
+    read().flush(lease);
+    await stable();
+    expect(panel().textContent).toContain('差額 $800 已結清');
   });
 });
