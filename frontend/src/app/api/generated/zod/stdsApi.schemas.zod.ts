@@ -776,6 +776,18 @@ export const OtherLease = zod.object({
 export type OtherLease = zod.input<typeof OtherLease>;
 export type OtherLeaseOutput = zod.output<typeof OtherLease>;
 
+export const currentRentChargeAmountDueMin = 0;
+
+export const CurrentRentCharge = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date(),
+  amountDue: zod.int().min(currentRentChargeAmountDueMin).describe('本期目前應繳的租金，整數元'),
+});
+
+export type CurrentRentCharge = zod.input<typeof CurrentRentCharge>;
+export type CurrentRentChargeOutput = zod.output<typeof CurrentRentCharge>;
+
 export const leaseDetailsTenantNameMin = 1;
 export const leaseDetailsTenantNameMax = 50;
 
@@ -787,7 +799,7 @@ export const leaseDetailsTenantPhonesMax = 5;
 
 export const leaseDetailsAmountDueMin = 1;
 
-export const leaseDetailsRentTotalAmountMin = 1;
+export const leaseDetailsRentTotalAmountMin = 0;
 
 export const leaseDetailsMonthlyRentMin = 1;
 export const leaseDetailsMonthlyRentMax = 2147483647;
@@ -859,7 +871,7 @@ export const LeaseDetails = zod.object({
       .describe('已收押金，整數元。未收或押金為 0 時為 0。'),
     receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
   }),
-  rentCharges: zod.array(RentCharge).min(leaseDetailsRentChargesMin),
+  rentCharges: zod.array(CurrentRentCharge).min(leaseDetailsRentChargesMin),
   allowedActions: zod.array(zod.string()).max(leaseDetailsAllowedActionsMax),
   blockedActions: zod.array(BlockedAction).max(leaseDetailsBlockedActionsMax),
 });
@@ -889,6 +901,32 @@ export const VoidedReceipt = zod.object({
 
 export type VoidedReceipt = zod.input<typeof VoidedReceipt>;
 export type VoidedReceiptOutput = zod.output<typeof VoidedReceipt>;
+
+export const adjustedChargeOriginalAmountMin = 1;
+
+export const adjustedChargeAmountDueMin = 0;
+export const adjustedChargeAmountDueMax = 2147483647;
+
+export const adjustedChargeAllowedActionsMax = 0;
+
+export const AdjustedCharge = zod.object({
+  chargeId: zod.uuid(),
+  originalAmount: zod
+    .int()
+    .min(adjustedChargeOriginalAmountMin)
+    .describe('租約成立時的原本金額，整數元'),
+  amountDue: zod
+    .int()
+    .min(adjustedChargeAmountDueMin)
+    .max(adjustedChargeAmountDueMax)
+    .describe('本次調整後的應繳金額，整數元'),
+  adjustedByName: zod.string(),
+  adjustedAt: zod.iso.datetime({ offset: true }),
+  allowedActions: zod.array(zod.string()).max(adjustedChargeAllowedActionsMax),
+});
+
+export type AdjustedCharge = zod.input<typeof AdjustedCharge>;
+export type AdjustedChargeOutput = zod.output<typeof AdjustedCharge>;
 
 export const rentPeriodAmountDueMin = 0;
 

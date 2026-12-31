@@ -104,10 +104,13 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	out := apigen.GetLease200JSONResponse{
 		Id: base.Id, StartDate: base.StartDate, EndDate: base.EndDate,
 		Cycle: base.Cycle, MonthlyRent: base.MonthlyRent, BillingHalfMonths: base.BillingHalfMonths,
-		Deposit: base.Deposit, RentCharges: base.RentCharges,
+		Deposit: base.Deposit, RentCharges: make([]apigen.CurrentRentCharge, len(base.RentCharges)),
 		AllowedActions: base.AllowedActions, BlockedActions: base.BlockedActions,
 		Status: apigen.LeaseDetailsStatus(lease.Status), DaysToEnd: lease.DaysToEnd,
 		AmountDue: lease.AmountDue, RentTotalAmount: lease.RentTotalAmount,
+	}
+	for i, charge := range base.RentCharges {
+		out.RentCharges[i] = apigen.CurrentRentCharge(charge)
 	}
 	out.OtherLeases = make([]apigen.OtherLease, len(lease.OtherLeases))
 	for i, other := range lease.OtherLeases {
@@ -153,4 +156,22 @@ func (h LeasingHandlers) VoidReceipt(ctx context.Context, req apigen.VoidReceipt
 		return nil, fmt.Errorf("api: invalid receipt charge ID: %w", err)
 	}
 	return out, nil
+}
+
+func (h LeasingHandlers) AdjustCharge(ctx context.Context, req apigen.AdjustChargeRequestObject) (apigen.AdjustChargeResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.AdjustChargeInput{
+		LeaseID: req.Id.String(), ChargeID: req.ChargeId.String(), Amount: req.Body.Amount,
+	}
+	charge, err := h.App.AdjustCharge.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.AdjustCharge200JSONResponse{
+		ChargeId: req.ChargeId, OriginalAmount: charge.OriginalAmount, AmountDue: charge.AmountDue,
+		AdjustedByName: charge.AdjustedByName, AdjustedAt: charge.AdjustedAt, AllowedActions: []string{},
+	}, nil
 }

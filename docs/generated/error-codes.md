@@ -4,6 +4,9 @@
 
 | 錯誤碼 | 種類 | 訊息 |
 | --- | --- | --- |
+| `leasing.charge_amount_unchanged` | 輸入不符規則 | 應繳金額沒有變更 |
+| `leasing.charge_has_receipts` | 目前狀態不允許 | 此款項已有收款，請先作廢收款紀錄 |
+| `leasing.charge_not_found` | 找不到 | 找不到此收款項目 |
 | `leasing.deposit_receipt_not_expected` | 輸入不符規則 | 押金為 0，不能記錄收款 |
 | `leasing.facility_name_invalid` | 輸入不符規則 | 設施名稱含有無法使用的字元 |
 | `leasing.facility_name_required` | 輸入不符規則 | 請輸入設施名稱 |

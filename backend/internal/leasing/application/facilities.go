@@ -64,6 +64,7 @@ type Service struct {
 	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
 	ViewLease          usecase.UseCase[string, LeaseDetails]
 	CreateLease        usecase.UseCase[NewLease, Lease]
+	AdjustCharge       usecase.UseCase[AdjustChargeInput, AdjustedCharge]
 	VoidReceipt        usecase.UseCase[VoidReceiptInput, VoidedReceipt]
 
 	ListParties         usecase.UseCase[PartyFilter, PartyPage]
@@ -133,6 +134,9 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	lease := leaseCases{tenantDetails: p, store: leases, properties: properties, rooms: rooms, parties: parties}
 	auditLease := usecase.AuditTarget(func(_ NewLease, out Lease) (string, string) {
 		return "lease", out.ID
+	})
+	auditAdjustment := usecase.AuditTarget(func(_ AdjustChargeInput, out AdjustedCharge) (string, string) {
+		return "charge", out.ChargeID
 	})
 	auditVoid := usecase.AuditTarget(func(_ VoidReceiptInput, out VoidedReceipt) (string, string) {
 		return "receipt", out.ID
@@ -237,9 +241,10 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 			usecase.NoAudit[WorkbenchFilter, WorkbenchPage](), lease.listWorkbenchRows),
 		PreviewRentPeriods: usecase.New(deps, usecase.ActionLeasePreviewRentPeriods,
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
-		ViewLease:   usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
-		CreateLease: usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease, lease.prepareTenantIdentity),
-		VoidReceipt: usecase.New(deps, usecase.ActionReceiptVoid, auditVoid, lease.voidReceipt),
+		ViewLease:    usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
+		CreateLease:  usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease, lease.prepareTenantIdentity),
+		AdjustCharge: usecase.New(deps, usecase.ActionChargeAdjust, auditAdjustment, lease.adjustCharge),
+		VoidReceipt:  usecase.New(deps, usecase.ActionReceiptVoid, auditVoid, lease.voidReceipt),
 
 		ListParties:         usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty:         usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),

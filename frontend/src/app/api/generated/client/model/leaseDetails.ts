@@ -3,12 +3,12 @@
  * Change the contract and run `make generate` instead.
  */
 import type { BlockedAction } from './blockedAction';
+import type { CurrentRentCharge } from './currentRentCharge';
 import type { LeaseDetailsDeposit } from './leaseDetailsDeposit';
 import type { LeaseDetailsRoom } from './leaseDetailsRoom';
 import type { LeaseDetailsStatus } from './leaseDetailsStatus';
 import type { LeaseDetailsTenant } from './leaseDetailsTenant';
 import type { OtherLease } from './otherLease';
-import type { RentCharge } from './rentCharge';
 import type { RentCycle } from './rentCycle';
 
 export interface LeaseDetails {
@@ -22,7 +22,7 @@ export interface LeaseDetails {
   amountDue: number;
   /**
    * 各期租金應繳合計，不含押金
-   * @minimum 1
+   * @minimum 0
    */
   rentTotalAmount: number;
   /** 同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列 */
@@ -46,7 +46,7 @@ export interface LeaseDetails {
   billingHalfMonths: number;
   deposit: LeaseDetailsDeposit;
   /** @minItems 1 */
-  rentCharges: RentCharge[];
+  rentCharges: CurrentRentCharge[];
   /** @maxItems 0 */
   allowedActions: string[];
   /** @maxItems 0 */

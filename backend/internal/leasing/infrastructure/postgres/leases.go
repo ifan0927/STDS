@@ -184,3 +184,40 @@ func (s LeaseStore) InsertReceiptVoid(ctx context.Context, receipt application.V
 	}
 	return name, nil
 }
+
+func (s LeaseStore) LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeID string) (originalAmount, amountDue int, hasReceipts bool, err error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return 0, 0, false, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if _, err := q.LockLease(ctx, leaseID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, 0, false, platform.New(domain.ErrChargeNotFound)
+		}
+		return 0, 0, false, fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	row, err := q.ChargeForAdjustment(ctx, queries.ChargeForAdjustmentParams{LeaseID: leaseID, ChargeID: chargeID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, platform.New(domain.ErrChargeNotFound)
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("postgres: read charge: %w", err)
+	}
+	return int(row.OriginalAmount), int(row.AmountDue), row.HasReceipts, nil
+}
+
+func (s LeaseStore) InsertChargeAdjustment(ctx context.Context, charge application.AdjustedCharge, previousAmount int, actorID string) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: charge adjustment outside a transaction")
+	}
+	name, err := queries.New(tx).InsertChargeAdjustment(ctx, queries.InsertChargeAdjustmentParams{
+		ChargeID: charge.ChargeID, PreviousAmount: int64(previousAmount), NewAmount: int64(charge.AmountDue),
+		AdjustedBy: actorID, AdjustedAt: pgtype.Timestamptz{Time: charge.AdjustedAt, Valid: true},
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: insert charge adjustment: %w", err)
+	}
+	return name, nil
+}

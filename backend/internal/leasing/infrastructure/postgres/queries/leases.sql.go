@@ -11,6 +11,63 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const chargeForAdjustment = `-- name: ChargeForAdjustment :one
+SELECT c.amount AS original_amount, b.amount_due::bigint AS amount_due,
+       (b.amount_received > 0)::boolean AS has_receipts
+FROM leasing_charge c
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+WHERE c.lease_id = $1 AND c.id = $2
+`
+
+type ChargeForAdjustmentParams struct {
+	LeaseID  string
+	ChargeID string
+}
+
+type ChargeForAdjustmentRow struct {
+	OriginalAmount int64
+	AmountDue      int64
+	HasReceipts    bool
+}
+
+// Run after LockLease so a concurrent receipt is visible after waiting.
+func (q *Queries) ChargeForAdjustment(ctx context.Context, arg ChargeForAdjustmentParams) (ChargeForAdjustmentRow, error) {
+	row := q.db.QueryRow(ctx, chargeForAdjustment, arg.LeaseID, arg.ChargeID)
+	var i ChargeForAdjustmentRow
+	err := row.Scan(&i.OriginalAmount, &i.AmountDue, &i.HasReceipts)
+	return i, err
+}
+
+const insertChargeAdjustment = `-- name: InsertChargeAdjustment :one
+WITH adjustment AS (
+    INSERT INTO leasing_charge_adjustment (charge_id, previous_amount, new_amount, adjusted_by, adjusted_at)
+    VALUES ($1, $2, $3, $4, $5)
+    RETURNING adjusted_by
+)
+SELECT u.display_name FROM adjustment JOIN platform_user u ON u.id = adjustment.adjusted_by
+`
+
+type InsertChargeAdjustmentParams struct {
+	ChargeID       string
+	PreviousAmount int64
+	NewAmount      int64
+	AdjustedBy     string
+	AdjustedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertChargeAdjustment(ctx context.Context, arg InsertChargeAdjustmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertChargeAdjustment,
+		arg.ChargeID,
+		arg.PreviousAmount,
+		arg.NewAmount,
+		arg.AdjustedBy,
+		arg.AdjustedAt,
+	)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
+}
+
 const insertDepositCharge = `-- name: InsertDepositCharge :exec
 INSERT INTO leasing_charge (lease_id, kind, due_date, amount)
 VALUES ($1, 'deposit', $2, $3)
@@ -162,7 +219,7 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
-       c.kind, c.period_start_date, c.period_end_date, c.due_date, c.amount,
+       c.kind, c.period_start_date, c.period_end_date, c.due_date, b.amount_due::bigint AS amount,
        coalesce(d.id::text, '')::text AS receipt_id, coalesce(d.amount, 0)::bigint AS received_amount,
        d.received_date, coalesce(d.method, '')::text AS method, coalesce(u.display_name, '')::text AS handler_name
 FROM leasing_lease l
@@ -170,6 +227,7 @@ JOIN leasing_room r ON r.id = l.room_id
 JOIN leasing_property p ON p.id = r.property_id
 JOIN leasing_party t ON t.id = l.tenant_id
 JOIN leasing_charge c ON c.lease_id = l.id
+JOIN leasing_charge_balance b ON b.charge_id = c.id
 LEFT JOIN leasing_receipt d ON c.kind = 'deposit' AND d.charge_id = c.id
     AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = d.id)
 LEFT JOIN platform_user u ON u.id = d.handled_by
