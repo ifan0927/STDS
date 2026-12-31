@@ -437,8 +437,8 @@ describe('workbench lease and room tabs', () => {
   });
 
   it.each([
-    ['A05', '$11,600（已收，匯款，2026-01-10，林雅琪）'],
-    ['A06', '$11,600（已收，現金，2026-02-27，林雅琪）'],
+    ['A05', '$11,600（已收 $11,600）'],
+    ['A06', '$11,600（已收 $11,600）'],
     ['A01', '$11,600（未收）'],
     ['B01', '$11,600（未收）'],
     ['A07', '無'],
@@ -472,11 +472,22 @@ describe('workbench lease and room tabs', () => {
   it('shows the deposit receipt date independently of the lease start', async () => {
     change = (detail) => {
       detail.deposit.receipts[0].receivedDate = '2026-01-08';
+      detail.receipts.push({
+        ...detail.deposit.receipts[0],
+        chargeId: detail.charges.find((charge) => charge.kind === 'deposit')!.id,
+        recordedAt: '2026-01-09T02:00:00Z',
+        isSettlement: false,
+        allowedActions: [],
+      });
     };
     await open();
     await pick('A05');
     expect(text()).toContain('2026-01-10 至 2027-01-09');
-    expect(text()).toContain('已收，匯款，2026-01-08');
+    expect(text()).toContain('$11,600（已收 $11,600）');
+    await tab('繳款紀錄');
+    const row = right().querySelector<HTMLTableRowElement>('app-receipt-history tbody tr')!;
+    expect(row.cells[1].textContent.trim()).toBe('押金');
+    expect(row.cells[0].textContent.trim()).toBe('2026-01-08');
   });
 
   it('uses supplied amounts, counts rent charges and shows only the masked ID', async () => {
@@ -532,14 +543,15 @@ describe('workbench lease and room tabs', () => {
     rows()[1].click();
     await vi.waitFor(() => expect(text()).toContain('載入中'));
     const earlier = leaseRequest();
-    expect(text()).not.toContain('匯款');
+    expect(text()).not.toContain('2026-01-10 至 2027-01-09');
     hold = false;
     rows()[5].click();
     await stable();
     expect(earlier.cancelled).toBe(true);
     expect(title()).toBe('和安大樓 A06 何文清');
-    expect(text()).toContain('現金');
-    expect(text()).not.toMatch(/匯款|240 期|陳小華/);
+    expect(text()).toContain('$11,600（已收 $11,600）');
+    expect(text()).not.toMatch(/2026-01-10 至 2027-01-09|240 期|陳小華/);
+    expect(text()).toContain('2026-02-27 至 2027-02-26');
   });
 
   it.each([

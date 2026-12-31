@@ -22,10 +22,9 @@
           {{
             charges()[0]?.kind === 'deposit' && charges()[0]?.status === 'waived' ? '免收' : '無'
           }}
-        } @else if (data.deposit.receipts[0]; as receipt) {
-          {{ money(data.deposit.amount) }}（已收，{{
-            receipt.method === 'cash' ? '現金' : '匯款'
-          }}，{{ date(receipt.receivedDate) }}，{{ receipt.handlerName }}）
+        } @else if (data.deposit.receivedAmount) {
+          {{ money(data.deposit.amount) }}（已收 {{ money(data.deposit.receivedAmount)
+          }}{{ depositOutstanding() ? '，未收 ' + money(depositOutstanding()) : '' }}）
         } @else {
           {{ money(data.deposit.amount) }}（未收）
         }
