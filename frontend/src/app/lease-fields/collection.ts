@@ -3,6 +3,7 @@ import { parse } from '../core/room-decimal';
 import { taipeiToday } from './deposit-fields-model';
 
 export interface Charge {
+  id: string;
   item: string;
   period: string;
   due: string;
@@ -27,6 +28,7 @@ export function dueStatus(days: number) {
 export class CollectionAmount {
   readonly remaining: number;
   readonly days: number;
+  private edited = false;
   checked: boolean;
   value: string;
   settle = false;
@@ -64,7 +66,16 @@ export class CollectionAmount {
     return this.checked && !this.error ? this.remaining - this.amount : 0;
   }
 
+  restore(previous: CollectionAmount) {
+    this.checked = previous.checked;
+    this.touched = previous.touched;
+    this.edited = previous.edited;
+    if (this.edited) this.value = previous.value;
+    this.settle = previous.settle && this.shortfall > 0;
+  }
+
   edit(value: string, checked = this.checked) {
+    if (value !== this.value) this.edited = true;
     this.value = value;
     this.checked = checked;
     if (!this.shortfall) this.settle = false;
@@ -73,22 +84,47 @@ export class CollectionAmount {
 
 export class Collection {
   readonly rows: CollectionAmount[];
+  readonly advanceOnly: boolean;
   count: number;
   method = '匯款';
   date = taipeiToday();
   dateTouched = false;
   attempted = false;
 
-  constructor(charges: Charge[]) {
+  constructor(charges: Charge[], previous?: Collection) {
     const unpaidRent = charges.filter((charge) => charge.period && balance(charge) > 0);
-    this.rows = charges.filter(balance).map(
+    const rows = charges.filter(balance).map(
       (charge) =>
         new CollectionAmount(
           charge,
           unpaidRent.some((rent) => rent.due > charge.due),
         ),
     );
-    this.count = this.rows.filter((row) => row.checked).length + 1;
+
+    const future = rows.filter((row) => row.days < 0);
+    const nearest = Math.max(...future.map((row) => row.days));
+    this.advanceOnly = future.length === rows.length;
+    const visible = rows.filter((row) => row.days >= 0 || row.days === nearest);
+    const later = future.filter((row) => row.days !== nearest);
+    this.rows = [...visible, ...later];
+    this.count = visible.length;
+
+    if (previous) {
+      this.method = previous.method;
+      this.date = previous.date;
+      this.dateTouched = previous.dateTouched;
+      this.attempted = previous.attempted;
+      const byId = new Map(previous.rows.map((row) => [row.charge.id, row]));
+      const shown = new Set(previous.rows.slice(0, previous.count));
+      this.rows.forEach((row, index) => {
+        const old = byId.get(row.charge.id);
+        if (!old) return;
+        row.restore(old);
+        if (shown.has(old)) {
+          this.count = Math.max(this.count, index + 1);
+        }
+      });
+    }
   }
 
   get selected() {

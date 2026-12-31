@@ -5,6 +5,7 @@ import { CollectionAmountField } from './collection-amount';
 describe('CollectionAmountField', () => {
   function setup() {
     const row = new CollectionAmount({
+      id: 'rent',
       item: '租金',
       period: '2026-01',
       due: '2026-01-01',

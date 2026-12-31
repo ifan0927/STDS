@@ -1,6 +1,7 @@
 import { type Charge, Collection, dueStatus, validAdjustment } from './collection';
 
 const rent: Charge = {
+  id: 'rent',
   item: '租金',
   period: '2026-12',
   due: '2026-12-31',
@@ -11,13 +12,14 @@ const rent: Charge = {
 };
 const deposit: Charge = {
   ...rent,
+  id: 'deposit',
   item: '押金',
   period: '',
   amount: 11600,
   original: 11600,
   paid: 0,
 };
-const next = { ...rent, period: '2027-01', due: '2027-01-31' };
+const next = { ...rent, id: 'next', period: '2027-01', due: '2027-01-31' };
 
 describe('Collection', () => {
   beforeEach(() => {
