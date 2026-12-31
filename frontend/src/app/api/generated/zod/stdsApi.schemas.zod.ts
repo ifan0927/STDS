@@ -473,11 +473,37 @@ export const WorkbenchLease = zod.object({
 export type WorkbenchLease = zod.input<typeof WorkbenchLease>;
 export type WorkbenchLeaseOutput = zod.output<typeof WorkbenchLease>;
 
+export const workbenchDueRentOutstandingMin = 0;
+
+export const workbenchDueDepositOutstandingMin = 0;
+
+export const workbenchDueOverdueDaysMin = 0;
+
+export const WorkbenchDue = zod.object({
+  rentOutstanding: zod
+    .int()
+    .min(workbenchDueRentOutstandingMin)
+    .describe('待收租金的未收金額合計（元）'),
+  depositOutstanding: zod
+    .int()
+    .min(workbenchDueDepositOutstandingMin)
+    .describe('待收押金的未收金額合計（元）'),
+  earliestDueDate: zod.iso.date().describe('這份租約所有待收項目中最早的應繳日'),
+  overdueDays: zod
+    .int()
+    .min(workbenchDueOverdueDaysMin)
+    .describe('從最早的待收應繳日到台北今天的天數，今天應繳為 0'),
+});
+
+export type WorkbenchDue = zod.input<typeof WorkbenchDue>;
+export type WorkbenchDueOutput = zod.output<typeof WorkbenchDue>;
+
 export const workbenchRowAllowedActionsMax = 0;
 
 export const WorkbenchRow = zod.object({
   room: WorkbenchRoom,
   lease: WorkbenchLease.optional(),
+  due: WorkbenchDue.optional(),
   allowedActions: zod.array(zod.string()).max(workbenchRowAllowedActionsMax),
 });
 
