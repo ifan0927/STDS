@@ -401,7 +401,7 @@ test.describe('LEASE-038 walkthrough', () => {
 
 for (const width of [1280, 1920]) {
   for (const [name, number, tab, expected] of [
-    ['active', 'A05', '租約', '已收，匯款'],
+    ['active', 'A05', '租約', '$11,600（已收 $11,600）'],
     ['expired', 'B01', '租約', '租約已於 2026-08-30 到期'],
     ['unpaid', 'A01', '租約', '$11,600（未收）'],
     ['vacant-room', 'A10', '房間資料', '啟用中'],

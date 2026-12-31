@@ -14,7 +14,7 @@ const me = {
 for (const width of [1280, 1920]) {
   for (const [state, number, ready] of [
     ['vacant', 'A10', '啟用中'],
-    ['occupied', 'A05', '已收，匯款'],
+    ['occupied', 'A05', '$11,600（已收 $11,600）'],
   ]) {
     test(`create lease from ${state} room at ${width}`, async ({ page, api, shot }) => {
       await page.setViewportSize({ width, height: 720 });
