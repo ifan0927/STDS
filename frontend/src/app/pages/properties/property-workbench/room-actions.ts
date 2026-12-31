@@ -40,7 +40,7 @@ export function roomListResource<T>(
   });
   function refresh() {
     // Keep the selected row and its payment draft while the same list reloads.
-    if (!list.isLoading() && list.hasValue() && list.reload()) return;
+    if (list.reload()) return;
     revision.update((value) => value + 1);
   }
   function accept(updated: RoomListItem) {
@@ -59,6 +59,7 @@ export function roomListResource<T>(
 export function roomAction(
   details: ReturnType<typeof roomDetails>,
   changed: (room: RoomListItem) => void,
+  leased: () => void,
 ) {
   const busy = signal(false);
   const dialog = inject(ConfirmDialog);
@@ -102,6 +103,7 @@ export function roomAction(
                     error.error?.code === 'leasing.room_leased'
                   ) {
                     details.reload(room.id);
+                    leased();
                   }
                 },
               }),

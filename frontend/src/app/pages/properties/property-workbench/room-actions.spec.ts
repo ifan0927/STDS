@@ -18,6 +18,7 @@ import { LeasingService } from '../../../api/generated/client';
 import { ConfirmDialog } from '../../../templates/confirm-dialog/confirm-dialog';
 import type { PropertyListItem, Room, RoomListItem } from '../../../api/generated/client/model';
 import { RoomForm } from '../room-form/room-form';
+import { leaseDetails, tabReplies } from '../../../../../e2e/ui-shots/fixtures';
 import { routes } from '../../../app.routes';
 
 const property = '0193f111-0000-7000-8000-000000000001';
@@ -74,6 +75,9 @@ describe('room actions', () => {
   let rooms: Room[];
   let staff: boolean;
   let pauseSearch: boolean;
+  let leasedRoom: Room | undefined;
+  const { json } = tabReplies['GET /api/v1/workbench-rows'](new URLSearchParams('page=1'));
+  const lease = json.items.find((row) => row.room.number === 'A05')!.lease!;
   let canCreate: boolean;
   let properties: PropertyListItem[];
   beforeEach(() => {
@@ -136,12 +140,15 @@ describe('room actions', () => {
           page(
             matches.map(({ id, number, propertyId, propertyDisplayName, status }) => ({
               room: { id, number, propertyId, propertyDisplayName, status },
+              lease: leasedRoom?.id === id ? lease : undefined,
               allowedActions: [],
             })),
           ),
         );
       }
       default: {
+        if (leasedRoom && req.url === '/api/v1/leases/' + lease.id)
+          return reply(leaseDetails(lease, leasedRoom));
         const room = rooms.find((item) => req.url === roomsUrl + '/' + item.id);
         return room ? reply(room) : next(req);
       }
@@ -170,6 +177,7 @@ describe('room actions', () => {
   beforeEach(async () => {
     canCreate = true;
     staff = false;
+    leasedRoom = undefined;
     pauseSearch = false;
     rooms = ['203', '204', '205'].map((number) => record(number));
     TestBed.configureTestingModule({
@@ -349,6 +357,30 @@ describe('room actions', () => {
     expect(field('nz-descriptions').textContent).toContain('啟用中');
     expect(button('停用')).toBeUndefined();
     expect(button('恢復')).toBeUndefined();
+  });
+
+  it('replaces the vacant row, title and lease tab together after a blocked deactivation', async () => {
+    await harness.navigateByUrl(at('204'));
+    const selected = () => field('[role=option][aria-selected=true]').textContent;
+    field('[role=listbox]').scrollTop = 36;
+    expect(selected()).toContain('204 空房');
+    expect(root().textContent).toContain('此房間目前沒有租約');
+    await confirm('停用', '204', '停用後不能再建立新租約，資料會保留，之後可以恢復。');
+    addLease();
+    leasedRoom = rooms[1];
+    const detail = leaseDetails(lease, leasedRoom);
+    reject('POST', id('204') + '/deactivate', 409, '租約已新增');
+    await stable();
+    expect(selected()).toContain('204 陳小華');
+    expect(field('[role=listbox]').scrollTop).toBe(36);
+    expect(field('app-grid-item:last-child .ant-card-head-title').textContent).toContain(
+      '山景大樓 204 陳小華',
+    );
+    expect(field('app-lease-data').textContent).toContain(detail.tenant.phones[0]);
+    expect(root().textContent).not.toContain('此房間目前沒有租約');
+    root().querySelectorAll<HTMLElement>('[role=tab]')[1].click();
+    await stable();
+    expect(button('停用')!.disabled).toBe(true);
   });
 
   it('shows the rejection and reloads the room when a lease is added during confirmation', async () => {

@@ -50,6 +50,8 @@ export class SelectableList {
   readonly label = input.required<string>();
   readonly items = input.required<readonly SelectableItem[]>();
   readonly selectedId = input<string | null>(null);
+  // Use a stable key when refreshed data can change the selected item's ID.
+  readonly revealKey = input<string>();
   readonly selectedIdChange = output<string>();
   readonly searchLabel = input<string>();
   readonly searchChange = output<string>();
@@ -98,17 +100,22 @@ export class SelectableList {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    let revealed: string | undefined;
     afterRenderEffect(() => {
       this.renderedItems = this.items();
       const rows = this.rows();
       // Regrouping may replace the focused DOM node even when its ID survives.
       const index = untracked(this.focused);
       const row = rows[this.selected()];
+      // A data refresh must not pull the user back to the selected row.
+      const id = row ? (this.revealKey() ?? this.items()[this.selected()].id) : undefined;
+      const changed = id !== revealed;
+      revealed = id;
       if (index !== null && rows[index]) {
         rows[index].nativeElement.focus({ preventScroll: true });
         return;
       }
-      if (row) this.reveal(row.nativeElement);
+      if (row && changed) this.reveal(row.nativeElement);
     });
   }
 

@@ -25,6 +25,7 @@
             searchLabel="房號、房客或電話"
             [items]="left().items"
             [selectedId]="selectedId()"
+            [revealKey]="lease() ? undefined : (selected()?.room?.id ?? undefined)"
             [loading]="left().loading !== undefined"
             [loadingText]="left().loading ?? ''"
             [emptyText]="left().emptyText"
@@ -71,6 +72,7 @@
           [listLoading]="listLoading()"
           [listFailed]="listFailed()"
           (changed)="acceptRoom($event)"
+          (leased)="refresh()"
         />
         <ng-container [ngTemplateOutlet]="panel.template" />
       </app-grid-item>

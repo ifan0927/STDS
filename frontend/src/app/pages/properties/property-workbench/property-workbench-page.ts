@@ -1,6 +1,6 @@
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -71,6 +71,15 @@ export class PropertyWorkbenchPage extends WorkbenchList {
       ? { room: room.id, property: this.property(), view: this.view() }
       : null;
   });
+
+  private readonly panel = viewChild.required(RoomPanel);
+
+  refresh(): Promise<boolean> {
+    this.scopeRooms.refresh();
+    this.filteredRooms.refresh();
+    this.searchRooms.refresh();
+    return this.panel().refreshLease();
+  }
 
   protected acceptRoom(room: RoomListItem): void {
     this.scopeRooms.accept(room);

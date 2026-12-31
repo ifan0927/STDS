@@ -15,7 +15,7 @@ import { UrlValue } from '../../../core/list-query';
 import { PanelActions } from '../../../templates/panel/panel-actions';
 import { common, pageNames } from '../../../core/shared-text';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { EMPTY, Subject, catchError, finalize, map, of, startWith, switchMap, tap } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
 import { formatDate } from '../../../core/format';
 import { CollectionPanel } from './collection-panel';
@@ -65,19 +65,44 @@ export class RoomPanel {
   readonly filter = input.required<string>();
   private readonly api = inject(LeasingService);
   private readonly leaseId = computed(() => this.selected()?.lease?.id);
+  private readonly reload = new Subject<(success: boolean) => void>();
   private readonly detail = toSignal(
     toObservable(this.leaseId).pipe(
-      switchMap((id) =>
-        id
-          ? this.api.getLease(id).pipe(
-              map((lease) => ({ lease, state: { kind: 'ready' } as ViewState })),
-              catchError((error) => of({ lease: null, state: errorState(error) })),
-              startWith(null),
-            )
-          : of(null),
-      ),
+      switchMap((id) => {
+        if (!id) return of(null);
+        return this.reload.pipe(
+          startWith(null),
+          switchMap((done) => {
+            const request = this.api
+              .getLease(id)
+              .pipe(map((lease) => ({ lease, state: { kind: 'ready' } as ViewState })));
+            if (!done) {
+              return request.pipe(
+                catchError((error) => of({ lease: null, state: errorState(error) })),
+                startWith(null),
+              );
+            }
+            // Refresh emits only on success. Cancellation also settles the caller.
+            let success = false;
+            return request.pipe(
+              tap(() => {
+                success = true;
+              }),
+              catchError(() => EMPTY),
+              finalize(() => done(success)),
+            );
+          }),
+        );
+      }),
     ),
   );
+
+  refreshLease(): Promise<boolean> {
+    if (!this.leaseId()) return Promise.resolve(true);
+    if (!this.reload.observed) return Promise.resolve(false);
+    return new Promise((done) => this.reload.next(done));
+  }
+
   protected readonly lease = computed(() => this.detail()?.lease ?? null);
   protected readonly leaseState = computed<ViewState>(
     () => this.detail()?.state ?? { kind: 'loading' },
@@ -100,7 +125,12 @@ export class RoomPanel {
   protected readonly roomTitle = roomTitle;
   protected readonly details = roomDetails(() => this.selected()?.room.id);
 
-  protected readonly change = roomAction(this.details, (room) => this.changed.emit(room));
+  readonly leased = output<void>();
+  protected readonly change = roomAction(
+    this.details,
+    (room) => this.changed.emit(room),
+    () => this.leased.emit(),
+  );
   protected readonly right = computed<ViewState>(() => {
     if (this.roomId() === undefined) return noRoom;
     if (this.selected()) return { kind: 'ready' };
