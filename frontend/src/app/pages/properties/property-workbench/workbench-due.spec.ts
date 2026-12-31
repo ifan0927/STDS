@@ -139,6 +139,99 @@ describe('workbench due view', () => {
     expect(list.textContent).not.toContain('今日到期或逾期 7 天內');
   });
 
+  it('keeps the receipt and next lease after paying a later lease opened by URL in full', async () => {
+    const later = dueRow('A05');
+    const earlier = {
+      room: later.room,
+      allowedActions: [],
+      lease: {
+        id: '0193f0a0-0000-7000-8000-000000001234',
+        tenantName: '徐國華',
+        startDate: '2025-01-01',
+        endDate: '2025-12-31',
+        status: 'expired' as const,
+        daysToEnd: -69,
+        hasNext: true,
+      },
+    };
+    const original = tabReplies[rowsPath];
+    const rows = vi.spyOn(tabReplies, rowsPath).mockImplementation((query) => {
+      const result = original(query);
+      // The collection detail fixture also reads the sample without paging parameters.
+      if (!query.has('pageSize')) return result;
+      const all = result.json.items.map((item) =>
+        item.room.id === later.room.id ? { ...item, lease: earlier.lease } : item,
+      );
+      const found = query.has('roomId')
+        ? [earlier, { room: later.room, lease: later.lease, allowedActions: [] }]
+        : all;
+      return { json: { ...result.json, items: found, total: found.length } };
+    });
+    try {
+      await open(`/workbench?view=due&room=${later.room.id}&lease=${later.lease!.id}`);
+      expect(page.selected()?.lease?.id).toBe(later.lease!.id);
+      expect(
+        page.scopeRooms.list.value()?.find((row) => row.room.id === later.room.id)?.lease?.id,
+      ).toBe(earlier.lease.id);
+      root().querySelector<HTMLButtonElement>('app-collection-panel button[type=submit]')!.click();
+      await stable();
+      expect(page.left().items.some((item) => item.text.startsWith('A05'))).toBe(false);
+      expect(root().querySelector('.ant-alert-success')?.textContent).toContain(
+        '已收 A05 陳小華 $17,400',
+      );
+      expect(nextButton()?.textContent.trim()).toBe('下一筆：A06 何文清');
+    } finally {
+      rows.mockRestore();
+    }
+  });
+
+  it('retains the paid lease and next action when the room lookup is asynchronous', async () => {
+    const { HttpHandler } = await import('@angular/common/http');
+    const { delay } = await import('rxjs');
+    const handler = TestBed.inject(HttpHandler);
+    const handle = handler.handle.bind(handler);
+    const later = dueRow('A05');
+    const earlier = {
+      room: later.room,
+      lease: {
+        id: '0193f0a0-0000-7000-8000-000000001234',
+        tenantName: '徐國華',
+        startDate: '2025-01-01',
+        endDate: '2025-12-31',
+        status: 'expired' as const,
+        daysToEnd: -69,
+        hasNext: true,
+      },
+      allowedActions: [],
+    };
+    const requests = vi.spyOn(handler, 'handle').mockImplementation((req) => {
+      if (req.url !== '/api/v1/workbench-rows' || req.params.has('view')) return handle(req);
+      const rows = req.params.has('roomId')
+        ? [earlier, { room: later.room, lease: later.lease, allowedActions: [] }]
+        : items.map((row) => (row.room.id === later.room.id ? earlier : row));
+      const response = of(
+        new HttpResponse({ body: { items: rows, page: 1, pageSize: 100, total: rows.length } }),
+      );
+      return req.params.has('roomId') ? response.pipe(delay(0)) : response;
+    });
+    try {
+      await open(`/workbench?view=due&room=${later.room.id}&lease=${later.lease!.id}`);
+      expect(page.selected()?.lease?.id).toBe(later.lease!.id);
+      expect(
+        page.scopeRooms.list.value()?.find((row) => row.room.id === later.room.id)?.lease?.id,
+      ).toBe(earlier.lease.id);
+      root().querySelector<HTMLButtonElement>('app-collection-panel button[type=submit]')!.click();
+      await stable();
+      expect(page.left().items.some((item) => item.text.startsWith('A05'))).toBe(false);
+      expect(root().querySelector('.ant-alert-success')?.textContent).toContain(
+        '已收 A05 陳小華 $17,400',
+      );
+      expect(nextButton()?.textContent.trim()).toBe('下一筆：A06 何文清');
+    } finally {
+      requests.mockRestore();
+    }
+  });
+
   it('shows the due empty state', async () => {
     before = [];
     await open();

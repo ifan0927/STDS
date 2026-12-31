@@ -103,6 +103,8 @@ export class PropertyWorkbenchPage extends WorkbenchList {
 
   protected rememberOrder() {
     if (this.current().value === 'due' && !this.search()) {
+      // A later lease opened by URL may disappear from both lists after payment.
+      this.selection.picked.set(this.selected());
       this.order.set(remainingOrder(this.left().items, this.selectedId()));
     }
   }

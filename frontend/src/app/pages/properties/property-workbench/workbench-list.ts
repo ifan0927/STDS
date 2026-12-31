@@ -50,7 +50,7 @@ export abstract class WorkbenchList {
   readonly searchRooms = this.rows.searchRooms;
   readonly left = this.rows.left;
 
-  private readonly selection = workbenchSelection(
+  protected readonly selection = workbenchSelection(
     this.room,
     this.lease,
     () => (this.scopeRooms.list.hasValue() ? this.scopeRooms.list.value() : undefined),

@@ -293,6 +293,17 @@ describe('PropertyWorkbenchPage', () => {
       (link) => link.textContent.trim() === '物業工作台',
     ) ?? null;
 
+  it('keeps the workbench menu item selected for expiring and unfiltered URLs', async () => {
+    await open('/workbench?view=expiring', [list, 'leasing.property.list']);
+    const selectedMenu = () =>
+      root.querySelector('nav .ant-menu-item-selected a')?.textContent.trim();
+    expect(selectedMenu()).toBe('物業工作台');
+    await harness.navigateByUrl('/workbench');
+    await stable();
+    expect(url()).toBe('/workbench');
+    expect(selectedMenu()).toBe('物業工作台');
+  });
+
   it('puts 物業工作台 before 物業 in 租賃', async () => {
     await open('/workbench', [list, 'leasing.property.list', 'leasing.facility.list']);
     const group = workbenchLink()?.closest('[nz-submenu]');

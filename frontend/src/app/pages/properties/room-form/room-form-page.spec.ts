@@ -579,6 +579,16 @@ describe('RoomFormPage', () => {
     expect([...fields].every((field) => field.disabled)).toBe(true);
   });
 
+  it('returns from due to the newly created room without a view filter', async () => {
+    const { fill, save, create, navigate } = await open('?view=due');
+    fill();
+    save();
+    create().flush(saved, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith(['/workbench'], {
+      queryParams: { property: null, room: saved.id, view: undefined, lease: undefined },
+    });
+  });
+
   it('returns from creation with the view and without the previous lease', async () => {
     const { fill, save, create, navigate } = await open(
       '?property=' + hill + '&view=expiring&lease=' + park + '&room=' + hill,

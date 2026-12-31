@@ -228,6 +228,17 @@ describe('editing a room', () => {
     });
   }
 
+  it('keeps the due filter and selected lease when editing a room', async () => {
+    await harness.navigateByUrl(edit + '?view=due&lease=' + air.id + '&room=' + id);
+    await fill();
+    change('#number', '205');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    save().flush({ ...room, number: '205' });
+    expect(navigate).toHaveBeenCalledWith(['/workbench'], {
+      queryParams: { property: null, view: 'due', lease: air.id, room: id, tab: 'room' },
+    });
+  });
+
   it('returns from editing with the view and lease', async () => {
     const query = '?property=' + propertyId + '&view=expiring&lease=' + air.id + '&room=' + id;
     await harness.navigateByUrl(edit + query);
