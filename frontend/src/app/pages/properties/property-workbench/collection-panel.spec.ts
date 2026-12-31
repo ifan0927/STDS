@@ -325,6 +325,24 @@ describe('workbench collection panel', () => {
     expect(panel().textContent).not.toContain('押金');
   });
 
+  it('reveals the earlier rent before a later deposit and puts the deposit first on ties', async () => {
+    lease.charges = lease.charges.slice(3);
+    addDeposit(lease);
+    lease.charges.at(-1)!.dueDate = lease.charges[2].dueDate;
+    await select('A05');
+    expect(rows()).toHaveLength(1);
+    field('button').click();
+    await stable();
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1].textContent).toContain('月繳租金');
+    expect(rows()[1].textContent).toContain('2026-05-10');
+    field('button').click();
+    await stable();
+    expect(rows()).toHaveLength(3);
+    expect(rows()[2].textContent).toContain('押金');
+    expect(rows()[2].textContent).toContain('2026-06-10');
+  });
+
   function reloadablePanel() {
     const fixture = TestBed.createComponent(CollectionPanel);
     fixture.componentRef.setInput('filter', 'all');
@@ -355,6 +373,15 @@ describe('workbench collection panel', () => {
 
   it('updates unedited amounts on reload', () => {
     const { reload } = reloadablePanel();
+    lease.charges[0].receivedAmount = 500;
+    lease.charges[0].outstandingAmount = 5300;
+    expect(reload().rows[0].value).toBe('5300');
+  });
+
+  it('follows the new balance after reverting an amount before reload', () => {
+    const { form, reload } = reloadablePanel();
+    form.rows[0].edit('3000');
+    form.rows[0].edit('5800');
     lease.charges[0].receivedAmount = 500;
     lease.charges[0].outstandingAmount = 5300;
     expect(reload().rows[0].value).toBe('5300');

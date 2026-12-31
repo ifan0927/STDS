@@ -28,7 +28,6 @@ export function dueStatus(days: number) {
 export class CollectionAmount {
   readonly remaining: number;
   readonly days: number;
-  private edited = false;
   checked: boolean;
   value: string;
   settle = false;
@@ -69,13 +68,11 @@ export class CollectionAmount {
   restore(previous: CollectionAmount) {
     this.checked = previous.checked;
     this.touched = previous.touched;
-    this.edited = previous.edited;
-    if (this.edited) this.value = previous.value;
+    if (previous.value !== String(previous.remaining)) this.value = previous.value;
     this.settle = previous.settle && this.shortfall > 0;
   }
 
   edit(value: string, checked = this.checked) {
-    if (value !== this.value) this.edited = true;
     this.value = value;
     this.checked = checked;
     if (!this.shortfall) this.settle = false;
@@ -105,7 +102,9 @@ export class Collection {
     const nearest = Math.max(...future.map((row) => row.days));
     this.advanceOnly = future.length === rows.length;
     const visible = rows.filter((row) => row.days >= 0 || row.days === nearest);
-    const later = future.filter((row) => row.days !== nearest);
+    const later = future
+      .filter((row) => row.days !== nearest)
+      .sort((a, b) => b.days - a.days || Number(!!a.charge.period) - Number(!!b.charge.period));
     this.rows = [...visible, ...later];
     this.count = visible.length;
 
