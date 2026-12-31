@@ -74,9 +74,8 @@
                   }
                   @if (charge.adjustedAt) {
                     <div nz-typography nzType="secondary">
-                      原為 {{ money(charge.originalAmount) }}，{{ charge.adjustedByName }} <br />{{
-                        adjustedDate(charge.adjustedAt)
-                      }}
+                      原為 {{ money(charge.originalAmount) }}，{{ charge.adjustedByName }}
+                      {{ adjustedDate(charge.adjustedAt) }}
                       調整
                     </div>
                   }

@@ -180,11 +180,11 @@ describe('workbench rent schedule and other leases', () => {
     const colors = [
       'error',
       'warning',
-      'warning',
+      'default',
       'warning',
       'default',
-      'success',
-      'success',
+      'default',
+      'default',
       'default',
     ];
     table()

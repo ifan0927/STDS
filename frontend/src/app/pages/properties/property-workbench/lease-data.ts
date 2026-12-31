@@ -56,11 +56,11 @@ function chargeTag(charge: LeaseCharge) {
     return { text: `逾期 ${overdueDays} 天`, color: dueStatus(overdueDays).color };
   }
   const colors = {
-    partial: 'warning',
+    partial: 'default',
     due_today: 'warning',
     upcoming: 'default',
-    paid: 'success',
-    settled: 'success',
+    paid: 'default',
+    settled: 'default',
     waived: 'default',
   };
   return { text: chargeLabels[status], color: colors[status] };
