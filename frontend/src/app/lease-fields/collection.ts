@@ -69,6 +69,7 @@ export class CollectionAmount {
   restore(previous: CollectionAmount) {
     this.checked = previous.checked;
     this.touched = previous.touched;
+    this.submitted = previous.submitted;
     if (previous.submitted || previous.amount !== previous.remaining) this.value = previous.value;
     this.settle = previous.settle && this.shortfall > 0;
   }

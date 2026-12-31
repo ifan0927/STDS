@@ -345,6 +345,31 @@ describe('workbench receipt submission', () => {
     http.expectNone((req) => req.method === 'POST');
   });
 
+  it('keeps a refused default across a second refresh with a lower balance', async () => {
+    await open();
+    confirm().click();
+    const req = post();
+    expect(req.request.body.items[0]).toEqual({ chargeId: lease.charges[0].id, amount: 5800 });
+    refuse(req);
+    await stable();
+    read().flush(structuredClone(lease));
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expectRefusal();
+    expect(field('#amount-0').value).toBe('5800');
+
+    const second = page.refresh();
+    TestBed.tick();
+    lease.charges[0].receivedAmount = 2000;
+    lease.charges[0].outstandingAmount = 3800;
+    read().flush(lease);
+    expect(await second).toBe(true);
+    await stable();
+    expect(field('#amount-0').value).toBe('5800');
+    expect(field('#amount-0').closest('nz-form-control')!.textContent).toContain('最多可收 $3,800');
+    http.expectNone((req) => req.method === 'POST');
+  });
+
   it('keeps the refusal and retries only the failed refresh', async () => {
     await open();
     await enter('#amount-0', '5000');
@@ -357,6 +382,8 @@ describe('workbench receipt submission', () => {
     expectRefusal();
     expect(panel().textContent).toContain('畫面更新失敗。');
     expect(panel().textContent).not.toContain('已收款');
+    expect(confirm()).toBeNull();
+    expect(field('#amount-0').disabled).toBe(true);
     button('重新讀取').click();
     lease.charges[0].receivedAmount = 2000;
     lease.charges[0].outstandingAmount = 3800;

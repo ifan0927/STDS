@@ -117,7 +117,7 @@ for (const width of [1280, 1920]) {
     ['success', 'text=已收 A05 陳小華 $11,600，尚有租金 $5,800 未收'],
     ['saving', '.ant-btn-loading'],
     ['refused', '.ant-alert-error'],
-    ['refused-error', 'text=畫面更新失敗。'],
+    ['refused-error', 'text="畫面更新失敗。"'],
     ['refreshing', '.ant-alert-success'],
     ['reloading', '.ant-btn-loading'],
     ['unknown', '.ant-alert-warning'],
