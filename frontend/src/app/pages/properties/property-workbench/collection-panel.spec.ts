@@ -4,6 +4,8 @@ import {
   withInterceptors,
   type HttpInterceptorFn,
 } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -12,8 +14,9 @@ import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { delay, of } from 'rxjs';
 import { addDeposit, collectionLease } from '../../../../../e2e/ui-shots/collection-data';
 import { tabReplies } from '../../../../../e2e/ui-shots/fixtures';
-import type { LeaseDetails } from '../../../api/generated/client/model';
+import type { LeaseDetails, Room } from '../../../api/generated/client/model';
 import { workbenchRoutes } from '../workbench.routes';
+import { RoomPanel } from './room-panel';
 import { PropertyWorkbenchPage } from './property-workbench-page';
 
 describe('workbench collection panel', () => {
@@ -22,6 +25,7 @@ describe('workbench collection panel', () => {
   let lease: LeaseDetails;
   let reads: string[];
   let listReads: number;
+  let holdLease: boolean;
   const stable = () => harness.fixture.whenStable();
   const panel = () =>
     harness.routeNativeElement!.querySelector<HTMLElement>('app-grid-item:last-child > app-panel')!;
@@ -31,7 +35,8 @@ describe('workbench collection panel', () => {
     panel()
       .querySelector('nz-radio-group input:checked')
       ?.parentElement?.parentElement?.textContent?.trim();
-  const backend: HttpInterceptorFn = (req) => {
+  const replies: Record<string, unknown> = tabReplies;
+  const backend: HttpInterceptorFn = (req, next) => {
     const reply = (body: unknown) => of(new HttpResponse({ body }));
     if (req.url === '/api/v1/me')
       return reply({
@@ -43,15 +48,15 @@ describe('workbench collection panel', () => {
         ],
       });
     if (req.url === '/api/v1/workbench-rows') {
-      listReads++;
+      if (req.params.get('view') === 'expiring') listReads++;
       return reply(
         tabReplies['GET /api/v1/workbench-rows'](new URLSearchParams(req.params.toString())).json,
       ).pipe(delay(0));
     }
-    const replies: Record<string, unknown> = tabReplies;
     const { json } = replies[req.method + ' ' + req.url] as { json: unknown };
     if (req.url.startsWith('/api/v1/leases/')) {
       reads.push(req.url);
+      if (holdLease) return next(req);
       return reply({ ...(json as LeaseDetails), charges: lease.charges });
     }
     return reply(json);
@@ -60,6 +65,7 @@ describe('workbench collection panel', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-10T04:00:00Z'));
+    holdLease = false;
     reads = [];
     listReads = 0;
     lease = collectionLease();
@@ -68,6 +74,7 @@ describe('workbench collection panel', () => {
         provideRouter(workbenchRoutes, withComponentInputBinding()),
         provideNzIcons([PlusOutline]),
         provideHttpClient(withInterceptors([backend])),
+        provideHttpClientTesting(),
       ],
     });
     harness = await RouterTestingHarness.create();
@@ -87,6 +94,43 @@ describe('workbench collection panel', () => {
     input.dispatchEvent(new Event('input'));
     await stable();
   }
+
+  it.each([
+    [0, '載入中'],
+    [500, '無法讀取租約'],
+    [403, '您沒有檢視此頁的權限'],
+    [404, '找不到此租約'],
+  ] as const)(
+    'keeps lease state %i in the upper panel across tab changes',
+    async (status, message) => {
+      holdLease = true;
+      await select('A05');
+      const request = TestBed.inject(HttpTestingController).expectOne({
+        method: 'GET',
+        url: '/api/v1/leases/' + lease.id,
+      });
+      if (status) {
+        request.flush(
+          {
+            type: 'about:blank',
+            title: status === 403 ? '沒有權限' : message,
+            status,
+            code: 'internal',
+          },
+          { status, statusText: 'Error', headers: { 'Content-Type': 'application/problem+json' } },
+        );
+        await stable();
+      }
+      expect(panel().textContent).toContain(message);
+      const lower = panel().nextElementSibling!;
+      Array.from(lower.querySelectorAll<HTMLElement>('[role=tab]'))
+        .find((tab) => tab.textContent.trim() === '房間資料')!
+        .click();
+      await stable();
+      expect(lower.textContent).toContain('冷氣、冰箱');
+      expect(panel().textContent).toContain(message);
+    },
+  );
 
   it('shares one lease request and orders deposit and rent before setting defaults', async () => {
     lease.charges[0].receivedAmount = 5000;
@@ -190,6 +234,28 @@ describe('workbench collection panel', () => {
     }
   });
 
+  it('shows the required date error after leaving a cleared payment date', async () => {
+    await select('A05');
+    await enter('#received', '');
+    const date = field('#received');
+    const control = date.closest('nz-form-control')!;
+    expect(control.textContent).not.toContain('請填寫收款日期');
+    date.dispatchEvent(new Event('blur'));
+    await stable();
+    expect(control.textContent).toContain('請填寫收款日期');
+  });
+
+  it('shows only the deposit limit when the amount exceeds the balance', async () => {
+    addDeposit(lease);
+    await select('A05');
+    expect(rows()[0].textContent).toContain('押金');
+    await enter('#amount-0', String(lease.deposit.amount + 1));
+    const amount = field('#amount-0');
+    amount.dispatchEvent(new Event('blur'));
+    await stable();
+    expect(amount.closest('nz-form-control')!.textContent.trim()).toBe('最多可收 $11,600');
+  });
+
   async function changeDraft() {
     await enter('#amount-0', '3000');
     field('#select-charge').click();
@@ -223,14 +289,26 @@ describe('workbench collection panel', () => {
   it.each(['click', 'address'])(
     'keeps edits when only the left list reloads after selection by %s',
     async (via) => {
-      if (via === 'click') await select('A05');
-      else {
-        await harness.navigateByUrl('/workbench?room=' + lease.room.id + '&lease=' + lease.id);
+      if (via === 'click') {
+        page.selectView('expiring');
+        await stable();
+        await select('A05');
+      } else {
+        await harness.navigateByUrl(
+          '/workbench?view=expiring&room=' + lease.room.id + '&lease=' + lease.id,
+        );
         await stable();
       }
       const before = listReads;
       await changeDraft();
-      page.scopeRooms.refresh();
+      const roomPanel = harness
+        .routeDebugElement!.query(By.directive(RoomPanel))
+        .injector.get(RoomPanel);
+      const { json: room } = replies['GET /api/v1/rooms/' + lease.room.id] as { json: Room };
+      roomPanel.changed.emit(room);
+      harness.detectChanges();
+      expect(page.filteredRooms.list.hasValue()).toBe(true);
+      expect(draft()).toEqual(['3000', false, '現金', '2026-03-01']);
       await stable();
       expect(listReads).toBeGreaterThan(before);
       expect(reads).toHaveLength(1);
