@@ -554,6 +554,8 @@ describe('workbench receipt submission', () => {
     await stable();
     expect(field('#amount-0').value).toBe('5000');
     expect(settlement()[0].checked).toBe(true);
+    expect(panel().textContent).not.toContain('畫面更新失敗。');
+    expect(confirm().disabled).toBe(false);
     http.expectNone((r) => r.method === 'POST');
   });
 
