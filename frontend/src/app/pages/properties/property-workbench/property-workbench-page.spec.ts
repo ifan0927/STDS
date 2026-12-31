@@ -288,9 +288,14 @@ describe('PropertyWorkbenchPage', () => {
     await stable();
   }
 
+  const workbenchLink = () =>
+    Array.from(root.querySelectorAll('nav a')).find(
+      (link) => link.textContent.trim() === '物業工作台',
+    ) ?? null;
+
   it('puts 物業工作台 before 物業 in 租賃', async () => {
     await open('/workbench', [list, 'leasing.property.list', 'leasing.facility.list']);
-    const group = root.querySelector('nav a[href="/workbench"]')?.closest('[nz-submenu]');
+    const group = workbenchLink()?.closest('[nz-submenu]');
     expect(Array.from(group!.querySelectorAll('a'), (a) => a.textContent.trim())).toEqual([
       '物業工作台',
       '物業',
@@ -1011,7 +1016,7 @@ describe('PropertyWorkbenchPage', () => {
   it('keeps the address, hides the entry and shows the forbidden screen', async () => {
     await open(at(hill, a2), ['leasing.facility.list'], false);
     expect(url()).toBe(at(hill, a2));
-    expect(root.querySelector('nav a[href="/workbench"]')).toBeNull();
+    expect(workbenchLink()).toBeNull();
     expect(root.textContent).toContain('您沒有檢視此頁的權限');
     expect(root.querySelector('app-selectable-list')).toBeNull();
     expect(roomRequests).toEqual([]);
