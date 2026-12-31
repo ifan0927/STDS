@@ -75,31 +75,28 @@ test.describe('property workbench', () => {
     await expect(page.locator('strong', { hasText: '$12,800' })).toBeVisible();
   });
 
-  test('layout with one full-height panel in each column', async ({ page }) => {
+  test('layout with two right panels matching the left column height', async ({ page }) => {
     const panels = page.locator('app-grid-item > app-panel');
-    await expect(panels).toHaveCount(2);
+    await expect(panels).toHaveCount(3);
     const bounds = await panels.evaluateAll((elements) =>
       elements.map((panel) => {
         const { top, bottom } = panel.getBoundingClientRect();
         return { top, bottom };
       }),
     );
-    expect(bounds[0]).toEqual(bounds[1]);
+    expect(bounds[0].top).toBe(bounds[1].top);
+    expect(bounds[0].bottom).toBe(bounds[2].bottom);
     await expect(page).toHaveScreenshot('property-workbench.png');
   });
 
   test('stacked panels fit content first and fill the rest after a 24px gap', async ({ page }) => {
-    // No page stacks panels yet. Reuse the rendered panel to exercise the grid in Chromium.
     const layout = await page
       .locator('app-grid-item')
       .last()
       .evaluate((item) => {
-        const bottom = item.querySelector('app-panel')!;
-        const top = bottom.cloneNode(false) as HTMLElement;
+        const [top, bottom] = item.querySelectorAll('app-panel');
         const content = document.createElement('div');
         content.textContent = '租約資料';
-        top.append(content);
-        item.prepend(top);
         const measure = () => {
           const first = top.getBoundingClientRect();
           const second = bottom.getBoundingClientRect();
@@ -113,7 +110,7 @@ test.describe('property workbench', () => {
           };
         };
         const initial = measure();
-        top.append(content.cloneNode(true));
+        top.querySelector('.ant-card-body')!.append(content);
         return { initial, expanded: measure(), lineHeight: content.getBoundingClientRect().height };
       });
     const { initial, expanded, lineHeight } = layout;

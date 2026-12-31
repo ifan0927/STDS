@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  inject,
   input,
   linkedSignal,
   output,
@@ -14,16 +13,14 @@ import { PanelTable } from '../../../templates/panel-table/panel-table';
 import { ListColumn, ListColumns } from '../../../templates/list/list-columns';
 import { ListTable } from '../../../templates/list/list-table';
 import { RowActions } from '../../../templates/list/row-actions';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzTagModule } from 'ng-zorro-antd/tag';
-import { LeasingService } from '../../../api/generated/client';
 import type { LeaseDetails } from '../../../api/generated/client/model';
 import { formatDate, formatMoney } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
-import { viewStateFor } from '../../../core/view-state';
+import { ViewState } from '../../../core/view-state';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { leaseStatus } from './workbench-items';
 
@@ -50,16 +47,13 @@ const labels = { active: '租用中', upcoming: '未開始', expired: '已到期
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaseData {
-  readonly leaseId = input.required<string>();
+  readonly lease = input.required<LeaseDetails | null>();
+  readonly state = input.required<ViewState>();
   readonly leaseChange = output<string>();
-  protected readonly expanded = linkedSignal({ source: this.leaseId, computation: () => false });
-  private readonly api = inject(LeasingService);
-  private readonly detail = rxResource({
-    params: this.leaseId,
-    stream: ({ params }) => this.api.getLease(params),
+  protected readonly expanded = linkedSignal({
+    source: computed(() => this.lease()?.id),
+    computation: () => false,
   });
-  protected readonly lease = computed(() => (this.detail.hasValue() ? this.detail.value() : null));
-  protected readonly state = computed(() => viewStateFor({ resources: [this.detail] }));
   protected readonly labels = labels;
   protected readonly date = formatDate;
   protected readonly money = formatMoney;
