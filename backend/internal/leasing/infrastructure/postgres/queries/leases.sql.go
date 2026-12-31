@@ -153,6 +153,35 @@ func (q *Queries) InsertLease(ctx context.Context, arg InsertLeaseParams) (strin
 	return id, err
 }
 
+const insertReceipt = `-- name: InsertReceipt :one
+INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id
+`
+
+type InsertReceiptParams struct {
+	ChargeID     string
+	Amount       int64
+	ReceivedDate pgtype.Date
+	Method       string
+	HandledBy    string
+	RecordedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) InsertReceipt(ctx context.Context, arg InsertReceiptParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertReceipt,
+		arg.ChargeID,
+		arg.Amount,
+		arg.ReceivedDate,
+		arg.Method,
+		arg.HandledBy,
+		arg.RecordedAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertReceiptVoid = `-- name: InsertReceiptVoid :one
 WITH void AS (
     INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
@@ -414,6 +443,39 @@ func (q *Queries) OtherLeases(ctx context.Context, arg OtherLeasesParams) ([]Oth
 			&i.StartDate,
 			&i.EndDate,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const outstandingForReceipts = `-- name: OutstandingForReceipts :many
+SELECT c.id, b.amount_outstanding::bigint AS outstanding
+FROM leasing_charge c
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+WHERE c.lease_id = $1
+`
+
+type OutstandingForReceiptsRow struct {
+	ID          string
+	Outstanding int64
+}
+
+// Use a fresh snapshot after LockLease has returned.
+func (q *Queries) OutstandingForReceipts(ctx context.Context, leaseID string) ([]OutstandingForReceiptsRow, error) {
+	rows, err := q.db.Query(ctx, outstandingForReceipts, leaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OutstandingForReceiptsRow
+	for rows.Next() {
+		var i OutstandingForReceiptsRow
+		if err := rows.Scan(&i.ID, &i.Outstanding); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

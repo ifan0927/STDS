@@ -244,3 +244,42 @@ func (s LeaseStore) InsertChargeAdjustment(ctx context.Context, charge applicati
 	}
 	return name, nil
 }
+
+func (s LeaseStore) LockLeaseAndReadOutstanding(ctx context.Context, leaseID string) (map[string]int, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return nil, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if _, err := q.LockLease(ctx, leaseID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, platform.New(domain.ErrLeaseNotFound)
+		}
+		return nil, fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	rows, err := q.OutstandingForReceipts(ctx, leaseID)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: read outstanding amounts: %w", err)
+	}
+	outstanding := make(map[string]int, len(rows))
+	for _, row := range rows {
+		outstanding[row.ID] = int(row.Outstanding)
+	}
+	return outstanding, nil
+}
+
+func (s LeaseStore) InsertReceipt(ctx context.Context, receipt application.Receipt, handlerID string, recordedAt time.Time) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: receipt write outside a transaction")
+	}
+	id, err := queries.New(tx).InsertReceipt(ctx, queries.InsertReceiptParams{
+		ChargeID: receipt.ChargeID, Amount: int64(receipt.Amount), Method: receipt.Method,
+		ReceivedDate: leaseDate(receipt.ReceivedDate), HandledBy: handlerID,
+		RecordedAt: pgtype.Timestamptz{Time: recordedAt, Valid: true},
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: insert receipt: %w", err)
+	}
+	return id, nil
+}

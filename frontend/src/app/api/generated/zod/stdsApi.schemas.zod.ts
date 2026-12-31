@@ -961,6 +961,17 @@ export const LeaseDetails = zod.object({
 export type LeaseDetails = zod.input<typeof LeaseDetails>;
 export type LeaseDetailsOutput = zod.output<typeof LeaseDetails>;
 
+export const createdReceiptAmountMin = 1;
+
+export const CreatedReceipt = zod.object({
+  id: zod.uuid(),
+  chargeId: zod.uuid(),
+  amount: zod.int().min(createdReceiptAmountMin),
+});
+
+export type CreatedReceipt = zod.input<typeof CreatedReceipt>;
+export type CreatedReceiptOutput = zod.output<typeof CreatedReceipt>;
+
 export const voidedReceiptAmountMin = 1;
 
 export const voidedReceiptReasonMin = 1;

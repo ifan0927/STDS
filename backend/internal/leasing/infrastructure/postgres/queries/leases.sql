@@ -73,6 +73,18 @@ ORDER BY l.start_date;
 -- name: LockLease :one
 SELECT id FROM leasing_lease WHERE id = @id FOR UPDATE;
 
+-- name: OutstandingForReceipts :many
+-- Use a fresh snapshot after LockLease has returned.
+SELECT c.id, b.amount_outstanding::bigint AS outstanding
+FROM leasing_charge c
+JOIN leasing_charge_balance b ON b.charge_id = c.id
+WHERE c.lease_id = @lease_id;
+
+-- name: InsertReceipt :one
+INSERT INTO leasing_receipt (charge_id, amount, received_date, method, handled_by, recorded_at)
+VALUES (@charge_id, @amount, @received_date, @method, @handled_by, @recorded_at)
+RETURNING id;
+
 -- name: ReceiptForVoid :one
 -- Read after the lease lock so a waiting writer sees the previous commit.
 SELECT r.id, r.charge_id, r.amount, r.method, r.received_date, u.display_name AS handler_name,

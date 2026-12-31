@@ -45,13 +45,13 @@ func TestLEASE_043_CollectionHistory(t *testing.T) {
 			t.Errorf("wrong adjusted charge: %+v", charge)
 		}
 		blocked := apigen.BlockedAction{Action: "leasing.charge.adjust", Reason: chargeHasReceipts.Message}
-		if len(charge.AllowedActions) != 0 || !slices.Equal(charge.BlockedActions, []apigen.BlockedAction{blocked}) {
+		if !slices.Equal(charge.AllowedActions, []string{"leasing.receipt.create"}) || !slices.Equal(charge.BlockedActions, []apigen.BlockedAction{blocked}) {
 			t.Errorf("wrong adjustment actions: %+v", charge)
 		}
 		deposit := got.Charges[2]
 		if deposit.Id.String() != ids[2] || deposit.Kind != "deposit" || deposit.OriginalAmount != 9300 ||
 			deposit.OutstandingAmount != 9300 || deposit.AdjustedAt != nil || deposit.AdjustedByName != nil ||
-			!slices.Equal(deposit.AllowedActions, []string{"leasing.charge.adjust"}) || len(deposit.BlockedActions) != 0 {
+			!slices.Equal(deposit.AllowedActions, []string{"leasing.charge.adjust", "leasing.receipt.create"}) || len(deposit.BlockedActions) != 0 {
 			t.Errorf("wrong deposit: %+v", deposit)
 		}
 		for i, id := range []string{last, middle, first} {

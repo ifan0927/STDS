@@ -72,8 +72,11 @@
 | `leasing.property_short_name_too_long` | 輸入不符規則 | 物業簡稱最多 10 個字 |
 | `leasing.property_state` | 目前狀態不允許 | 物業目前的狀態不允許此操作 |
 | `leasing.receipt_already_voided` | 目前狀態不允許 | 此筆收款已作廢 |
+| `leasing.receipt_charge_unknown` | 輸入不符規則 | 找不到此收款項目，請重新整理 |
 | `leasing.receipt_date_in_future` | 輸入不符規則 | 收款日期不可晚於今天 |
+| `leasing.receipt_exceeds_outstanding` | 目前狀態不允許 | 金額超過未收金額，請重新確認 |
 | `leasing.receipt_not_found` | 找不到 | 找不到此收款紀錄 |
+| `leasing.receipt_nothing_outstanding` | 目前狀態不允許 | 此款項已沒有未收金額 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |
