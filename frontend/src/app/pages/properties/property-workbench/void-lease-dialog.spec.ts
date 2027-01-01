@@ -29,6 +29,8 @@ describe('LEASE-049 workbench lease actions', () => {
   let http: HttpTestingController;
   let lease: LeaseDetails;
   let vacant: boolean;
+  let canCreate: boolean;
+  let holdLease: boolean;
   let replacement: LeaseDetails | undefined;
   let failRefresh: boolean;
   let listReads: number;
@@ -58,7 +60,7 @@ describe('LEASE-049 workbench lease actions', () => {
           'leasing.room.list',
           'leasing.room.view',
           'leasing.lease.view',
-          'leasing.lease.create',
+          ...(canCreate ? ['leasing.lease.create'] : []),
         ],
       });
     if (req.url === rowsPath) {
@@ -73,6 +75,7 @@ describe('LEASE-049 workbench lease actions', () => {
     }
     if (req.url === '/api/v1/leases/' + lease.id) {
       leaseReads++;
+      if (holdLease) return next(req);
       return reply(structuredClone(lease));
     }
     if (replacement && req.url === '/api/v1/leases/' + replacement.id) {
@@ -103,6 +106,8 @@ describe('LEASE-049 workbench lease actions', () => {
   };
 
   beforeEach(async () => {
+    canCreate = true;
+    holdLease = false;
     replacement = undefined;
     lease = collectionLease();
     lease.allowedActions = [action];
@@ -170,6 +175,8 @@ describe('LEASE-049 workbench lease actions', () => {
     expect(trigger().textContent.trim()).toBe('租約操作');
     const items = await menu();
     expect(items.map((item) => item.textContent.trim())).toEqual(['新增租約', '作廢租約']);
+    expect(items[0].getAttribute('role')).toBe('menuitem');
+    expect(items[0].closest('li')!.getAttribute('role')).toBe('none');
     items[1].click();
     await stable();
     expect(document.querySelector('.ant-modal-title')!.textContent.trim()).toBe(
@@ -207,6 +214,32 @@ describe('LEASE-049 workbench lease actions', () => {
     await open();
     expect((await menu()).map((item) => item.textContent.trim())).toEqual(['新增租約']);
     expect(root().textContent).not.toContain('已作廢的租約');
+  });
+
+  it('omits the header action when no lease operation is available', async () => {
+    canCreate = false;
+    lease.allowedActions = [];
+    await open();
+    expect(root().querySelector('.ant-card-extra')!.textContent).toContain('租約至');
+    expect(root().querySelector('.ant-card-head :is(a,button)')).toBeNull();
+  });
+
+  it('disables the creation menu until the lease has loaded', async () => {
+    holdLease = true;
+    await open();
+    expect(trigger().disabled).toBe(true);
+    http.expectOne('/api/v1/leases/' + lease.id).flush(lease);
+    await stable();
+    expect(trigger().disabled).toBe(false);
+  });
+
+  it('returns focus to the lease trigger after cancelling the dialog', async () => {
+    await edit();
+    input().focus();
+    expect(document.activeElement).toBe(input());
+    cancel();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(document.activeElement).toBe(trigger());
   });
 
   it('keeps the disabled reason keyboard accessible without activating void', async () => {
@@ -254,6 +287,33 @@ describe('LEASE-049 workbench lease actions', () => {
     expect(text).toContain('林雅琪 於 2026-12-24 10:12 作廢，原因：房號選錯');
     expect(roomReads).toBe(2);
     expect(leaseReads).toBe(1);
+  });
+
+  it('keeps the lease tab and shows the voided row after picking the only lease from the list', async () => {
+    await harness.navigateByUrl('/workbench', PropertyWorkbenchPage);
+    await stable();
+    root().querySelector<HTMLElement>('[role=option]')!.click();
+    await stable();
+    const router = TestBed.inject(Router);
+    expect(router.url).not.toContain('tab=');
+    expect(router.url).toContain('lease=' + lease.id);
+    (await menu()).at(-1)!.click();
+    await stable();
+    input().value = reason;
+    input().dispatchEvent(new Event('input'));
+    save().click();
+    vacant = true;
+    post().flush({});
+    await vi.waitFor(() => expect(router.url).toContain('tab=lease'));
+    await stable();
+    expect(root().querySelector('[role=tab][aria-selected=true]')!.textContent.trim()).toBe('租約');
+    const tab = root().querySelector('nz-tabs')!.textContent.replace(/\s+/g, ' ');
+    expect(tab).toContain('已作廢的租約');
+    expect(tab).toContain('陳小華 2026-01-10 至 2027-01-09');
+    expect(tab).toContain('林雅琪 於 2026-12-24 10:12 作廢，原因：房號選錯');
+    const create = root().querySelector('.ant-card-extra a');
+    expect(create?.textContent.trim()).toBe('新增租約');
+    expect(document.activeElement).toBe(create);
   });
 
   it('loads the remaining lease once when the selected lease is voided', async () => {

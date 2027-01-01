@@ -217,10 +217,11 @@ export class PropertyWorkbenchPage extends WorkbenchList {
         }
       }
     }
-    if (selected && removed && this.lease()) {
+    const showHistory = result === 'saved' && !this.tab();
+    if (selected && removed && (this.lease() || showHistory)) {
       await this.router.navigate([], {
         queryParamsHandling: 'merge',
-        queryParams: { lease: null },
+        queryParams: { lease: null, ...(showHistory ? { tab: 'lease' } : {}) },
         replaceUrl: true,
       });
     }

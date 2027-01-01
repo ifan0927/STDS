@@ -375,6 +375,7 @@ describe('workbench lease and room tabs', () => {
   });
 
   it('places occupied room actions below the data with only the lease menu in the header', async () => {
+    change = (lease) => lease.allowedActions.push('leasing.lease.void');
     await open();
     await pick('A05');
     await tab('房間資料');

@@ -8,6 +8,10 @@ import { VoidLeaseDialog } from './void-lease-dialog';
 import type { LeaseDetails } from '../../../api/generated/client/model';
 import type { NextDue } from './next-due';
 import {
+  afterNextRender,
+  DestroyRef,
+  ElementRef,
+  Injector,
   ChangeDetectionStrategy,
   Component,
   TemplateRef,
@@ -152,7 +156,9 @@ export class RoomPanel {
     () => this.detail()?.state ?? { kind: 'loading' },
   );
   readonly refreshVoid =
-    input.required<(lease: LeaseDetails, result: 'saved' | 'cancelled' | 'rejected') => void>();
+    input.required<
+      (lease: LeaseDetails, result: 'saved' | 'cancelled' | 'rejected') => Promise<void>
+    >();
   private readonly dialogs = inject(DialogForm);
   protected readonly dateTime = formatDateTime;
   protected readonly canVoid = computed(() => this.lease()?.allowedActions.includes(voidAction));
@@ -166,10 +172,29 @@ export class RoomPanel {
     queueMicrotask(() => menu.querySelector<HTMLElement>('a, button')?.focus());
   }
 
+  private readonly destroy = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly leaseAction = viewChild('leaseAction', { read: ElementRef<HTMLElement> });
+
   protected openVoid() {
     const lease = this.lease();
     if (!lease || !this.canVoid() || this.reason() || !this.canSwitch()) return;
     const refresh = this.refreshVoid();
+    const restoreFocus = () => {
+      if (!this.destroy.destroyed && this.selected()?.room.id === lease.room.id)
+        this.leaseAction()?.nativeElement.focus();
+    };
+    const reload = async (result: 'saved' | 'cancelled' | 'rejected') => {
+      await refresh(lease, result);
+      if (!this.destroy.destroyed && result !== 'rejected') {
+        afterNextRender(
+          () => {
+            if (document.activeElement === document.body) restoreFocus();
+          },
+          { injector: this.injector },
+        );
+      }
+    };
     this.menuVisible = false;
     this.dialogs.open({
       title: voidTitle(lease),
@@ -177,9 +202,10 @@ export class RoomPanel {
       data: {
         leaseId: lease.id,
         hasOthers: lease.otherLeases.length > 0,
-        refresh: (result: 'cancelled' | 'rejected') => refresh(lease, result),
+        refresh: reload,
+        restoreFocus,
       },
-      saved: () => refresh(lease, 'saved'),
+      saved: () => reload('saved'),
     });
   }
 

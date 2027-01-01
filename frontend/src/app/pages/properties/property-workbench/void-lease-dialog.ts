@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { NzModalRef } from 'ng-zorro-antd/modal';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { LeasingService } from '../../../api/generated/client';
@@ -12,6 +13,7 @@ import { FieldErrors } from '../../../templates/field-errors/field-errors';
 
 interface VoidData {
   leaseId: string;
+  restoreFocus: () => void;
   hasOthers: boolean;
   refresh: (result: 'cancelled' | 'rejected') => void;
 }
@@ -56,6 +58,7 @@ export class VoidLeaseDialog extends DialogFormContent<VoidData, void> {
 
   constructor() {
     super();
+    inject(NzModalRef).afterClose.subscribe(this.data.restoreFocus);
     effect(() => {
       if (
         this.request.formErrors().length &&

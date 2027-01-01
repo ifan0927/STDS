@@ -6,8 +6,8 @@
           {{ data.tenant.phones[0] || '—' }}　租約至 {{ date(data.endDate) }}
         }
         @let query = (details.room() ?? row.room).status === 'rentable' && leaseQuery();
-        @if (row.lease) {
-          @let disabled = !canSwitch() || (!query && !canVoid() && !reason());
+        @if (row.lease && (query || canVoid() || reason())) {
+          @let disabled = !canSwitch() || leaseState().kind === 'loading';
           <button
             nz-button
             nzType="default"
@@ -23,6 +23,7 @@
             [nzVisible]="menuVisible"
             (nzVisibleChange)="$event ? focusMenu(menu) : (menuVisible = false)"
             #trigger="nzDropdown"
+            #leaseAction
           >
             租約操作 <nz-icon nzType="down" />
           </button>
@@ -35,8 +36,9 @@
               (keydown.escape)="menuVisible = false; trigger.elementRef.nativeElement.focus()"
             >
               @if (query) {
-                <li nz-menu-item role="menuitem">
+                <li nz-menu-item role="none">
                   <a
+                    role="menuitem"
                     nz-button
                     nzType="link"
                     nzSize="small"
@@ -68,8 +70,9 @@
               }
             </ul>
           </nz-dropdown-menu>
-        } @else if (query) {
+        } @else if (!row.lease && query) {
           <a
+            #leaseAction
             nz-button
             nzType="link"
             nzSize="small"
