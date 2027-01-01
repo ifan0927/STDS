@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { CreateReceiptsBody, LeaseDetails } from '../../../api/generated/client/model';
 import { formatDate, formatMoney } from '../../../core/format';
-import { cycles } from '../../../core/room-rent';
+import { itemLabel } from './collection-items';
 
 export function isDuplicate(error: unknown) {
   if (!(error instanceof HttpErrorResponse) || error.status !== 409) return false;
@@ -18,15 +18,8 @@ export function duplicatePrompt(body: CreateReceiptsBody, lease?: LeaseDetails) 
       amounts.has(r.amount),
   );
   const lines = matches?.map((r) => {
-    const charge = lease?.charges.find((c) => c.id === r.chargeId);
-    const item =
-      charge?.kind === 'rent'
-        ? `${cycles[lease!.cycle]}租金 ${formatDate(charge.startDate)} 至 ${formatDate(charge.endDate)}`
-        : charge
-          ? '押金'
-          : '—';
     const method = r.method === 'cash' ? '現金' : '匯款';
-    return `已有 ${formatDate(r.receivedDate)} ${item} ${method} ${formatMoney(r.amount)}（${r.handlerName} 登記）`;
+    return `已有 ${formatDate(r.receivedDate)} ${itemLabel(r)} ${method} ${formatMoney(r.amount)}（${r.handlerName} 登記）`;
   });
   return {
     question: '可能重複收款，仍要記錄嗎？',

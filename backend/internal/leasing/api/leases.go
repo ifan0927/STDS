@@ -125,6 +125,7 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 			return nil, fmt.Errorf("api: invalid charge ID: %w", err)
 		}
 		if charge.Kind == "rent" {
+			item.Cycle, item.MonthlyRent = new(apigen.RentCycle(charge.Cycle)), &charge.MonthlyRent
 			item.StartDate, item.EndDate = &types.Date{Time: charge.StartDate}, &types.Date{Time: charge.EndDate}
 		}
 		if !charge.AdjustedAt.IsZero() {
@@ -135,6 +136,7 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	out.Receipts = make([]apigen.LeaseReceipt, len(lease.Receipts))
 	for i, receipt := range lease.Receipts {
 		item := apigen.LeaseReceipt{
+			Kind:   apigen.LeaseReceiptKind(receipt.Kind),
 			Amount: receipt.Amount, Method: apigen.ReceiptMethod(receipt.Method),
 			ReceivedDate: types.Date{Time: receipt.ReceivedDate}, HandlerName: receipt.HandlerName,
 			RecordedAt: receipt.RecordedAt, IsSettlement: receipt.IsSettlement, AllowedActions: receipt.AllowedActions,
@@ -144,6 +146,10 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 		}
 		if err := item.ChargeId.UnmarshalText([]byte(receipt.ChargeID)); err != nil {
 			return nil, fmt.Errorf("api: invalid receipt charge ID: %w", err)
+		}
+		if receipt.Kind == "rent" {
+			item.Cycle = new(apigen.RentCycle(receipt.Cycle))
+			item.StartDate, item.EndDate = &types.Date{Time: receipt.StartDate}, &types.Date{Time: receipt.EndDate}
 		}
 		if !receipt.VoidedAt.IsZero() {
 			item.VoidedAt, item.VoidedByName, item.Reason = &receipt.VoidedAt, &receipt.VoidedByName, &receipt.Reason

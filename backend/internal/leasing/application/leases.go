@@ -184,6 +184,8 @@ type OtherLease struct {
 
 type LeaseCharge struct {
 	RentPeriod
+	Cycle                                             string
+	MonthlyRent                                       int
 	ID, Kind, AdjustedByName                          string
 	AdjustedAt                                        time.Time
 	OriginalAmount, ReceivedAmount, OutstandingAmount int
@@ -196,8 +198,10 @@ type LeaseCharge struct {
 
 type LeaseReceipt struct {
 	VoidedReceipt
-	RecordedAt     time.Time
-	AllowedActions []string
+	Kind, Cycle        string
+	StartDate, EndDate time.Time
+	RecordedAt         time.Time
+	AllowedActions     []string
 }
 
 type LeaseDetails struct {

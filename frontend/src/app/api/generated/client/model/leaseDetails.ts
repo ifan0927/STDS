@@ -49,9 +49,9 @@ export interface LeaseDetails {
   deposit: LeaseDetailsDeposit;
   /** @minItems 1 */
   rentCharges: CurrentRentCharge[];
-  /** 租金依租期順序排列，成立時有押金則另列在最後。 */
+  /** 不含已被取代的期別。租金依租期順序排列，成立時有押金則另列在最後。 */
   charges: LeaseCharge[];
-  /** 含作廢，依收款日期、登記時間由新到舊。 */
+  /** 含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。 */
   receipts: LeaseReceipt[];
   /** @maxItems 0 */
   allowedActions: string[];

@@ -1985,12 +1985,12 @@ components:
             $ref: "#/components/schemas/CurrentRentCharge"
         charges:
           type: array
-          description: 租金依租期順序排列，成立時有押金則另列在最後。
+          description: 不含已被取代的期別。租金依租期順序排列，成立時有押金則另列在最後。
           items:
             $ref: "#/components/schemas/LeaseCharge"
         receipts:
           type: array
-          description: 含作廢，依收款日期、登記時間由新到舊。
+          description: 含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。
           items:
             $ref: "#/components/schemas/LeaseReceipt"
         allowedActions:
@@ -2005,6 +2005,7 @@ components:
             $ref: "#/components/schemas/BlockedAction"
     LeaseCharge:
       type: object
+      description: 租金項目提供本期的 cycle、monthlyRent、startDate 和 endDate，押金省略這四個欄位。
       additionalProperties: false
       required: [id, kind, dueDate, originalAmount, amountDue, receivedAmount, outstandingAmount, status, overdueDays, allowedActions, blockedActions]
       properties:
@@ -2014,6 +2015,12 @@ components:
         kind:
           type: string
           enum: [rent, deposit]
+        cycle:
+          $ref: "#/components/schemas/RentCycle"
+        monthlyRent:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
         startDate:
           type: string
           format: date
@@ -2056,8 +2063,9 @@ components:
             $ref: "#/components/schemas/BlockedAction"
     LeaseReceipt:
       type: object
+      description: 租金收款提供原期別的 cycle、startDate 和 endDate，押金省略這三個欄位。期別被取代後，chargeId 仍指向原期別。
       additionalProperties: false
-      required: [id, chargeId, amount, method, receivedDate, handlerName, recordedAt, isSettlement, allowedActions]
+      required: [id, chargeId, kind, amount, method, receivedDate, handlerName, recordedAt, isSettlement, allowedActions]
       properties:
         id:
           type: string
@@ -2065,6 +2073,17 @@ components:
         chargeId:
           type: string
           format: uuid
+        kind:
+          type: string
+          enum: [rent, deposit]
+        cycle:
+          $ref: "#/components/schemas/RentCycle"
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
         amount:
           type: integer
           minimum: 1

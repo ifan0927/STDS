@@ -51,18 +51,12 @@
     </thead>
     <tbody>
       @for (receipt of lease().receipts; track receipt.id) {
-        @let charge = charges().get(receipt.chargeId);
         <tr>
           <td>{{ date(receipt.receivedDate) }}</td>
           <td>
-            @if (charge?.kind === 'rent') {
-              {{ cycles[lease().cycle] }}租金 <br /><span nz-typography nzType="secondary">
-                {{ date(charge?.startDate) }} 至 {{ date(charge?.endDate) }}
-              </span>
-            } @else if (charge?.kind === 'deposit') {
-              押金
-            } @else {
-              —
+            {{ itemName(receipt) }}
+            @if (receipt.kind === 'rent') {
+              <br /><span nz-typography nzType="secondary">{{ rentPeriod(receipt) }}</span>
             }
           </td>
           <td>{{ receipt.method === 'cash' ? '現金' : '匯款' }}</td>

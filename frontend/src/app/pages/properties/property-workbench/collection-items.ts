@@ -1,7 +1,27 @@
-import type { CreateReceiptsBody, LeaseDetails } from '../../../api/generated/client/model';
-import { formatDate } from '../../../core/format';
+import type {
+  CreateReceiptsBody,
+  LeaseCharge,
+  LeaseDetails,
+  LeaseReceipt,
+} from '../../../api/generated/client/model';
+import { formatDate, missing } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
 import type { Charge, Collection } from '../../../lease-fields/collection';
+
+type CollectionItem = LeaseCharge | LeaseReceipt;
+
+export function itemName(item: CollectionItem) {
+  if (item.kind === 'deposit') return '押金';
+  return item.cycle ? cycles[item.cycle] + '租金' : missing;
+}
+
+export function rentPeriod(item: CollectionItem) {
+  return formatDate(item.startDate) + ' 至 ' + formatDate(item.endDate);
+}
+
+export function itemLabel(item: CollectionItem) {
+  return item.kind === 'deposit' ? itemName(item) : `${itemName(item)} ${rentPeriod(item)}`;
+}
 
 export function collectionItems(lease: LeaseDetails): Charge[] {
   return lease.charges
@@ -12,11 +32,8 @@ export function collectionItems(lease: LeaseDetails): Charge[] {
     })
     .map((item) => ({
       id: item.id,
-      item: item.kind === 'deposit' ? '押金' : cycles[lease.cycle] + '租金',
-      period:
-        item.kind === 'deposit'
-          ? ''
-          : formatDate(item.startDate) + ' 至 ' + formatDate(item.endDate),
+      item: itemName(item),
+      period: item.kind === 'deposit' ? '' : rentPeriod(item),
       due: formatDate(item.dueDate),
       amount: item.amountDue,
       original: item.originalAmount,

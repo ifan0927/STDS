@@ -115,6 +115,8 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	for _, row := range rows {
 		if row.ReceiptID != "" {
 			lease.Receipts = append(lease.Receipts, application.LeaseReceipt{
+				Kind: row.Kind, Cycle: row.ChargeCycle.String,
+				StartDate: row.PeriodStartDate.Time, EndDate: row.PeriodEndDate.Time,
 				VoidedReceipt: application.VoidedReceipt{
 					Receipt: application.Receipt{
 						ID: row.ReceiptID, ChargeID: row.ChargeID, HandlerName: row.HandlerName,
@@ -132,6 +134,10 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 				})
 			}
 		}
+		// Superseded charges contribute receipt history only.
+		if !row.HasBalance {
+			continue
+		}
 		if n := len(lease.Charges); n > 0 && lease.Charges[n-1].ID == row.ChargeID {
 			continue
 		}
@@ -140,6 +146,7 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 			DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
 		}
 		lease.Charges = append(lease.Charges, application.LeaseCharge{
+			Cycle: row.ChargeCycle.String, MonthlyRent: int(row.ChargeMonthlyRent.Int32),
 			ID: row.ChargeID, Kind: row.Kind, RentPeriod: period, OriginalAmount: int(row.OriginalAmount),
 			ReceivedAmount: int(row.Paid), OutstandingAmount: int(row.Outstanding), Settled: row.Settled,
 			AdjustedAt: row.AdjustedAt.Time, AdjustedByName: row.AdjustedByName,
