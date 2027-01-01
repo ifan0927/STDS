@@ -40,7 +40,11 @@ func receiptPool(t *testing.T, shared *pgxpool.Pool) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, "CREATE TABLE platform_user (LIKE public.platform_user INCLUDING ALL)"); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"20261228000001_leasing_lease.sql", "20261230000001_leasing_charge_balance.sql"} {
+	for _, file := range []string{
+		"20261228000001_leasing_lease.sql",
+		"20261230000001_leasing_charge_balance.sql",
+		"20261230000002_leasing_lease_change.sql",
+	} {
 		sql, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {
 			t.Fatal(err)

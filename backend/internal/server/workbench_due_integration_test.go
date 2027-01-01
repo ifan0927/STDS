@@ -15,8 +15,11 @@ import (
 func workbenchRent(t *testing.T, tx pgx.Tx, lease, due string) string {
 	t.Helper()
 	return insertLeaseRow(t, tx, `INSERT INTO leasing_charge
- (lease_id, kind, period_start_date, period_end_date, due_date, amount)
- VALUES ($1, 'rent', $2::date, $2::date + 29, $2::date, 6000) RETURNING id`, lease, due)
+ (lease_id, kind, period_start_date, period_end_date, due_date, amount,
+  cycle, monthly_rent, billing_half_months, full_period_start_date)
+ SELECT id, 'rent', $2::date, $2::date + 29, $2::date, 6000,
+        cycle, monthly_rent, billing_half_months, $2::date
+ FROM leasing_lease WHERE id = $1 RETURNING id`, lease, due)
 }
 
 func checkWorkbenchDue(t *testing.T, row apigen.WorkbenchRow, lease, date string, days, rent, deposit int) {
