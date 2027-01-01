@@ -42,7 +42,7 @@
           @if (row.lease && index() === 0) {
             <app-lease-data
               [blocked]="!canSwitch()"
-              [refresh]="refreshCollection()"
+              [refresh]="refreshCharges"
               (leaseChange)="leaseChange.emit($event)"
               [lease]="lease()"
               [state]="leaseState()"
@@ -58,7 +58,7 @@
             <app-receipt-history
               [lease]="data"
               [blocked]="!canSwitch()"
-              [refresh]="refreshCollection()"
+              [refresh]="refreshCharges"
             />
           } @else {
             <app-view-state [state]="leaseState()" />

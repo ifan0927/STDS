@@ -58,7 +58,7 @@ export class ReceiptHistory {
   protected readonly money = formatMoney;
 
   readonly blocked = input.required<boolean>();
-  readonly refresh = input.required<() => Promise<boolean>>();
+  readonly refresh = input.required<(changedLeaseId?: string) => Promise<boolean>>();
   private readonly dialog = inject(DialogForm);
   private readonly messages = inject(NzMessageService);
   protected readonly canVoid = (receipt: LeaseReceipt) =>
@@ -66,19 +66,20 @@ export class ReceiptHistory {
   protected readonly hasActions = computed(() => this.lease().receipts.some(this.canVoid));
 
   protected open(receipt: LeaseReceipt) {
+    const lease = this.lease();
     const charge = this.charges().get(receipt.chargeId);
     const refresh = this.refresh();
     this.dialog.open({
-      title: title(this.lease(), receipt, charge),
+      title: title(lease, receipt, charge),
       content: VoidReceiptDialog,
       data: {
-        leaseId: this.lease().id,
+        leaseId: lease.id,
         receiptId: receipt.id,
         settled: charge?.status === 'settled',
         refresh,
       },
       saved: async () => {
-        if (await refresh()) this.messages.success(success);
+        if (await refresh(lease.id)) this.messages.success(success);
         else this.messages.warning(refreshFailed);
       },
     });

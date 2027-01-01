@@ -24,7 +24,7 @@ const room: Room = {
   blockedActions: [],
 };
 const cases: readonly [string, ApiReply, string][] = [
-  ['ready', { json: room }, 'button[type=submit]'],
+  ['ready', { json: room }, 'app-room-form form button[type=submit]'],
   ['read-only', { json: { ...room, allowedActions: [] } }, '#number:disabled'],
   ['inactive', { json: { ...room, facilities: [items[0], items[3]] } }, 'text=椅子（已停用）'],
   ['loading', 'pending', '.ant-spin-spinning'],
