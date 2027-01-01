@@ -44,11 +44,17 @@ func (change *RentChange) add(period RentPeriod, monthlyRent int, supplement boo
 	return nil
 }
 
+// In date order, a split period consists of one original charge followed
+// immediately by one or more supplements. Voiding a receipt keeps that split.
+func inSupplementedPeriod(charges []RentCharge, i int) bool {
+	return charges[i].Supplement || (i+1 < len(charges) && charges[i+1].Supplement)
+}
+
 // AdjustRent expects the lease's active rent charges in chronological order.
 // Only the selected charge and those after it participate in the counts (LEASE-047).
 func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthlyRent int) (RentChange, error) {
 	from := slices.IndexFunc(charges, func(c RentCharge) bool { return c.ChargeID == fromChargeID })
-	if from < 0 || charges[from].hasReceipts() || charges[from].Supplement {
+	if from < 0 || charges[from].hasReceipts() || inSupplementedPeriod(charges, from) {
 		return RentChange{}, platform.AtField(ErrRentPeriodUnavailable, "fromChargeId")
 	}
 	if monthlyRent <= 0 {
@@ -60,12 +66,13 @@ func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthl
 	}
 
 	var change RentChange
-	for _, c := range charges[from:] {
+	for i := from; i < len(charges); i++ {
+		c := charges[i]
 		switch {
 		case c.hasReceipts():
 			change.WithReceipts++
 			continue
-		case c.Supplement:
+		case inSupplementedPeriod(charges, i):
 			continue
 		case c.Adjusted:
 			change.KeptAdjustedIDs = append(change.KeptAdjustedIDs, c.ChargeID)

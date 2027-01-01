@@ -148,6 +148,40 @@ func TestLEASE_047_VoidedReceiptsAndSupplement(t *testing.T) {
 	checkRentTotal(t, old, got, 23800)
 }
 
+func TestLEASE_047_VoidedReceiptBeforePaidSupplement(t *testing.T) {
+	r := rent(domain.Monthly, 5800, 2)
+	old := rentCharges(t, "2026-01-01", "2026-03-11", r, false)
+	old[2].ReceiptCount = 1
+	first, err := domain.RenewRent(old, r, parseRentDate(t, "2026-03-20"), 5800)
+	if err != nil || len(first.ReplacedIDs) != 0 || len(first.New) != 1 {
+		t.Fatalf("first renewal = %+v, %v, want one supplement", first, err)
+	}
+	supplement := first.New[0]
+	checkNewCharge(t, supplement, "2026-03-12", "2026-03-20", 1737, true)
+	supplement.ChargeID, supplement.ReceiptCount = "march-20", 1
+	old = append(old, supplement)
+	old[2].VoidedCount = 1
+	before := slices.Clone(old)
+
+	_, err = domain.AdjustRent(old, r, "charge-3", 3000)
+	wantRentChangeError(t, err, "fromChargeId", "leasing.rent_period_unavailable", "此期別已有收款或已變更，請重新選擇")
+
+	change, err := domain.AdjustRent(old, r, "charge-2", 3000)
+	checkRentChange(t, change, err, []string{"charge-2"}, nil, 1, 1)
+	checkNewCharge(t, change.New[0], "2026-02-01", "2026-02-28", 3000, false)
+	if !slices.Equal(old[2:], before[2:]) {
+		t.Fatalf("March segments changed: got %+v, want %+v", old[2:], before[2:])
+	}
+	old[1] = change.New[0]
+	old[1].ChargeID = "adjusted-february"
+	current := rent(domain.Monthly, 3000, 2)
+	next, err := domain.RenewRent(old, current, parseRentDate(t, "2026-03-25"), 3000)
+	if err != nil || len(next.ReplacedIDs) != 0 || len(next.New) != 1 {
+		t.Fatalf("second renewal = %+v, %v, want one supplement", next, err)
+	}
+	checkNewCharge(t, next.New[0], "2026-03-21", "2026-03-25", 965, true)
+}
+
 func TestLEASE_047_UnavailablePeriod(t *testing.T) {
 	r := rent(domain.Monthly, 5800, 2)
 	old := rentCharges(t, "2026-01-01", "2026-03-11", r, true)
@@ -243,9 +277,15 @@ func TestLEASE_048_RenewPartialMarch(t *testing.T) {
 				t.Errorf("WithReceipts = %d, want only January and February", got.WithReceipts)
 			}
 			checkNewCharge(t, got.New[0], tc.start, "2026-03-31", tc.amount, tc.supplement)
+			if !tc.supplement && got.New[0].MonthlyRent != before[2].MonthlyRent {
+				t.Errorf("merged March monthly rent = %d, want %d", got.New[0].MonthlyRent, before[2].MonthlyRent)
+			}
 			for i, last := range []int{30, 31, 30, 31, 31, 30, 31, 30, 31} {
 				checkNewCharge(t, got.New[i+1], fmt.Sprintf("2026-%02d-01", i+4),
 					fmt.Sprintf("2026-%02d-%02d", i+4, last), tc.monthly, false)
+				if got.New[i+1].MonthlyRent != tc.monthly {
+					t.Errorf("month %d monthly rent = %d, want %d", i+4, got.New[i+1].MonthlyRent, tc.monthly)
+				}
 			}
 			checkRentTotal(t, before, got, tc.total)
 		})
