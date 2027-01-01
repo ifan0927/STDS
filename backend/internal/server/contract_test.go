@@ -270,6 +270,11 @@ func contractCases() []contractCase {
 		{name: "LEASE-042 missing charge", req: adjustCharge(asAdmin, activeID, unknownID, 5500),
 			status: 404, code: "leasing.charge_not_found"},
 
+		// voidLease
+		{name: "LEASE-049 void lease", req: voidLease(asAdmin, activeID, "誤建"), status: 200},
+		{name: "LEASE-049 void missing lease", req: voidLease(asStaff, unknownID, "誤建"),
+			status: 404, code: "leasing.lease_not_found"},
+
 		// voidReceipt
 		{name: "LEASE-041 void receipt", req: voidReceipt(asAdmin, activeID, sampleReceiptID, "重複"), status: 200},
 		{name: "LEASE-041 missing receipt", req: voidReceipt(asStaff, activeID, unknownID, "重複"),
