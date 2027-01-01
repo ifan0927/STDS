@@ -15,8 +15,14 @@ const (
 		(room_id, tenant_id, start_date, end_date, cycle, monthly_rent, billing_half_months)
 		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`
 	insertCharge = `INSERT INTO leasing_charge
-		(lease_id, kind, period_start_date, period_end_date, due_date, amount)
-		VALUES ($1, $2, $3, $4, '2026-05-01', $5) RETURNING id`
+		(lease_id, kind, period_start_date, period_end_date, due_date, amount,
+		 cycle, monthly_rent, billing_half_months, full_period_start_date)
+		SELECT id, $2::text, $3::date, $4, '2026-05-01', $5,
+			CASE WHEN $2 = 'rent' THEN cycle END,
+			CASE WHEN $2 = 'rent' THEN monthly_rent END,
+			CASE WHEN $2 = 'rent' THEN billing_half_months END,
+			CASE WHEN $2 = 'rent' THEN coalesce($3, start_date) END
+		FROM leasing_lease WHERE id = $1 RETURNING id`
 	insertReceipt = `INSERT INTO leasing_receipt
 		(charge_id, amount, received_date, method, handled_by, recorded_at)
 		VALUES ($1, $2, '2026-05-01', $3, $4, '2026-05-01 10:00:00+00') RETURNING id`
@@ -176,7 +182,7 @@ func TestLEASE_029_ChargePeriods(t *testing.T) {
 func TestLEASE_030_ChargeAmount(t *testing.T) {
 	tx, _ := roomTestServer(t)
 	lease := addLease(t, tx, addRoom(t, tx, pendingID, "101"))
-	checkLeaseSQL(t, tx, "zero", "23514", "leasing_charge_amount_check",
+	checkLeaseSQL(t, tx, "zero", "", "",
 		insertCharge, lease, "rent", "2026-05-01", "2026-05-31", 0)
 	checkLeaseSQL(t, tx, "negative", "23514", "leasing_charge_amount_check",
 		insertCharge, lease, "deposit", nil, nil, -1)

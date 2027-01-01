@@ -220,26 +220,30 @@ func (q *Queries) InsertReceiptVoid(ctx context.Context, arg InsertReceiptVoidPa
 }
 
 const insertRentCharges = `-- name: InsertRentCharges :exec
-INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount)
-SELECT $1::uuid, 'rent', unnest($2::date[]), unnest($3::date[]),
-       unnest($4::date[]), unnest($5::bigint[])
+INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount,
+                            cycle, monthly_rent, billing_half_months, full_period_start_date)
+SELECT l.id, 'rent', unnest($1::date[]), unnest($2::date[]),
+       unnest($3::date[]), unnest($4::bigint[]),
+       l.cycle, l.monthly_rent, l.billing_half_months, unnest($1::date[])
+FROM leasing_lease l
+WHERE l.id = $5::uuid
 `
 
 type InsertRentChargesParams struct {
-	LeaseID  string
 	Starts   []pgtype.Date
 	Ends     []pgtype.Date
 	DueDates []pgtype.Date
 	Amounts  []int64
+	LeaseID  string
 }
 
 func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesParams) error {
 	_, err := q.db.Exec(ctx, insertRentCharges,
-		arg.LeaseID,
 		arg.Starts,
 		arg.Ends,
 		arg.DueDates,
 		arg.Amounts,
+		arg.LeaseID,
 	)
 	return err
 }

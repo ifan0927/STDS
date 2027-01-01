@@ -10,6 +10,7 @@ erDiagram
     leasing_charge_adjustment
     leasing_facility
     leasing_lease
+    leasing_lease_change
     leasing_party
     leasing_party_phone
     leasing_property
@@ -28,10 +29,13 @@ erDiagram
     platform_user
     platform_user_role
     leasing_lease ||--o{ leasing_charge : "lease_id"
+    leasing_lease_change |o--o{ leasing_charge : "lease_id, superseded_by_change_id"
     platform_user ||--o{ leasing_charge_adjustment : "adjusted_by"
     leasing_charge ||--o{ leasing_charge_adjustment : "charge_id"
     leasing_room ||--o{ leasing_lease : "room_id"
     leasing_party ||--o{ leasing_lease : "tenant_id"
+    platform_user ||--o{ leasing_lease_change : "changed_by"
+    leasing_lease ||--o{ leasing_lease_change : "lease_id"
     leasing_party ||--o{ leasing_party_phone : "party_id"
     leasing_party |o--o{ leasing_property : "contact_id"
     leasing_party ||--o{ leasing_property : "landlord_id"

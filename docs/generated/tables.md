@@ -19,20 +19,32 @@
 | `amount` | `bigint` | 否 |  | 應繳金額，整數元 |
 | `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
 | `legacy_id` | `text` | 是 |  | 收款項目在舊系統的編號 |
+| `cycle` | `text` | 是 |  | 本期的繳法，押金為 NULL |
+| `monthly_rent` | `integer` | 是 |  | 本期的月租金，整數元，押金為 NULL |
+| `billing_half_months` | `integer` | 是 |  | 本期的計費月數，單位半個月，押金為 NULL |
+| `full_period_start_date` | `date` | 是 |  | 所屬完整一期的起日，押金為 NULL |
+| `superseded_by_change_id` | `uuid` | 是 |  | 取代本期的租約異動識別碼，未取代或押金為 NULL |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
 | `leasing_charge_pkey` | 主鍵 | `PRIMARY KEY (id)` |
 | `leasing_charge_lease_id_fkey` | 外鍵 | `FOREIGN KEY (lease_id) REFERENCES leasing_lease(id)` |
-| `leasing_charge_rent_period_excl` | 排除 | `EXCLUDE USING gist (lease_id WITH =, daterange(period_start_date, period_end_date, '[]'::text) WITH &&) WHERE ((kind = 'rent'::text))` |
-| `leasing_charge_amount_check` | CHECK | `CHECK ((amount > 0))` |
+| `leasing_charge_superseded_by_change_id_fkey` | 外鍵 | `FOREIGN KEY (lease_id, superseded_by_change_id) REFERENCES leasing_lease_change(lease_id, id)` |
+| `leasing_charge_rent_period_excl` | 排除 | `EXCLUDE USING gist (lease_id WITH =, daterange(period_start_date, period_end_date, '[]'::text) WITH &&) WHERE (((kind = 'rent'::text) AND (superseded_by_change_id IS NULL)))` |
+| `leasing_charge_amount_check` | CHECK | `CHECK ((amount >= 0))` |
+| `leasing_charge_billing_half_months_check` | CHECK | `CHECK (((billing_half_months >= 1) AND (billing_half_months <= CASE cycle     WHEN 'annual'::text THEN 24     WHEN 'semiannual'::text THEN 12     WHEN 'quarterly'::text THEN 6     WHEN 'monthly'::text THEN 2     ELSE NULL::integer END)))` |
+| `leasing_charge_cycle_check` | CHECK | `CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text])))` |
 | `leasing_charge_kind_check` | CHECK | `CHECK ((kind = ANY (ARRAY['rent'::text, 'deposit'::text])))` |
+| `leasing_charge_monthly_rent_check` | CHECK | `CHECK ((monthly_rent > 0))` |
 | `leasing_charge_period_check` | CHECK | `CHECK ((((kind = 'rent'::text) AND (period_start_date IS NOT NULL) AND (period_end_date IS NOT NULL) AND (period_end_date >= period_start_date)) OR ((kind = 'deposit'::text) AND (period_start_date IS NULL) AND (period_end_date IS NULL))))` |
+| `leasing_charge_terms_check` | CHECK | `CHECK ((((kind = 'rent'::text) AND (cycle IS NOT NULL) AND (monthly_rent IS NOT NULL) AND (billing_half_months IS NOT NULL) AND (full_period_start_date IS NOT NULL)) OR ((kind = 'deposit'::text) AND (cycle IS NULL) AND (monthly_rent IS NULL) AND (billing_half_months IS NULL) AND (full_period_start_date IS NULL) AND (superseded_by_change_id IS NULL))))` |
+| `leasing_charge_whole_yuan_check` | CHECK | `CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))` |
 
 索引：
 
 - `CREATE INDEX leasing_charge_lease_id_idx ON public.leasing_charge USING btree (lease_id)`
 - `CREATE UNIQUE INDEX leasing_charge_one_deposit_key ON public.leasing_charge USING btree (lease_id) WHERE (kind = 'deposit'::text)`
+- `CREATE INDEX leasing_charge_superseded_by_change_id_idx ON public.leasing_charge USING btree (superseded_by_change_id) WHERE (superseded_by_change_id IS NOT NULL)`
 
 ## leasing_charge_adjustment
 
@@ -119,6 +131,39 @@
 索引：
 
 - `CREATE INDEX leasing_lease_tenant_id_idx ON public.leasing_lease USING btree (tenant_id)`
+
+## leasing_lease_change
+
+租約的租金調整與續約紀錄，只能新增
+
+| 欄位 | 型別 | 可為空 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | 否 | `gen_random_uuid()` | 租約異動識別碼 |
+| `lease_id` | `uuid` | 否 |  | 異動的租約識別碼 |
+| `kind` | `text` | 否 |  | 異動種類，rent 為調整租金，renewal 為續約 |
+| `effective_period_start_date` | `date` | 否 |  | 異動生效的期別起日 |
+| `previous_end_date` | `date` | 否 |  | 異動前的租約到期日 |
+| `new_end_date` | `date` | 否 |  | 異動後的租約到期日 |
+| `previous_monthly_rent` | `integer` | 否 |  | 異動前的月租金，整數元 |
+| `new_monthly_rent` | `integer` | 否 |  | 異動後的月租金，整數元 |
+| `changed_by` | `uuid` | 否 |  | 異動人的使用者識別碼 |
+| `changed_at` | `timestamp with time zone` | 否 |  | 異動時間（UTC） |
+| `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
+| `legacy_id` | `text` | 是 |  | 租約異動在舊系統的編號 |
+
+| 限制 | 種類 | 定義 |
+| --- | --- | --- |
+| `leasing_lease_change_pkey` | 主鍵 | `PRIMARY KEY (id)` |
+| `leasing_lease_change_changed_by_fkey` | 外鍵 | `FOREIGN KEY (changed_by) REFERENCES platform_user(id)` |
+| `leasing_lease_change_lease_id_fkey` | 外鍵 | `FOREIGN KEY (lease_id) REFERENCES leasing_lease(id)` |
+| `leasing_lease_change_lease_id_id_key` | 唯一 | `UNIQUE (lease_id, id)` |
+| `leasing_lease_change_kind_check` | CHECK | `CHECK ((kind = ANY (ARRAY['rent'::text, 'renewal'::text])))` |
+| `leasing_lease_change_new_monthly_rent_check` | CHECK | `CHECK ((new_monthly_rent > 0))` |
+| `leasing_lease_change_previous_monthly_rent_check` | CHECK | `CHECK ((previous_monthly_rent > 0))` |
+
+索引：
+
+- `CREATE INDEX leasing_lease_change_changed_by_idx ON public.leasing_lease_change USING btree (changed_by)`
 
 ## leasing_party
 

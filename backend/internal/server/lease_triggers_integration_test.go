@@ -99,15 +99,20 @@ func TestLEASE_031_ChargeNoUpdate(t *testing.T) {
 	// Even an unpaid charge must be immutable until adjustments exist (ADR 0040).
 	addRentCharge(t, tx, lease)
 	checkLeaseTrigger(t, tx, "leasing_charge", "leasing_charge_no_update", map[string]string{
-		"id":                "gen_random_uuid()",
-		"lease_id":          "(SELECT id FROM leasing_lease WHERE id <> leasing_charge.lease_id)",
-		"kind":              "'deposit'",
-		"period_start_date": "period_start_date + 1",
-		"period_end_date":   "period_end_date - 1",
-		"due_date":          "due_date + 1",
-		"amount":            "7999",
-		"source_system":     "'sample'",
-		"legacy_id":         "'42'",
+		"id":                      "gen_random_uuid()",
+		"lease_id":                "(SELECT id FROM leasing_lease WHERE id <> leasing_charge.lease_id)",
+		"kind":                    "'deposit'",
+		"period_start_date":       "period_start_date + 1",
+		"period_end_date":         "period_end_date - 1",
+		"due_date":                "due_date + 1",
+		"amount":                  "7999",
+		"cycle":                   "'quarterly'",
+		"monthly_rent":            "8100",
+		"billing_half_months":     "1",
+		"full_period_start_date":  "full_period_start_date - 1",
+		"superseded_by_change_id": "NULL",
+		"source_system":           "'sample'",
+		"legacy_id":               "'42'",
 	})
 }
 
