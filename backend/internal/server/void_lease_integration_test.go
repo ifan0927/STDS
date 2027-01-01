@@ -74,6 +74,58 @@ func TestLEASE_049_VoidLeaseDeposits(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("LEASE-049 three deposit receipts with one already voided", func(t *testing.T) {
+		now := time.Date(2026, 1, 1, 16, 1, 0, 0, time.UTC)
+		tx, s, in := receiptFixtureAt(t, func() time.Time { return now })
+		id := createForDetails(t, s, in, receiptDeposit(9300, "", "")).Id.String()
+		var charge string
+		err := tx.QueryRow(t.Context(), "SELECT id FROM leasing_charge WHERE lease_id=$1 AND kind='deposit'", id).Scan(&charge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		collect := func(key string, amount int) string {
+			t.Helper()
+			request := createReceipts(id, key, "cash", "2026-01-01", receiptItem{charge, amount, false})
+			receipts, _ := postReceipts(t, s, request, 1)
+			return receipts[0].ID
+		}
+		first := collect("first", 2000)
+		second := collect("second", 3000)
+		third := collect("third", 4300)
+		_, rec := s.send(voidReceipt(asStaff, id, second, "誤收"))
+		if rec.Code != 200 {
+			t.Fatalf("void second receipt = %d %s", rec.Code, rec.Body)
+		}
+		checkVoid := func(receipt, actor string, at time.Time, reason string) string {
+			t.Helper()
+			var count int
+			var voidID string
+			var matches bool
+			err := tx.QueryRow(t.Context(), `SELECT count(*) OVER (), id, voided_by=$2 AND voided_at=$3 AND reason=$4
+				FROM leasing_receipt_void WHERE receipt_id=$1`, receipt, actor, at, reason).Scan(&count, &voidID, &matches)
+			if err != nil || count != 1 || !matches {
+				t.Fatalf("receipt %s: voids = %d, actor, time and reason match = %t, %v", receipt, count, matches, err)
+			}
+			return voidID
+		}
+		earlier := now
+		original := checkVoid(second, activeID, earlier, "誤收")
+
+		now = now.Add(time.Hour)
+		requireLeaseVoid(t, s, voidLease(asAdmin, id, "房號錯誤"))
+		var matches bool
+		err = tx.QueryRow(t.Context(), `SELECT voided_by=$2 AND voided_at=$3 AND void_reason='房號錯誤'
+			FROM leasing_lease WHERE id=$1`, id, adminID, now).Scan(&matches)
+		if err != nil || !matches {
+			t.Errorf("wrong lease void actor, time or reason: %v", err)
+		}
+		checkVoid(first, adminID, now, "房號錯誤")
+		checkVoid(third, adminID, now, "房號錯誤")
+		if checkVoid(second, activeID, earlier, "誤收") != original {
+			t.Error("the earlier receipt void was replaced")
+		}
+	})
 }
 
 func TestLEASE_049_VoidLeaseAfterRentReceiptVoid(t *testing.T) {
