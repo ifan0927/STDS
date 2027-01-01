@@ -90,7 +90,9 @@ LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.kind = 'rent' AND OLD.superseded_by_change_id IS NULL AND NEW.superseded_by_change_id IS NOT NULL
         AND (to_jsonb(OLD) - 'superseded_by_change_id') = (to_jsonb(NEW) - 'superseded_by_change_id') THEN
-        -- Serialize with receipt writers, then read their committed receipts.
+        -- The receipt check after locking the lease relies on READ COMMITTED,
+        -- where each statement gets a fresh snapshot. Do not supersede charges
+        -- under REPEATABLE READ or SERIALIZABLE.
         PERFORM 1 FROM leasing_lease WHERE id = OLD.lease_id FOR NO KEY UPDATE;
         IF NOT EXISTS (
             SELECT 1 FROM leasing_receipt r
