@@ -233,6 +233,8 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
     ...rent,
     id: uuid(3000 + index),
     kind: 'rent',
+    cycle: 'monthly',
+    monthlyRent: 5800,
     originalAmount: rent.amountDue,
     receivedAmount: status === 'upcoming' ? 0 : rent.amountDue,
     outstandingAmount: status === 'upcoming' ? rent.amountDue : 0,

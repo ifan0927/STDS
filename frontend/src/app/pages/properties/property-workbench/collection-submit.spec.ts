@@ -812,6 +812,10 @@ describe('workbench receipt submission', () => {
   it('lists only matching active receipts from the reread once and keeps the draft on cancel', async () => {
     const receipt = {
       chargeId: lease.charges[3].id,
+      kind: lease.charges[3].kind,
+      cycle: lease.charges[3].cycle,
+      startDate: lease.charges[3].startDate,
+      endDate: lease.charges[3].endDate,
       receivedDate: '2026-03-10',
       amount: 5000,
       method: 'transfer' as const,
@@ -968,6 +972,10 @@ describe('workbench receipt submission', () => {
       const receipt = {
         id: 'r1',
         chargeId: lease.charges[2].id,
+        kind: lease.charges[2].kind,
+        cycle: lease.charges[2].cycle,
+        startDate: lease.charges[2].startDate,
+        endDate: lease.charges[2].endDate,
         amount: 2900,
         method: 'cash' as const,
         receivedDate: '2026-03-10',

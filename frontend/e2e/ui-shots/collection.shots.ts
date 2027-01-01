@@ -223,6 +223,10 @@ test('collection duplicate at 1280', async ({ page, api, shot }) => {
       lease.receipts.push({
         id: '0193f0a0-0000-7000-8000-000000000125',
         chargeId: charge.id,
+        kind: charge.kind,
+        cycle: charge.cycle,
+        startDate: charge.startDate,
+        endDate: charge.endDate,
         amount: 5800,
         method: 'transfer',
         receivedDate: '2026-03-10',

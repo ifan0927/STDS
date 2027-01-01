@@ -276,6 +276,19 @@ func contractCases() []contractCase {
 			status: 404, code: "leasing.receipt_not_found"},
 
 		// getLease
+		{name: "LEASE-030 rent period terms", req: getLease(asStaff, activeID), status: 200, check: func(t *testing.T, body []byte) {
+			var details apigen.LeaseDetails
+			if json.Unmarshal(body, &details) != nil || len(details.Charges) != 1 || len(details.Receipts) != 1 {
+				t.Fatalf("expected one charge and receipt: %s", body)
+			}
+			c, r := details.Charges[0], details.Receipts[0]
+			if c.Cycle == nil || *c.Cycle != "monthly" || c.MonthlyRent == nil || *c.MonthlyRent != 5800 ||
+				r.Kind != "rent" || r.Cycle == nil || *r.Cycle != "monthly" || r.StartDate == nil || r.StartDate.String() != "2026-01-01" ||
+				r.EndDate == nil || r.EndDate.String() != "2026-01-31" {
+				t.Errorf("wrong charge or receipt terms: %s", body)
+			}
+		}},
+		{name: "LEASE-030 malformed lease ID", req: getLease(asStaff, "bad-id"), status: 422, code: "platform.invalid_request", field: "id"},
 		{name: "LEASE-043 paid installment", req: getLease(asAdmin, activeID), status: 200, check: func(t *testing.T, body []byte) {
 			var details apigen.LeaseDetails
 			if json.Unmarshal(body, &details) != nil || len(details.Charges) != 1 || details.Charges[0].Status != "paid" ||

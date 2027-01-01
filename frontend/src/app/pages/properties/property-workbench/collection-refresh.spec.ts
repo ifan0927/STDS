@@ -110,6 +110,10 @@ describe('collection refresh', () => {
       {
         id: 'r1',
         chargeId: lease.charges[0].id,
+        kind: lease.charges[0].kind,
+        cycle: lease.charges[0].cycle,
+        startDate: lease.charges[0].startDate,
+        endDate: lease.charges[0].endDate,
         amount: 5800,
         method: 'cash',
         receivedDate: '2026-03-10',

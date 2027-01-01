@@ -9,6 +9,8 @@ export function collectionLease(): LeaseDetails {
     ...rent,
     id: '0193f0a0-0000-7000-8000-' + String(index + 1).padStart(12, '0'),
     kind: 'rent',
+    cycle: lease.cycle,
+    monthlyRent: lease.monthlyRent,
     originalAmount: rent.amountDue,
     receivedAmount: 0,
     outstandingAmount: rent.amountDue,

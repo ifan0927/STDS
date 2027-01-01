@@ -36,9 +36,14 @@ describe('workbench receipts', () => {
     await harness.fixture.whenStable();
   };
   function receipt(index: number, chargeId: string): LeaseReceipt {
+    const charge = data.charges.find((item) => item.id === chargeId)!;
     return {
       id: String(index),
       chargeId,
+      kind: charge.kind,
+      cycle: charge.cycle,
+      startDate: charge.startDate,
+      endDate: charge.endDate,
       amount: 5800,
       method: 'transfer',
       handlerName: '陳小美',
@@ -107,6 +112,7 @@ describe('workbench receipts', () => {
   it('keeps backend order including voids, matching periods and deposits by charge ID', async () => {
     data.cycle = 'quarterly';
     const rent = data.charges[1];
+    rent.cycle = 'quarterly';
     rent.startDate = '2026-11-01';
     rent.endDate = '2027-01-31';
     data.receipts = [
