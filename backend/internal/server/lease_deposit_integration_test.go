@@ -87,10 +87,15 @@ func TestLEASE_035_LeaseNullableColumns(t *testing.T) {
 	}
 	slices.Sort(got)
 	want := []string{
+		"leasing_charge.billing_half_months",
+		"leasing_charge.cycle",
+		"leasing_charge.full_period_start_date",
 		"leasing_charge.legacy_id",
+		"leasing_charge.monthly_rent",
 		"leasing_charge.period_end_date",
 		"leasing_charge.period_start_date",
 		"leasing_charge.source_system",
+		"leasing_charge.superseded_by_change_id",
 		"leasing_lease.legacy_id",
 		"leasing_lease.source_system",
 		"leasing_receipt.legacy_id",
