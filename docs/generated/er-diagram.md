@@ -34,6 +34,7 @@ erDiagram
     leasing_charge ||--o{ leasing_charge_adjustment : "charge_id"
     leasing_room ||--o{ leasing_lease : "room_id"
     leasing_party ||--o{ leasing_lease : "tenant_id"
+    platform_user |o--o{ leasing_lease : "voided_by"
     platform_user ||--o{ leasing_lease_change : "changed_by"
     leasing_lease ||--o{ leasing_lease_change : "lease_id"
     leasing_party ||--o{ leasing_party_phone : "party_id"

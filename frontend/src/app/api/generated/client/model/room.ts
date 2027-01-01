@@ -7,6 +7,7 @@ import type { PropertyFacility } from './propertyFacility';
 import type { RoomRent } from './roomRent';
 import type { RoomStatus } from './roomStatus';
 import type { RoomType } from './roomType';
+import type { VoidedLease } from './voidedLease';
 
 export interface Room {
   id: string;
@@ -42,6 +43,8 @@ export interface Room {
   rents: RoomRent[];
   /** 勾選的房間設備，格式與排序和物業的 facilities 相同，包含已停用的項目 */
   facilities: PropertyFacility[];
+  /** 已作廢的租約，依作廢時間由新到舊排列，沒有時為空陣列 */
+  voidedLeases: VoidedLease[];
   /**
    * 房間備註，純文字，沒填時是空字串。
    * 一個表情符號可能佔兩個 UTF-16 單位，因此合約放寬到 4,000，資料庫限制最多 2,000 字。

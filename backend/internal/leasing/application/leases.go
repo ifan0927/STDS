@@ -205,6 +205,7 @@ type LeaseReceipt struct {
 }
 
 type LeaseDetails struct {
+	Voided          bool
 	Charges         []LeaseCharge
 	Receipts        []LeaseReceipt
 	OtherLeases     []OtherLease
@@ -227,6 +228,9 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	}
 	today := domain.TaipeiDate(c.Now)
 	lease.Status, lease.DaysToEnd = domain.LeaseState(today, calendarDate(lease.StartDate), calendarDate(lease.EndDate))
+	if lease.Voided {
+		lease.Status = domain.LeaseVoided
+	}
 	for i := range lease.OtherLeases {
 		other := &lease.OtherLeases[i]
 		other.Status, _ = domain.LeaseState(today, calendarDate(other.StartDate), calendarDate(other.EndDate))
@@ -313,6 +317,9 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 			charge.AmountDue, charge.ReceivedAmount, charge.OutstandingAmount, charge.Settled)
 		charge.AllowedActions = []string{}
 		charge.BlockedActions = nil
+		if lease.Voided {
+			continue
+		}
 		if usecase.Allowed(actor, usecase.ActionChargeAdjust) {
 			action := string(usecase.ActionChargeAdjust)
 			if charge.ReceivedAmount > 0 {
@@ -328,7 +335,7 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 	for i := range lease.Receipts {
 		receipt := &lease.Receipts[i]
 		receipt.AllowedActions = []string{}
-		if receipt.VoidedAt.IsZero() && usecase.Allowed(actor, usecase.ActionReceiptVoid) {
+		if !lease.Voided && receipt.VoidedAt.IsZero() && usecase.Allowed(actor, usecase.ActionReceiptVoid) {
 			receipt.AllowedActions = append(receipt.AllowedActions, string(usecase.ActionReceiptVoid))
 		}
 	}

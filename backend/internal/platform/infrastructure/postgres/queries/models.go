@@ -114,6 +114,12 @@ type LeasingLease struct {
 	SourceSystem *string
 	// 租約在舊系統的編號
 	LegacyID *string
+	// 作廢人的使用者識別碼
+	VoidedBy pgtype.UUID
+	// 作廢時間（UTC），未作廢時為 NULL
+	VoidedAt *time.Time
+	// 作廢原因，去掉首尾空白後為 1 到 200 字
+	VoidReason *string
 }
 
 // 租約的租金調整與續約紀錄，只能新增

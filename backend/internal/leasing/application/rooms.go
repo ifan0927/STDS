@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"time"
 
 	"stds/backend/internal/leasing/domain"
 	"stds/backend/internal/platform/application/usecase"
@@ -23,7 +24,8 @@ type RoomListItem struct {
 	Floor                               string // empty when not filled in
 	AreaHundredths                      int    // 0.01 ping; 0 when not filled in
 	Status                              domain.RoomStatus
-	HasLeases                           bool
+	HasLeases                           bool // non-voided leases
+	HasVoidedLeases                     bool
 	AllowedActions                      []string
 	BlockedActions                      []BlockedAction
 }
@@ -39,6 +41,11 @@ type RoomRent struct {
 	AmountDue                      int // computed per period, not stored
 }
 
+type VoidedLease struct {
+	TenantName, VoidedByName, Reason string
+	StartDate, EndDate, VoidedAt     time.Time
+}
+
 type Room struct {
 	ID, PropertyID, PropertyDisplayName string
 	Number                              string
@@ -49,7 +56,8 @@ type Room struct {
 	Rents                               []RoomRent // annual, semiannual, quarterly, then monthly
 	Facilities                          []Facility // by name, inactive ones included
 	Note                                string     // empty when not filled in
-	HasLeases                           bool
+	HasLeases                           bool       // non-voided leases
+	VoidedLeases                        []VoidedLease
 	AllowedActions                      []string
 	BlockedActions                      []BlockedAction
 }
@@ -100,7 +108,7 @@ var roomStatusActions = map[domain.RoomStatus]usecase.Action{
 	domain.Rentable:     usecase.ActionRoomRestore,
 }
 
-func roomActions(actor usecase.Actor, status domain.RoomStatus, hasLeases bool) ([]string, []BlockedAction) {
+func roomActions(actor usecase.Actor, status domain.RoomStatus, hasLeases, hasVoidedLeases bool) ([]string, []BlockedAction) {
 	actions := []string{}
 	blocked := []BlockedAction{}
 	add := func(action usecase.Action, conflict *platform.Error) {
@@ -117,7 +125,7 @@ func roomActions(actor usecase.Actor, status domain.RoomStatus, hasLeases bool) 
 	for _, next := range []domain.RoomStatus{domain.RoomInactive, domain.Rentable} {
 		add(roomStatusActions[next], domain.ValidateRoomTransition(next, status.CanTransitionTo(next), hasLeases))
 	}
-	add(usecase.ActionRoomDelete, domain.ValidateRoomDeletion(hasLeases))
+	add(usecase.ActionRoomDelete, domain.ValidateRoomDeletion(hasLeases || hasVoidedLeases))
 	return actions, blocked
 }
 
@@ -131,7 +139,7 @@ func (r roomCases) listRooms(ctx context.Context, c usecase.Call, f RoomFilter) 
 	}
 	for i := range page.Items {
 		item := &page.Items[i]
-		item.AllowedActions, item.BlockedActions = roomActions(c.Actor, item.Status, item.HasLeases)
+		item.AllowedActions, item.BlockedActions = roomActions(c.Actor, item.Status, item.HasLeases, item.HasVoidedLeases)
 	}
 	return page, nil
 }
@@ -263,7 +271,7 @@ func (r roomCases) deleteRoom(ctx context.Context, _ usecase.Call, id string) (s
 	if err != nil {
 		return struct{}{}, err
 	}
-	if err := domain.ValidateRoomDeletion(room.HasLeases); err != nil {
+	if err := domain.ValidateRoomDeletion(room.HasLeases || len(room.VoidedLeases) > 0); err != nil {
 		return struct{}{}, err
 	}
 	return struct{}{}, r.store.DeleteRoom(ctx, id)
@@ -290,6 +298,6 @@ func describeRoom(actor usecase.Actor, room Room) (Room, error) {
 		}
 		rent.AmountDue = amount
 	}
-	room.AllowedActions, room.BlockedActions = roomActions(actor, room.Status, room.HasLeases)
+	room.AllowedActions, room.BlockedActions = roomActions(actor, room.Status, room.HasLeases, len(room.VoidedLeases) > 0)
 	return room, nil
 }

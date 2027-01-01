@@ -5,7 +5,8 @@
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
-       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NULL) AS has_leases,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NOT NULL) AS has_voided_leases
 FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE (@property_id::text = '' OR r.property_id = nullif(@property_id::text, '')::uuid)
@@ -26,7 +27,17 @@ SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_dis
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
        coalesce(r.notes, '')::text AS note,
-       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NULL) AS has_leases,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object(
+               'tenantName', t.name, 'startDate', l.start_date, 'endDate', l.end_date,
+               'voidedByName', u.display_name, 'voidedAt', l.voided_at, 'reason', l.void_reason)
+               ORDER BY l.voided_at DESC, l.id)
+           FROM leasing_lease l
+           JOIN leasing_party t ON t.id = l.tenant_id
+           JOIN platform_user u ON u.id = l.voided_by
+           WHERE l.room_id = r.id AND l.voided_at IS NOT NULL
+       ), '[]'::jsonb)::jsonb AS voided_leases,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object('cycle', rr.cycle, 'monthlyRent', rr.monthly_rent,
                                                'billingHalfMonths', rr.billing_half_months)

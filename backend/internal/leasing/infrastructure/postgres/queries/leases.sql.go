@@ -250,6 +250,7 @@ func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesPa
 
 const leaseDetails = `-- name: LeaseDetails :many
 SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       (l.voided_at IS NOT NULL)::boolean AS lease_voided,
        r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -292,6 +293,7 @@ type LeaseDetailsRow struct {
 	Cycle               string
 	MonthlyRent         int32
 	BillingHalfMonths   int32
+	LeaseVoided         bool
 	Number              string
 	PropertyID          string
 	PropertyDisplayName string
@@ -345,6 +347,7 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 			&i.Cycle,
 			&i.MonthlyRent,
 			&i.BillingHalfMonths,
+			&i.LeaseVoided,
 			&i.Number,
 			&i.PropertyID,
 			&i.PropertyDisplayName,
@@ -392,7 +395,7 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 const leasePeriodOverlaps = `-- name: LeasePeriodOverlaps :one
 SELECT EXISTS (
     SELECT 1 FROM leasing_lease
-    WHERE room_id = $1
+    WHERE room_id = $1 AND voided_at IS NULL
       AND daterange(start_date, end_date, '[]') && daterange($2::date, $3::date, '[]')
 )
 `
@@ -412,21 +415,21 @@ func (q *Queries) LeasePeriodOverlaps(ctx context.Context, arg LeasePeriodOverla
 }
 
 const lockLease = `-- name: LockLease :one
-SELECT id FROM leasing_lease WHERE id = $1 FOR UPDATE
+SELECT (voided_at IS NOT NULL)::boolean AS voided FROM leasing_lease WHERE id = $1 FOR UPDATE
 `
 
-func (q *Queries) LockLease(ctx context.Context, id string) (string, error) {
+func (q *Queries) LockLease(ctx context.Context, id string) (bool, error) {
 	row := q.db.QueryRow(ctx, lockLease, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
+	var voided bool
+	err := row.Scan(&voided)
+	return voided, err
 }
 
 const otherLeases = `-- name: OtherLeases :many
 SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date
 FROM leasing_lease l
 JOIN leasing_party t ON t.id = l.tenant_id
-WHERE l.room_id = $1 AND l.id <> $2
+WHERE l.room_id = $1 AND l.id <> $2 AND l.voided_at IS NULL
 ORDER BY l.start_date
 `
 

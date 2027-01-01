@@ -13,6 +13,6 @@ export interface WorkbenchLease {
   status: WorkbenchLeaseStatus;
   /** 到期日減台北今天的天數，到期當天為零，已到期為負數 */
   daysToEnd: number;
-  /** 同房間另有起租日更晚的租約 */
+  /** 同房間另有起租日更晚且未作廢的租約 */
   hasNext: boolean;
 }

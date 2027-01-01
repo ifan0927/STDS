@@ -83,6 +83,30 @@ COMMENT ON FUNCTION public.leasing_guard_charge_update() IS '觸發函式，只�
 
 
 --
+-- Name: leasing_preserve_lease_void(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leasing_preserve_lease_void() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF OLD.voided_at IS NOT NULL AND (OLD.voided_by, OLD.voided_at, OLD.void_reason)
+        IS DISTINCT FROM (NEW.voided_by, NEW.voided_at, NEW.void_reason) THEN
+        RAISE EXCEPTION 'Cannot change a lease void' USING CONSTRAINT = TG_NAME;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: FUNCTION leasing_preserve_lease_void(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.leasing_preserve_lease_void() IS '禁止取消租約作廢或改寫作廢紀錄';
+
+
+--
 -- Name: leasing_reject_payment_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -702,6 +726,9 @@ CREATE TABLE public.leasing_lease (
     billing_half_months integer NOT NULL,
     source_system text,
     legacy_id text,
+    voided_by uuid,
+    voided_at timestamp with time zone,
+    void_reason text,
     CONSTRAINT leasing_lease_billing_half_months_check CHECK (((billing_half_months >= 1) AND (billing_half_months <=
 CASE cycle
     WHEN 'annual'::text THEN 24
@@ -713,6 +740,7 @@ END))),
     CONSTRAINT leasing_lease_cycle_check CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text]))),
     CONSTRAINT leasing_lease_dates_check CHECK ((end_date >= start_date)),
     CONSTRAINT leasing_lease_monthly_rent_check CHECK ((monthly_rent > 0)),
+    CONSTRAINT leasing_lease_void_check CHECK ((((voided_by IS NULL) AND (voided_at IS NULL) AND (void_reason IS NULL)) OR ((voided_by IS NOT NULL) AND (voided_at IS NOT NULL) AND (void_reason IS NOT NULL) AND ((char_length(regexp_replace(void_reason, '^[[:space:]　]+|[[:space:]　]+$'::text, ''::text, 'g'::text)) >= 1) AND (char_length(regexp_replace(void_reason, '^[[:space:]　]+|[[:space:]　]+$'::text, ''::text, 'g'::text)) <= 200))))),
     CONSTRAINT leasing_lease_whole_yuan_check CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))
 );
 
@@ -792,6 +820,27 @@ COMMENT ON COLUMN public.leasing_lease.source_system IS '搬遷資料的來源�
 --
 
 COMMENT ON COLUMN public.leasing_lease.legacy_id IS '租約在舊系統的編號';
+
+
+--
+-- Name: COLUMN leasing_lease.voided_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.voided_by IS '作廢人的使用者識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease.voided_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.voided_at IS '作廢時間（UTC），未作廢時為 NULL';
+
+
+--
+-- Name: COLUMN leasing_lease.void_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease.void_reason IS '作廢原因，去掉首尾空白後為 1 到 200 字';
 
 
 --
@@ -2048,7 +2097,7 @@ ALTER TABLE ONLY public.leasing_lease
 --
 
 ALTER TABLE ONLY public.leasing_lease
-    ADD CONSTRAINT leasing_lease_room_period_excl EXCLUDE USING gist (room_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&);
+    ADD CONSTRAINT leasing_lease_room_period_excl EXCLUDE USING gist (room_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&) WHERE ((voided_at IS NULL));
 
 
 --
@@ -2285,10 +2334,24 @@ CREATE INDEX leasing_lease_change_changed_by_idx ON public.leasing_lease_change 
 
 
 --
+-- Name: leasing_lease_room_voided_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_lease_room_voided_at_idx ON public.leasing_lease USING btree (room_id, voided_at DESC, id) WHERE (voided_at IS NOT NULL);
+
+
+--
 -- Name: leasing_lease_tenant_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX leasing_lease_tenant_id_idx ON public.leasing_lease USING btree (tenant_id);
+
+
+--
+-- Name: leasing_lease_voided_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_lease_voided_by_idx ON public.leasing_lease USING btree (voided_by) WHERE (voided_by IS NOT NULL);
 
 
 --
@@ -2411,6 +2474,13 @@ CREATE TRIGGER leasing_lease_change_append_only BEFORE DELETE OR UPDATE OR TRUNC
 
 
 --
+-- Name: leasing_lease leasing_lease_void_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leasing_lease_void_immutable BEFORE UPDATE ON public.leasing_lease FOR EACH ROW EXECUTE FUNCTION public.leasing_preserve_lease_void();
+
+
+--
 -- Name: leasing_receipt leasing_receipt_append_only; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2500,6 +2570,14 @@ ALTER TABLE ONLY public.leasing_lease
 
 ALTER TABLE ONLY public.leasing_lease
     ADD CONSTRAINT leasing_lease_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.leasing_party(id);
+
+
+--
+-- Name: leasing_lease leasing_lease_voided_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease
+    ADD CONSTRAINT leasing_lease_voided_by_fkey FOREIGN KEY (voided_by) REFERENCES public.platform_user(id);
 
 
 --

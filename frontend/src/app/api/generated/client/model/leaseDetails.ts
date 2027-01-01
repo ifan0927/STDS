@@ -27,7 +27,7 @@ export interface LeaseDetails {
    * @minimum 0
    */
   rentTotalAmount: number;
-  /** 同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列 */
+  /** 同房間其他未作廢的租約，依起租日由早到晚排列，沒有時為空陣列 */
   otherLeases: OtherLease[];
   status: LeaseDetailsStatus;
   /** 到期日減台北今天的天數，到期當天為零，已到期為負數 */
