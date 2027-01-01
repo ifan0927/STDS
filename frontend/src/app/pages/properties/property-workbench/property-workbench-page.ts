@@ -86,14 +86,18 @@ export class PropertyWorkbenchPage extends WorkbenchList {
     trySwitch: () => this.roomPanel()?.trySwitch() ?? true,
     canLeave: () => this.roomPanel()?.canLeave() ?? true,
   };
-  protected readonly refreshCollection = () => this.refresh();
+  protected readonly refreshCollection = () => this.refresh(true);
 
   private refreshVersion = 0;
-  private readonly refreshTarget = computed(() => ({
-    selection: this.selectedId(),
+  private readonly listTarget = computed(() => ({
     property: this.propertyId(),
     view: this.current(),
     search: this.search(),
+  }));
+
+  private readonly refreshTarget = computed(() => ({
+    list: this.listTarget(),
+    selection: this.selectedId(),
   }));
 
   private readonly order = linkedSignal({
@@ -120,26 +124,25 @@ export class PropertyWorkbenchPage extends WorkbenchList {
     return undefined;
   });
 
-  /**
-   * Wait for all active lists and the current lease. Return false without applying
-   * background updates on failure or supersession by a new selection or refresh.
-   */
-  async refresh(): Promise<boolean> {
+  // Changing the selection invalidates only the old lease, not the lists.
+  async refresh(keepListsOnSwitch = false): Promise<boolean> {
     const version = ++this.refreshVersion;
     const target = this.refreshTarget();
-    const updates = await Promise.all([
+    const [scope, filtered, search, lease] = await Promise.all([
       this.scopeRooms.prepare(),
       this.filteredRooms.prepare(),
       this.searchRooms.prepare(),
       this.roomPanel()?.refreshLease(),
     ]);
-    if (
-      version !== this.refreshVersion ||
-      target !== this.refreshTarget() ||
-      updates.includes(null)
-    )
-      return false;
-    for (const update of updates) update?.apply?.();
+    if (version !== this.refreshVersion || target.list !== this.listTarget()) return false;
+    if (!scope || !filtered || !search) return false;
+    const sameSelection = target === this.refreshTarget();
+    if (!sameSelection && !keepListsOnSwitch) return false;
+    if (sameSelection && lease === null) return false;
+    scope.apply?.();
+    filtered.apply?.();
+    search.apply?.();
+    if (sameSelection) lease?.apply?.();
     return true;
   }
 
