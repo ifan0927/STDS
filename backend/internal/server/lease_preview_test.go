@@ -49,10 +49,10 @@ func TestLEASE_047_PreviewPermissionsAndMe(t *testing.T) {
 			}
 		}
 		t.Run(fmt.Sprintf("LEASE-047 adjustment %d %s", tc.status, tc.actor), func(t *testing.T) {
-			check(t, "leasing.lease.adjust_rent", adjustmentPreview(tc.actor, activeID, pendingID, 6000))
+			check(t, "leasing.lease.preview_rent_adjustment", adjustmentPreview(tc.actor, activeID, pendingID, 6000))
 		})
 		t.Run(fmt.Sprintf("LEASE-048 renewal %d %s", tc.status, tc.actor), func(t *testing.T) {
-			check(t, "leasing.lease.renew", renewalPreview(tc.actor, activeID, "2026-12-31", 6000))
+			check(t, "leasing.lease.preview_renewal", renewalPreview(tc.actor, activeID, "2026-12-31", 6000))
 		})
 	}
 }

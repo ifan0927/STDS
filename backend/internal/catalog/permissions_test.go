@@ -137,8 +137,8 @@ func TestPermissionMatrix(t *testing.T) {
 		name   string
 		action usecase.Action
 	}{
-		{"LEASE-047 adjust rent preview", "leasing.lease.adjust_rent"},
-		{"LEASE-048 renewal preview", "leasing.lease.renew"},
+		{"LEASE-047 adjust rent preview", "leasing.lease.preview_rent_adjustment"},
+		{"LEASE-048 renewal preview", "leasing.lease.preview_renewal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := matrix[tc.action]
