@@ -59,7 +59,10 @@
               <th appColumn="dateRange">項目</th>
               <th appColumn="date">應繳日</th>
               <th appColumn="amount" nzAlign="right">應繳</th>
-              <th appColumn="status">狀態</th>
+              <th appColumn="freeText">狀態</th>
+              @if (hasActions()) {
+                <th appColumn="oneAction">操作</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -85,6 +88,22 @@
                 <td>
                   <nz-tag [nzColor]="status.color">{{ status.text }}</nz-tag>
                 </td>
+                @if (hasActions()) {
+                  <td>
+                    @if (canAdjust(charge)) {
+                      <app-row-actions>
+                        <button
+                          nz-button
+                          nzSize="small"
+                          [disabled]="blocked()"
+                          (click)="adjust(data, charge)"
+                        >
+                          調整
+                        </button>
+                      </app-row-actions>
+                    }
+                  </td>
+                }
               </tr>
             }
           </tbody>

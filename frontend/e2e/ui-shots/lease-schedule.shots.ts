@@ -1,5 +1,12 @@
 import { addDeposit, collectionLease } from './collection-data';
-import { activeLeasePath, adminMe, loggedIn, scheduleReplies, tabReplies } from './fixtures';
+import {
+  activeLeasePath,
+  adminMe,
+  loggedIn,
+  problem,
+  scheduleReplies,
+  tabReplies,
+} from './fixtures';
 import { expect, test } from './harness';
 
 const me = {
@@ -238,6 +245,78 @@ for (const visible of [false, true]) {
       await expect.poll(() => columns.evaluateAll(widths)).toEqual(resized);
       await expect.poll(() => middle.evaluateAll(widths)).toEqual(resized);
       if (visible) await shot('lease-schedule-resized');
+    }
+  });
+}
+
+for (const state of ['ready', 'refused', 'unknown']) {
+  test(`charge adjustment ${state} at 1280`, async ({ page, api, shot }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.clock.setFixedTime(new Date('2026-03-10T04:00:00Z'));
+    const lease = collectionLease();
+    for (const charge of lease.charges) charge.allowedActions.push('leasing.charge.adjust');
+    Object.assign(lease.charges[1], {
+      status: 'paid',
+      receivedAmount: 5800,
+      outstandingAmount: 0,
+      overdueDays: 0,
+      allowedActions: [],
+    });
+    api({
+      ...loggedIn,
+      ...tabReplies,
+      [activeLeasePath]: { json: lease },
+      'GET /api/v1/me': { json: me },
+      [`POST /api/v1/leases/${lease.id}/charges/${lease.charges[0].id}/adjust`]:
+        state === 'refused'
+          ? problem(409, '此款項已有收款，請先作廢收款紀錄', 'leasing.charge_has_receipts')
+          : problem(500, '系統暫時無法處理您的要求，請稍後再試。', 'internal'),
+    });
+    await page.goto('/workbench');
+    await page.getByRole('option').filter({ hasText: 'A05' }).click();
+    await page.getByRole('button', { name: /顯示各期明細/ }).click();
+    const table = page.locator('app-lease-data app-panel-table');
+    await table.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const button = table.getByRole('button', { name: '調整' }).first();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
+    if (state === 'ready') {
+      await expect(table.locator('th')).toHaveCount(5);
+      expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      expect(
+        await button.evaluate((el) => {
+          const header = el.closest('table')!.querySelector('th:last-child')!;
+          const text = document.createRange();
+          text.selectNodeContents(header);
+          const rect = el.getBoundingClientRect();
+          return (
+            Math.abs(text.getBoundingClientRect().left - rect.left) <= 1 &&
+            rect.right <= header.getBoundingClientRect().right &&
+            header.clientWidth === 72
+          );
+        }),
+      ).toBe(true);
+      await shot('lease-adjust-actions-1280');
+    }
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    const amount = dialog.getByLabel('應繳金額');
+    await expect(amount).toHaveValue('5800');
+    await amount.fill('5500');
+    await expect(page.locator('.ant-modal')).toHaveCSS('width', '520px');
+    const save = dialog.getByRole('button', { name: '儲存' });
+    if (state === 'ready') {
+      await shot('lease-adjust-dialog-1280');
+      await amount.fill('-1');
+      await save.click();
+      await expect(dialog.getByText('應繳金額不可小於 0')).toBeVisible();
+      await shot('lease-adjust-field-error-1280');
+    } else {
+      await save.click();
+      await expect(
+        dialog.getByText(state === 'refused' ? /此款項已有收款/ : /無法確認是否已調整/),
+      ).toBeVisible();
+      await shot(`lease-adjust-${state}-1280`);
     }
   });
 }
