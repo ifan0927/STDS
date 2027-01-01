@@ -234,6 +234,22 @@ describe('LEASE-042 workbench charge adjustment', () => {
     expect(amount().disabled).toBe(false);
   });
 
+  it('refreshes the current amount by charge id without losing the field refusal or input', async () => {
+    await open();
+    await edit('５，５００');
+    expect(dialog().textContent).toContain('目前應繳 $5,800');
+    fail(request(), 422, 'leasing.charge_amount_unchanged', '應繳金額沒有變更', 'amount');
+    await stable();
+    const charge = lease.charges.shift()!;
+    lease.charges.push({ ...charge, amountDue: 5500, outstandingAmount: 5500 });
+    read().flush(lease);
+    expect(await refreshed()).toBe(true);
+    await stable();
+    expect(dialog().textContent).toContain('目前應繳 $5,500');
+    expect(amount().value).toBe('５，５００');
+    expect(dialog().querySelector('app-field-errors')?.textContent).toContain('應繳金額沒有變更');
+  });
+
   it('reports a concurrent receipt and reloads allowed actions', async () => {
     await open();
     await edit();

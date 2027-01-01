@@ -1,5 +1,5 @@
 <app-dialog-form [submission]="feedback" [canSave]="true" (save)="save()">
-  <div>目前應繳 {{ current }}。填 0 表示此款項不用收款。<br />系統會保留原金額與調整人員。</div>
+  <div>目前應繳 {{ current() }}。填 0 表示此款項不用收款。<br />系統會保留原金額與調整人員。</div>
   <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
     <nz-form-item>
       <nz-form-label nzRequired nzFor="adjust-amount">應繳金額</nz-form-label>

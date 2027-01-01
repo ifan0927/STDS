@@ -17,6 +17,7 @@ import { FieldErrors } from '../../../templates/field-errors/field-errors';
 interface Adjustment {
   leaseId: string;
   charge: LeaseCharge;
+  currentAmount: () => number;
   refresh: () => Promise<boolean>;
 }
 
@@ -30,7 +31,7 @@ const labels = { amount: '應繳金額' };
 })
 export class AdjustChargeDialog extends DialogFormContent<Adjustment, number> {
   private readonly api = inject(LeasingService);
-  protected readonly current = formatMoney(this.data.charge.amountDue);
+  protected readonly current = computed(() => formatMoney(this.data.currentAmount()));
   protected readonly amount = new FormControl(this.data.charge.amountDue);
   protected readonly form = new FormGroup({ amount: this.amount });
   protected readonly parseAmount = adjustmentAmount;

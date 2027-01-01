@@ -37,3 +37,9 @@ export function addDeposit(lease: LeaseDetails) {
     blockedActions: [],
   });
 }
+
+export function allowUnpaidAdjustments(lease: LeaseDetails) {
+  for (const charge of lease.charges) {
+    if (!charge.receivedAmount) charge.allowedActions.push('leasing.charge.adjust');
+  }
+}

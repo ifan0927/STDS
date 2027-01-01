@@ -100,19 +100,21 @@ describe('workbench rent schedule and other leases', () => {
     await stable();
     expect(toggle().textContent.trim()).toBe('隱藏各期明細');
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
-    expect(cells('th')).toEqual(['項目', '應繳日', '應繳', '狀態']);
+    expect(cells('th')).toEqual(['項目', '應繳日', '應繳', '狀態', '操作']);
     expect(cells('tbody tr')).toHaveLength(13);
     expect(cells('tbody tr:first-child td')).toEqual([
       '押金',
       first.lease!.startDate,
       '$11,600',
       '逾期 368 天',
+      '',
     ]);
     expect(cells('tbody tr:nth-child(2) td')).toEqual([
       '2025-12-26 至 2026-01-25',
       '2025-12-24',
       '$4,137',
       '已收',
+      '',
     ]);
     toggle().click();
     await stable();

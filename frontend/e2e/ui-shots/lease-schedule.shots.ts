@@ -1,4 +1,4 @@
-import { addDeposit, collectionLease } from './collection-data';
+import { addDeposit, allowUnpaidAdjustments, collectionLease } from './collection-data';
 import {
   activeLeasePath,
   adminMe,
@@ -43,6 +43,7 @@ for (const width of [1280, 1920]) {
       adjustedAt: '2026-03-01T01:00:00Z',
     });
     lease.deposit.amount = 0;
+    allowUnpaidAdjustments(lease);
     api({
       ...loggedIn,
       ...tabReplies,
@@ -144,6 +145,8 @@ for (const visible of [false, true]) {
       await page.getByRole('option').filter({ hasText: 'A02' }).click();
       await page.getByRole('button', { name: '顯示各期明細' }).click();
       await expect(rows).toHaveCount(count + 1);
+      await expect(columns).toHaveCount(5);
+      await expect(panel.getByRole('button', { name: '調整' })).toHaveCount(count + 1);
       await expect(page.locator('.ant-spin-spinning, .ant-spin-blur')).toHaveCount(0);
       await panel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     }
@@ -214,7 +217,7 @@ for (const visible of [false, true]) {
         const headings = await columns.evaluateAll(widths);
         const cells = await middle.evaluateAll(widths);
         console.log({ box, headings, cells });
-        const expected = [periodWidth, 120, 120, box.table - periodWidth - 240];
+        const expected = [periodWidth, 90, 84, box.table - periodWidth - 246, 72];
         expect(headings).toHaveLength(expected.length);
         expect(cells).toHaveLength(expected.length);
         expected.forEach((value, i) => {
@@ -222,6 +225,12 @@ for (const visible of [false, true]) {
           expect(Math.abs(headings[i] - value)).toBeLessThanOrEqual(1);
           expect(Math.abs(cells[i] - value)).toBeLessThanOrEqual(1);
         });
+        const gap = await rows.nth(119).evaluate((row) => {
+          const tag = row.querySelector('nz-tag')!.getBoundingClientRect();
+          const action = row.querySelector('button')!.getBoundingClientRect();
+          return action.left - tag.right;
+        });
+        expect(gap).toBeGreaterThanOrEqual(8);
         return expected;
       };
 
@@ -254,7 +263,7 @@ for (const state of ['ready', 'refused', 'unknown']) {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.clock.setFixedTime(new Date('2026-03-10T04:00:00Z'));
     const lease = collectionLease();
-    for (const charge of lease.charges) charge.allowedActions.push('leasing.charge.adjust');
+    allowUnpaidAdjustments(lease);
     Object.assign(lease.charges[1], {
       status: 'paid',
       receivedAmount: 5800,

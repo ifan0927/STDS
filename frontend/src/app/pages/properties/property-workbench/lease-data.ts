@@ -135,14 +135,19 @@ export class LeaseData {
   private readonly messages = inject(NzMessageService);
   protected readonly canAdjust = (charge: LeaseCharge) =>
     charge.allowedActions.includes('leasing.charge.adjust');
-  protected readonly hasActions = computed(() => this.charges().some(this.canAdjust));
 
   protected adjust(lease: LeaseDetails, charge: LeaseCharge) {
     const refresh = this.refresh();
     this.dialog.open({
       title: adjustmentTitle(lease, charge),
       content: AdjustChargeDialog,
-      data: { leaseId: lease.id, charge, refresh },
+      data: {
+        leaseId: lease.id,
+        charge,
+        refresh,
+        currentAmount: () =>
+          this.charges().find((item) => item.id === charge.id)?.amountDue ?? charge.amountDue,
+      },
       saved: async (amount) => {
         if (await refresh()) this.messages.success(adjusted(amount));
         else this.messages.warning(refreshFailed);
