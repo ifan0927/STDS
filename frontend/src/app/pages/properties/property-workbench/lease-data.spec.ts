@@ -374,7 +374,17 @@ describe('workbench lease and room tabs', () => {
     expect(target.searchParams.get('tab')).toBe('room');
   });
 
-  it('places occupied room actions below the data with only the lease menu in the header', async () => {
+  it('places occupied room actions below the data and leaves the header free of buttons', async () => {
+    await open();
+    await pick('A05');
+    await tab('房間資料');
+    expect(title()).toBe('和安大樓 A05 陳小華');
+    expect(right().querySelector('.ant-card-head :is(a,button)')).toBeNull();
+    const actions = right().querySelectorAll('app-room-data + div [nz-button]');
+    expect(Array.from(actions, (action) => action.textContent.trim())).toEqual(['編輯', '停用']);
+  });
+
+  it('shows only the lease menu in the header when void is allowed', async () => {
     change = (lease) => lease.allowedActions.push('leasing.lease.void');
     await open();
     await pick('A05');
@@ -385,8 +395,6 @@ describe('workbench lease and room tabs', () => {
         item.textContent.trim(),
       ),
     ).toEqual(['租約操作']);
-    const actions = right().querySelectorAll('app-room-data + div [nz-button]');
-    expect(Array.from(actions, (action) => action.textContent.trim())).toEqual(['編輯', '停用']);
   });
 
   it('keeps the expiry warning at the top of the lease tab only', async () => {
