@@ -88,7 +88,7 @@ func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthl
 			until := p.EndDate.midnightUTC().AddDate(0, 0, 1)
 			p.AmountDue = partialRent(start, offset, until, monthlyRent, full)
 		}
-		if p.AmountDue == c.AmountDue {
+		if p.AmountDue == c.AmountDue && monthlyRent == c.MonthlyRent {
 			continue
 		}
 		if err := change.add(p, monthlyRent, false); err != nil {

@@ -207,6 +207,19 @@ func TestLEASE_047_NoPeriodChanges(t *testing.T) {
 	wantRentChangeError(t, err, "monthlyRent", "leasing.lease_rent_unchanged", "月租金沒有變更")
 }
 
+func TestLEASE_047_ReplaceWhenOnlyMonthlyRentChanges(t *testing.T) {
+	r := rent(domain.Monthly, 5800, 2)
+	old := rentCharges(t, "2026-03-01", "2026-03-11", r, false)
+	checkNewCharge(t, old[0], "2026-03-01", "2026-03-11", 2123, false)
+
+	got, err := domain.AdjustRent(old, r, "charge-1", 5801)
+	checkRentChange(t, got, err, []string{"charge-1"}, nil, 0, 1)
+	checkNewCharge(t, got.New[0], "2026-03-01", "2026-03-11", 2123, false)
+	if got.New[0].MonthlyRent != 5801 {
+		t.Errorf("monthly rent = %d, want 5801", got.New[0].MonthlyRent)
+	}
+}
+
 func TestLEASE_047_AdjustPartialPeriod(t *testing.T) {
 	r := rent(domain.Monthly, 5800, 2)
 	old := rentCharges(t, "2026-01-31", "2026-04-10", r, false)
