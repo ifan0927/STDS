@@ -115,22 +115,29 @@
 | `billing_half_months` | `integer` | 否 |  | 計費月數，單位半個月，不超過該繳法的 12、6、3、1 個月 |
 | `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
 | `legacy_id` | `text` | 是 |  | 租約在舊系統的編號 |
+| `voided_by` | `uuid` | 是 |  | 作廢人的使用者識別碼 |
+| `voided_at` | `timestamp with time zone` | 是 |  | 作廢時間（UTC），未作廢時為 NULL |
+| `void_reason` | `text` | 是 |  | 作廢原因，去掉首尾空白後為 1 到 200 字 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |
 | `leasing_lease_pkey` | 主鍵 | `PRIMARY KEY (id)` |
 | `leasing_lease_room_id_fkey` | 外鍵 | `FOREIGN KEY (room_id) REFERENCES leasing_room(id)` |
 | `leasing_lease_tenant_id_fkey` | 外鍵 | `FOREIGN KEY (tenant_id) REFERENCES leasing_party(id)` |
-| `leasing_lease_room_period_excl` | 排除 | `EXCLUDE USING gist (room_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&)` |
+| `leasing_lease_voided_by_fkey` | 外鍵 | `FOREIGN KEY (voided_by) REFERENCES platform_user(id)` |
+| `leasing_lease_room_period_excl` | 排除 | `EXCLUDE USING gist (room_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&) WHERE ((voided_at IS NULL))` |
 | `leasing_lease_billing_half_months_check` | CHECK | `CHECK (((billing_half_months >= 1) AND (billing_half_months <= CASE cycle     WHEN 'annual'::text THEN 24     WHEN 'semiannual'::text THEN 12     WHEN 'quarterly'::text THEN 6     WHEN 'monthly'::text THEN 2     ELSE NULL::integer END)))` |
 | `leasing_lease_cycle_check` | CHECK | `CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text])))` |
 | `leasing_lease_dates_check` | CHECK | `CHECK ((end_date >= start_date))` |
 | `leasing_lease_monthly_rent_check` | CHECK | `CHECK ((monthly_rent > 0))` |
+| `leasing_lease_void_check` | CHECK | `CHECK ((((voided_by IS NULL) AND (voided_at IS NULL) AND (void_reason IS NULL)) OR ((voided_by IS NOT NULL) AND (voided_at IS NOT NULL) AND (void_reason IS NOT NULL) AND ((char_length(regexp_replace(void_reason, '^[[:space:]　]+\|[[:space:]　]+$'::text, ''::text, 'g'::text)) >= 1) AND (char_length(regexp_replace(void_reason, '^[[:space:]　]+\|[[:space:]　]+$'::text, ''::text, 'g'::text)) <= 200)))))` |
 | `leasing_lease_whole_yuan_check` | CHECK | `CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))` |
 
 索引：
 
+- `CREATE INDEX leasing_lease_room_voided_at_idx ON public.leasing_lease USING btree (room_id, voided_at DESC, id) WHERE (voided_at IS NOT NULL)`
 - `CREATE INDEX leasing_lease_tenant_id_idx ON public.leasing_lease USING btree (tenant_id)`
+- `CREATE INDEX leasing_lease_voided_by_idx ON public.leasing_lease USING btree (voided_by) WHERE (voided_by IS NOT NULL)`
 
 ## leasing_lease_change
 

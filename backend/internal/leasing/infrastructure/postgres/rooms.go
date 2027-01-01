@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"stds/backend/internal/leasing/application"
@@ -43,7 +45,7 @@ func (s RoomStore) ListRooms(ctx context.Context, f application.RoomFilter) (app
 		page.Items[i] = application.RoomListItem{
 			ID: row.ID, PropertyID: row.PropertyID, PropertyDisplayName: row.PropertyDisplayName,
 			Number: row.Number, Type: kind, Floor: row.Floor, AreaHundredths: int(row.AreaHundredths), Status: status,
-			HasLeases: row.HasLeases,
+			HasLeases: row.HasLeases, HasVoidedLeases: row.HasVoidedLeases,
 		}
 	}
 	return page, nil
@@ -82,6 +84,20 @@ func (s RoomStore) RoomByID(ctx context.Context, id string) (application.Room, e
 		if !domain.Known(f.Category, f.Status) {
 			return application.Room{}, errors.New("postgres: unknown facility category or status")
 		}
+	}
+	var history []struct {
+		TenantName, VoidedByName, Reason string
+		StartDate, EndDate               pgtype.Date
+		VoidedAt                         time.Time
+	}
+	if err := json.Unmarshal(row.VoidedLeases, &history); err != nil {
+		return application.Room{}, fmt.Errorf("postgres: read voided leases: %w", err)
+	}
+	for _, l := range history {
+		room.VoidedLeases = append(room.VoidedLeases, application.VoidedLease{
+			TenantName: l.TenantName, StartDate: l.StartDate.Time, EndDate: l.EndDate.Time,
+			VoidedByName: l.VoidedByName, VoidedAt: l.VoidedAt.UTC(), Reason: l.Reason,
+		})
 	}
 	return room, nil
 }

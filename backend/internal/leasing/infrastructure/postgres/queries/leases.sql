@@ -2,7 +2,7 @@
 -- Run separately after the room lock so the snapshot includes any previous writer.
 SELECT EXISTS (
     SELECT 1 FROM leasing_lease
-    WHERE room_id = @room_id
+    WHERE room_id = @room_id AND voided_at IS NULL
       AND daterange(start_date, end_date, '[]') && daterange(@start_date::date, @end_date::date, '[]')
 );
 
@@ -37,6 +37,7 @@ FROM receipt r JOIN platform_user u ON u.id = r.handled_by;
 
 -- name: LeaseDetails :many
 SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       (l.voided_at IS NOT NULL)::boolean AS lease_voided,
        r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -73,11 +74,11 @@ ORDER BY c.period_start_date NULLS LAST, c.id, d.received_date, d.id;
 SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date
 FROM leasing_lease l
 JOIN leasing_party t ON t.id = l.tenant_id
-WHERE l.room_id = @room_id AND l.id <> @id
+WHERE l.room_id = @room_id AND l.id <> @id AND l.voided_at IS NULL
 ORDER BY l.start_date;
 
 -- name: LockLease :one
-SELECT id FROM leasing_lease WHERE id = @id FOR UPDATE;
+SELECT (voided_at IS NOT NULL)::boolean AS voided FROM leasing_lease WHERE id = @id FOR UPDATE;
 
 -- name: OutstandingForReceipts :many
 -- Use a fresh snapshot after LockLease has returned.

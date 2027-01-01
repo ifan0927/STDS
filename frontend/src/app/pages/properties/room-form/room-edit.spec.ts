@@ -36,6 +36,7 @@ const room: Room = {
     { ...annual, amountDue: 92000 },
     { ...monthly, amountDue: 8500 },
   ],
+  voidedLeases: [],
   facilities: [air, washer],
   allowedActions: ['leasing.room.update'],
   blockedActions: [],

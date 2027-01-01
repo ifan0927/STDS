@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/oapi-codegen/runtime/types"
+
 	"stds/backend/internal/apigen"
 	"stds/backend/internal/leasing/application"
 	"stds/backend/internal/platform/api"
@@ -162,6 +164,7 @@ func toRoom(row application.Room) (apigen.Room, error) {
 		Floor: row.Floor, Status: apigen.RoomStatus(row.Status), Note: row.Note,
 		Rents:          make([]apigen.RoomRent, len(row.Rents)),
 		Facilities:     make([]apigen.PropertyFacility, len(row.Facilities)),
+		VoidedLeases:   make([]apigen.VoidedLease, len(row.VoidedLeases)),
 		AllowedActions: row.AllowedActions,
 		BlockedActions: toBlockedActions(row.BlockedActions),
 	}
@@ -173,6 +176,12 @@ func toRoom(row application.Room) (apigen.Room, error) {
 	}
 	if row.AreaHundredths > 0 {
 		out.AreaHundredths = &row.AreaHundredths
+	}
+	for i, lease := range row.VoidedLeases {
+		out.VoidedLeases[i] = apigen.VoidedLease{
+			TenantName: lease.TenantName, StartDate: types.Date{Time: lease.StartDate}, EndDate: types.Date{Time: lease.EndDate},
+			VoidedByName: lease.VoidedByName, VoidedAt: lease.VoidedAt, Reason: lease.Reason,
+		}
 	}
 	for i, rent := range row.Rents {
 		out.Rents[i] = apigen.RoomRent{

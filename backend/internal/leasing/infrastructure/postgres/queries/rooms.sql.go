@@ -98,7 +98,8 @@ const listRooms = `-- name: ListRooms :many
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
-       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NULL) AS has_leases,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NOT NULL) AS has_voided_leases
 FROM leasing_room r
 JOIN leasing_property p ON p.id = r.property_id
 WHERE ($1::text = '' OR r.property_id = nullif($1::text, '')::uuid)
@@ -125,6 +126,7 @@ type ListRoomsRow struct {
 	AreaHundredths      int32
 	Status              string
 	HasLeases           bool
+	HasVoidedLeases     bool
 }
 
 // An empty property_id lists the rooms of every property; an empty query
@@ -154,6 +156,7 @@ func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoo
 			&i.AreaHundredths,
 			&i.Status,
 			&i.HasLeases,
+			&i.HasVoidedLeases,
 		); err != nil {
 			return nil, err
 		}
@@ -233,7 +236,17 @@ SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_dis
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
        coalesce(r.notes, '')::text AS note,
-       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id) AS has_leases,
+       EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NULL) AS has_leases,
+       coalesce((
+           SELECT jsonb_agg(jsonb_build_object(
+               'tenantName', t.name, 'startDate', l.start_date, 'endDate', l.end_date,
+               'voidedByName', u.display_name, 'voidedAt', l.voided_at, 'reason', l.void_reason)
+               ORDER BY l.voided_at DESC, l.id)
+           FROM leasing_lease l
+           JOIN leasing_party t ON t.id = l.tenant_id
+           JOIN platform_user u ON u.id = l.voided_by
+           WHERE l.room_id = r.id AND l.voided_at IS NOT NULL
+       ), '[]'::jsonb)::jsonb AS voided_leases,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object('cycle', rr.cycle, 'monthlyRent', rr.monthly_rent,
                                                'billingHalfMonths', rr.billing_half_months)
@@ -264,6 +277,7 @@ type RoomByIDRow struct {
 	Status              string
 	Note                string
 	HasLeases           bool
+	VoidedLeases        []byte
 	Rents               []byte
 	Facilities          []byte
 }
@@ -284,6 +298,7 @@ func (q *Queries) RoomByID(ctx context.Context, id string) (RoomByIDRow, error) 
 		&i.Status,
 		&i.Note,
 		&i.HasLeases,
+		&i.VoidedLeases,
 		&i.Rents,
 		&i.Facilities,
 	)

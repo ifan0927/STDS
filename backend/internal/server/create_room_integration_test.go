@@ -34,7 +34,8 @@ func TestLEASE_017_CreateRoomDefaultsReplayAndAudit(t *testing.T) {
 		t.Fatalf("missing room ID: %s", rec.Body)
 	}
 	want := map[string]any{
-		"id": id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": number, "type": "parking",
+		"voidedLeases": []any{},
+		"id":           id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": number, "type": "parking",
 		"floor": "", "status": "rentable", "rents": []any{roomRent("monthly", 8000, 2, 8000)}, "facilities": []any{}, "note": "",
 		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate"}, "blockedActions": []any{},
 	}

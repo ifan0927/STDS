@@ -537,7 +537,7 @@ export class LeasingService {
     });
   }
   /**
-   * 待收每份有待收的租約各一列，先依最早應繳日升冪，同日沿用下述順序。其他篩選未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+   * 所有篩選與搜尋都排除已作廢的租約。待收每份有待收的租約各一列，先依最早應繳日升冪，同日沿用下述順序。其他篩選未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
    * @summary 工作台清單
    */
   listWorkbenchRows<TData = WorkbenchList>(
@@ -584,7 +584,7 @@ export class LeasingService {
     });
   }
   /**
-   * 管理員與租賃員工可查看，物業已結束代管仍可查詢。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+   * 管理員與租賃員工可查看，物業已結束代管仍可查詢。已作廢的租約仍可查看，租約、收款項目及收款紀錄的 allowedActions 都是空陣列。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
    * @summary 查看單筆租約、押金與各期應繳
    */
   getLease<TData = LeaseDetails>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -623,7 +623,9 @@ export class LeasingService {
    * 管理員與租賃員工可調整沒有收款或收款都已作廢的項目。金額為整數元，0 表示不用收款。
    * 保留原本金額及每次調整紀錄。成功後以相同冪等鍵與內容重送會回傳原結果。
    *
-   * - 404 leasing.charge_not_found「找不到此收款項目」（含項目不屬於這份租約）
+   * - 404 leasing.charge_not_found「找不到此收款項目」（租約不存在）
+   * - 409 leasing.lease_already_voided「此租約已作廢」
+   * - 404 leasing.charge_not_found「找不到此收款項目」（項目不存在或不屬於這份租約）
    * - 409 leasing.charge_has_receipts「此款項已有收款，請先作廢收款紀錄」
    * - 422 amount 錯誤 leasing.charge_amount_unchanged「應繳金額沒有變更」
    * @summary 調整一期租金或押金的應繳金額
@@ -769,12 +771,13 @@ export class LeasingService {
    * 管理員與租賃員工可收取部分或全部未收金額。尚未到應繳日、租約尚未開始或已到期、物業已結束代管時也可收款。
    * 每個項目各記一筆，共用收款方式與收款日期，經手人為登記者。任一筆錯誤就整次不記錄。
    * 收款金額少於未收金額時，可在該筆指定 settle 為 true，結清後未收金額為 0，不能再收款。
-   * 除了 404，先列收款日期錯誤，再依送出順序列各筆的 chargeId、amount、settle 錯誤。狀態碼與主代碼依第一個錯誤。
+   * 確認租約存在且未作廢後，先列收款日期錯誤，再依送出順序列各筆的 chargeId、amount、settle 錯誤。狀態碼與主代碼依第一個錯誤。
    * 沒有其他錯誤時，才比對同一份租約已記錄且未作廢的收款。同一次登記的各筆彼此不比。
    * 收到疑似重複提醒後，原冪等鍵已作廢。確認仍要記錄時，請換新鍵並帶 confirmDuplicate 為 true。
    * 成功後以相同冪等鍵與內容重送會回傳原結果，不會再提醒重複。
    *
    * - 404 leasing.lease_not_found「找不到此租約」
+   * - 409 leasing.lease_already_voided「此租約已作廢」
    * - 422 items[0].chargeId 錯誤 leasing.receipt_charge_unknown「找不到此收款項目，請重新整理」（含項目不屬於這份租約）
    * - 422 items[1].chargeId 重複 platform.invalid_request「請求內容格式不正確」
    * - 409 items[0].amount 錯誤 leasing.receipt_nothing_outstanding「此款項已沒有未收金額」
@@ -910,7 +913,9 @@ export class LeasingService {
    * 原因去掉首尾空白後須為 1 至 200 字。作廢不能復原，原收款保留但不再計入已收。
    * 作廢已結清項目的任何一筆收款會一併取消結清。
    *
-   * - 404 leasing.receipt_not_found「找不到此收款紀錄」（含收款不屬於這份租約）
+   * - 404 leasing.receipt_not_found「找不到此收款紀錄」（租約不存在）
+   * - 409 leasing.lease_already_voided「此租約已作廢」
+   * - 404 leasing.receipt_not_found「找不到此收款紀錄」（收款不存在或不屬於這份租約）
    * - 409 leasing.receipt_already_voided「此筆收款已作廢」
    * - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
    * - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
@@ -1057,7 +1062,7 @@ export class LeasingService {
    * 管理員與租賃員工可用 tenantId 選擇既有客戶，或用 newTenant 填寫新客戶，兩者擇一。
    * 新客戶的欄位規則同新增客戶，另須提供至少一筆電話及證號類別與號碼。欄位錯誤加上 newTenant. 前綴。
    * 可以補登過去的租期，起訖日都計入，最長 20 年。
-   * 同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
+   * 同一房間未作廢的租約期間不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
    * 押金必填，金額大於 0 時建立一筆收款項目，應繳日為起租日。押金為 0 時不建立收款項目。
    * 押金已收時提供 deposit.receipt，按押金全額登記，經手人為登入者。收款日期不能晚於台北時間的今天。未收時省略 receipt。
    * 新客戶、租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
@@ -1445,7 +1450,7 @@ export class LeasingService {
     });
   }
   /**
-   * 僅管理員可刪除，其他角色回傳 403。房間不存在或已刪除時回傳 404（leasing.room_not_found）。物業與設施項目不受影響。
+   * 僅管理員可刪除，其他角色回傳 403。房間不存在或已刪除時回傳 404（leasing.room_not_found）。房間有租約時回傳 409 leasing.room_in_use「此房間有租約，不能刪除」，已作廢的租約也算。物業與設施項目不受影響。
    * @summary 刪除房間、繳法與設備勾選
    */
   deleteRoom<TData = void>(id: string, options?: HttpClientBodyOptions): Observable<TData>;
@@ -1535,6 +1540,7 @@ export class LeasingService {
     });
   }
   /**
+   * 房間有未作廢的租約時回傳 409 leasing.room_leased「此房間有租約，不能停用」。
    * @summary 停用房間
    */
   deactivateRoom<TData = ChangedRoomResponse>(

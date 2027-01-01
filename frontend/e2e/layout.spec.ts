@@ -57,6 +57,7 @@ test.describe('property workbench', () => {
     }));
     const selected: Room = {
       ...rooms[1],
+      voidedLeases: [],
       facilities: [],
       note: '窗戶朝東。',
       rents: [{ cycle: 'monthly', monthlyRent: 12800, billingHalfMonths: 2, amountDue: 12800 }],

@@ -98,6 +98,7 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	}
 	r := rows[0]
 	lease := application.LeaseDetails{
+		Voided: r.LeaseVoided,
 		Lease: application.Lease{
 			ID: r.ID, DepositDueDate: r.StartDate.Time,
 			NewLease: application.NewLease{
@@ -172,17 +173,30 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	return lease, nil
 }
 
+// Check the locked row before looking up a charge or receipt. Each operation
+// retains its own not-found response when the lease does not exist.
+func lockLeaseForCollection(ctx context.Context, q *queries.Queries, id string, missing platform.Code) error {
+	voided, err := q.LockLease(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return platform.New(missing)
+	}
+	if err != nil {
+		return fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	if voided {
+		return platform.New(domain.ErrLeaseAlreadyVoided)
+	}
+	return nil
+}
+
 func (s LeaseStore) LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (application.Receipt, bool, error) {
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
 	if !ok {
 		return application.Receipt{}, false, errors.New("postgres: lease lock outside a transaction")
 	}
 	q := queries.New(tx)
-	if _, err := q.LockLease(ctx, leaseID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return application.Receipt{}, false, platform.New(domain.ErrReceiptNotFound)
-		}
-		return application.Receipt{}, false, fmt.Errorf("postgres: lock lease: %w", err)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrReceiptNotFound); err != nil {
+		return application.Receipt{}, false, err
 	}
 	r, err := q.ReceiptForVoid(ctx, queries.ReceiptForVoidParams{LeaseID: leaseID, ReceiptID: receiptID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -222,11 +236,8 @@ func (s LeaseStore) LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeI
 		return 0, 0, false, errors.New("postgres: lease lock outside a transaction")
 	}
 	q := queries.New(tx)
-	if _, err := q.LockLease(ctx, leaseID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, 0, false, platform.New(domain.ErrChargeNotFound)
-		}
-		return 0, 0, false, fmt.Errorf("postgres: lock lease: %w", err)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrChargeNotFound); err != nil {
+		return 0, 0, false, err
 	}
 	row, err := q.ChargeForAdjustment(ctx, queries.ChargeForAdjustmentParams{LeaseID: leaseID, ChargeID: chargeID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -259,11 +270,8 @@ func (s LeaseStore) LockLeaseAndReadOutstanding(ctx context.Context, leaseID str
 		return nil, errors.New("postgres: lease lock outside a transaction")
 	}
 	q := queries.New(tx)
-	if _, err := q.LockLease(ctx, leaseID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, platform.New(domain.ErrLeaseNotFound)
-		}
-		return nil, fmt.Errorf("postgres: lock lease: %w", err)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrLeaseNotFound); err != nil {
+		return nil, err
 	}
 	rows, err := q.OutstandingForReceipts(ctx, leaseID)
 	if err != nil {
