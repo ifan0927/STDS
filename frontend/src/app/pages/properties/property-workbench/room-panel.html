@@ -53,7 +53,11 @@
           @if (!row.lease) {
             <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
           } @else if (lease(); as data) {
-            <app-receipt-history [lease]="data" />
+            <app-receipt-history
+              [lease]="data"
+              [blocked]="!canSwitch()"
+              [refresh]="refreshCollection()"
+            />
           } @else {
             <app-view-state [state]="leaseState()" />
           }

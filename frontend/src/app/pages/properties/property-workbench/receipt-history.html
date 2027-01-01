@@ -25,7 +25,7 @@
         <th
           appColumn="amount"
           [appColumnWidth]="96"
-          appColumnReason="六欄並列時保留期別整行寬度"
+          appColumnReason="多欄並列時保留期別整行寬度"
           nzAlign="right"
         >
           金額
@@ -33,7 +33,7 @@
         <th
           appColumn="person"
           [appColumnWidth]="80"
-          appColumnReason="工作台需並列六欄，長姓名可換行"
+          appColumnReason="工作台需並列多欄，長姓名可換行"
         >
           經手人
         </th>
@@ -44,6 +44,9 @@
         >
           狀態
         </th>
+        @if (hasActions()) {
+          <th appColumn="oneAction">操作</th>
+        }
       </tr>
     </thead>
     <tbody>
@@ -76,10 +79,28 @@
               <nz-tag>已作廢</nz-tag>
             }
           </td>
+          @if (hasActions()) {
+            <td>
+              @if (canVoid(receipt)) {
+                <app-row-actions
+                  ><button
+                    nz-button
+                    nzSize="small"
+                    nzDanger
+                    type="button"
+                    [disabled]="blocked()"
+                    (click)="open(receipt)"
+                  >
+                    作廢
+                  </button></app-row-actions
+                >
+              }
+            </td>
+          }
         </tr>
         @if (receipt.voidedAt) {
           <tr>
-            <td colspan="6">
+            <td [attr.colspan]="hasActions() ? 7 : 6">
               {{ receipt.voidedByName }} 於 {{ time(receipt.voidedAt) }} 作廢，原因：{{
                 receipt.reason
               }}

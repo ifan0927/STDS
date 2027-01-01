@@ -952,4 +952,191 @@ describe('workbench receipt submission', () => {
       expect(panel().textContent).toContain(title);
     },
   );
+
+  describe('void receipt', () => {
+    const action = () => root().querySelector<HTMLButtonElement>('app-receipt-history button')!;
+    const dialog = () => document.querySelector('app-void-receipt-dialog')!;
+    const reason = () => dialog().querySelector('input')!;
+    const save = () =>
+      document.querySelector<HTMLButtonElement>('.ant-modal-footer .ant-btn-primary')!;
+    const request = () => http.expectOne({ method: 'POST', url: path() + '/receipts/r1/void' });
+
+    async function history(isSettlement = false) {
+      const receipt = {
+        id: 'r1',
+        chargeId: lease.charges[2].id,
+        amount: 2900,
+        method: 'cash' as const,
+        receivedDate: '2026-03-10',
+        recordedAt: '2026-03-10T03:00:00Z',
+        handlerName: '林雅琪',
+        isSettlement,
+        allowedActions: ['leasing.receipt.void'],
+      };
+      lease.receipts = [{ ...receipt, id: 'r2', allowedActions: [] }, receipt];
+      await open();
+      root().querySelectorAll<HTMLElement>('[role=tab]')[1].click();
+      await stable();
+    }
+
+    async function start(value = '金額誤植') {
+      action().click();
+      await stable();
+      reason().value = value;
+      reason().dispatchEvent(new Event('input'));
+      save().click();
+      const req = request();
+      expect(req.request.body).toEqual({ reason: value });
+      return req;
+    }
+
+    it('offers void only on authorized rows and describes the charge settlement', async () => {
+      lease.charges[2].status = 'settled';
+      await history();
+      const rows = root().querySelectorAll('app-receipt-history tbody tr');
+      expect(rows[0].querySelector('button')).toBeNull();
+      expect(rows[1].querySelector('button')?.textContent.trim()).toBe('作廢');
+      action().click();
+      await stable();
+      expect(document.querySelector('.ant-modal-title')?.textContent).toContain('$2,900');
+      expect(dialog().textContent).toContain('結清也會一併取消。');
+      expect(dialog().textContent).toContain('最多 200 字');
+      expect(dialog().querySelector('.ant-form-item-required')).toBeTruthy();
+      expect(save().textContent.trim()).toBe('作廢');
+      expect(save().classList.contains('ant-btn-dangerous')).toBe(true);
+    });
+
+    it('omits the settlement warning for an unsettled charge even on a settlement receipt', async () => {
+      await history(true);
+      action().click();
+      await stable();
+      expect(dialog().textContent).not.toContain('結清也會一併取消。');
+    });
+
+    it('refreshes after void and keeps edited amounts', async () => {
+      const toast = vi.spyOn(TestBed.inject(NzMessageService), 'success');
+      await history();
+      await enter('#amount-0', '3000');
+      (await start()).flush({});
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await stable();
+      lease.receipts[1].allowedActions = [];
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      expect(action()).toBeNull();
+      expect(field('#amount-0').value).toBe('3000');
+      expect(toast).toHaveBeenCalledWith('已作廢');
+    });
+
+    it.each([
+      ['blank', '   ', 'leasing.void_reason_required', '請填寫作廢原因'],
+      ['201 characters', '字'.repeat(201), 'leasing.void_reason_too_long', '原因過長'],
+    ])('keeps the backend field error and input for %s', async (_, value, code, message) => {
+      await history();
+      const req = await start(value);
+      req.flush(
+        {
+          type: 'about:blank',
+          status: 422,
+          title: message,
+          code,
+          errors: [{ field: 'reason', code, message }],
+        },
+        {
+          status: 422,
+          statusText: 'Invalid',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await stable();
+      expect(dialog().querySelector('app-field-errors')?.textContent).toContain(message);
+      expect(reason().value).toBe(value);
+      expect(reason().disabled).toBe(false);
+    });
+
+    it('shows an already voided refusal and refreshes', async () => {
+      await history();
+      (await start()).flush(
+        {
+          type: 'about:blank',
+          title: '此筆收款已作廢',
+          status: 409,
+          code: 'leasing.receipt_already_voided',
+          operationRefused: true,
+        },
+        {
+          status: 409,
+          statusText: 'Conflict',
+          headers: { 'Content-Type': 'application/problem+json' },
+        },
+      );
+      await stable();
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      expect(dialog()).not.toBeNull();
+      expect(dialog().querySelector('nz-alert')?.textContent).toContain('此筆收款已作廢');
+      expect(dialog().textContent).not.toContain('無法確認是否已作廢');
+      expect(reason().disabled).toBe(false);
+    });
+
+    it.each([false, true])(
+      'reuses the locked reason and key with in-progress retry %s',
+      async (pending) => {
+        await history();
+        const first = await start();
+        const key = first.request.headers.get('Idempotency-Key');
+        expect(key).toBeTruthy();
+        fail(first);
+        await stable();
+        if (pending) {
+          save().click();
+          const retry = request();
+          expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+          fail(retry, 409, 'platform.idempotency_in_progress');
+          await stable();
+        }
+        expect(reason().disabled).toBe(true);
+        expect(dialog().textContent).toContain('無法確認是否已作廢');
+        save().click();
+        const retry = request();
+        expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+        expect(retry.request.body).toEqual(first.request.body);
+        retry.flush({});
+        await vi.waitFor(() => expect(dialog()).toBeNull());
+        await stable();
+        read().flush(lease);
+        expect(await refreshed()).toBe(true);
+      },
+    );
+
+    it('disables void while collection is pending or unknown', async () => {
+      await history();
+      await enter('#amount-0', '3000');
+      confirm().click();
+      await stable();
+      expect(action().disabled).toBe(true);
+      fail(post());
+      await stable();
+      expect(action().disabled).toBe(true);
+      button('重新送出').click();
+      accept(post());
+      read().flush(lease);
+      expect(await refreshed()).toBe(true);
+      await stable();
+      expect(action().disabled).toBe(false);
+    });
+
+    it('warns when refresh after void fails', async () => {
+      const toast = vi.spyOn(TestBed.inject(NzMessageService), 'warning');
+      await history();
+      (await start()).flush({});
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await stable();
+      fail(read());
+      expect(await refreshed()).toBe(false);
+      expect(toast).toHaveBeenCalledWith('已作廢，但畫面更新失敗，請重新整理');
+    });
+  });
 });

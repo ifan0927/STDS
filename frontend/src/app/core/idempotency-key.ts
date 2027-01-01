@@ -14,7 +14,10 @@ interface Attempt<Body> {
 }
 
 /**
- * Sends a create form's submissions with an Idempotency-Key (ADR 0010).
+ * Sends form submissions with an Idempotency-Key (ADR 0010).
+ * Only non-create actions such as voiding a receipt pass null as the
+ * destination. They have no post-login reminder because its text names a create.
+ *
  * Create one per form, with the request that takes the key:
  *
  *   private readonly creation = new IdempotentSubmission(
@@ -44,8 +47,13 @@ export class IdempotentSubmission<Body, Result> {
 
   private readonly reminder = inject(CreateReminder);
 
+  /**
+   * @param destination Post-login reminder destination for creates. Pass null
+   * only for non-create actions such as voiding a receipt, since the reminder
+   * describes a create.
+   */
   constructor(
-    private readonly destination: CreateDestination,
+    private readonly destination: CreateDestination | null,
     private readonly send: (body: Body, key: string) => Observable<Result>,
   ) {}
 
@@ -88,6 +96,7 @@ export class IdempotentSubmission<Body, Result> {
         error: (error: unknown) => {
           if (
             isResend &&
+            this.destination &&
             error instanceof HttpErrorResponse &&
             error.status === HttpStatusCode.Unauthorized
           ) {

@@ -1,0 +1,23 @@
+<app-dialog-form
+  [submission]="feedback"
+  [canSave]="true"
+  saveLabel="作廢"
+  [danger]="true"
+  (save)="save()"
+>
+  <div>
+    原紀錄會保留，此款項恢復為未收。
+    @if (data.settled) {
+      結清也會一併取消。
+    }
+  </div>
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <nz-form-item>
+      <nz-form-label nzRequired nzFor="void-reason">作廢原因</nz-form-label>
+      <nz-form-control nzExtra="最多 200 字" [nzErrorTip]="errors">
+        <input nz-input id="void-reason" formControlName="reason" />
+        <ng-template #errors><app-field-errors [control]="reason" /></ng-template>
+      </nz-form-control>
+    </nz-form-item>
+  </form>
+</app-dialog-form>
