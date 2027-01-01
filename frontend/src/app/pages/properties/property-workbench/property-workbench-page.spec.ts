@@ -110,6 +110,7 @@ const extras: Record<string, Pick<Room, 'rents' | 'facilities' | 'note'>> = {
 };
 const detail = (item: RoomListItem): Room => ({
   ...item,
+  voidedLeases: [],
   ...(extras[item.id] ?? { rents: [], facilities: [], note: '' }),
 });
 

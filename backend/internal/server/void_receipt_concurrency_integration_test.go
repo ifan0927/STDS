@@ -44,6 +44,7 @@ func receiptPool(t *testing.T, shared *pgxpool.Pool) *pgxpool.Pool {
 		"20261228000001_leasing_lease.sql",
 		"20261230000001_leasing_charge_balance.sql",
 		"20261230000002_leasing_lease_change.sql",
+		"20270101000001_leasing_lease_void.sql",
 	} {
 		sql, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {

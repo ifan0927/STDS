@@ -105,7 +105,7 @@ const room: Room = {
   ...{ id: '0193f0b0-0000-7000-8000-000000000001', propertyId: property.id },
   ...{ propertyDisplayName: property.displayName, number: '305', type: 'suite', floor: '3 樓' },
   ...{ areaHundredths: 825, status: 'rentable', allowedActions: [], blockedActions: [] },
-  ...{ rents: [], facilities: [], note: '' },
+  ...{ voidedLeases: [], rents: [], facilities: [], note: '' },
 };
 
 test('the workbench centres its header and panel together', async ({ page, api }) => {

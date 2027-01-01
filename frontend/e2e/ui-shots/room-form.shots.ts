@@ -32,6 +32,7 @@ function room(n: number, number: string, type: Room['type'] = 'suite'): Room {
     rents: [
       { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: halves, amountDue: 4000 * halves },
     ],
+    voidedLeases: [],
     facilities: [],
     note: '',
     allowedActions: [],

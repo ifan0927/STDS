@@ -913,3 +913,88 @@ func TestLEASE_034_PartyWithoutLeaseContract(t *testing.T) {
 		})
 	}
 }
+
+func TestLEASE_049_RoomHistoryContract(t *testing.T) {
+	s := newContractServer(t)
+	c := loadContract(t)
+	t.Run("room without voided leases", func(t *testing.T) {
+		req, rec := s.send(viewRoom(asStaff, leasedRoomID))
+		c.validate(t, req, rec)
+		var room struct{ VoidedLeases []json.RawMessage }
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &room) != nil || room.VoidedLeases == nil || len(room.VoidedLeases) != 0 {
+			t.Errorf("want 200 with an empty voidedLeases array, got %d %s", rec.Code, rec.Body)
+		}
+	})
+	t.Run("room history forbidden", func(t *testing.T) {
+		req, rec := s.send(viewRoom(pendingID+":", leasedRoomID))
+		c.validate(t, req, rec)
+		if rec.Code != 403 || decodeProblem(t, rec).Code != "platform.forbidden" {
+			t.Errorf("want 403 platform.forbidden, got %d %s", rec.Code, rec.Body)
+		}
+	})
+}
+
+type voidedLeaseCase struct {
+	name   string
+	req    contractRequest
+	status int
+	code   string
+	check  func(*testing.T, []byte)
+}
+
+// Exercise the same operations against missing and persisted voided leases.
+func voidedLeaseContractCases(id, charge, receipt string) []voidedLeaseCase {
+	const code = "leasing.lease_already_voided"
+	return []voidedLeaseCase{
+		{name: "LEASE-049 read voided lease", req: getLease(asAdmin, id), status: 200, check: func(t *testing.T, body []byte) {
+			var got apigen.LeaseDetails
+			if json.Unmarshal(body, &got) != nil || got.Id.String() != id || got.Status != "voided" ||
+				len(got.Charges) != 3 || len(got.Receipts) != 1 || got.Receipts[0].Id.String() != receipt {
+				t.Fatalf("unexpected voided lease: %s", body)
+			}
+			empty := func(actions []string) {
+				t.Helper()
+				if actions == nil || len(actions) != 0 {
+					t.Errorf("want empty allowedActions, got %s", body)
+				}
+			}
+			empty(got.AllowedActions)
+			for _, c := range got.Charges {
+				empty(c.AllowedActions)
+			}
+			empty(got.Receipts[0].AllowedActions)
+		}},
+		{name: "LEASE-049 collect", req: createReceipts(id, "collect", "cash", "2026-01-01", receiptItem{charge, 100, false}), status: 409, code: code},
+		{name: "LEASE-049 void receipt", req: voidReceipt(asAdmin, id, receipt, "重複"), status: 409, code: code},
+		{name: "LEASE-049 adjust", req: adjustCharge(asStaff, id, charge, 5500), status: 409, code: code},
+		{name: "LEASE-049 before unknown item and future date", req: createReceipts(id, "future", "cash", "2099-01-01", receiptItem{unknownID, 1, false}), status: 409, code: code},
+		{name: "LEASE-049 before missing receipt", req: voidReceipt(asStaff, id, unknownID, "重複"), status: 409, code: code},
+		{name: "LEASE-049 before missing charge", req: adjustCharge(asAdmin, id, unknownID, 100), status: 409, code: code},
+	}
+}
+
+func TestLEASE_049_MissingLeaseContract(t *testing.T) {
+	checkMissingLease(t, newContractServer(t))
+}
+
+func checkMissingLease(t *testing.T, s *contractServer) {
+	t.Helper()
+	c := loadContract(t)
+	for _, tc := range voidedLeaseContractCases(unknownID, pendingID, sampleReceiptID) {
+		t.Run(tc.req.method+" "+tc.req.path, func(t *testing.T) {
+			r := tc.req
+			if r.idempotencyKey != "" {
+				r.idempotencyKey = "missing-" + r.idempotencyKey
+			}
+			req, rec := s.send(r)
+			op := c.validate(t, req, rec)
+			want := map[string]string{
+				"getLease": "leasing.lease_not_found", "createReceipts": "leasing.lease_not_found",
+				"voidReceipt": "leasing.receipt_not_found", "adjustCharge": "leasing.charge_not_found",
+			}[op]
+			if want == "" || rec.Code != 404 || decodeProblem(t, rec).Code != want {
+				t.Errorf("%s = %d %s, want 404 %s", op, rec.Code, rec.Body, want)
+			}
+		})
+	}
+}
