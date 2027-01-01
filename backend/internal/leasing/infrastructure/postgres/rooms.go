@@ -96,7 +96,7 @@ func (s RoomStore) RoomByID(ctx context.Context, id string) (application.Room, e
 	for _, l := range history {
 		room.VoidedLeases = append(room.VoidedLeases, application.VoidedLease{
 			TenantName: l.TenantName, StartDate: l.StartDate.Time, EndDate: l.EndDate.Time,
-			VoidedByName: l.VoidedByName, VoidedAt: l.VoidedAt, Reason: l.Reason,
+			VoidedByName: l.VoidedByName, VoidedAt: l.VoidedAt.UTC(), Reason: l.Reason,
 		})
 	}
 	return room, nil
