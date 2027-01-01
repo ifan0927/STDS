@@ -1,3 +1,11 @@
+import { NzTypographyModule } from 'ng-zorro-antd/typography';
+import { DownOutline } from '@ant-design/icons-angular/icons';
+import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
+import { NzDropdownModule } from 'ng-zorro-antd/dropdown';
+import { NzDividerModule } from 'ng-zorro-antd/divider';
+import { DialogForm } from '../../../templates/dialog-form/dialog-form';
+import { VoidLeaseDialog } from './void-lease-dialog';
+import type { LeaseDetails } from '../../../api/generated/client/model';
 import type { NextDue } from './next-due';
 import {
   ChangeDetectionStrategy,
@@ -20,7 +28,7 @@ import { common, pageNames } from '../../../core/shared-text';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, finalize, of, startWith, switchMap } from 'rxjs';
 import { LeasingService } from '../../../api/generated/client';
-import { formatDate } from '../../../core/format';
+import { formatDate, formatDateTime } from '../../../core/format';
 import { CollectionPanel } from './collection-panel';
 import { ViewState, errorState } from '../../../core/view-state';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
@@ -38,9 +46,19 @@ import { roomDetails } from './room-details';
 const noRoom: ViewState = { kind: 'empty', title: '請從左側選擇房間' };
 const roomNotFound: ViewState = { kind: 'notFound', title: '找不到此房間' };
 
+const voidAction = 'leasing.lease.void';
+function voidTitle(lease: LeaseDetails) {
+  return `作廢租約：${lease.room.number} ${lease.tenant.name}` as const;
+}
+
 @Component({
   selector: 'app-room-panel',
+  providers: [DialogForm, provideNzIconsPatch([DownOutline])],
   imports: [
+    NzDropdownModule,
+    NzDividerModule,
+    NzTypographyModule,
+    NzIconModule,
     RouterLink,
     NzButtonModule,
     ActionButton,
@@ -83,16 +101,22 @@ export class RoomPanel {
   private readonly api = inject(LeasingService);
   private readonly leaseId = computed(() => this.selected()?.lease?.id);
   private readonly reload = new Subject<(update: RefreshUpdate) => void>();
+  // Consume the replacement lease once, when the room selection follows a void.
+  replacement?: LeaseDetails;
   private readonly detail = toSignal(
     toObservable(this.leaseId).pipe(
       switchMap((id) => {
         if (!id) return of(null);
+        const replacement = this.replacement;
+        this.replacement = undefined;
         let hasLease = false;
         return this.reload.pipe(
           startWith(null),
           switchMap((done) => {
             let update: RefreshUpdate = null;
-            const request = this.api.getLease(id).pipe(
+            const source =
+              !done && replacement?.id === id ? of(replacement) : this.api.getLease(id);
+            const request = source.pipe(
               switchMap((lease) => {
                 // Stage background results until all lists have succeeded.
                 if (done && hasLease) {
@@ -127,6 +151,38 @@ export class RoomPanel {
   protected readonly leaseState = computed<ViewState>(
     () => this.detail()?.state ?? { kind: 'loading' },
   );
+  readonly refreshVoid =
+    input.required<(lease: LeaseDetails, result: 'saved' | 'cancelled' | 'rejected') => void>();
+  private readonly dialogs = inject(DialogForm);
+  protected readonly dateTime = formatDateTime;
+  protected readonly canVoid = computed(() => this.lease()?.allowedActions.includes(voidAction));
+  protected readonly reason = computed(
+    () => this.lease()?.blockedActions.find((item) => item.action === voidAction)?.reason,
+  );
+  protected menuVisible = false;
+
+  protected focusMenu(menu: HTMLElement) {
+    this.menuVisible = true;
+    queueMicrotask(() => menu.querySelector<HTMLElement>('a, button')?.focus());
+  }
+
+  protected openVoid() {
+    const lease = this.lease();
+    if (!lease || !this.canVoid() || this.reason() || !this.canSwitch()) return;
+    const refresh = this.refreshVoid();
+    this.menuVisible = false;
+    this.dialogs.open({
+      title: voidTitle(lease),
+      content: VoidLeaseDialog,
+      data: {
+        leaseId: lease.id,
+        hasOthers: lease.otherLeases.length > 0,
+        refresh: (result: 'cancelled' | 'rejected') => refresh(lease, result),
+      },
+      saved: () => refresh(lease, 'saved'),
+    });
+  }
+
   protected readonly date = formatDate;
   readonly tab = input<UrlValue>();
   readonly tabChange = output<string | null>();
@@ -145,7 +201,7 @@ export class RoomPanel {
 
   protected readonly common = common;
   protected readonly roomTitle = roomTitle;
-  protected readonly details = roomDetails(() => this.selected()?.room.id);
+  readonly details = roomDetails(() => this.selected()?.room.id);
 
   readonly leased = output<void>();
   protected readonly change = roomAction(
