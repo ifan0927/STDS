@@ -43,6 +43,11 @@ for (const width of [1280, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/rent-comparison-shot?${state}`);
       await expect(page.getByText('變更後合計')).toBeVisible();
+      if (state === 'normal') {
+        await expect(page.locator('tbody td:first-child').last()).toContainText(
+          '原手動調整為 $2,000，不保留',
+        );
+      }
       await page.evaluate(() => document.fonts.ready);
       const before = await measure(page);
       expect(before).toMatchObject({

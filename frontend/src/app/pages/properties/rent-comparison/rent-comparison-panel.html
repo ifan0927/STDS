@@ -34,15 +34,15 @@
         <tbody>
           @for (period of comparison.periods; track period.startDate) {
             <tr>
-              <td>{{ date(period.startDate) }}<br />至 {{ date(period.endDate) }}</td>
+              <td>
+                {{ date(period.startDate) }}<br />至 {{ date(period.endDate) }}
+                @if (period.note) {
+                  <br /><span>{{ period.note }}</span>
+                }
+              </td>
               <td nzAlign="right">{{ money(period.before) }}</td>
               <td nzAlign="right">{{ money(period.after) }}</td>
             </tr>
-            @if (period.note) {
-              <tr>
-                <td colspan="3">{{ period.note }}</td>
-              </tr>
-            }
           }
         </tbody>
       </ng-container>

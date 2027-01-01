@@ -23,7 +23,7 @@ describe('RentComparisonPanel', () => {
   ]) {
     it(`shows the supplied note: ${note}`, () => {
       const panel = render({ result: { ...result, periods: [{ ...period, note }] } });
-      expect(panel.querySelector('tbody tr + tr')?.textContent).toBe(note);
+      expect(panel.querySelector('tbody td:first-child br + span')?.textContent).toBe(note);
     });
   }
 
@@ -67,6 +67,7 @@ describe('RentComparisonPanel', () => {
 
   it('only prompts before a result is available', () => {
     expect(render().textContent).toContain('填妥後顯示');
+    expect(render({ result }).textContent).not.toContain('填妥後顯示');
   });
 
   it('shows loading instead of the prompt', () => {
