@@ -31,10 +31,12 @@ func (s sampleLeases) LeaseByID(ctx context.Context, id string) (application.Lea
 			RentCharges: []application.RentPeriod{{StartDate: start, EndDate: end, DueDate: start, AmountDue: 5800}},
 		},
 		Charges: []application.LeaseCharge{{
+			Cycle: "monthly", MonthlyRent: 5800,
 			ID: adminID, Kind: "rent", OriginalAmount: 5800, ReceivedAmount: 5800,
 			RentPeriod: application.RentPeriod{StartDate: start, EndDate: end, DueDate: start, AmountDue: 5800},
 		}},
 		Receipts: []application.LeaseReceipt{{
+			Kind: "rent", Cycle: "monthly", StartDate: start, EndDate: end,
 			VoidedReceipt: application.VoidedReceipt{Receipt: application.Receipt{
 				ID: pendingID, ChargeID: adminID, Amount: 5800, Method: "cash", HandlerName: "王明", ReceivedDate: start,
 			}},

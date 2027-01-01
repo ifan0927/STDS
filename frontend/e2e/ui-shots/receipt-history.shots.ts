@@ -21,6 +21,10 @@ const receipts: LeaseReceipt[] = detail.charges
     const entries = Array.from({ length: parts }, (_, part): LeaseReceipt => ({
       id: `0193f0a0-0000-7000-8000-${String(i * 10 + part).padStart(12, '0')}`,
       chargeId: charge.id,
+      kind: charge.kind,
+      cycle: charge.cycle,
+      startDate: charge.startDate,
+      endDate: charge.endDate,
       amount: charge.amountDue / parts,
       receivedDate: charge.dueDate,
       recordedAt: charge.dueDate + `T0${part + 2}:00:00Z`,

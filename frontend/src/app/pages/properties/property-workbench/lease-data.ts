@@ -33,14 +33,11 @@ import { leaseStatus } from './workbench-items';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { DialogForm } from '../../../templates/dialog-form/dialog-form';
+import { itemLabel } from './collection-items';
 import { AdjustChargeDialog } from './adjust-charge-dialog';
 
-function adjustmentTitle(lease: LeaseDetails, charge: LeaseCharge) {
-  const item =
-    charge.kind === 'deposit'
-      ? '押金'
-      : `${cycles[lease.cycle]}租金 ${formatDate(charge.startDate)} 至 ${formatDate(charge.endDate)}`;
-  return `調整應繳：${item}` as const;
+function adjustmentTitle(charge: LeaseCharge) {
+  return `調整應繳：${itemLabel(charge)}` as const;
 }
 
 const adjusted = (amount: number) => `已調整應繳金額為 ${formatMoney(amount)}`;
@@ -139,7 +136,7 @@ export class LeaseData {
   protected adjust(lease: LeaseDetails, charge: LeaseCharge) {
     const refresh = this.refresh();
     this.dialog.open({
-      title: adjustmentTitle(lease, charge),
+      title: adjustmentTitle(charge),
       content: AdjustChargeDialog,
       data: {
         leaseId: lease.id,

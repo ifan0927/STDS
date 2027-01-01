@@ -41,9 +41,11 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
-       c.kind, c.period_start_date, c.period_end_date, c.due_date, b.amount_due::bigint AS amount,
-       c.id AS charge_id, c.amount AS original_amount, b.amount_received::bigint AS paid,
-       b.amount_outstanding::bigint AS outstanding, b.is_settled::boolean AS settled,
+       c.kind, c.cycle AS charge_cycle, c.monthly_rent AS charge_monthly_rent,
+       c.period_start_date, c.period_end_date, c.due_date, c.id AS charge_id, c.amount AS original_amount,
+       (b.charge_id IS NOT NULL)::boolean AS has_balance, coalesce(b.amount_due, 0)::bigint AS amount,
+       coalesce(b.amount_received, 0)::bigint AS paid, coalesce(b.amount_outstanding, 0)::bigint AS outstanding,
+       coalesce(b.is_settled, false)::boolean AS settled,
        a.adjusted_at, coalesce(ad.display_name, '')::text AS adjusted_by_name,
        d.recorded_at, coalesce(d.is_settlement, false)::boolean AS is_settlement,
        v.voided_at, coalesce(v.reason, '')::text AS reason, coalesce(vu.display_name, '')::text AS voided_by_name,
@@ -54,7 +56,7 @@ JOIN leasing_room r ON r.id = l.room_id
 JOIN leasing_property p ON p.id = r.property_id
 JOIN leasing_party t ON t.id = l.tenant_id
 JOIN leasing_charge c ON c.lease_id = l.id
-JOIN leasing_charge_balance b ON b.charge_id = c.id
+LEFT JOIN leasing_charge_balance b ON b.charge_id = c.id
 LEFT JOIN LATERAL (
     SELECT adjusted_by, adjusted_at FROM leasing_charge_adjustment
     WHERE charge_id = c.id ORDER BY id DESC LIMIT 1
@@ -64,8 +66,8 @@ LEFT JOIN leasing_receipt d ON d.charge_id = c.id
 LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
 LEFT JOIN platform_user vu ON vu.id = v.voided_by
 LEFT JOIN platform_user u ON u.id = d.handled_by
-WHERE l.id = @id
-ORDER BY c.period_start_date, c.id, d.received_date, d.id;
+WHERE l.id = @id AND (b.charge_id IS NOT NULL OR d.id IS NOT NULL)
+ORDER BY c.period_start_date NULLS LAST, c.id, d.received_date, d.id;
 
 -- name: OtherLeases :many
 SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date

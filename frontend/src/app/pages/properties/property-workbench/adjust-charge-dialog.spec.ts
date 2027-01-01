@@ -283,6 +283,10 @@ describe('LEASE-042 workbench charge adjustment', () => {
       {
         id: 'r1',
         chargeId: charge.id,
+        kind: charge.kind,
+        cycle: charge.cycle,
+        startDate: charge.startDate,
+        endDate: charge.endDate,
         amount: 5800,
         method: 'cash',
         receivedDate: '2026-03-10',

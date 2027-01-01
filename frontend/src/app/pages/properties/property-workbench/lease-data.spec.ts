@@ -474,6 +474,7 @@ describe('workbench lease and room tabs', () => {
       detail.deposit.receipts[0].receivedDate = '2026-01-08';
       detail.receipts.push({
         ...detail.deposit.receipts[0],
+        kind: 'deposit',
         chargeId: detail.charges.find((charge) => charge.kind === 'deposit')!.id,
         recordedAt: '2026-01-09T02:00:00Z',
         isSettlement: false,

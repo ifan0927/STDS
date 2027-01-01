@@ -42,6 +42,7 @@ export * from './leaseDetailsRoom';
 export * from './leaseDetailsStatus';
 export * from './leaseDetailsTenant';
 export * from './leaseReceipt';
+export * from './leaseReceiptKind';
 export * from './listFacilitiesParams';
 export * from './listFacilitiesSort';
 export * from './listPartiesParams';

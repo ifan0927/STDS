@@ -5,10 +5,20 @@
 import type { BlockedAction } from './blockedAction';
 import type { LeaseChargeKind } from './leaseChargeKind';
 import type { LeaseChargeStatus } from './leaseChargeStatus';
+import type { RentCycle } from './rentCycle';
 
+/**
+ * 租金項目提供本期的 cycle、monthlyRent、startDate 和 endDate，押金省略這四個欄位。
+ */
 export interface LeaseCharge {
   id: string;
   kind: LeaseChargeKind;
+  cycle?: RentCycle;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  monthlyRent?: number;
   startDate?: string;
   endDate?: string;
   dueDate: string;
