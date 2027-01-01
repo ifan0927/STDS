@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { addDeposit, allowUnpaidAdjustments, collectionLease } from './collection-data';
 import {
   activeLeasePath,
@@ -19,6 +20,46 @@ const me = {
   ],
 };
 
+async function checkScheduleCells(table: Locator) {
+  const failures = await table.locator('tbody tr').evaluateAll((rows) => {
+    const problems: string[] = [];
+    function inside(cell: Element, box: DOMRect) {
+      const rect = cell.getBoundingClientRect();
+      const padding = getComputedStyle(cell);
+      return (
+        box.left >= rect.left + parseFloat(padding.paddingLeft) &&
+        box.right <= rect.right - parseFloat(padding.paddingRight) &&
+        box.top >= rect.top &&
+        box.bottom <= rect.bottom
+      );
+    }
+    function singleLine(cell: Element, text: Element) {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return (
+        cell.scrollWidth <= cell.clientWidth &&
+        range.getClientRects().length === 1 &&
+        inside(cell, range.getBoundingClientRect())
+      );
+    }
+    rows.forEach((row, index) => {
+      const [item, date, amount, status, actions] = row.querySelectorAll('td');
+      if (!singleLine(date, date)) problems.push(index + ' due date');
+      if (!singleLine(amount, amount)) problems.push(index + ' amount');
+      for (const value of item.querySelectorAll('div span, div time')) {
+        if (!singleLine(item, value)) problems.push(index + ' adjustment ' + value.textContent);
+      }
+      const tag = status.querySelector('nz-tag')!;
+      if (!inside(status, tag.getBoundingClientRect())) problems.push(index + ' status');
+      const button = actions.querySelector('button');
+      if (button && !inside(actions, button.getBoundingClientRect()))
+        problems.push(index + ' action');
+    });
+    return problems;
+  });
+  expect(failures).toEqual([]);
+}
+
 for (const width of [1280, 1920]) {
   test(`seven charge statuses at ${width}`, async ({ page, api, shot }) => {
     await page.setViewportSize({ width, height: 720 });
@@ -26,6 +67,12 @@ for (const width of [1280, 1920]) {
     const lease = collectionLease();
     addDeposit(lease);
     const charges = lease.charges;
+    Object.assign(charges[0], {
+      amountDue: 1000008,
+      outstandingAmount: 1000008,
+      adjustedByName: '林雅琪',
+      adjustedAt: '2026-03-01T01:00:00Z',
+    });
     Object.assign(charges[1], {
       status: 'settled',
       receivedAmount: 5000,
@@ -68,6 +115,9 @@ for (const width of [1280, 1920]) {
     await table.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await expect(table.locator('tbody nz-tag').nth(6)).toBeInViewport();
     expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await expect(table.locator('tbody tr').first().locator('time')).toHaveText('2026-03-01');
+    await expect(table.locator('tbody tr').nth(1).locator('td').nth(2)).toHaveText('$1,000,008');
+    await checkScheduleCells(table);
     await shot(`lease-statuses-${width}`);
   });
 
@@ -86,6 +136,7 @@ for (const width of [1280, 1920]) {
         await page.getByRole('button', { name: '顯示各期明細' }).click();
         await expect(table.locator('tbody tr')).toHaveCount(periods + 1);
         await table.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await checkScheduleCells(table);
         if (periods === 240) {
           const header = table.locator('thead tr');
           const top = await header.evaluate((el) => el.getBoundingClientRect().top);
@@ -155,6 +206,7 @@ for (const visible of [false, true]) {
       await page.setViewportSize({ width, height: 720 });
       await openSchedule(3);
       await expect(rows.first()).toBeVisible();
+      await checkScheduleCells(panel);
       const short = await panel.evaluate((el: HTMLElement) => ({
         height: el.clientHeight,
         content: el.scrollHeight,
@@ -217,7 +269,7 @@ for (const visible of [false, true]) {
         const headings = await columns.evaluateAll(widths);
         const cells = await middle.evaluateAll(widths);
         console.log({ box, headings, cells });
-        const expected = [periodWidth, 90, 84, box.table - periodWidth - 246, 72];
+        const expected = [periodWidth, 100, 100, box.table - periodWidth - 272, 72];
         expect(headings).toHaveLength(expected.length);
         expect(cells).toHaveLength(expected.length);
         expected.forEach((value, i) => {
@@ -225,20 +277,15 @@ for (const visible of [false, true]) {
           expect(Math.abs(headings[i] - value)).toBeLessThanOrEqual(1);
           expect(Math.abs(cells[i] - value)).toBeLessThanOrEqual(1);
         });
-        const gap = await rows.nth(119).evaluate((row) => {
-          const tag = row.querySelector('nz-tag')!.getBoundingClientRect();
-          const action = row.querySelector('button')!.getBoundingClientRect();
-          return action.left - tag.right;
-        });
-        expect(gap).toBeGreaterThanOrEqual(8);
+        await checkScheduleCells(panel);
         return expected;
       };
 
-      await checkLayout(224);
+      await checkLayout(190);
       if (width === 1280) await shot('lease-schedule-middle');
       if (visible) {
         await page.setViewportSize({ width: 1280, height: 720 });
-        await checkLayout(224);
+        await checkLayout(190);
       }
 
       const { right, y } = await columns.first().evaluate((cell) => {
@@ -249,8 +296,8 @@ for (const visible of [false, true]) {
       await page.mouse.down();
       await page.mouse.move(right + 40, y, { steps: 5 });
       await page.mouse.up();
-      await expect.poll(() => columns.first().evaluate((cell) => cell.clientWidth)).toBe(264);
-      const resized = await checkLayout(264);
+      await expect.poll(() => columns.first().evaluate((cell) => cell.clientWidth)).toBe(230);
+      const resized = await checkLayout(230);
       await expect.poll(() => columns.evaluateAll(widths)).toEqual(resized);
       await expect.poll(() => middle.evaluateAll(widths)).toEqual(resized);
       if (visible) await shot('lease-schedule-resized');
