@@ -267,6 +267,19 @@ func TestLEASE_048_RenewTwiceWithinQuarter(t *testing.T) {
 	}
 	checkNewCharge(t, first.New[0], "2026-07-12", "2026-08-20", 7537, true)
 	checkRentTotal(t, old, first, 9660)
+
+	t.Run("LEASE-048 extend unpaid supplement", func(t *testing.T) {
+		unpaid := first.New[0]
+		unpaid.ChargeID, unpaid.ReceiptCount, unpaid.OriginalAmount = "second", 0, unpaid.AmountDue
+		charges := append(slices.Clone(old), unpaid)
+		got, err := domain.RenewRent(charges, r, parseRentDate(t, "2026-09-30"), 5800)
+		if err != nil || !slices.Equal(got.ReplacedIDs, []string{unpaid.ChargeID}) || len(got.New) != 1 {
+			t.Fatalf("second renewal = %+v, %v, want only %s replaced by one supplement", got, err, unpaid.ChargeID)
+		}
+		checkNewCharge(t, got.New[0], "2026-07-12", "2026-09-30", 15277, true)
+		checkRentTotal(t, charges, got, 17400)
+	})
+
 	second := first.New[0]
 	second.ChargeID, second.ReceiptCount, second.OriginalAmount = "second", 1, second.AmountDue
 	old = append(old, second)
