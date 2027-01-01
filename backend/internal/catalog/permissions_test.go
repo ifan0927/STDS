@@ -133,6 +133,21 @@ func TestPermissionMatrix(t *testing.T) {
 			t.Errorf("matrix action %s has no use case", a)
 		}
 	}
+	for _, tc := range []struct {
+		name   string
+		action usecase.Action
+	}{
+		{"LEASE-047 adjust rent preview", "leasing.lease.adjust_rent"},
+		{"LEASE-048 renewal preview", "leasing.lease.renew"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := matrix[tc.action]
+			if !built[tc.action] || p.AllActors || p.Audit != usecase.NotAudited || len(p.Roles) != 2 ||
+				!slices.Contains(p.Roles, usecase.RoleAdmin) || !slices.Contains(p.Roles, usecase.RoleLeasingStaff) {
+				t.Errorf("%s = %+v, want an unaudited preview for admin and leasing staff only", tc.action, p)
+			}
+		})
+	}
 }
 
 // isCode reports whether err is exactly one domain error with code.
