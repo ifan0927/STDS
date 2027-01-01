@@ -19,7 +19,7 @@ func rentCharges(t *testing.T, start, end string, r domain.RoomRent, paid bool) 
 	charges := make([]domain.RentCharge, len(periods))
 	for i, p := range periods {
 		charges[i] = domain.RentCharge{
-			ChargeID: fmt.Sprintf("charge-%d", i+1), RentPeriod: p, OriginalAmount: p.AmountDue,
+			ChargeID: fmt.Sprintf("charge-%d", i+1), RentPeriod: p, MonthlyRent: r.MonthlyRent, OriginalAmount: p.AmountDue,
 		}
 		if paid {
 			charges[i].ReceiptCount = 1
@@ -124,7 +124,7 @@ func TestLEASE_047_AdjustFromJuly(t *testing.T) {
 func marchSupplement(t *testing.T) domain.RentCharge {
 	t.Helper()
 	return domain.RentCharge{
-		ChargeID: "balance", Supplement: true, OriginalAmount: 3677,
+		ChargeID: "balance", Supplement: true, MonthlyRent: 5800, OriginalAmount: 3677,
 		RentPeriod: domain.RentPeriod{
 			StartDate: parseRentDate(t, "2026-03-12"), DueDate: parseRentDate(t, "2026-03-12"),
 			EndDate: parseRentDate(t, "2026-03-31"), AmountDue: 3677, Partial: true,
@@ -236,6 +236,12 @@ func TestLEASE_048_RenewPartialMarch(t *testing.T) {
 			if !slices.Equal(old, before) {
 				t.Fatal("renewal modified the original schedule")
 			}
+			if tc.name == "LEASE-048 paid" && got.WithReceipts != 3 {
+				t.Errorf("WithReceipts = %d, want 3 paid periods", got.WithReceipts)
+			}
+			if tc.name == "LEASE-048 all voided" && got.WithReceipts != 2 {
+				t.Errorf("WithReceipts = %d, want only January and February", got.WithReceipts)
+			}
 			checkNewCharge(t, got.New[0], tc.start, "2026-03-31", tc.amount, tc.supplement)
 			for i, last := range []int{30, 31, 30, 31, 31, 30, 31, 30, 31} {
 				checkNewCharge(t, got.New[i+1], fmt.Sprintf("2026-%02d-01", i+4),
@@ -244,6 +250,61 @@ func TestLEASE_048_RenewPartialMarch(t *testing.T) {
 			checkRentTotal(t, before, got, tc.total)
 		})
 	}
+}
+
+func TestLEASE_048_RenewAfterRentDecreaseOnRenewal(t *testing.T) {
+	r := rent(domain.Monthly, 5800, 2)
+	old := rentCharges(t, "2026-01-01", "2026-03-11", r, true)
+	first, err := domain.RenewRent(old, r, parseRentDate(t, "2026-03-20"), 3000)
+	if err != nil || len(first.ReplacedIDs) != 0 || len(first.New) != 1 {
+		t.Fatalf("first renewal = %+v, %v, want one supplement", first, err)
+	}
+	supplement := first.New[0]
+	checkNewCharge(t, supplement, "2026-03-12", "2026-03-20", 1737, true)
+	if supplement.MonthlyRent != 5800 {
+		t.Errorf("supplement monthly rent = %d, want 5800", supplement.MonthlyRent)
+	}
+	supplement.ChargeID, supplement.ReceiptCount = "march-20", 1
+	checkMarchAfterRentDecrease(t, append(old, supplement))
+}
+
+func TestLEASE_048_RenewAfterAdjustingRentBeforePaidPeriod(t *testing.T) {
+	r := rent(domain.Monthly, 5800, 2)
+	old := rentCharges(t, "2026-01-01", "2026-03-20", r, true)
+	old[1].ReceiptCount = 0
+	change, err := domain.AdjustRent(old, r, old[1].ChargeID, 3000)
+	checkRentChange(t, change, err, []string{"charge-2"}, nil, 1, 1)
+	february := change.New[0]
+	checkNewCharge(t, february, "2026-02-01", "2026-02-28", 3000, false)
+	if february.MonthlyRent != 3000 {
+		t.Errorf("February monthly rent = %d, want 3000", february.MonthlyRent)
+	}
+	february.ChargeID = "adjusted-february"
+	old[1] = february
+	checkMarchAfterRentDecrease(t, old)
+}
+
+func checkMarchAfterRentDecrease(t *testing.T, charges []domain.RentCharge) {
+	t.Helper()
+	current := rent(domain.Monthly, 3000, 2)
+	got, err := domain.RenewRent(charges, current, parseRentDate(t, "2026-03-25"), 3000)
+	if err != nil || len(got.ReplacedIDs) != 0 || len(got.New) != 1 {
+		t.Fatalf("renewal = %+v, %v, want one supplement", got, err)
+	}
+	supplement := got.New[0]
+	checkNewCharge(t, supplement, "2026-03-21", "2026-03-25", 965, true)
+	if supplement.MonthlyRent != 5800 {
+		t.Errorf("supplement monthly rent = %d, want 5800", supplement.MonthlyRent)
+	}
+
+	// Collect the supplement and complete March at the original rate.
+	supplement.ChargeID, supplement.ReceiptCount = "march-25", 1
+	charges = append(charges, supplement)
+	last, err := domain.RenewRent(charges, current, parseRentDate(t, "2026-03-31"), 3000)
+	if err != nil || len(last.ReplacedIDs) != 0 || len(last.New) != 1 {
+		t.Fatalf("month-end renewal = %+v, %v, want one supplement", last, err)
+	}
+	checkRentTotal(t, charges[2:], last, 5800)
 }
 
 func TestLEASE_048_RenewPartialQuarter(t *testing.T) {

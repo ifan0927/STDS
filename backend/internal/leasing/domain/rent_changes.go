@@ -17,6 +17,7 @@ var (
 type RentCharge struct {
 	RentPeriod
 	ChargeID                  string
+	MonthlyRent               int
 	OriginalAmount            int
 	ReceiptCount, VoidedCount int
 	Adjusted, Supplement      bool
@@ -33,12 +34,12 @@ type RentChange struct {
 	WithReceipts    int
 }
 
-func (change *RentChange) add(period RentPeriod, supplement bool) error {
+func (change *RentChange) add(period RentPeriod, monthlyRent int, supplement bool) error {
 	if period.AmountDue == 0 && !supplement {
 		return platform.AtField(ErrLeaseDueZero, "monthlyRent")
 	}
 	change.New = append(change.New, RentCharge{
-		RentPeriod: period, OriginalAmount: period.AmountDue, Supplement: supplement,
+		RentPeriod: period, MonthlyRent: monthlyRent, OriginalAmount: period.AmountDue, Supplement: supplement,
 	})
 	return nil
 }
@@ -83,7 +84,7 @@ func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthl
 		if p.AmountDue == c.AmountDue {
 			continue
 		}
-		if err := change.add(p, false); err != nil {
+		if err := change.add(p, monthlyRent, false); err != nil {
 			return RentChange{}, err
 		}
 		change.ReplacedIDs = append(change.ReplacedIDs, c.ChargeID)
@@ -95,7 +96,7 @@ func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthl
 }
 
 // RenewRent expects the lease's active rent charges in chronological order.
-// rent supplies the original rate for the unfinished period (LEASE-048).
+// The first charge of an unfinished period supplies its rate (LEASE-048).
 func RenewRent(charges []RentCharge, rent RoomRent, endDate Date, monthlyRent int) (RentChange, error) {
 	if len(charges) == 0 {
 		return RentChange{}, platform.New(platform.ErrInvalidRequest)
@@ -124,48 +125,51 @@ func RenewRent(charges []RentCharge, rent RoomRent, endDate Date, monthlyRent in
 			continue
 		}
 		if !p.StartDate.midnightUTC().After(currentEnd) {
-			if err := change.extendPeriod(charges, rent, p.EndDate); err != nil {
+			if err := change.extendPeriod(charges, rent, p); err != nil {
 				return RentChange{}, err
 			}
 			continue
 		}
-		if err := change.add(p, false); err != nil {
+		if err := change.add(p, monthlyRent, false); err != nil {
 			return RentChange{}, err
 		}
 	}
 	return change, nil
 }
 
-func (change *RentChange) extendPeriod(charges []RentCharge, rent RoomRent, end Date) error {
-	periods, err := CalculateRentPeriods(charges[0].StartDate, end, rent)
+func (change *RentChange) extendPeriod(charges []RentCharge, rent RoomRent, period RentPeriod) error {
+	first := slices.IndexFunc(charges, func(c RentCharge) bool { return c.StartDate == period.StartDate })
+	if first < 0 {
+		return platform.New(platform.ErrInvalidRequest)
+	}
+	segments := charges[first:]
+	// The lease rate may have changed since this billing period began.
+	rent.MonthlyRent = segments[0].MonthlyRent
+	periods, err := CalculateRentPeriods(charges[0].StartDate, period.EndDate, rent)
 	if err != nil {
 		return err
 	}
 	p := periods[len(periods)-1]
-	last := charges[len(charges)-1]
+	last := segments[len(segments)-1]
 	from := last.StartDate
 	if last.hasReceipts() {
 		from = dateFromTime(last.EndDate.midnightUTC().AddDate(0, 0, 1))
 	} else {
 		change.ReplacedIDs = append(change.ReplacedIDs, last.ChargeID)
 		if !last.Supplement {
-			return change.add(p, false)
+			return change.add(p, rent.MonthlyRent, false)
 		}
 		// Replace the unpaid supplement from its original start date.
-		charges = charges[:len(charges)-1]
+		segments = segments[:len(segments)-1]
 	}
 
 	// Subtract only the retained segments of this billing period, at their
 	// original amounts so a manual discount is never charged back.
-	for i := len(charges) - 1; i >= 0; i-- {
-		c := charges[i]
-		if c.StartDate.midnightUTC().Before(p.StartDate.midnightUTC()) {
-			break
-		}
+	for _, c := range segments {
 		p.AmountDue -= c.OriginalAmount
 	}
 	p.StartDate = from
 	p.DueDate = from
 	p.Partial = true
-	return change.add(p, true)
+	return change.add(p, rent.MonthlyRent, true)
 }
