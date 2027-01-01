@@ -4,13 +4,14 @@
   }
   @if (result(); as comparison) {
     <app-panel-table
+      appComparisonScroll
       [rows]="comparison.periods"
       [loading]="false"
       [error]="undefined"
-      emptyText="填妥後顯示"
+      emptyText="沒有變更的期別"
     >
       <ng-container *appListTable>
-        <thead>
+        <thead appStickyHeader>
           <tr appListColumns>
             <th appColumn="freeText">期別</th>
             <th

@@ -73,9 +73,12 @@ export class FormPage<Result> {
     >();
   protected readonly alerts = saveFeedback(this.submission);
   readonly canSave = input.required<boolean>();
+  readonly saveDisabled = input(false);
+  readonly returnTo = input<{ label: string; query: Record<string, string> }>();
   readonly listLink = input.required<string>();
   readonly columns = input<1 | 2>(1);
   readonly recovery = input.required<{
+    heading?: string;
     description: string;
     saved: (result: Result) => void;
   } | null>();
