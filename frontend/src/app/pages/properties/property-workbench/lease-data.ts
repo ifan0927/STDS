@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   linkedSignal,
   output,
@@ -28,6 +29,22 @@ import { ViewState } from '../../../core/view-state';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { dueStatus } from '../../../lease-fields/collection';
 import { leaseStatus } from './workbench-items';
+
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzModalModule } from 'ng-zorro-antd/modal';
+import { DialogForm } from '../../../templates/dialog-form/dialog-form';
+import { AdjustChargeDialog } from './adjust-charge-dialog';
+
+function adjustmentTitle(lease: LeaseDetails, charge: LeaseCharge) {
+  const item =
+    charge.kind === 'deposit'
+      ? '押金'
+      : `${cycles[lease.cycle]}租金 ${formatDate(charge.startDate)} 至 ${formatDate(charge.endDate)}`;
+  return `調整應繳：${item}` as const;
+}
+
+const adjusted = (amount: number) => `已調整應繳金額為 ${formatMoney(amount)}`;
+const refreshFailed = '已調整，但畫面更新失敗，請重新整理';
 
 const labels = { active: '租用中', upcoming: '未開始', expired: '已到期' };
 
@@ -68,7 +85,9 @@ function chargeTag(charge: LeaseCharge) {
 
 @Component({
   selector: 'app-lease-data',
+  providers: [DialogForm],
   imports: [
+    NzModalModule,
     NzButtonModule,
     NzTableModule,
     NzTypographyModule,
@@ -109,6 +128,32 @@ export class LeaseData {
   protected readonly date = formatDate;
   protected readonly money = formatMoney;
   protected readonly cycles = cycles;
+
+  readonly blocked = input.required<boolean>();
+  readonly refresh = input.required<() => Promise<boolean>>();
+  private readonly dialog = inject(DialogForm);
+  private readonly messages = inject(NzMessageService);
+  protected readonly canAdjust = (charge: LeaseCharge) =>
+    charge.allowedActions.includes('leasing.charge.adjust');
+
+  protected adjust(lease: LeaseDetails, charge: LeaseCharge) {
+    const refresh = this.refresh();
+    this.dialog.open({
+      title: adjustmentTitle(lease, charge),
+      content: AdjustChargeDialog,
+      data: {
+        leaseId: lease.id,
+        charge,
+        refresh,
+        currentAmount: () =>
+          this.charges().find((item) => item.id === charge.id)?.amountDue ?? charge.amountDue,
+      },
+      saved: async (amount) => {
+        if (await refresh()) this.messages.success(adjusted(amount));
+        else this.messages.warning(refreshFailed);
+      },
+    });
+  }
 
   protected color(lease: LeaseDetails) {
     return leaseStatus(lease)?.color ?? 'default';

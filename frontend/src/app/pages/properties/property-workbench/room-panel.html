@@ -41,6 +41,8 @@
         <nz-tab nzTitle="租約">
           @if (row.lease && index() === 0) {
             <app-lease-data
+              [blocked]="!canSwitch()"
+              [refresh]="refreshCollection()"
               (leaseChange)="leaseChange.emit($event)"
               [lease]="lease()"
               [state]="leaseState()"

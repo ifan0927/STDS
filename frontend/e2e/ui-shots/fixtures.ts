@@ -399,12 +399,22 @@ export function scheduleReplies(count: 3 | 12 | 240) {
   });
   const contract = { ...item, startDate };
   const data = leaseDetails(contract, rooms[1]);
+  const charges = [...data.charges.slice(0, count), data.charges.at(-1)!];
+  for (const charge of charges) {
+    charge.allowedActions = ['leasing.charge.adjust'];
+    charge.receivedAmount = 0;
+    charge.outstandingAmount = charge.amountDue;
+    charge.status = 'overdue';
+    charge.overdueDays = Math.round(
+      (Date.parse('2026-12-31') - Date.parse(charge.dueDate)) / 86400000,
+    );
+  }
   return {
     ...tabReplies,
     ['GET /api/v1/leases/' + item.id]: {
       json: {
         ...data,
-        charges: [...data.charges.slice(0, count), data.charges.at(-1)!],
+        charges,
         rentCharges: data.rentCharges.slice(0, count),
         rentTotalAmount: data.amountDue * count,
       } satisfies LeaseDetails,

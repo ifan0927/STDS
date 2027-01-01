@@ -1,4 +1,5 @@
-import { type Charge, Collection, dueStatus, validAdjustment } from './collection';
+import { AdjustChargeBody } from '../api/generated/zod/index.zod';
+import { type Charge, Collection, dueStatus, adjustmentAmount } from './collection';
 
 const rent: Charge = {
   id: 'rent',
@@ -221,12 +222,14 @@ describe('dueStatus', () => {
   });
 });
 
-describe('validAdjustment', () => {
+describe('adjustmentAmount', () => {
+  const valid = (text: string) =>
+    AdjustChargeBody.safeParse({ amount: adjustmentAmount(text) }).success;
   it('accepts nonnegative safe integers written in digits', () => {
-    expect(validAdjustment('0')).toBe(true);
-    expect(validAdjustment('5800')).toBe(true);
+    expect(valid('0')).toBe(true);
+    expect(valid('5800')).toBe(true);
     for (const value of ['', '-1', '1.5', '1e3', '9007199254740992']) {
-      expect(validAdjustment(value)).toBe(false);
+      expect(valid(value)).toBe(false);
     }
   });
 });

@@ -56,10 +56,30 @@
         <ng-container *appListTable>
           <thead>
             <tr appListColumns>
-              <th appColumn="dateRange">項目</th>
-              <th appColumn="date">應繳日</th>
-              <th appColumn="amount" nzAlign="right">應繳</th>
-              <th appColumn="status">狀態</th>
+              <th
+                appColumn="dateRange"
+                [appColumnWidth]="190"
+                appColumnReason="期別維持單行，留空間給七位數金額及逾期天數"
+              >
+                項目
+              </th>
+              <th
+                appColumn="date"
+                [appColumnWidth]="100"
+                appColumnReason="十碼日期可單行顯示，留空間給狀態與操作"
+              >
+                應繳日
+              </th>
+              <th
+                appColumn="amount"
+                [appColumnWidth]="100"
+                appColumnReason="七位數金額含千分位可單行顯示，保留狀態欄空間"
+                nzAlign="right"
+              >
+                應繳
+              </th>
+              <th appColumn="freeText">狀態</th>
+              <th appColumn="oneAction">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -73,8 +93,10 @@
                   }
                   @if (charge.adjustedAt) {
                     <div nz-typography nzType="secondary">
-                      原為 {{ money(charge.originalAmount) }}，{{ charge.adjustedByName }}
-                      {{ adjustedDate(charge.adjustedAt) }}
+                      原為 <span>{{ money(charge.originalAmount) }}</span>，{{
+                        charge.adjustedByName
+                      }}&ngsp;<br />
+                      <time>{{ adjustedDate(charge.adjustedAt) }}</time>
                       調整
                     </div>
                   }
@@ -84,6 +106,20 @@
                 @let status = tag(charge);
                 <td>
                   <nz-tag [nzColor]="status.color">{{ status.text }}</nz-tag>
+                </td>
+                <td>
+                  @if (canAdjust(charge)) {
+                    <app-row-actions>
+                      <button
+                        nz-button
+                        nzSize="small"
+                        [disabled]="blocked()"
+                        (click)="adjust(data, charge)"
+                      >
+                        調整
+                      </button>
+                    </app-row-actions>
+                  }
                 </td>
               </tr>
             }

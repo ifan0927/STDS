@@ -150,6 +150,8 @@ export class Collection {
   }
 }
 
-export function validAdjustment(amount: string) {
-  return /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount));
+export function adjustmentAmount(text: string) {
+  if (!text.trim()) return null;
+  // Preserve invalid decimal notation for the contract check even for "1.0".
+  return /[.．]/.test(text) ? NaN : (parse(text)?.value ?? NaN);
 }
