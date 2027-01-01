@@ -12,9 +12,13 @@ VALUES (@room_id, @tenant_id, @start_date, @end_date, @cycle, @monthly_rent::big
 RETURNING id;
 
 -- name: InsertRentCharges :exec
-INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount)
-SELECT @lease_id::uuid, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
-       unnest(@due_dates::date[]), unnest(@amounts::bigint[]);
+INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount,
+                            cycle, monthly_rent, billing_half_months, full_period_start_date)
+SELECT l.id, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
+       unnest(@due_dates::date[]), unnest(@amounts::bigint[]),
+       l.cycle, l.monthly_rent, l.billing_half_months, unnest(@starts::date[])
+FROM leasing_lease l
+WHERE l.id = @lease_id::uuid;
 
 -- name: InsertDepositCharge :exec
 INSERT INTO leasing_charge (lease_id, kind, due_date, amount)

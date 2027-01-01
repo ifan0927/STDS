@@ -30,6 +30,16 @@ type LeasingCharge struct {
 	SourceSystem *string
 	// 收款項目在舊系統的編號
 	LegacyID *string
+	// 本期的繳法，押金為 NULL
+	Cycle *string
+	// 本期的月租金，整數元，押金為 NULL
+	MonthlyRent *int32
+	// 本期的計費月數，單位半個月，押金為 NULL
+	BillingHalfMonths *int32
+	// 所屬完整一期的起日，押金為 NULL
+	FullPeriodStartDate pgtype.Date
+	// 取代本期的租約異動識別碼，未取代或押金為 NULL
+	SupersededByChangeID pgtype.UUID
 }
 
 // 收款項目的應繳金額調整紀錄，只能新增
@@ -52,7 +62,7 @@ type LeasingChargeAdjustment struct {
 	LegacyID *string
 }
 
-// 各收款項目的應繳、已收、未收與結清狀態
+// 未被取代的收款項目之應繳、已收、未收與結清狀態
 type LeasingChargeBalance struct {
 	// 收款項目識別碼
 	ChargeID string
@@ -103,6 +113,34 @@ type LeasingLease struct {
 	// 搬遷資料的來源系統
 	SourceSystem *string
 	// 租約在舊系統的編號
+	LegacyID *string
+}
+
+// 租約的租金調整與續約紀錄，只能新增
+type LeasingLeaseChange struct {
+	// 租約異動識別碼
+	ID string
+	// 異動的租約識別碼
+	LeaseID string
+	// 異動種類，rent 為調整租金，renewal 為續約
+	Kind string
+	// 異動生效的期別起日
+	EffectivePeriodStartDate pgtype.Date
+	// 異動前的租約到期日
+	PreviousEndDate pgtype.Date
+	// 異動後的租約到期日
+	NewEndDate pgtype.Date
+	// 異動前的月租金，整數元
+	PreviousMonthlyRent int32
+	// 異動後的月租金，整數元
+	NewMonthlyRent int32
+	// 異動人的使用者識別碼
+	ChangedBy string
+	// 異動時間（UTC）
+	ChangedAt time.Time
+	// 搬遷資料的來源系統
+	SourceSystem *string
+	// 租約異動在舊系統的編號
 	LegacyID *string
 }
 

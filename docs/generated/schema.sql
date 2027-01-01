@@ -48,6 +48,39 @@ COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiS
 
 
 --
+-- Name: leasing_guard_charge_update(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leasing_guard_charge_update() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF OLD.kind = 'rent' AND OLD.superseded_by_change_id IS NULL AND NEW.superseded_by_change_id IS NOT NULL
+        AND (to_jsonb(OLD) - 'superseded_by_change_id') = (to_jsonb(NEW) - 'superseded_by_change_id') THEN
+        -- Serialize with receipt writers, then read their committed receipts.
+        PERFORM 1 FROM leasing_lease WHERE id = OLD.lease_id FOR NO KEY UPDATE;
+        IF NOT EXISTS (
+            SELECT 1 FROM leasing_receipt r
+            WHERE r.charge_id = OLD.id
+              AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+        ) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION '% is not allowed on %', TG_OP, TG_TABLE_NAME
+        USING CONSTRAINT = TG_NAME;
+END;
+$$;
+
+
+--
+-- Name: FUNCTION leasing_guard_charge_update(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.leasing_guard_charge_update() IS '觸發函式，只允許將沒有未作廢收款的租金期別標記為已取代一次';
+
+
+--
 -- Name: leasing_reject_payment_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -65,7 +98,7 @@ $$;
 -- Name: FUNCTION leasing_reject_payment_change(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.leasing_reject_payment_change() IS '觸發函式，拒絕更新收款項目，以及更新、刪除或清空收款紀錄、收款作廢紀錄與應繳金額調整紀錄';
+COMMENT ON FUNCTION public.leasing_reject_payment_change() IS '觸發函式，拒絕更新、刪除或清空收款紀錄、收款作廢紀錄、應繳金額調整紀錄與租約異動紀錄';
 
 
 --
@@ -106,9 +139,26 @@ CREATE TABLE public.leasing_charge (
     amount bigint NOT NULL,
     source_system text,
     legacy_id text,
-    CONSTRAINT leasing_charge_amount_check CHECK ((amount > 0)),
+    cycle text,
+    monthly_rent integer,
+    billing_half_months integer,
+    full_period_start_date date,
+    superseded_by_change_id uuid,
+    CONSTRAINT leasing_charge_amount_check CHECK ((amount >= 0)),
+    CONSTRAINT leasing_charge_billing_half_months_check CHECK (((billing_half_months >= 1) AND (billing_half_months <=
+CASE cycle
+    WHEN 'annual'::text THEN 24
+    WHEN 'semiannual'::text THEN 12
+    WHEN 'quarterly'::text THEN 6
+    WHEN 'monthly'::text THEN 2
+    ELSE NULL::integer
+END))),
+    CONSTRAINT leasing_charge_cycle_check CHECK ((cycle = ANY (ARRAY['annual'::text, 'semiannual'::text, 'quarterly'::text, 'monthly'::text]))),
     CONSTRAINT leasing_charge_kind_check CHECK ((kind = ANY (ARRAY['rent'::text, 'deposit'::text]))),
-    CONSTRAINT leasing_charge_period_check CHECK ((((kind = 'rent'::text) AND (period_start_date IS NOT NULL) AND (period_end_date IS NOT NULL) AND (period_end_date >= period_start_date)) OR ((kind = 'deposit'::text) AND (period_start_date IS NULL) AND (period_end_date IS NULL))))
+    CONSTRAINT leasing_charge_monthly_rent_check CHECK ((monthly_rent > 0)),
+    CONSTRAINT leasing_charge_period_check CHECK ((((kind = 'rent'::text) AND (period_start_date IS NOT NULL) AND (period_end_date IS NOT NULL) AND (period_end_date >= period_start_date)) OR ((kind = 'deposit'::text) AND (period_start_date IS NULL) AND (period_end_date IS NULL)))),
+    CONSTRAINT leasing_charge_terms_check CHECK ((((kind = 'rent'::text) AND (cycle IS NOT NULL) AND (monthly_rent IS NOT NULL) AND (billing_half_months IS NOT NULL) AND (full_period_start_date IS NOT NULL)) OR ((kind = 'deposit'::text) AND (cycle IS NULL) AND (monthly_rent IS NULL) AND (billing_half_months IS NULL) AND (full_period_start_date IS NULL) AND (superseded_by_change_id IS NULL)))),
+    CONSTRAINT leasing_charge_whole_yuan_check CHECK ((((monthly_rent % 2) = 0) OR ((billing_half_months % 2) = 0)))
 );
 
 
@@ -180,6 +230,41 @@ COMMENT ON COLUMN public.leasing_charge.source_system IS '搬遷資料的來源�
 --
 
 COMMENT ON COLUMN public.leasing_charge.legacy_id IS '收款項目在舊系統的編號';
+
+
+--
+-- Name: COLUMN leasing_charge.cycle; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.cycle IS '本期的繳法，押金為 NULL';
+
+
+--
+-- Name: COLUMN leasing_charge.monthly_rent; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.monthly_rent IS '本期的月租金，整數元，押金為 NULL';
+
+
+--
+-- Name: COLUMN leasing_charge.billing_half_months; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.billing_half_months IS '本期的計費月數，單位半個月，押金為 NULL';
+
+
+--
+-- Name: COLUMN leasing_charge.full_period_start_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.full_period_start_date IS '所屬完整一期的起日，押金為 NULL';
+
+
+--
+-- Name: COLUMN leasing_charge.superseded_by_change_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_charge.superseded_by_change_id IS '取代本期的租約異動識別碼，未取代或押金為 NULL';
 
 
 --
@@ -479,6 +564,7 @@ CREATE VIEW public.leasing_charge_balance AS
                   WHERE ((r.charge_id = c.id) AND (NOT (EXISTS ( SELECT 1
                            FROM public.leasing_receipt_void v
                           WHERE (v.receipt_id = r.id)))))) payments)
+          WHERE (c.superseded_by_change_id IS NULL)
         )
  SELECT charge_id,
     amount_due,
@@ -495,7 +581,7 @@ CREATE VIEW public.leasing_charge_balance AS
 -- Name: VIEW leasing_charge_balance; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON VIEW public.leasing_charge_balance IS '各收款項目的應繳、已收、未收與結清狀態';
+COMMENT ON VIEW public.leasing_charge_balance IS '未被取代的收款項目之應繳、已收、未收與結清狀態';
 
 
 --
@@ -704,6 +790,120 @@ COMMENT ON COLUMN public.leasing_lease.source_system IS '搬遷資料的來源�
 --
 
 COMMENT ON COLUMN public.leasing_lease.legacy_id IS '租約在舊系統的編號';
+
+
+--
+-- Name: leasing_lease_change; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leasing_lease_change (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    lease_id uuid NOT NULL,
+    kind text NOT NULL,
+    effective_period_start_date date NOT NULL,
+    previous_end_date date NOT NULL,
+    new_end_date date NOT NULL,
+    previous_monthly_rent integer NOT NULL,
+    new_monthly_rent integer NOT NULL,
+    changed_by uuid NOT NULL,
+    changed_at timestamp with time zone NOT NULL,
+    source_system text,
+    legacy_id text,
+    CONSTRAINT leasing_lease_change_kind_check CHECK ((kind = ANY (ARRAY['rent'::text, 'renewal'::text]))),
+    CONSTRAINT leasing_lease_change_new_monthly_rent_check CHECK ((new_monthly_rent > 0)),
+    CONSTRAINT leasing_lease_change_previous_monthly_rent_check CHECK ((previous_monthly_rent > 0))
+);
+
+
+--
+-- Name: TABLE leasing_lease_change; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.leasing_lease_change IS '租約的租金調整與續約紀錄，只能新增';
+
+
+--
+-- Name: COLUMN leasing_lease_change.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.id IS '租約異動識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease_change.lease_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.lease_id IS '異動的租約識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease_change.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.kind IS '異動種類，rent 為調整租金，renewal 為續約';
+
+
+--
+-- Name: COLUMN leasing_lease_change.effective_period_start_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.effective_period_start_date IS '異動生效的期別起日';
+
+
+--
+-- Name: COLUMN leasing_lease_change.previous_end_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.previous_end_date IS '異動前的租約到期日';
+
+
+--
+-- Name: COLUMN leasing_lease_change.new_end_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.new_end_date IS '異動後的租約到期日';
+
+
+--
+-- Name: COLUMN leasing_lease_change.previous_monthly_rent; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.previous_monthly_rent IS '異動前的月租金，整數元';
+
+
+--
+-- Name: COLUMN leasing_lease_change.new_monthly_rent; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.new_monthly_rent IS '異動後的月租金，整數元';
+
+
+--
+-- Name: COLUMN leasing_lease_change.changed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.changed_by IS '異動人的使用者識別碼';
+
+
+--
+-- Name: COLUMN leasing_lease_change.changed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.changed_at IS '異動時間（UTC）';
+
+
+--
+-- Name: COLUMN leasing_lease_change.source_system; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.source_system IS '搬遷資料的來源系統';
+
+
+--
+-- Name: COLUMN leasing_lease_change.legacy_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_lease_change.legacy_id IS '租約異動在舊系統的編號';
 
 
 --
@@ -1806,7 +2006,7 @@ ALTER TABLE ONLY public.leasing_charge
 --
 
 ALTER TABLE ONLY public.leasing_charge
-    ADD CONSTRAINT leasing_charge_rent_period_excl EXCLUDE USING gist (lease_id WITH =, daterange(period_start_date, period_end_date, '[]'::text) WITH &&) WHERE ((kind = 'rent'::text));
+    ADD CONSTRAINT leasing_charge_rent_period_excl EXCLUDE USING gist (lease_id WITH =, daterange(period_start_date, period_end_date, '[]'::text) WITH &&) WHERE (((kind = 'rent'::text) AND (superseded_by_change_id IS NULL)));
 
 
 --
@@ -1815,6 +2015,22 @@ ALTER TABLE ONLY public.leasing_charge
 
 ALTER TABLE ONLY public.leasing_facility
     ADD CONSTRAINT leasing_facility_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leasing_lease_change leasing_lease_change_lease_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease_change
+    ADD CONSTRAINT leasing_lease_change_lease_id_id_key UNIQUE (lease_id, id);
+
+
+--
+-- Name: leasing_lease_change leasing_lease_change_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease_change
+    ADD CONSTRAINT leasing_lease_change_pkey PRIMARY KEY (id);
 
 
 --
@@ -2046,10 +2262,24 @@ CREATE UNIQUE INDEX leasing_charge_one_deposit_key ON public.leasing_charge USIN
 
 
 --
+-- Name: leasing_charge_superseded_by_change_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_charge_superseded_by_change_id_idx ON public.leasing_charge USING btree (superseded_by_change_id) WHERE (superseded_by_change_id IS NOT NULL);
+
+
+--
 -- Name: leasing_facility_category_lower_name_key; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX leasing_facility_category_lower_name_key ON public.leasing_facility USING btree (category, lower(name));
+
+
+--
+-- Name: leasing_lease_change_changed_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX leasing_lease_change_changed_by_idx ON public.leasing_lease_change USING btree (changed_by);
 
 
 --
@@ -2168,7 +2398,14 @@ CREATE TRIGGER leasing_charge_adjustment_append_only BEFORE DELETE OR UPDATE OR 
 -- Name: leasing_charge leasing_charge_no_update; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER leasing_charge_no_update BEFORE UPDATE ON public.leasing_charge FOR EACH STATEMENT EXECUTE FUNCTION public.leasing_reject_payment_change();
+CREATE TRIGGER leasing_charge_no_update BEFORE UPDATE ON public.leasing_charge FOR EACH ROW EXECUTE FUNCTION public.leasing_guard_charge_update();
+
+
+--
+-- Name: leasing_lease_change leasing_lease_change_append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leasing_lease_change_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON public.leasing_lease_change FOR EACH STATEMENT EXECUTE FUNCTION public.leasing_reject_payment_change();
 
 
 --
@@ -2221,6 +2458,30 @@ ALTER TABLE ONLY public.leasing_charge_adjustment
 
 ALTER TABLE ONLY public.leasing_charge
     ADD CONSTRAINT leasing_charge_lease_id_fkey FOREIGN KEY (lease_id) REFERENCES public.leasing_lease(id);
+
+
+--
+-- Name: leasing_charge leasing_charge_superseded_by_change_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_charge
+    ADD CONSTRAINT leasing_charge_superseded_by_change_id_fkey FOREIGN KEY (lease_id, superseded_by_change_id) REFERENCES public.leasing_lease_change(lease_id, id);
+
+
+--
+-- Name: leasing_lease_change leasing_lease_change_changed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease_change
+    ADD CONSTRAINT leasing_lease_change_changed_by_fkey FOREIGN KEY (changed_by) REFERENCES public.platform_user(id);
+
+
+--
+-- Name: leasing_lease_change leasing_lease_change_lease_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leasing_lease_change
+    ADD CONSTRAINT leasing_lease_change_lease_id_fkey FOREIGN KEY (lease_id) REFERENCES public.leasing_lease(id);
 
 
 --
