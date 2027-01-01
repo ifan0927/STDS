@@ -83,6 +83,8 @@ func TestLEASE_031_SupersedeOnce(t *testing.T) {
 		checkLeaseSQL(t, tx, assignment, "P0001", "leasing_charge_no_update",
 			"UPDATE leasing_charge SET superseded_by_change_id = $2, "+assignment+" WHERE id = $1", charge, change)
 	}
+	unknownID := insertLeaseRow(t, tx, "SELECT gen_random_uuid()::text")
+	checkLeaseSQL(t, tx, "unknown change", "23503", "leasing_charge_superseded_by_change_id_fkey", markSuperseded, charge, unknownID)
 	supersedeCharge(t, tx, charge, change)
 	checkLeaseSQL(t, tx, "undo", "P0001", "leasing_charge_no_update", markSuperseded, charge, nil)
 	checkLeaseSQL(t, tx, "repeat", "P0001", "leasing_charge_no_update", markSuperseded, charge, change)

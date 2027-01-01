@@ -77,7 +77,7 @@ func TestLEASE_035_LeaseNullableColumns(t *testing.T) {
 	rows, err := tx.Query(t.Context(), `SELECT table_name || '.' || column_name
 		FROM information_schema.columns
 		WHERE table_schema = current_schema() AND is_nullable = 'YES'
-			AND table_name IN ('leasing_lease', 'leasing_charge', 'leasing_receipt')`)
+			AND table_name IN ('leasing_lease', 'leasing_lease_change', 'leasing_charge', 'leasing_receipt')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +98,8 @@ func TestLEASE_035_LeaseNullableColumns(t *testing.T) {
 		"leasing_charge.superseded_by_change_id",
 		"leasing_lease.legacy_id",
 		"leasing_lease.source_system",
+		"leasing_lease_change.legacy_id",
+		"leasing_lease_change.source_system",
 		"leasing_receipt.legacy_id",
 		"leasing_receipt.source_system",
 	}
