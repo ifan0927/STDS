@@ -22,6 +22,7 @@
 | `leasing.lease_not_found` | 找不到 | 找不到此租約 |
 | `leasing.lease_period_overlap` | 目前狀態不允許 | 此房間在這段期間已有租約 |
 | `leasing.lease_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能新增租約 |
+| `leasing.lease_rent_unchanged` | 輸入不符規則 | 月租金沒有變更 |
 | `leasing.lease_room_inactive` | 目前狀態不允許 | 此房間已停用，不能新增租約 |
 | `leasing.lease_room_unknown` | 輸入不符規則 | 找不到此房間，請重新選擇 |
 | `leasing.lease_tenant_identity_required` | 輸入不符規則 | 此客戶沒有證號，請先補上客戶資料 |
@@ -79,6 +80,8 @@
 | `leasing.receipt_nothing_outstanding` | 目前狀態不允許 | 此款項已沒有未收金額 |
 | `leasing.receipt_possible_duplicate` | 目前狀態不允許 | 已有相同日期、金額與方式的收款，請確認是否重複 |
 | `leasing.receipt_settle_not_needed` | 輸入不符規則 | 此金額已足額，不需要結清 |
+| `leasing.renewal_end_not_later` | 輸入不符規則 | 新到期日須晚於目前的到期日 |
+| `leasing.rent_period_unavailable` | 目前狀態不允許 | 此期別已有收款或已變更，請重新選擇 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |
 | `leasing.room_floor_invalid` | 輸入不符規則 | 樓層含有無法使用的字元 |
