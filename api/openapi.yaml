@@ -364,6 +364,61 @@ paths:
                 $ref: "#/components/schemas/LeaseDetails"
         default:
           $ref: "#/components/responses/Problem"
+  /leases/{id}/void:
+    post:
+      operationId: voidLease
+      tags: [leasing]
+      summary: 作廢租約及押金收款
+      description: |
+        管理員與租賃員工可作廢租約。原因去掉首尾空白後須為 1 至 200 字。
+        租約與所有尚未作廢的押金收款一起作廢，作廢人、時間與原因相同。先前的作廢紀錄保持原樣。
+        作廢不能復原。租約仍可查詢，不再占用房間。以相同冪等鍵與內容重送會回傳原結果。
+
+        業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 leasing.lease_has_rent_receipts「此租約已有租金收款，請先作廢收款紀錄，再作廢租約」
+        - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
+        - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+        422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: 租約識別碼及本次作廢資訊
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseVoid"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /leases/{id}/charges/{chargeId}/adjust:
     post:
       operationId: adjustCharge
@@ -1850,6 +1905,33 @@ components:
             $ref: "#/components/schemas/RentCharge"
         allowedActions:
           type: array
+          description: 可作廢時包含 leasing.lease.void。
+          items:
+            type: string
+        blockedActions:
+          type: array
+          maxItems: 0
+          items:
+            $ref: "#/components/schemas/BlockedAction"
+    LeaseVoid:
+      type: object
+      additionalProperties: false
+      required: [id, voidedByName, voidedAt, reason, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        voidedByName:
+          type: string
+        voidedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+        allowedActions:
+          type: array
           maxItems: 0
           items:
             type: string
@@ -2008,12 +2090,12 @@ components:
             $ref: "#/components/schemas/LeaseReceipt"
         allowedActions:
           type: array
-          maxItems: 0
+          description: 可作廢時包含 leasing.lease.void，已作廢時為空陣列。
           items:
             type: string
         blockedActions:
           type: array
-          maxItems: 0
+          description: 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因，已作廢時為空陣列。
           items:
             $ref: "#/components/schemas/BlockedAction"
     LeaseCharge:

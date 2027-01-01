@@ -47,6 +47,7 @@ const (
 	ActionWorkbenchList           Action = "leasing.workbench.list"
 	ActionLeaseView               Action = "leasing.lease.view"
 	ActionLeaseCreate             Action = "leasing.lease.create"
+	ActionLeaseVoid               Action = "leasing.lease.void"
 	ActionChargeAdjust            Action = "leasing.charge.adjust"
 	ActionReceiptCreate           Action = "leasing.receipt.create"
 	ActionReceiptVoid             Action = "leasing.receipt.void"
@@ -132,6 +133,7 @@ var matrix = map[Action]Permission{
 	ActionWorkbenchList:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionLeaseView:               {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionLeaseCreate:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionLeaseVoid:               {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionChargeAdjust:            {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionReceiptCreate:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionReceiptVoid:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},

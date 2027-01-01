@@ -54,7 +54,7 @@ func leaseResponse(lease application.Lease, receipts []application.DepositReceip
 		StartDate: types.Date{Time: lease.StartDate}, EndDate: types.Date{Time: lease.EndDate},
 		Cycle: apigen.RentCycle(lease.Cycle), MonthlyRent: lease.MonthlyRent, BillingHalfMonths: lease.BillingHalfMonths,
 		RentCharges:    make([]apigen.RentCharge, len(lease.RentCharges)),
-		AllowedActions: []string{}, BlockedActions: []apigen.BlockedAction{},
+		AllowedActions: append([]string{}, lease.AllowedActions...), BlockedActions: toBlockedActions(lease.BlockedActions),
 	}
 	out.Deposit.Amount = lease.DepositAmount
 	out.Deposit.DueDate = types.Date{Time: lease.DepositDueDate}
@@ -176,6 +176,22 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	out.Tenant.IdentityType = apigen.PartyIdentityType(lease.Tenant.IdentityType)
 	out.Tenant.IdentityDisplay = lease.Tenant.IdentityDisplay
 	return out, nil
+}
+
+func (h LeasingHandlers) VoidLease(ctx context.Context, req apigen.VoidLeaseRequestObject) (apigen.VoidLeaseResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.VoidLeaseInput{LeaseID: req.Id.String(), Reason: req.Body.Reason}
+	void, err := h.App.VoidLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.VoidLease200JSONResponse{
+		Id: req.Id, VoidedByName: void.VoidedByName, VoidedAt: void.VoidedAt, Reason: void.Reason,
+		AllowedActions: []string{}, BlockedActions: []apigen.BlockedAction{},
+	}, nil
 }
 
 func (h LeasingHandlers) VoidReceipt(ctx context.Context, req apigen.VoidReceiptRequestObject) (apigen.VoidReceiptResponseObject, error) {

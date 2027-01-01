@@ -14,6 +14,8 @@ type LeaseStore interface {
 	LeaseByID(context.Context, string) (LeaseDetails, error)
 	LeasePeriodOverlaps(context.Context, string, time.Time, time.Time) (bool, error)
 	InsertLease(context.Context, Lease) (string, error)
+	LockLeaseForVoid(ctx context.Context, leaseID string) (hasRentReceipts bool, err error)
+	VoidLeaseAndDepositReceipts(ctx context.Context, void LeaseVoid, actorID string) (voidedByName string, err error)
 	InsertDepositReceipt(ctx context.Context, lease Lease, handlerID string, recordedAt time.Time) (id, handlerName string, err error)
 	LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeID string) (originalAmount, amountDue int, hasReceipts bool, err error)
 	InsertChargeAdjustment(ctx context.Context, charge AdjustedCharge, previousAmount int, actorID string) (adjustedByName string, err error)
