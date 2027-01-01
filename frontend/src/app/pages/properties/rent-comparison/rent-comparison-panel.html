@@ -1,0 +1,64 @@
+<app-panel title="變更前後對照">
+  @if (loading()) {
+    <span role="status">{{ common.loading }}</span>
+  }
+  @if (result(); as comparison) {
+    <app-panel-table
+      [rows]="comparison.periods"
+      [loading]="false"
+      [error]="undefined"
+      emptyText="填妥後顯示"
+    >
+      <ng-container *appListTable>
+        <thead>
+          <tr appListColumns>
+            <th appColumn="freeText">期別</th>
+            <th
+              appColumn="amount"
+              [appColumnWidth]="84"
+              appColumnReason="右側面板並列兩個金額，保留日期寬度"
+              nzAlign="right"
+            >
+              變更前
+            </th>
+            <th
+              appColumn="amount"
+              [appColumnWidth]="84"
+              appColumnReason="右側面板並列兩個金額，保留日期寬度"
+              nzAlign="right"
+            >
+              變更後
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (period of comparison.periods; track period.startDate) {
+            <tr>
+              <td>{{ date(period.startDate) }}<br />至 {{ date(period.endDate) }}</td>
+              <td nzAlign="right">{{ money(period.before) }}</td>
+              <td nzAlign="right">{{ money(period.after) }}</td>
+            </tr>
+            @if (period.note) {
+              <tr>
+                <td colspan="3">{{ period.note }}</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </ng-container>
+    </app-panel-table>
+    <div nz-flex nzJustify="space-between">
+      <strong>變更後合計</strong>
+      <strong>{{ money(comparison.totalAmount) }}</strong>
+    </div>
+    @if (comparison.paidPeriods === 'unchanged') {
+      <span>已收款的期別維持不變</span>
+    } @else if (comparison.paidPeriods) {
+      <span>其後有 {{ comparison.paidPeriods }} 期已收款，維持不變</span>
+    }
+  } @else if (failure()) {
+    <nz-alert nzType="error" nzShowIcon [nzMessage]="failure()" />
+  } @else if (!loading()) {
+    <span>填妥後顯示</span>
+  }
+</app-panel>
