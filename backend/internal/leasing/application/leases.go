@@ -35,6 +35,8 @@ type Lease struct {
 	ChargeDeposit                        bool
 	DepositReceiptID, DepositHandlerName string
 	DepositReceivedAmount                int
+	AllowedActions                       []string
+	BlockedActions                       []BlockedAction
 }
 
 // The room and its property can disappear between the initial lookup and the locks.
@@ -167,6 +169,7 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 		}
 		lease.DepositReceivedAmount = deposit.Amount
 	}
+	lease.describeActions(c.Actor, false, nil)
 	return lease, nil
 }
 
@@ -239,11 +242,54 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	if err != nil {
 		return LeaseDetails{}, err
 	}
+	lease.describeActions(c.Actor, lease.Voided, lease.Receipts)
 	lease.describeCollections(c.Actor, today)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}
 	return lease, nil
+}
+
+func (lease *Lease) describeActions(actor usecase.Actor, voided bool, receipts []LeaseReceipt) {
+	lease.AllowedActions = []string{}
+	lease.BlockedActions = []BlockedAction{}
+	if voided || !usecase.Allowed(actor, usecase.ActionLeaseVoid) {
+		return
+	}
+	action := string(usecase.ActionLeaseVoid)
+	if slices.ContainsFunc(receipts, func(r LeaseReceipt) bool {
+		return r.Kind == "rent" && r.VoidedAt.IsZero()
+	}) {
+		lease.BlockedActions = []BlockedAction{{Action: action, Reason: domain.ErrLeaseHasRentReceipts.Message()}}
+		return
+	}
+	lease.AllowedActions = []string{action}
+}
+
+type VoidLeaseInput struct {
+	LeaseID, Reason string
+}
+
+type LeaseVoid struct {
+	LeaseID, Reason, VoidedByName string
+	VoidedAt                      time.Time
+}
+
+func (l leaseCases) voidLease(ctx context.Context, c usecase.Call, in VoidLeaseInput) (LeaseVoid, error) {
+	hasRentReceipts, err := l.store.LockLeaseForVoid(ctx, in.LeaseID)
+	if err != nil {
+		return LeaseVoid{}, err
+	}
+	reason, invalid := domain.ValidateLeaseVoid(hasRentReceipts, in.Reason)
+	if invalid != nil {
+		return LeaseVoid{}, invalid
+	}
+	out := LeaseVoid{LeaseID: in.LeaseID, Reason: reason, VoidedAt: c.Now.Truncate(time.Microsecond)}
+	out.VoidedByName, err = l.store.VoidLeaseAndDepositReceipts(ctx, out, c.Actor.UserID)
+	if err != nil {
+		return LeaseVoid{}, err
+	}
+	return out, nil
 }
 
 type VoidReceiptInput struct {

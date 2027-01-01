@@ -38,6 +38,23 @@ func (q *Queries) ChargeForAdjustment(ctx context.Context, arg ChargeForAdjustme
 	return i, err
 }
 
+const hasRentReceipts = `-- name: HasRentReceipts :one
+SELECT EXISTS (
+    SELECT 1 FROM leasing_charge c
+    JOIN leasing_receipt r ON r.charge_id = c.id
+    WHERE c.lease_id = $1 AND c.kind = 'rent'
+      AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+)
+`
+
+// Use a fresh snapshot after LockLease, including any rent collected while waiting.
+func (q *Queries) HasRentReceipts(ctx context.Context, leaseID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRentReceipts, leaseID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertChargeAdjustment = `-- name: InsertChargeAdjustment :one
 WITH adjustment AS (
     INSERT INTO leasing_charge_adjustment (charge_id, previous_amount, new_amount, adjusted_by, adjusted_at)
@@ -577,4 +594,43 @@ func (q *Queries) RecordedReceiptAmounts(ctx context.Context, arg RecordedReceip
 		return nil, err
 	}
 	return items, nil
+}
+
+const voidLeaseAndDepositReceipts = `-- name: VoidLeaseAndDepositReceipts :one
+WITH voided AS (
+    UPDATE leasing_lease AS lease
+    SET voided_by = $1::uuid, voided_at = $2::timestamptz, void_reason = $3::text
+    WHERE lease.id = $4 AND lease.voided_at IS NULL
+    RETURNING lease.id, lease.voided_by, lease.voided_at, lease.void_reason
+), deposit_voids AS (
+    INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
+    SELECT r.id, l.voided_by, l.voided_at, l.void_reason,
+           CASE WHEN r.is_settlement AND NOT EXISTS (
+               SELECT 1 FROM leasing_receipt_void v WHERE v.canceled_settlement_id = r.id
+           ) THEN r.id END
+    FROM voided l
+    JOIN leasing_charge c ON c.lease_id = l.id AND c.kind = 'deposit'
+    JOIN leasing_receipt r ON r.charge_id = c.id
+    WHERE NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+)
+SELECT u.display_name FROM voided l JOIN platform_user u ON u.id = l.voided_by
+`
+
+type VoidLeaseAndDepositReceiptsParams struct {
+	ActorID  string
+	VoidTime pgtype.Timestamptz
+	Reason   string
+	LeaseID  string
+}
+
+func (q *Queries) VoidLeaseAndDepositReceipts(ctx context.Context, arg VoidLeaseAndDepositReceiptsParams) (string, error) {
+	row := q.db.QueryRow(ctx, voidLeaseAndDepositReceipts,
+		arg.ActorID,
+		arg.VoidTime,
+		arg.Reason,
+		arg.LeaseID,
+	)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
 }

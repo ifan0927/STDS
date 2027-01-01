@@ -53,8 +53,8 @@ export interface LeaseDetails {
   charges: LeaseCharge[];
   /** 含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。 */
   receipts: LeaseReceipt[];
-  /** @maxItems 0 */
+  /** 可作廢時包含 leasing.lease.void，已作廢時為空陣列。 */
   allowedActions: string[];
-  /** @maxItems 0 */
+  /** 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因，已作廢時為空陣列。 */
   blockedActions: BlockedAction[];
 }

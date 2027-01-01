@@ -14,6 +14,7 @@ import {
   FacilityStatus,
   Lease,
   LeaseDetails,
+  LeaseVoid,
   NewFacility,
   NewLease,
   NewParty,
@@ -215,6 +216,50 @@ export const GetLeaseParams = zod.object({
 });
 
 export const GetLeaseResponse = LeaseDetails;
+
+/**
+ * 管理員與租賃員工可作廢租約。原因去掉首尾空白後須為 1 至 200 字。
+ * 租約與所有尚未作廢的押金收款一起作廢，作廢人、時間與原因相同。先前的作廢紀錄保持原樣。
+ * 作廢不能復原。租約仍可查詢，不再占用房間。以相同冪等鍵與內容重送會回傳原結果。
+ *
+ * 業務檢查依以下順序只回傳第一個錯誤。
+ *
+ * - 404 leasing.lease_not_found「找不到此租約」
+ * - 409 leasing.lease_already_voided「此租約已作廢」
+ * - 409 leasing.lease_has_rent_receipts「此租約已有租金收款，請先作廢收款紀錄，再作廢租約」
+ * - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
+ * - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
+ *
+ * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+ * 409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+ * 422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+ * @summary 作廢租約及押金收款
+ */
+export const VoidLeaseParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const voidLeaseHeaderIdempotencyKeyMin = 1;
+export const voidLeaseHeaderIdempotencyKeyMax = 200;
+
+export const voidLeaseHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const VoidLeaseHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(voidLeaseHeaderIdempotencyKeyMin)
+    .max(voidLeaseHeaderIdempotencyKeyMax)
+    .regex(voidLeaseHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const VoidLeaseBody = zod.object({
+  reason: zod.string(),
+});
+
+export const VoidLeaseResponse = LeaseVoid;
 
 /**
  * 管理員與租賃員工可調整沒有收款或收款都已作廢的項目。金額為整數元，0 表示不用收款。

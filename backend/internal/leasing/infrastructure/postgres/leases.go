@@ -189,6 +189,37 @@ func lockLeaseForCollection(ctx context.Context, q *queries.Queries, id string, 
 	return nil
 }
 
+func (s LeaseStore) LockLeaseForVoid(ctx context.Context, leaseID string) (bool, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return false, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrLeaseNotFound); err != nil {
+		return false, err
+	}
+	hasRentReceipts, err := q.HasRentReceipts(ctx, leaseID)
+	if err != nil {
+		return false, fmt.Errorf("postgres: check rent receipts: %w", err)
+	}
+	return hasRentReceipts, nil
+}
+
+func (s LeaseStore) VoidLeaseAndDepositReceipts(ctx context.Context, void application.LeaseVoid, actorID string) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: lease void outside a transaction")
+	}
+	name, err := queries.New(tx).VoidLeaseAndDepositReceipts(ctx, queries.VoidLeaseAndDepositReceiptsParams{
+		LeaseID: void.LeaseID, ActorID: actorID, Reason: void.Reason,
+		VoidTime: pgtype.Timestamptz{Time: void.VoidedAt, Valid: true},
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: void lease and deposit receipts: %w", err)
+	}
+	return name, nil
+}
+
 func (s LeaseStore) LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (application.Receipt, bool, error) {
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
 	if !ok {

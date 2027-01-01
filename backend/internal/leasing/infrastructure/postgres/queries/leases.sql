@@ -80,6 +80,34 @@ ORDER BY l.start_date;
 -- name: LockLease :one
 SELECT (voided_at IS NOT NULL)::boolean AS voided FROM leasing_lease WHERE id = @id FOR UPDATE;
 
+-- name: HasRentReceipts :one
+-- Use a fresh snapshot after LockLease, including any rent collected while waiting.
+SELECT EXISTS (
+    SELECT 1 FROM leasing_charge c
+    JOIN leasing_receipt r ON r.charge_id = c.id
+    WHERE c.lease_id = @lease_id AND c.kind = 'rent'
+      AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+);
+
+-- name: VoidLeaseAndDepositReceipts :one
+WITH voided AS (
+    UPDATE leasing_lease AS lease
+    SET voided_by = @actor_id::uuid, voided_at = @void_time::timestamptz, void_reason = @reason::text
+    WHERE lease.id = @lease_id AND lease.voided_at IS NULL
+    RETURNING lease.id, lease.voided_by, lease.voided_at, lease.void_reason
+), deposit_voids AS (
+    INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
+    SELECT r.id, l.voided_by, l.voided_at, l.void_reason,
+           CASE WHEN r.is_settlement AND NOT EXISTS (
+               SELECT 1 FROM leasing_receipt_void v WHERE v.canceled_settlement_id = r.id
+           ) THEN r.id END
+    FROM voided l
+    JOIN leasing_charge c ON c.lease_id = l.id AND c.kind = 'deposit'
+    JOIN leasing_receipt r ON r.charge_id = c.id
+    WHERE NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+)
+SELECT u.display_name FROM voided l JOIN platform_user u ON u.id = l.voided_by;
+
 -- name: OutstandingForReceipts :many
 -- Use a fresh snapshot after LockLease has returned.
 SELECT c.id, b.amount_outstanding::bigint AS outstanding

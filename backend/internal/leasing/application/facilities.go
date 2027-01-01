@@ -64,6 +64,7 @@ type Service struct {
 	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
 	ViewLease          usecase.UseCase[string, LeaseDetails]
 	CreateLease        usecase.UseCase[NewLease, Lease]
+	VoidLease          usecase.UseCase[VoidLeaseInput, LeaseVoid]
 	AdjustCharge       usecase.UseCase[AdjustChargeInput, AdjustedCharge]
 	CreateReceipts     usecase.UseCase[CreateReceiptsInput, []CreatedReceipt]
 	VoidReceipt        usecase.UseCase[VoidReceiptInput, VoidedReceipt]
@@ -135,6 +136,9 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	lease := leaseCases{tenantDetails: p, store: leases, properties: properties, rooms: rooms, parties: parties}
 	auditLease := usecase.AuditTarget(func(_ NewLease, out Lease) (string, string) {
 		return "lease", out.ID
+	})
+	auditLeaseVoid := usecase.AuditTarget(func(in VoidLeaseInput, _ LeaseVoid) (string, string) {
+		return "lease", in.LeaseID
 	})
 	auditAdjustment := usecase.AuditTarget(func(_ AdjustChargeInput, out AdjustedCharge) (string, string) {
 		return "charge", out.ChargeID
@@ -247,6 +251,7 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
 		ViewLease:      usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
 		CreateLease:    usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease, lease.prepareTenantIdentity),
+		VoidLease:      usecase.New(deps, usecase.ActionLeaseVoid, auditLeaseVoid, lease.voidLease),
 		AdjustCharge:   usecase.New(deps, usecase.ActionChargeAdjust, auditAdjustment, lease.adjustCharge),
 		CreateReceipts: usecase.New(deps, usecase.ActionReceiptCreate, auditReceipts, lease.createReceipts),
 		VoidReceipt:    usecase.New(deps, usecase.ActionReceiptVoid, auditVoid, lease.voidReceipt),

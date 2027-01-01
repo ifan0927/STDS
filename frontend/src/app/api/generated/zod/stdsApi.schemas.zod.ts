@@ -746,8 +746,6 @@ export const leaseDepositReceivedAmountMax = 2147483647;
 
 export const leaseRentChargesMin = 1;
 
-export const leaseAllowedActionsMax = 0;
-
 export const leaseBlockedActionsMax = 0;
 
 export const Lease = zod.object({
@@ -774,12 +772,31 @@ export const Lease = zod.object({
     receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
   }),
   rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
-  allowedActions: zod.array(zod.string()).max(leaseAllowedActionsMax),
+  allowedActions: zod.array(zod.string()).describe('可作廢時包含 leasing.lease.void。'),
   blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),
 });
 
 export type Lease = zod.input<typeof Lease>;
 export type LeaseOutput = zod.output<typeof Lease>;
+
+export const leaseVoidReasonMin = 1;
+export const leaseVoidReasonMax = 200;
+
+export const leaseVoidAllowedActionsMax = 0;
+
+export const leaseVoidBlockedActionsMax = 0;
+
+export const LeaseVoid = zod.object({
+  id: zod.uuid(),
+  voidedByName: zod.string(),
+  voidedAt: zod.iso.datetime({ offset: true }),
+  reason: zod.string().min(leaseVoidReasonMin).max(leaseVoidReasonMax),
+  allowedActions: zod.array(zod.string()).max(leaseVoidAllowedActionsMax),
+  blockedActions: zod.array(BlockedAction).max(leaseVoidBlockedActionsMax),
+});
+
+export type LeaseVoid = zod.input<typeof LeaseVoid>;
+export type LeaseVoidOutput = zod.output<typeof LeaseVoid>;
 
 export const LeaseDetailsStatus = zod
   .enum(['upcoming', 'active', 'expired', 'voided'])
@@ -910,10 +927,6 @@ export const leaseDetailsDepositReceivedAmountMax = 2147483647;
 
 export const leaseDetailsRentChargesMin = 1;
 
-export const leaseDetailsAllowedActionsMax = 0;
-
-export const leaseDetailsBlockedActionsMax = 0;
-
 export const LeaseDetails = zod.object({
   id: zod.uuid(),
   room: zod.object({
@@ -973,8 +986,12 @@ export const LeaseDetails = zod.object({
   receipts: zod
     .array(LeaseReceipt)
     .describe('含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。'),
-  allowedActions: zod.array(zod.string()).max(leaseDetailsAllowedActionsMax),
-  blockedActions: zod.array(BlockedAction).max(leaseDetailsBlockedActionsMax),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('可作廢時包含 leasing.lease.void，已作廢時為空陣列。'),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe('有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因，已作廢時為空陣列。'),
 });
 
 export type LeaseDetails = zod.input<typeof LeaseDetails>;
