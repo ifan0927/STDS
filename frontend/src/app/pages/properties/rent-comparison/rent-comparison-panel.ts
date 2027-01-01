@@ -1,4 +1,8 @@
-import { ComparisonScroll, StickyHeader } from '../../../templates/panel-table/comparison-scroll';
+import {
+  ComparisonDate,
+  ComparisonScroll,
+  StickyHeader,
+} from '../../../templates/panel-table/comparison-scroll';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
@@ -28,6 +32,7 @@ const waived = '免收';
 @Component({
   selector: 'app-rent-comparison-panel',
   imports: [
+    ComparisonDate,
     ComparisonScroll,
     StickyHeader,
     NzAlertModule,

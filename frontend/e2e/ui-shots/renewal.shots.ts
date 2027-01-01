@@ -82,6 +82,38 @@ for (const width of [1280, 1920]) {
         console.log(width, after);
       }
       await expect(save).toBeEnabled();
+      const layout = await table.evaluate((el) => {
+        const rows = Array.from(el.querySelectorAll<HTMLTableRowElement>('tbody tr'));
+        const datesFit = rows.every((row) => {
+          const cell = row.cells[0];
+          const dates = cell.querySelectorAll('time');
+          if (dates.length !== 2) return false;
+          const [start, end] = Array.from(dates, (date) => date.getBoundingClientRect());
+          const line = parseFloat(getComputedStyle(cell).lineHeight);
+          return start.height <= line && end.height <= line && start.bottom <= end.top;
+        });
+        const columnsFit = rows.every((row) =>
+          Array.from(row.cells).every((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            const text = range.getBoundingClientRect();
+            const box = cell.getBoundingClientRect();
+            return text.left >= box.left && text.right <= box.right;
+          }),
+        );
+        return { datesFit, columnsFit, height: el.clientHeight };
+      });
+      expect(layout).toEqual({ datesFit: true, columnsFit: true, height: 420 });
+
+      const panel = page.locator('app-rent-comparison-panel');
+      const total = panel.getByText('變更後合計', { exact: true });
+      const paid = panel.getByText('已收款的期別維持不變', { exact: true });
+      for (const footer of [total, panel.locator('strong').last(), paid]) {
+        await expect(footer).toBeInViewport({ ratio: 1 });
+        const bottom = await footer.evaluate((el) => el.getBoundingClientRect().bottom);
+        expect(bottom).toBeLessThanOrEqual(720);
+        console.log(id, width, await footer.innerText(), bottom);
+      }
       await shot(`renewal-${id}-${width}`);
     });
   }
