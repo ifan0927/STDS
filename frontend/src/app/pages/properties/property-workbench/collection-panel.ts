@@ -207,6 +207,10 @@ export class CollectionPanel {
     }
   }
 
+  clearPayment(leaseId: string) {
+    if (leaseId === this.record()) this.paid.set('');
+  }
+
   private resetDraft() {
     this.draft.set(new Collection(collectionItems(this.lease())));
   }

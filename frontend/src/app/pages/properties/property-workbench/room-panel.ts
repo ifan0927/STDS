@@ -76,6 +76,10 @@ export class RoomPanel {
   readonly nextDue = input<NextDue>();
   readonly collected = output<void>();
   readonly refreshCollection = input.required<() => Promise<boolean>>();
+  protected readonly refreshCharges = (changedLeaseId?: string) => {
+    if (changedLeaseId) this.collection()?.clearPayment(changedLeaseId);
+    return this.refreshCollection()();
+  };
   private readonly api = inject(LeasingService);
   private readonly leaseId = computed(() => this.selected()?.lease?.id);
   private readonly reload = new Subject<(update: RefreshUpdate) => void>();

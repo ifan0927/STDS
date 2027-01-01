@@ -290,6 +290,9 @@ describe('workbench receipt submission', () => {
       const option = [...document.querySelectorAll<HTMLElement>('nz-option-item')].find(
         (item) => item.textContent.trim() !== '全部物業',
       )!;
+      // The delayed CDK scroll can outlive the prototype stub.
+      const viewport = option.closest('cdk-virtual-scroll-viewport');
+      if (viewport) Object.defineProperty(viewport, 'scrollTo', { value: vi.fn() });
       option.click();
       await stable();
       blocked();

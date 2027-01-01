@@ -130,7 +130,7 @@ export class LeaseData {
   protected readonly cycles = cycles;
 
   readonly blocked = input.required<boolean>();
-  readonly refresh = input.required<() => Promise<boolean>>();
+  readonly refresh = input.required<(changedLeaseId?: string) => Promise<boolean>>();
   private readonly dialog = inject(DialogForm);
   private readonly messages = inject(NzMessageService);
   protected readonly canAdjust = (charge: LeaseCharge) =>
@@ -149,7 +149,7 @@ export class LeaseData {
           this.charges().find((item) => item.id === charge.id)?.amountDue ?? charge.amountDue,
       },
       saved: async (amount) => {
-        if (await refresh()) this.messages.success(adjusted(amount));
+        if (await refresh(lease.id)) this.messages.success(adjusted(amount));
         else this.messages.warning(refreshFailed);
       },
     });
