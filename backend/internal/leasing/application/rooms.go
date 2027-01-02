@@ -50,6 +50,7 @@ type Room struct {
 	ID, PropertyID, PropertyDisplayName string
 	Number                              string
 	Type                                domain.RoomType
+	HasMeter                            bool
 	Floor                               string // empty when not filled in
 	AreaHundredths                      int    // 0.01 ping; 0 when not filled in
 	Status                              domain.RoomStatus
@@ -74,6 +75,7 @@ type RoomUpdate struct {
 
 type RoomFields struct {
 	Number, Type string
+	HasMeter     bool
 	// Preserve the idempotency hash of requests made before these fields existed.
 	Floor, Note    string        `json:",omitempty"`
 	AreaHundredths *int          `json:",omitempty"`
@@ -218,6 +220,7 @@ func (r roomCases) updateRoom(ctx context.Context, c usecase.Call, in RoomUpdate
 		return Room{}, err
 	}
 	room.Number, room.Type = in.Number, domain.RoomType(in.Type)
+	room.HasMeter = in.HasMeter
 	room.Floor, room.Note, room.AreaHundredths = in.Floor, in.Note, 0
 	if in.AreaHundredths != nil {
 		room.AreaHundredths = *in.AreaHundredths

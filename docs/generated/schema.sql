@@ -1305,6 +1305,7 @@ CREATE TABLE public.leasing_room (
     source_system text,
     legacy_id text,
     notes text,
+    has_meter boolean DEFAULT true NOT NULL,
     CONSTRAINT leasing_room_area_hundredths_check CHECK ((area_hundredths > 0)),
     CONSTRAINT leasing_room_floor_check CHECK (((floor = btrim(floor, ' 　'::text)) AND ((char_length(floor) >= 1) AND (char_length(floor) <= 10)))),
     CONSTRAINT leasing_room_notes_check CHECK (((char_length(notes) >= 1) AND (char_length(notes) <= 2000))),
@@ -1389,6 +1390,13 @@ COMMENT ON COLUMN public.leasing_room.legacy_id IS '房間在舊系統的編號'
 --
 
 COMMENT ON COLUMN public.leasing_room.notes IS '房間備註，未填為 NULL';
+
+
+--
+-- Name: COLUMN leasing_room.has_meter; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.leasing_room.has_meter IS '房間是否設有電表';
 
 
 --

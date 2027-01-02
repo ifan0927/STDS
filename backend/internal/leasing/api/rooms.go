@@ -59,7 +59,7 @@ func (h LeasingHandlers) CreateRoom(ctx context.Context, req apigen.CreateRoomRe
 	in := application.NewRoom{
 		PropertyID: req.Body.PropertyId.String(),
 		RoomFields: roomFields(apigen.RoomUpdate{
-			Number: req.Body.Number, Type: req.Body.Type, Floor: req.Body.Floor,
+			Number: req.Body.Number, Type: req.Body.Type, HasMeter: req.Body.HasMeter, Floor: req.Body.Floor,
 			AreaHundredths: req.Body.AreaHundredths, Note: req.Body.Note, Rents: req.Body.Rents,
 			FacilityIds: req.Body.FacilityIds,
 		}),
@@ -77,7 +77,7 @@ func (h LeasingHandlers) CreateRoom(ctx context.Context, req apigen.CreateRoomRe
 
 func roomFields(body apigen.RoomUpdate) application.RoomFields {
 	in := application.RoomFields{
-		Number: body.Number, Type: string(body.Type), Floor: valueOr(body.Floor, ""),
+		Number: body.Number, Type: string(body.Type), HasMeter: body.HasMeter, Floor: valueOr(body.Floor, ""),
 		AreaHundredths: body.AreaHundredths, Note: valueOr(body.Note, ""),
 	}
 	for _, rent := range valueOr(body.Rents, nil) {
@@ -161,7 +161,7 @@ func changeRoomStatus(ctx context.Context, op usecase.UseCase[string, applicatio
 func toRoom(row application.Room) (apigen.Room, error) {
 	out := apigen.Room{
 		PropertyDisplayName: row.PropertyDisplayName, Number: row.Number, Type: apigen.RoomType(row.Type),
-		Floor: row.Floor, Status: apigen.RoomStatus(row.Status), Note: row.Note,
+		HasMeter: row.HasMeter, Floor: row.Floor, Status: apigen.RoomStatus(row.Status), Note: row.Note,
 		Rents:          make([]apigen.RoomRent, len(row.Rents)),
 		Facilities:     make([]apigen.PropertyFacility, len(row.Facilities)),
 		VoidedLeases:   make([]apigen.VoidedLease, len(row.VoidedLeases)),

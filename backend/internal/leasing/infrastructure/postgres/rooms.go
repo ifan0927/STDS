@@ -62,7 +62,7 @@ func (s RoomStore) RoomByID(ctx context.Context, id string) (application.Room, e
 	}
 	room := application.Room{
 		ID: row.ID, PropertyID: row.PropertyID, PropertyDisplayName: row.PropertyDisplayName,
-		Number: row.Number, Type: domain.RoomType(row.Type), Floor: row.Floor,
+		Number: row.Number, Type: domain.RoomType(row.Type), HasMeter: row.HasMeter, Floor: row.Floor,
 		AreaHundredths: int(row.AreaHundredths), Status: domain.RoomStatus(row.Status), Note: row.Note,
 		HasLeases: row.HasLeases,
 	}
@@ -163,7 +163,7 @@ func (s RoomStore) InsertRoom(ctx context.Context, in application.NewRoom) (stri
 		area = int64(*in.AreaHundredths)
 	}
 	id, err := q.CreateRoom(ctx, queries.CreateRoomParams{
-		PropertyID: in.PropertyID, Number: in.Number, Type: in.Type,
+		PropertyID: in.PropertyID, Number: in.Number, Type: in.Type, HasMeter: in.HasMeter,
 		Floor: in.Floor, AreaHundredths: area, Note: in.Note,
 	})
 	if err != nil {
@@ -192,7 +192,7 @@ func (s RoomStore) UpdateRoom(ctx context.Context, room application.Room) error 
 		return err
 	}
 	err = q.UpdateRoom(ctx, queries.UpdateRoomParams{
-		ID: room.ID, Number: room.Number, Type: string(room.Type),
+		ID: room.ID, Number: room.Number, Type: string(room.Type), HasMeter: room.HasMeter,
 		Floor: room.Floor, AreaHundredths: int64(room.AreaHundredths), Note: room.Note,
 	})
 	if err != nil {
