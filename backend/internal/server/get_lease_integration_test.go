@@ -46,7 +46,7 @@ func TestLEASE_031_ViewLeaseAfterManagementEnds(t *testing.T) {
 	got, body := readDetails(t, s, lease.Id.String())
 	if got.Room.Id != lease.RoomId || got.Room.Number != "101" || got.Room.PropertyId.String() != pendingID || got.Room.PropertyDisplayName != "大明" ||
 		got.StartDate != lease.StartDate || got.EndDate != lease.EndDate || got.Cycle != lease.Cycle || got.MonthlyRent != lease.MonthlyRent || got.BillingHalfMonths != lease.BillingHalfMonths ||
-		!slices.Equal(got.AllowedActions, []string{voidLeaseAction}) || len(got.BlockedActions) != 0 {
+		!slices.Equal(got.AllowedActions, []string{voidLeaseAction, adjustRentAction}) || len(got.BlockedActions) != 0 {
 		t.Errorf("wrong lease terms or room: %s", body)
 	}
 	_, rec := s.send(getLease(asStaff, unknownID))
