@@ -161,10 +161,10 @@ export class RoomPanel {
     >();
   private readonly dialogs = inject(DialogForm);
   protected readonly dateTime = formatDateTime;
-  protected readonly renewReason = computed(
-    () =>
-      this.lease()?.blockedActions.find((item) => item.action === 'leasing.lease.renew')?.reason,
-  );
+  protected blockedReason(action: string) {
+    return this.lease()?.blockedActions.find((item) => item.action === action)?.reason;
+  }
+
   protected readonly canVoid = computed(() => this.lease()?.allowedActions.includes(voidAction));
   protected readonly reason = computed(
     () => this.lease()?.blockedActions.find((item) => item.action === voidAction)?.reason,

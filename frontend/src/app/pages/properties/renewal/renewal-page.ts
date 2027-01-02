@@ -9,7 +9,7 @@ import { addMonths } from 'date-fns';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { EMPTY, catchError, forkJoin, map, of, startWith, switchMap, tap, timer } from 'rxjs';
+import { EMPTY, catchError, map, of, startWith, switchMap, tap, timer } from 'rxjs';
 import {
   GetLeaseParams,
   PreviewRenewalQueryParams,
@@ -193,11 +193,9 @@ export class RenewalPage {
     if (!this.loading()) return EMPTY;
     const lease = this.lease()!;
     return timer(300).pipe(
-      switchMap(() =>
-        forkJoin({
-          current: this.api.getLease(lease.id),
-          result: this.api.previewRenewal(lease.id, this.form.getRawValue()),
-        }),
+      switchMap(() => this.api.previewRenewal(lease.id, this.form.getRawValue())),
+      switchMap((result) =>
+        this.api.getLease(lease.id).pipe(map((current) => ({ current, result }))),
       ),
       tap(({ current, result }) => {
         this.lease.set(current);

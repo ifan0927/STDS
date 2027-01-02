@@ -6,8 +6,14 @@
           {{ data.tenant.phones[0] || '—' }}　租約至 {{ date(data.endDate) }}
         }
         @let query = (details.room() ?? row.room).status === 'rentable' && leaseQuery();
+        @let renewReason = blockedReason('leasing.lease.renew');
+        @let adjustReason = blockedReason('leasing.lease.adjust_rent');
         @let canRenew = lease()?.allowedActions.includes('leasing.lease.renew');
-        @if (row.lease && (canRenew || renewReason() || query || canVoid() || reason())) {
+        @let canAdjust = lease()?.allowedActions.includes('leasing.lease.adjust_rent');
+        @if (
+          row.lease &&
+          (canRenew || canAdjust || adjustReason || renewReason || query || canVoid() || reason())
+        ) {
           @let disabled = !canSwitch() || leaseState().kind === 'loading';
           <button
             nz-button
@@ -36,7 +42,7 @@
               tabindex="-1"
               (keydown.escape)="menuVisible = false; trigger.elementRef.nativeElement.focus()"
             >
-              @if (renewReason(); as blocked) {
+              @if (renewReason; as blocked) {
                 <li nz-menu-item role="none" nzDisabled>
                   <button
                     nz-button
@@ -60,6 +66,33 @@
                     queryParamsHandling="merge"
                     [queryParams]="{ room: row.room.id }"
                     >{{ pageNames.renewLease }}</a
+                  >
+                </li>
+              }
+              @if (adjustReason; as blocked) {
+                <li nz-menu-item role="none" nzDisabled>
+                  <button
+                    nz-button
+                    nzType="link"
+                    nzSize="small"
+                    role="menuitem"
+                    aria-disabled="true"
+                  >
+                    <span nz-typography nzDisabled>{{ pageNames.adjustRent }}</span>
+                    <span nz-typography>（{{ blocked }}）</span>
+                  </button>
+                </li>
+              } @else if (canAdjust) {
+                <li nz-menu-item role="none">
+                  <a
+                    role="menuitem"
+                    nz-button
+                    nzType="link"
+                    nzSize="small"
+                    [routerLink]="['/workbench/leases', row.lease.id, 'adjust-rent']"
+                    queryParamsHandling="merge"
+                    [queryParams]="{ room: row.room.id }"
+                    >{{ pageNames.adjustRent }}</a
                   >
                 </li>
               }

@@ -1,0 +1,59 @@
+<app-page-frame width="formWithResult" [title]="title" [state]="state()" [subtitle]="subtitle()">
+  <ng-container *appPageBody>
+    <app-grid>
+      <app-grid-item [span]="16">
+        <app-form-page
+          [form]="form"
+          [submission]="submission"
+          [recovery]="recovery"
+          [canSave]="true"
+          [saveDisabled]="!result() || form.invalid"
+          (save)="save()"
+          listLink="/workbench"
+          [returnTo]="returnTo()"
+        >
+          <ng-container *appFormFields>
+            @if (blocked(); as reason) {
+              <nz-form-item>
+                <nz-alert nzType="warning" nzShowIcon [nzMessage]="reason" />
+              </nz-form-item>
+            }
+            <ng-template #tip let-control><app-field-errors [control]="control" /></ng-template>
+            <nz-form-item>
+              <nz-form-label nzRequired nzFor="fromChargeId">起始期別</nz-form-label>
+              <nz-form-control [nzErrorTip]="tip">
+                <nz-select nzId="fromChargeId" formControlName="fromChargeId">
+                  @for (period of periods(); track period.id) {
+                    <nz-option
+                      [nzValue]="period.id"
+                      [nzLabel]="date(period.startDate) + ' 至 ' + date(period.endDate)"
+                    />
+                  }
+                </nz-select>
+              </nz-form-control>
+            </nz-form-item>
+            <nz-form-item>
+              <nz-form-label nzRequired nzFor="monthlyRent">月租金（元）</nz-form-label>
+              <nz-form-control [nzErrorTip]="tip">
+                <input
+                  nz-input
+                  id="monthlyRent"
+                  type="number"
+                  formControlName="monthlyRent"
+                  (focusout)="checks.blur('monthlyRent')"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </ng-container>
+        </app-form-page>
+      </app-grid-item>
+      <app-grid-item [span]="8">
+        <app-rent-comparison-panel
+          [loading]="loading()"
+          [failure]="failure()"
+          [result]="result()"
+        />
+      </app-grid-item>
+    </app-grid>
+  </ng-container>
+</app-page-frame>
