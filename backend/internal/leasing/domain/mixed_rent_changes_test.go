@@ -222,3 +222,33 @@ func checkMixedRenewal(t *testing.T, old []domain.RentCharge, current domain.Roo
 		t.Fatalf("%s: renewal total = %d, full-length lease total = %d", label, total, want)
 	}
 }
+
+func TestLEASE_048_CompleteDiscountedQuarterBeforeMonthlyRenewal(t *testing.T) {
+	quarterly := rent(domain.Quarterly, 5800, 5)
+	current := rent(domain.Monthly, 6100, 2)
+	for _, tc := range []struct {
+		name     string
+		paid     bool
+		replaced []string
+		receipts int
+		start    string
+		amount   int
+	}{
+		{"LEASE-048 merge unpaid quarter", false, []string{"charge-1"}, 0, "2026-01-01", 14500},
+		{"LEASE-048 supplement paid January", true, nil, 1, "2026-02-01", 8700},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := rentCharges(t, "2026-01-01", "2026-01-31", quarterly, tc.paid)
+			got, err := domain.RenewRent(old, current, parseRentDate(t, "2026-05-31"), 6000)
+			checkRentChange(t, got, err, tc.replaced, nil, tc.receipts, 3)
+			checkNewCharge(t, got.New[0], tc.start, "2026-03-31", tc.amount, tc.paid)
+			checkChargeTerms(t, got.New[0], quarterly, "2026-01-01")
+			checkNewCharge(t, got.New[1], "2026-04-01", "2026-04-30", 6000, false)
+			checkNewCharge(t, got.New[2], "2026-05-01", "2026-05-31", 6000, false)
+			monthly := rent(domain.Monthly, 6000, 2)
+			checkChargeTerms(t, got.New[1], monthly, "2026-04-01")
+			checkChargeTerms(t, got.New[2], monthly, "2026-05-01")
+			checkRentTotal(t, old, got, 26500)
+		})
+	}
+}
