@@ -69,4 +69,3 @@
 | D-086 | 資料庫仍允許對已取代的收款項目新增 `leasing_receipt` 或 `leasing_charge_adjustment` 紀錄 | 資料庫拒絕這類寫入不在 #431 的驗收範圍內，目前由應用程式透過 `leasing_charge_balance` 排除已取代的項目 | 第一個不經 `leasing_charge_balance` 直接以收款項目 ID 寫入收款或調整的路徑出現時 | #431 / PR #446 |
 | D-092 | 統一補足期別所屬完整一期的起日。`lease_preview.go` 從末筆往前找最後一筆非補足期別，domain 的 `extendPeriod` 則取 `segments[0].StartDate`。兩者目前一致，若日後分歧可能寫錯 `full_period_start_date`，匯入舊系統期別後也有此風險。租約明細與試算依此欄位辨認補足期別，`leasing_charge_balance` 本身未直接讀取此欄位。建議由 domain 的 `RentCharge` 帶出 `segments[0].StartDate` | 需修改受保護的 domain 層，超出 #438 範圍 | 下次修改續約的 domain 計算，或匯入舊系統期別資料前 | #438 / PR #456 |
 | D-093 | 續約被擋時（`blockedActions` 含 `leasing.lease.renew`），工作台到期提醒旁的「續約」連結直接隱藏，未比照 ADR 0035 停用並說明原因。「租約操作」選單已顯示原因 | #435 受 PR 行數上限限制 | 下次修改工作台到期提醒，或平行期同事回報時 | #435 / PR #451 |
-| D-094 | 續約頁結果不明時重新整理或關閉分頁的提醒沒有單元測試守住（`beforeUnload` 的 `defaultPrevented`） | #435 受 PR 行數上限限制 | 下次修改續約頁或 PanelForm 的離開提醒時 | #435 / PR #451 |
