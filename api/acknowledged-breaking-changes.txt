@@ -1,4 +1,1 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
-POST /leases the `allowedActions` response property's maxItems was unset from `0` for the response status `201`
-GET /leases/{id} the `allowedActions` response property's maxItems was unset from `0` for the response status `200`
-GET /leases/{id} the `blockedActions` response property's maxItems was unset from `0` for the response status `200`

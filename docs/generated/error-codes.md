@@ -83,6 +83,7 @@
 | `leasing.receipt_possible_duplicate` | 目前狀態不允許 | 已有相同日期、金額與方式的收款，請確認是否重複 |
 | `leasing.receipt_settle_not_needed` | 輸入不符規則 | 此金額已足額，不需要結清 |
 | `leasing.renewal_end_not_later` | 輸入不符規則 | 新到期日須晚於目前的到期日 |
+| `leasing.renewal_property_ended` | 目前狀態不允許 | 此物業已結束代管，不能續約，請先恢復代管 |
 | `leasing.rent_period_unavailable` | 目前狀態不允許 | 此期別已有收款或已變更，請重新選擇 |
 | `leasing.room_area_not_positive` | 輸入不符規則 | 坪數要大於 0 |
 | `leasing.room_facility_unavailable` | 輸入不符規則 | 這個設備不能選用，請重新選擇 |

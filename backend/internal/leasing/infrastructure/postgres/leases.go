@@ -349,3 +349,44 @@ func (s LeaseStore) InsertReceipt(ctx context.Context, receipt application.Recei
 	}
 	return id, nil
 }
+
+func rentDate(date pgtype.Date) domain.Date {
+	y, m, d := date.Time.Date()
+	return domain.Date{Year: y, Month: m, Day: d}
+}
+
+func (s LeaseStore) LeaseRentSchedule(ctx context.Context, id string) (application.RentSchedule, error) {
+	rows, err := queries.New(postgres.Conn(ctx, s.Pool)).LeaseRentSchedule(ctx, id)
+	if err != nil {
+		return application.RentSchedule{}, fmt.Errorf("postgres: read rent schedule: %w", err)
+	}
+	if len(rows) == 0 {
+		return application.RentSchedule{}, platform.New(domain.ErrLeaseNotFound)
+	}
+	r := rows[0]
+	schedule := application.RentSchedule{
+		Terms:  domain.RoomRent{Cycle: domain.RentCycle(r.Cycle), MonthlyRent: int(r.MonthlyRent), BillingHalfMonths: int(r.BillingHalfMonths)},
+		Voided: r.Voided, PropertyEnded: r.PropertyEnded, NextStart: r.NextStart.Time, Changes: r.Changes,
+	}
+	for _, row := range rows {
+		// The token covers the entire lease, including deposits and past charges.
+		schedule.Receipts += row.Receipts
+		schedule.Voids += row.Voids
+		schedule.Adjustments += row.Adjustments
+		if !row.ActiveRent {
+			continue
+		}
+		period := domain.RentPeriod{
+			StartDate: rentDate(row.PeriodStartDate), EndDate: rentDate(row.PeriodEndDate),
+			DueDate: rentDate(row.DueDate), AmountDue: int(row.AmountDue),
+		}
+		charge := domain.RentCharge{
+			RentPeriod: period, ChargeID: row.ChargeID, MonthlyRent: int(row.ChargeRent.Int32),
+			OriginalAmount: int(row.OriginalAmount.Int64), Adjusted: row.Adjustments > 0, Supplement: row.Supplement,
+			ReceiptCount: int(row.Receipts), VoidedCount: int(row.Voids),
+		}
+		charge.DerivePartial(rentDate(r.StartDate), schedule.Terms.Cycle)
+		schedule.Charges = append(schedule.Charges, charge)
+	}
+	return schedule, nil
+}

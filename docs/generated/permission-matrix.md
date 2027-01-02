@@ -13,6 +13,8 @@
 | `leasing.facility.rename` | `admin`、`leasing_staff` | 是 |
 | `leasing.facility.restore` | `admin`、`leasing_staff` | 是 |
 | `leasing.lease.create` | `admin`、`leasing_staff` | 是 |
+| `leasing.lease.preview_renewal` | `admin`、`leasing_staff` | 否 |
+| `leasing.lease.preview_rent_adjustment` | `admin`、`leasing_staff` | 否 |
 | `leasing.lease.preview_rent_periods` | `admin`、`leasing_staff` | 否 |
 | `leasing.lease.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.lease.void` | `admin`、`leasing_staff` | 是 |

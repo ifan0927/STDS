@@ -29,6 +29,7 @@ import type {
   FacilityRename,
   Lease,
   LeaseDetails,
+  LeasePreview,
   LeaseVoid,
   ListFacilitiesParams,
   ListPartiesParams,
@@ -44,6 +45,8 @@ import type {
   PartyIdentityNumber,
   PartyIdentityQuery,
   PartyList,
+  PreviewRenewalParams,
+  PreviewRentAdjustmentParams,
   PreviewRentPeriodsParams,
   Property,
   PropertyList,
@@ -620,6 +623,132 @@ export class LeasingService {
     return this.http.get<TData>(`/api/v1/leases/${id}`, {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
+    });
+  }
+  /**
+   * 管理員與租賃員工可從指定期別試算新月租，已到期或已結束代管也可用。試算不寫入資料。
+   * 業務檢查依以下順序只回傳第一個錯誤。
+   *
+   * - 404 leasing.lease_not_found「找不到此租約」
+   * - 409 leasing.lease_already_voided「此租約已作廢」
+   * - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+   * - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
+   *
+   * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+   * 422 platform.invalid_request 和 500 platform.internal。
+   * @summary 試算調整租金
+   */
+  previewRentAdjustment<TData = LeasePreview>(
+    id: string,
+    params: PreviewRentAdjustmentParams,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  previewRentAdjustment<TData = LeasePreview>(
+    id: string,
+    params: PreviewRentAdjustmentParams,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  previewRentAdjustment<TData = LeasePreview>(
+    id: string,
+    params: PreviewRentAdjustmentParams,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  previewRentAdjustment<TData = LeasePreview>(
+    id: string,
+    params: PreviewRentAdjustmentParams,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    const filteredParams = filterParams(
+      { ...params, ...paramsToObject(options?.params) },
+      new Set<string>([]),
+    );
+
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/leases/${id}/rent-adjustment-preview`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        params: filteredParams,
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/leases/${id}/rent-adjustment-preview`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        params: filteredParams,
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/leases/${id}/rent-adjustment-preview`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      params: filteredParams,
+    });
+  }
+  /**
+   * 管理員與租賃員工可試算延長租期，已到期也可用。不滿一期時按當期原月租併期或補足。試算不寫入資料。
+   * 業務檢查依以下順序只回傳第一個錯誤。
+   *
+   * - 404 leasing.lease_not_found「找不到此租約」
+   * - 409 leasing.lease_already_voided「此租約已作廢」
+   * - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+   * - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+   * - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+   * - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+   *
+   * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+   * 422 platform.invalid_request 和 500 platform.internal。
+   * @summary 試算續約
+   */
+  previewRenewal<TData = LeasePreview>(
+    id: string,
+    params: PreviewRenewalParams,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  previewRenewal<TData = LeasePreview>(
+    id: string,
+    params: PreviewRenewalParams,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  previewRenewal<TData = LeasePreview>(
+    id: string,
+    params: PreviewRenewalParams,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  previewRenewal<TData = LeasePreview>(
+    id: string,
+    params: PreviewRenewalParams,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    const filteredParams = filterParams(
+      { ...params, ...paramsToObject(options?.params) },
+      new Set<string>([]),
+    );
+
+    if (options?.observe === 'events') {
+      return this.http.get<TData>(`/api/v1/leases/${id}/renewal-preview`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        params: filteredParams,
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.get<TData>(`/api/v1/leases/${id}/renewal-preview`, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        params: filteredParams,
+      });
+    }
+
+    return this.http.get<TData>(`/api/v1/leases/${id}/renewal-preview`, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      params: filteredParams,
     });
   }
   /**
@@ -2425,6 +2554,8 @@ export type EndPropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type RestorePropertyClientResult = NonNullable<ChangedPropertyResponse>;
 export type ListWorkbenchRowsClientResult = NonNullable<WorkbenchList>;
 export type GetLeaseClientResult = NonNullable<LeaseDetails>;
+export type PreviewRentAdjustmentClientResult = NonNullable<LeasePreview>;
+export type PreviewRenewalClientResult = NonNullable<LeasePreview>;
 export type VoidLeaseClientResult = NonNullable<LeaseVoid>;
 export type AdjustChargeClientResult = NonNullable<AdjustedCharge>;
 export type CreateReceiptsClientResult = NonNullable<CreateReceipts201>;

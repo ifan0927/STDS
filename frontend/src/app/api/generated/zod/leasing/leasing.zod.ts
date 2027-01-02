@@ -14,6 +14,7 @@ import {
   FacilityStatus,
   Lease,
   LeaseDetails,
+  LeasePreview,
   LeaseVoid,
   NewFacility,
   NewLease,
@@ -216,6 +217,74 @@ export const GetLeaseParams = zod.object({
 });
 
 export const GetLeaseResponse = LeaseDetails;
+
+/**
+ * 管理員與租賃員工可從指定期別試算新月租，已到期或已結束代管也可用。試算不寫入資料。
+ * 業務檢查依以下順序只回傳第一個錯誤。
+ *
+ * - 404 leasing.lease_not_found「找不到此租約」
+ * - 409 leasing.lease_already_voided「此租約已作廢」
+ * - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+ * - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
+ *
+ * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+ * 422 platform.invalid_request 和 500 platform.internal。
+ * @summary 試算調整租金
+ */
+export const PreviewRentAdjustmentParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const previewRentAdjustmentQueryMonthlyRentMin = 1;
+export const previewRentAdjustmentQueryMonthlyRentMax = 2147483647;
+
+export const PreviewRentAdjustmentQueryParams = zod.object({
+  fromChargeId: zod.uuid(),
+  monthlyRent: zod
+    .int()
+    .min(previewRentAdjustmentQueryMonthlyRentMin)
+    .max(previewRentAdjustmentQueryMonthlyRentMax)
+    .describe('新月租金，整數元'),
+});
+
+export const PreviewRentAdjustmentResponse = LeasePreview;
+
+/**
+ * 管理員與租賃員工可試算延長租期，已到期也可用。不滿一期時按當期原月租併期或補足。試算不寫入資料。
+ * 業務檢查依以下順序只回傳第一個錯誤。
+ *
+ * - 404 leasing.lease_not_found「找不到此租約」
+ * - 409 leasing.lease_already_voided「此租約已作廢」
+ * - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+ * - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+ * - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+ * - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+ *
+ * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+ * 422 platform.invalid_request 和 500 platform.internal。
+ * @summary 試算續約
+ */
+export const PreviewRenewalParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const previewRenewalQueryMonthlyRentMin = 1;
+export const previewRenewalQueryMonthlyRentMax = 2147483647;
+
+export const PreviewRenewalQueryParams = zod.object({
+  endDate: zod.iso.date(),
+  monthlyRent: zod
+    .int()
+    .min(previewRenewalQueryMonthlyRentMin)
+    .max(previewRenewalQueryMonthlyRentMax)
+    .describe('新月租金，整數元'),
+});
+
+export const PreviewRenewalResponse = LeasePreview;
 
 /**
  * 管理員與租賃員工可作廢租約。原因去掉首尾空白後須為 1 至 200 字。
