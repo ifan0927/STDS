@@ -277,6 +277,29 @@ describe('AdjustRentPage', () => {
     expect(button().disabled).toBe(false);
   });
 
+  it('requires reselection when the period becomes unavailable after a successful preview', () => {
+    const { api, data, page, root, raise, button, settle } = open();
+    const current = adjustmentData().lease;
+    current.charges[6].allowedActions = [];
+    api.getLease.mockReturnValueOnce(of(current));
+    raise();
+    settle();
+    settle();
+    expect(api.previewRentAdjustment).toHaveBeenCalledOnce();
+    expect(api.previewRentAdjustment).toHaveBeenCalledWith(id, {
+      fromChargeId: data.lease.charges[6].id,
+      monthlyRent: 6000,
+    });
+    expect(api.getLease).toHaveBeenCalledTimes(2);
+    expect(page.form.getRawValue()).toEqual({ fromChargeId: '', monthlyRent: 6000 });
+    const field = root.querySelector('nz-select')!.closest('nz-form-item');
+    expect(field?.querySelector('app-field-errors')?.textContent).toContain(
+      '此期別已有收款或已變更，請重新選擇',
+    );
+    expect(page.result()).toBeUndefined();
+    expect(button().disabled).toBe(true);
+  });
+
   it('keeps the inputs and shows the lease rejection even when no periods remain', () => {
     const { api, page, root, raise, button, settle, reject } = open();
     raise();

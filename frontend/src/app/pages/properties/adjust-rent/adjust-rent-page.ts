@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { blockedReason, comparison, selectable } from './adjust-rent-comparison';
+import { blockedReason, comparison, selectable, unavailablePeriod } from './adjust-rent-comparison';
 import { readProblem, showProblemOnForm } from '../../../core/problem';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -191,6 +191,7 @@ export class AdjustRentPage {
       if (field.hasError('server')) field.updateValueAndValidity({ emitEvent: false });
     }
     const lease = this.lease()!;
+    const period = this.fields.fromChargeId;
     return timer(300).pipe(
       switchMap(() => this.api.previewRentAdjustment(lease.id, this.form.getRawValue())),
       map((result) => ({ result, error: undefined })),
@@ -198,18 +199,18 @@ export class AdjustRentPage {
         if (error instanceof HttpErrorResponse && error.status === 401) throw error;
         return of({ result: undefined, error });
       }),
-      switchMap(({ result, error }) =>
-        this.api.getLease(lease.id).pipe(
-          tap((current) => {
-            this.lease.set(current);
-            this.loading.set(false);
-            if (error) throw error;
-            if (this.periods().some((c) => c.id === this.fields.fromChargeId.value)) {
-              this.preview.set(result);
-            }
-          }),
-        ),
+      switchMap((preview) =>
+        this.api.getLease(lease.id).pipe(map((current) => ({ current, ...preview }))),
       ),
+      tap(({ current, result, error }) => {
+        this.lease.set(current);
+        this.loading.set(false);
+        if (error) throw error;
+        if (this.periods().some((c) => c.id === period.value)) return this.preview.set(result);
+
+        period.setValue('', { emitEvent: false });
+        showProblemOnForm(this.form, unavailablePeriod);
+      }),
       catchError((error) => {
         this.expired = error instanceof HttpErrorResponse && error.status === 401;
         const problem = readProblem(error);
@@ -217,7 +218,7 @@ export class AdjustRentPage {
           error instanceof HttpErrorResponse &&
           error.error?.code === 'leasing.rent_period_unavailable'
         ) {
-          this.fields.fromChargeId.setValue('', { emitEvent: false });
+          period.setValue('', { emitEvent: false });
         }
         const rentError = problem.fieldErrors.find((item) => item.field === 'monthlyRent');
         if (rentError && this.fields.monthlyRent.pristine) this.failure.set(rentError.message);

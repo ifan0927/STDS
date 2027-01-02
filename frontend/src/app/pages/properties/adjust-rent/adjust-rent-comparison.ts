@@ -1,6 +1,12 @@
 import type { LeaseDetails, LeasePreview } from '../../../api/generated/client/model';
 import type { RentComparison } from '../rent-comparison/rent-comparison-panel';
 
+const message = '此期別已有收款或已變更，請重新選擇';
+export const unavailablePeriod = {
+  message,
+  fieldErrors: [{ field: 'fromChargeId', message }],
+};
+
 const action = 'leasing.lease.adjust_rent';
 
 export function blockedReason(lease: LeaseDetails) {
