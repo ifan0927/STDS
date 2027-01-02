@@ -29,7 +29,7 @@ func TestLEASE_047_PreviewTotalKeepsManualAmount(t *testing.T) {
 	charges := rentCharges(t, "2026-01-01", "2026-03-31", r, false)
 	charges[1].Adjusted, charges[1].AmountDue = true, 5000
 	charges[2].ReceiptCount = 1
-	change, err := domain.AdjustRent(charges, r, charges[0].ChargeID, 6000)
+	change, err := domain.AdjustRent(charges, charges[0].ChargeID, 6000)
 	if err != nil || change.TotalAmount(charges) != 16800 {
 		t.Errorf("total = %d, %v, want 6000 + 5000 + 5800", change.TotalAmount(charges), err)
 	}

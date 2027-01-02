@@ -26,7 +26,7 @@ WHERE (@property_id::text = '' OR r.property_id = nullif(@property_id::text, '')
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
-       coalesce(r.notes, '')::text AS note,
+       r.has_meter, coalesce(r.notes, '')::text AS note,
        EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NULL) AS has_leases,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
@@ -72,8 +72,8 @@ SELECT EXISTS (
 ) AS taken;
 
 -- name: CreateRoom :one
-INSERT INTO leasing_room (property_id, number, type, floor, area_hundredths, notes)
-VALUES (@property_id, @number, @type, nullif(@floor::text, ''),
+INSERT INTO leasing_room (property_id, number, type, has_meter, floor, area_hundredths, notes)
+VALUES (@property_id, @number, @type, @has_meter, nullif(@floor::text, ''),
         nullif(@area_hundredths::bigint, 0), nullif(@note::text, ''))
 RETURNING id;
 
@@ -89,7 +89,7 @@ SELECT id FROM leasing_room WHERE id = @id FOR UPDATE;
 
 -- name: UpdateRoom :exec
 UPDATE leasing_room
-SET number = @number, type = @type, floor = nullif(@floor::text, ''),
+SET number = @number, type = @type, has_meter = @has_meter, floor = nullif(@floor::text, ''),
     area_hundredths = nullif(@area_hundredths::bigint, 0), notes = nullif(@note::text, '')
 WHERE id = @id;
 

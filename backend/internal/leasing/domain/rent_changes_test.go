@@ -20,6 +20,7 @@ func rentCharges(t *testing.T, start, end string, r domain.RoomRent, paid bool) 
 	for i, p := range periods {
 		charges[i] = domain.RentCharge{
 			ChargeID: fmt.Sprintf("charge-%d", i+1), RentPeriod: p, MonthlyRent: r.MonthlyRent, OriginalAmount: p.AmountDue,
+			Cycle: r.Cycle, BillingHalfMonths: r.BillingHalfMonths, FullPeriodStartDate: p.StartDate,
 		}
 		if paid {
 			charges[i].ReceiptCount = 1
@@ -103,7 +104,7 @@ func TestLEASE_047_AdjustFromJuly(t *testing.T) {
 				old[9].ReceiptCount = 2
 			}
 			before := slices.Clone(old)
-			got, err := domain.AdjustRent(old, r, "charge-7", 6000)
+			got, err := domain.AdjustRent(old, "charge-7", 6000)
 			checkRentChange(t, got, err, tc.replaced, tc.kept, tc.paid, len(tc.replaced))
 			if !slices.Equal(old, before) {
 				t.Fatal("adjustment modified the original schedule")
@@ -125,6 +126,7 @@ func marchSupplement(t *testing.T) domain.RentCharge {
 	t.Helper()
 	return domain.RentCharge{
 		ChargeID: "balance", Supplement: true, MonthlyRent: 5800, OriginalAmount: 3677,
+		Cycle: domain.Monthly, BillingHalfMonths: 2, FullPeriodStartDate: parseRentDate(t, "2026-03-01"),
 		RentPeriod: domain.RentPeriod{
 			StartDate: parseRentDate(t, "2026-03-12"), DueDate: parseRentDate(t, "2026-03-12"),
 			EndDate: parseRentDate(t, "2026-03-31"), AmountDue: 3677, Partial: true,
@@ -140,7 +142,7 @@ func TestLEASE_047_VoidedReceiptsAndSupplement(t *testing.T) {
 	april := rentCharges(t, "2026-04-01", "2026-04-30", r, false)[0]
 	april.ChargeID = "april"
 	old = append(old, marchSupplement(t), april)
-	got, err := domain.AdjustRent(old, r, "charge-1", 6000)
+	got, err := domain.AdjustRent(old, "charge-1", 6000)
 	checkRentChange(t, got, err, []string{"charge-1", "charge-2", "april"}, nil, 1, 3)
 	checkNewCharge(t, got.New[0], "2026-01-01", "2026-01-31", 6000, false)
 	checkNewCharge(t, got.New[1], "2026-02-01", "2026-02-28", 6000, false)
@@ -163,10 +165,10 @@ func TestLEASE_047_VoidedReceiptBeforePaidSupplement(t *testing.T) {
 	old[2].VoidedCount = 1
 	before := slices.Clone(old)
 
-	_, err = domain.AdjustRent(old, r, "charge-3", 3000)
+	_, err = domain.AdjustRent(old, "charge-3", 3000)
 	wantRentChangeError(t, err, "fromChargeId", "leasing.rent_period_unavailable", "此期別已有收款或已變更，請重新選擇")
 
-	change, err := domain.AdjustRent(old, r, "charge-2", 3000)
+	change, err := domain.AdjustRent(old, "charge-2", 3000)
 	checkRentChange(t, change, err, []string{"charge-2"}, nil, 1, 1)
 	checkNewCharge(t, change.New[0], "2026-02-01", "2026-02-28", 3000, false)
 	if !slices.Equal(old[2:], before[2:]) {
@@ -189,7 +191,7 @@ func TestLEASE_047_UnavailablePeriod(t *testing.T) {
 	old = append(old, marchSupplement(t))
 	for _, id := range []string{"missing", "charge-1", "charge-2", "balance"} {
 		t.Run("LEASE-047 "+id, func(t *testing.T) {
-			_, err := domain.AdjustRent(old, r, id, 6000)
+			_, err := domain.AdjustRent(old, id, 6000)
 			wantRentChangeError(t, err, "fromChargeId", "leasing.rent_period_unavailable", "此期別已有收款或已變更，請重新選擇")
 		})
 	}
@@ -198,13 +200,18 @@ func TestLEASE_047_UnavailablePeriod(t *testing.T) {
 func TestLEASE_047_NoPeriodChanges(t *testing.T) {
 	r := rent(domain.Monthly, 5800, 2)
 	old := rentCharges(t, "2026-01-01", "2026-02-28", r, false)
-	_, err := domain.AdjustRent(old, r, "charge-1", 5800)
+	_, err := domain.AdjustRent(old, "charge-1", 5800)
 	wantRentChangeError(t, err, "monthlyRent", "leasing.lease_rent_unchanged", "月租金沒有變更")
 
 	old[0].Adjusted, old[0].AmountDue = true, 5000
 	old[1].ReceiptCount = 1
-	_, err = domain.AdjustRent(old, r, "charge-1", 6000)
-	wantRentChangeError(t, err, "monthlyRent", "leasing.lease_rent_unchanged", "月租金沒有變更")
+	for _, monthly := range []int{6000, 5800} {
+		t.Run(fmt.Sprintf("LEASE-047 no adjustable period at %d", monthly), func(t *testing.T) {
+			_, err := domain.AdjustRent(old, "charge-1", monthly)
+			wantRentChangeError(t, err, "fromChargeId", "leasing.no_adjustable_rent_period",
+				"所選期別之後都已收款或手動調整過，沒有可以調整的期別")
+		})
+	}
 }
 
 func TestLEASE_047_ReplaceWhenOnlyMonthlyRentChanges(t *testing.T) {
@@ -212,7 +219,7 @@ func TestLEASE_047_ReplaceWhenOnlyMonthlyRentChanges(t *testing.T) {
 	old := rentCharges(t, "2026-03-01", "2026-03-11", r, false)
 	checkNewCharge(t, old[0], "2026-03-01", "2026-03-11", 2123, false)
 
-	got, err := domain.AdjustRent(old, r, "charge-1", 5801)
+	got, err := domain.AdjustRent(old, "charge-1", 5801)
 	checkRentChange(t, got, err, []string{"charge-1"}, nil, 0, 1)
 	checkNewCharge(t, got.New[0], "2026-03-01", "2026-03-11", 2123, false)
 	if got.New[0].MonthlyRent != 5801 {
@@ -223,7 +230,7 @@ func TestLEASE_047_ReplaceWhenOnlyMonthlyRentChanges(t *testing.T) {
 func TestLEASE_047_AdjustPartialPeriod(t *testing.T) {
 	r := rent(domain.Monthly, 5800, 2)
 	old := rentCharges(t, "2026-01-31", "2026-04-10", r, false)
-	got, err := domain.AdjustRent(old, r, "charge-2", 6000)
+	got, err := domain.AdjustRent(old, "charge-2", 6000)
 	checkRentChange(t, got, err, []string{"charge-2", "charge-3"}, nil, 0, 2)
 	checkNewCharge(t, got.New[0], "2026-02-28", "2026-03-30", 6000, false)
 	checkNewCharge(t, got.New[1], "2026-03-31", "2026-04-10", 2200, false)
@@ -232,9 +239,9 @@ func TestLEASE_047_AdjustPartialPeriod(t *testing.T) {
 func TestLEASE_047_InvalidDue(t *testing.T) {
 	r := rent(domain.Quarterly, 5800, 5)
 	old := rentCharges(t, "2026-01-01", "2026-04-01", r, false)
-	_, err := domain.AdjustRent(old, r, "charge-1", 5801)
+	_, err := domain.AdjustRent(old, "charge-1", 5801)
 	wantRentChangeError(t, err, "monthlyRent", "leasing.lease_due_not_whole", "每期應繳必須是整數元，請調整月租金")
-	_, err = domain.AdjustRent(old, r, "charge-1", 10)
+	_, err = domain.AdjustRent(old, "charge-1", 10)
 	wantRentChangeError(t, err, "monthlyRent", "leasing.lease_due_zero", "月租金太低，有一期的應繳是 0 元，請調整月租金")
 }
 
@@ -325,7 +332,7 @@ func TestLEASE_048_RenewAfterAdjustingRentBeforePaidPeriod(t *testing.T) {
 	r := rent(domain.Monthly, 5800, 2)
 	old := rentCharges(t, "2026-01-01", "2026-03-20", r, true)
 	old[1].ReceiptCount = 0
-	change, err := domain.AdjustRent(old, r, old[1].ChargeID, 3000)
+	change, err := domain.AdjustRent(old, old[1].ChargeID, 3000)
 	checkRentChange(t, change, err, []string{"charge-2"}, nil, 1, 1)
 	february := change.New[0]
 	checkNewCharge(t, february, "2026-02-01", "2026-02-28", 3000, false)
@@ -487,7 +494,7 @@ func TestLEASE_047_AdjustAcrossCalendar(t *testing.T) {
 						}
 					}
 					before := slices.Clone(old)
-					got, err := domain.AdjustRent(old, r, old[0].ChargeID, 6000)
+					got, err := domain.AdjustRent(old, old[0].ChargeID, 6000)
 					if !slices.Equal(old, before) {
 						t.Fatalf("%s %v through %v: adjusted in place", r.Cycle, start, end)
 					}

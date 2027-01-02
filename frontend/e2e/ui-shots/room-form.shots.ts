@@ -32,6 +32,7 @@ function room(n: number, number: string, type: Room['type'] = 'suite'): Room {
     rents: [
       { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: halves, amountDue: 4000 * halves },
     ],
+    hasMeter: type !== 'parking',
     voidedLeases: [],
     facilities: [],
     note: '',
@@ -93,6 +94,29 @@ for (const width of [1280, 1920]) {
       await shot(`room-form-${state}-${width}`, { fullPage: true });
     });
   }
+  test(`LEASE-051 no meter below room type at ${width}`, async ({ page, api, shot }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    api({
+      ...loggedIn,
+      'GET /api/v1/me': { json: me },
+      'GET /api/v1/properties': { json: list },
+      'GET /api/v1/facilities': facilities,
+    });
+    await page.goto(path + selected);
+    const type = page.locator('nz-select[formControlName=type]');
+    await type.click();
+    await page.locator('nz-option-item').getByText('車位', { exact: true }).click();
+    const checkbox = page.getByRole('checkbox', { name: '未設電表' });
+    await expect(checkbox).toBeChecked();
+    await expect(page.getByText('不列入電表抄錄，不收取電費', { exact: true })).toBeVisible();
+    const typeBox = (await type.boundingBox())!;
+    const label = (await page.getByText('未設電表', { exact: true }).boundingBox())!;
+    expect(label.y).toBeGreaterThanOrEqual(typeBox.y + typeBox.height);
+    expect(label.y + label.height).toBeLessThanOrEqual(
+      (await page.locator('#floor').boundingBox())!.y,
+    );
+    await shot(`room-form-no-meter-${width}`, { fullPage: true });
+  });
   test(`room creation at ${width}`, async ({ page, api, shot }) => {
     await page.setViewportSize({ width, height: 1000 });
     function respond(added: Room[], post?: ApiReply) {

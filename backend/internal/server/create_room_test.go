@@ -23,7 +23,7 @@ const oneRoomRent = `[{"cycle":"monthly","monthlyRent":8000,"billingHalfMonths":
 
 func createRoom(actor, key, propertyID, number, kind string) contractRequest {
 	body, _ := json.Marshal(map[string]any{
-		"propertyId": propertyID, "number": number, "type": kind, "rents": json.RawMessage(oneRoomRent),
+		"propertyId": propertyID, "number": number, "type": kind, "hasMeter": true, "rents": json.RawMessage(oneRoomRent),
 	})
 	return contractRequest{method: "POST", path: "/rooms", actor: actor, idempotencyKey: key, body: string(body)}
 }

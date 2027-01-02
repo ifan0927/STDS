@@ -357,6 +357,7 @@
 | `source_system` | `text` | 是 |  | 搬遷資料的來源系統 |
 | `legacy_id` | `text` | 是 |  | 房間在舊系統的編號 |
 | `notes` | `text` | 是 |  | 房間備註，未填為 NULL |
+| `has_meter` | `boolean` | 否 | `true` | 房間是否設有電表 |
 
 | 限制 | 種類 | 定義 |
 | --- | --- | --- |

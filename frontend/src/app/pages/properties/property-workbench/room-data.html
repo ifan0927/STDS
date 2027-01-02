@@ -11,6 +11,9 @@
     <nz-descriptions-item nzTitle="坪數">
       {{ formatArea(detail.areaHundredths) }}
     </nz-descriptions-item>
+    @if (!detail.hasMeter) {
+      <nz-descriptions-item nzTitle="電表">未設電表</nz-descriptions-item>
+    }
     <nz-descriptions-item nzTitle="設備" [nzSpan]="2">
       {{ facilityText(detail.facilities) }}
     </nz-descriptions-item>

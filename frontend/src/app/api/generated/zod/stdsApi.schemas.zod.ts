@@ -339,6 +339,7 @@ export const NewRoom = zod.object({
     .regex(newRoomNumberRegExp)
     .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字'),
   type: RoomType,
+  hasMeter: zod.boolean().describe('房間是否設有電表'),
   floor: zod
     .string()
     .regex(newRoomFloorRegExp)
@@ -398,6 +399,7 @@ export const RoomUpdate = zod.object({
     .regex(roomUpdateNumberRegExp)
     .describe('去掉首尾的一般空格與全形空格後必填且最多 20 字'),
   type: RoomType,
+  hasMeter: zod.boolean().describe('房間是否設有電表'),
   floor: zod
     .string()
     .regex(roomUpdateFloorRegExp)
@@ -1261,6 +1263,7 @@ export const Room = zod.object({
     .describe('物業有簡稱時顯示簡稱，否則顯示名稱'),
   number: zod.string().min(roomNumberMin).max(roomNumberMax).describe('房號'),
   type: RoomType,
+  hasMeter: zod.boolean().describe('房間是否設有電表'),
   floor: zod.string().max(roomFloorMax).describe('樓層，沒填時是空字串'),
   areaHundredths: zod
     .int()

@@ -34,7 +34,7 @@ func TestLEASE_017_NewRoomContract(t *testing.T) {
 	}
 	const id = "00000000-0000-4000-8000-000000000001"
 	if body.Properties["propertyId"].Value.Format != "uuid" ||
-		body.VisitJSON(map[string]any{"propertyId": "bad-id", "number": "1", "type": "suite"}) == nil {
+		body.VisitJSON(map[string]any{"propertyId": "bad-id", "number": "1", "type": "suite", "hasMeter": true}) == nil {
 		t.Error("contract must reject malformed property UUIDs")
 	}
 	if body.Properties["number"].Value.MinLength != 1 {
@@ -45,7 +45,7 @@ func TestLEASE_017_NewRoomContract(t *testing.T) {
 		if n >= 20 {
 			number = " 　" + number + "　 "
 		}
-		schemaErr := body.VisitJSON(map[string]any{"propertyId": id, "number": number, "type": "suite"})
+		schemaErr := body.VisitJSON(map[string]any{"propertyId": id, "number": number, "type": "suite", "hasMeter": true})
 		_, domainErr := domain.ValidateNewRoom(number, domain.Suite)
 		want := n > 0 && n <= 20
 		if (schemaErr == nil) != want || (domainErr == nil) != want {
@@ -58,7 +58,7 @@ func TestLEASE_017_NewRoomContract(t *testing.T) {
 			t.Errorf("want exactly five room types, got %v", types)
 		}
 		for _, kind := range []string{"suite", "shared", "apartment", "house", "parking", "", "studio"} {
-			err := body.VisitJSON(map[string]any{"propertyId": id, "number": "1", "type": kind})
+			err := body.VisitJSON(map[string]any{"propertyId": id, "number": "1", "type": kind, "hasMeter": true})
 			if (err == nil) != domain.RoomType(kind).Known() {
 				t.Errorf("schema disagrees with domain for type %q: %v", kind, err)
 			}
