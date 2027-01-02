@@ -53,6 +53,30 @@ func TestLEASE_047_AdjustMonthlyThenSemiannual(t *testing.T) {
 	checkChargeTerms(t, got.New[2], rent(domain.Semiannual, 6000, 11), "2026-07-01")
 }
 
+func TestLEASE_047_RejectFractionalDueInLaterQuarter(t *testing.T) {
+	old := joinRentCharges(
+		rentCharges(t, "2026-01-01", "2026-01-31", rent(domain.Monthly, 5800, 2), false),
+		rentCharges(t, "2026-02-01", "2026-04-30", rent(domain.Quarterly, 5800, 5), false),
+	)
+	_, err := domain.AdjustRent(old, "charge-1", 5801)
+	wantRentChangeError(t, err, "monthlyRent", "leasing.lease_due_not_whole", "每期應繳必須是整數元，請調整月租金")
+}
+
+func TestLEASE_048_CompleteMonthlyPeriodBeforeQuarterlyRenewal(t *testing.T) {
+	monthly := rent(domain.Monthly, 5800, 2)
+	old := rentCharges(t, "2026-01-01", "2026-03-20", monthly, false)
+	current := rent(domain.Quarterly, 5800, 6)
+	got, err := domain.RenewRent(old, current, parseRentDate(t, "2026-06-30"), 6000)
+	checkRentChange(t, got, err, []string{"charge-3"}, nil, 0, 2)
+	checkNewCharge(t, got.New[0], "2026-03-01", "2026-03-31", 5800, false)
+	checkChargeTerms(t, got.New[0], monthly, "2026-03-01")
+	checkNewCharge(t, got.New[1], "2026-04-01", "2026-06-30", 18000, false)
+	checkChargeTerms(t, got.New[1], rent(domain.Quarterly, 6000, 6), "2026-04-01")
+	if got.New[0].Partial || got.New[1].Partial {
+		t.Errorf("want a full month and a full quarter, got %+v", got.New)
+	}
+}
+
 func TestLEASE_048_RenewQuarterlyFromMarch(t *testing.T) {
 	quarterly := rent(domain.Quarterly, 5800, 6)
 	for _, tc := range []struct {
