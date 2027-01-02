@@ -17,7 +17,19 @@ const lease = {
   loadComponent: () => import('./lease-form/lease-form-page').then((m) => m.LeaseFormPage),
 };
 
+const renewal = {
+  path: 'workbench/leases/:id/renew',
+  title: `${pageNames.renewLease} | STDS`,
+  loadComponent: () => import('./renewal/renewal-page').then((m) => m.RenewalPage),
+};
+
 export const workbenchRoutes: Routes = [
+  {
+    ...renewal,
+    canMatch: [requireAction('leasing.lease.renew', 'tryNextRoute')],
+    canDeactivate: [(page, _route, _state, next) => page.canLeave(next.url)],
+  },
+  { ...renewal, data: { forbidden: true } },
   { ...lease, canMatch: [requireAction('leasing.lease.create', 'tryNextRoute')] },
   { ...lease, data: { forbidden: true } },
   {

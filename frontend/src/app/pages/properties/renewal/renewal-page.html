@@ -1,0 +1,50 @@
+<app-page-frame width="formWithResult" [title]="title" [state]="state()" [subtitle]="subtitle()">
+  <ng-container *appPageBody>
+    <app-grid>
+      <app-grid-item [span]="16">
+        <app-form-page
+          [form]="form"
+          [submission]="submission"
+          [recovery]="recovery"
+          [canSave]="true"
+          [saveDisabled]="!result() || form.invalid"
+          (save)="save()"
+          listLink="/workbench"
+          [returnTo]="returnTo()"
+        >
+          <ng-container *appFormFields>
+            <p>目前租期 {{ date(lease()!.startDate) }} 至 {{ date(lease()!.endDate) }}</p>
+            <ng-template #tip let-control><app-field-errors [control]="control" /></ng-template>
+            <app-date-input
+              fieldId="endDate"
+              label="新到期日"
+              [requiredMark]="true"
+              [control]="fields.endDate"
+              (focusout)="checks.blur('endDate')"
+              [errorTip]="tip"
+            />
+            <nz-form-item>
+              <nz-form-label nzRequired nzFor="monthlyRent">月租金（元）</nz-form-label>
+              <nz-form-control [nzErrorTip]="tip" [nzExtra]="'房間定價 ' + money(price())">
+                <input
+                  nz-input
+                  id="monthlyRent"
+                  type="number"
+                  formControlName="monthlyRent"
+                  (focusout)="checks.blur('monthlyRent')"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </ng-container>
+        </app-form-page>
+      </app-grid-item>
+      <app-grid-item [span]="8">
+        <app-rent-comparison-panel
+          [loading]="loading()"
+          [failure]="failure()"
+          [result]="result()"
+        />
+      </app-grid-item>
+    </app-grid>
+  </ng-container>
+</app-page-frame>

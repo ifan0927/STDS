@@ -4,8 +4,19 @@
       <nz-alert
         nzType="warning"
         nzShowIcon
+        [nzAction]="renewAction"
         [nzMessage]="'租約已於 ' + date(data.endDate) + ' 到期'"
       />
+      <ng-template #renewAction>
+        @if (data.allowedActions.includes('leasing.lease.renew')) {
+          <a
+            [routerLink]="['/workbench/leases', data.id, 'renew']"
+            queryParamsHandling="merge"
+            [queryParams]="{ room: data.room.id }"
+            >{{ renew }}</a
+          >
+        }
+      </ng-template>
     }
     <nz-descriptions [nzColumn]="3">
       <nz-descriptions-item nzTitle="租期" [nzSpan]="2"

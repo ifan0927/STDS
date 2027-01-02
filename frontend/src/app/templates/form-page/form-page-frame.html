@@ -4,7 +4,7 @@
     <nz-alert
       nzType="warning"
       nzShowIcon
-      nzMessage="無法確認是否已新增"
+      [nzMessage]="recovery()?.heading ?? '無法確認是否已新增'"
       [nzDescription]="outcomeUnknown"
     />
   } @else {
@@ -22,14 +22,18 @@
             nzType="primary"
             type="submit"
             [nzLoading]="submission().saving()"
-            [disabled]="submission().saving()"
+            [disabled]="submission().saving() || saveDisabled()"
           >
             {{ common.save }}
           </button>
         }
-        <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">{{
-          common.backToList
-        }}</a>
+        <a
+          nz-button
+          [routerLink]="listLink()"
+          [queryParams]="returnTo()?.query"
+          [queryParamsHandling]="returnTo() ? 'replace' : 'preserve'"
+          >{{ returnTo()?.label ?? common.backToList }}</a
+        >
       </div>
       <ng-content select="[formActions]" />
     </div>
@@ -52,7 +56,13 @@
       >
         {{ common.resend }}
       </button>
-      <a nz-button [routerLink]="listLink()" queryParamsHandling="preserve">回到清單確認</a>
+      <a
+        nz-button
+        [routerLink]="listLink()"
+        [queryParams]="returnTo()?.query"
+        [queryParamsHandling]="returnTo() ? 'replace' : 'preserve'"
+        >{{ returnTo()?.label ?? '回到清單確認' }}</a
+      >
     </div>
   }
 </ng-template>

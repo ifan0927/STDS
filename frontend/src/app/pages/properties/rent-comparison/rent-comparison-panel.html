@@ -4,18 +4,19 @@
   }
   @if (result(); as comparison) {
     <app-panel-table
+      appComparisonScroll
       [rows]="comparison.periods"
       [loading]="false"
       [error]="undefined"
-      emptyText="填妥後顯示"
+      emptyText="沒有變更的期別"
     >
       <ng-container *appListTable>
-        <thead>
+        <thead appStickyHeader>
           <tr appListColumns>
             <th appColumn="freeText">期別</th>
             <th
               appColumn="amount"
-              [appColumnWidth]="84"
+              [appColumnWidth]="74"
               appColumnReason="右側面板並列兩個金額，保留日期寬度"
               nzAlign="right"
             >
@@ -23,7 +24,7 @@
             </th>
             <th
               appColumn="amount"
-              [appColumnWidth]="84"
+              [appColumnWidth]="74"
               appColumnReason="右側面板並列兩個金額，保留日期寬度"
               nzAlign="right"
             >
@@ -35,7 +36,10 @@
           @for (period of comparison.periods; track period.startDate) {
             <tr>
               <td>
-                {{ date(period.startDate) }}<br />至 {{ date(period.endDate) }}
+                <time appComparisonDate>{{ date(period.startDate) }}</time><br /><time
+                  appComparisonDate
+                  >至 {{ date(period.endDate) }}</time
+                >
                 @if (period.note) {
                   <br /><span>{{ period.note }}</span>
                 }

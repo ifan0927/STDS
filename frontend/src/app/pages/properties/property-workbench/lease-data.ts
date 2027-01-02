@@ -1,3 +1,5 @@
+import { RouterLink } from '@angular/router';
+import { pageNames } from '../../../core/shared-text';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -84,6 +86,7 @@ function chargeTag(charge: LeaseCharge) {
   selector: 'app-lease-data',
   providers: [DialogForm],
   imports: [
+    RouterLink,
     NzModalModule,
     NzButtonModule,
     NzTableModule,
@@ -103,6 +106,7 @@ function chargeTag(charge: LeaseCharge) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaseData {
+  protected readonly renew = pageNames.renewLease;
   readonly lease = input.required<LeaseDetails | null>();
   readonly state = input.required<ViewState>();
   readonly leaseChange = output<string>();
