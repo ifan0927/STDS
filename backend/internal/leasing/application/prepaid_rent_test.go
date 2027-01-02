@@ -23,9 +23,9 @@ func TestLEASE_047_KeptPrepaidRent(t *testing.T) {
 	}
 	check := func(t *testing.T, receipt LeaseReceipt, want bool, changes ...LeaseChange) {
 		t.Helper()
-		lease := LeaseDetails{Changes: changes, Receipts: []LeaseReceipt{receipt}}
-		if got := lease.keptPrepaidRent(march); got != want {
-			t.Fatalf("keptPrepaidRent = %t, want %t", got, want)
+		lease := LeaseDetails{Charges: []LeaseCharge{march}, Changes: changes, Receipts: []LeaseReceipt{receipt}}
+		if got := lease.keptRent(0, march.StartDate); got != want {
+			t.Fatalf("keptRent = %t, want %t", got, want)
 		}
 	}
 
@@ -93,5 +93,80 @@ func TestLEASE_047_KeptPrepaidRent(t *testing.T) {
 		if next := lease.NextRent; next == nil || !next.StartDate.Equal(april.StartDate) || next.MonthlyRent != 6500 {
 			t.Fatalf("next rent = %+v, want 6500 from April", next)
 		}
+	})
+}
+
+func TestLEASE_047_RetainedRentForecast(t *testing.T) {
+	day := func(month time.Month, d int) time.Time {
+		return time.Date(2026, month, d, 0, 0, 0, 0, time.UTC)
+	}
+	period := func(id string, start time.Time, rent int) LeaseCharge {
+		return LeaseCharge{ID: id, Kind: "rent", MonthlyRent: rent, RentPeriod: RentPeriod{StartDate: start}}
+	}
+	feb := period("feb", day(time.February, 1), 6000)
+	march := period("march", day(time.March, 1), 5800)
+	march.AdjustedAt = day(time.January, 2)
+	april := period("april", day(time.April, 1), 5800)
+	april.EndDate = day(time.April, 15)
+	topUp := period("supplement", day(time.April, 16), 5800)
+	topUp.Supplement = true
+	may := period("may", day(time.May, 1), 6500)
+	raise := LeaseChange{
+		Kind: "rent", ChangedAt: day(time.January, 5), EffectiveStart: feb.StartDate,
+		NewMonthlyRent: 6000, NewEndDate: april.EndDate,
+	}
+	renewal := LeaseChange{
+		Kind: "renewal", ChangedAt: day(time.January, 10), EffectiveStart: topUp.StartDate,
+		PreviousEndDate: april.EndDate, NewEndDate: day(time.May, 31), NewMonthlyRent: 6500,
+	}
+	check := func(t *testing.T, lease LeaseDetails, want *LeaseCharge) {
+		t.Helper()
+		lease.describeRent(feb.StartDate)
+		if want == nil {
+			if lease.NextRent != nil {
+				t.Fatalf("unexpected rent forecast %+v", lease.NextRent)
+			}
+			return
+		}
+		if next := lease.NextRent; next == nil || next.MonthlyRent != want.MonthlyRent || !next.StartDate.Equal(want.StartDate) {
+			t.Fatalf("next rent = %+v, want %d on %s", next, want.MonthlyRent, want.StartDate)
+		}
+	}
+
+	t.Run("manual adjustment without payment", func(t *testing.T) {
+		check(t, LeaseDetails{Charges: []LeaseCharge{feb, march}, Changes: []LeaseChange{raise}}, nil)
+	})
+	t.Run("original period with supplement and no active receipt", func(t *testing.T) {
+		// A receipt can be voided after renewal but before the rent adjustment.
+		later := raise
+		later.NewEndDate = renewal.NewEndDate
+		later.ChangedAt = day(time.January, 12)
+		check(t, LeaseDetails{
+			Charges: []LeaseCharge{feb, april, topUp},
+			Changes: []LeaseChange{later, renewal},
+		}, nil)
+	})
+	paid := LeaseReceipt{
+		RecordedAt:    day(time.January, 1),
+		VoidedReceipt: VoidedReceipt{Receipt: Receipt{ChargeID: april.ID, Amount: 2900}},
+	}
+	t.Run("adjust then renew announces real May change", func(t *testing.T) {
+		check(t, LeaseDetails{
+			Charges:  []LeaseCharge{feb, march, april, topUp, may},
+			Receipts: []LeaseReceipt{paid},
+			Changes:  []LeaseChange{renewal, raise},
+		}, &may)
+	})
+	t.Run("renew then adjust skips supplement", func(t *testing.T) {
+		later := raise
+		later.ChangedAt = day(time.January, 12)
+		later.NewEndDate = renewal.NewEndDate
+		adjustedMay := may
+		adjustedMay.MonthlyRent = later.NewMonthlyRent
+		check(t, LeaseDetails{
+			Charges:  []LeaseCharge{feb, april, topUp, adjustedMay},
+			Receipts: []LeaseReceipt{paid},
+			Changes:  []LeaseChange{later, renewal},
+		}, nil)
 	})
 }

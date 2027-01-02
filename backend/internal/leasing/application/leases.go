@@ -232,9 +232,15 @@ type NextRent struct {
 func (lease *LeaseDetails) describeRent(today time.Time) int {
 	months := lease.BillingHalfMonths
 	found := false
-	for _, c := range lease.Charges {
+	var fullStart time.Time
+	for i, c := range lease.Charges {
 		if c.Kind != "rent" {
 			continue
+		}
+		// A renewal can add multiple supplements beyond the end date
+		// recorded by an earlier adjustment. They inherit the original rent.
+		if !c.Supplement {
+			fullStart = c.StartDate
 		}
 		if !found || !c.StartDate.After(today) {
 			lease.MonthlyRent = c.MonthlyRent
@@ -242,7 +248,7 @@ func (lease *LeaseDetails) describeRent(today time.Time) int {
 				months = c.BillingHalfMonths
 			}
 			found = true
-		} else if c.MonthlyRent != lease.MonthlyRent && !lease.keptPrepaidRent(c) {
+		} else if c.MonthlyRent != lease.MonthlyRent && !lease.keptRent(i, fullStart) {
 			lease.NextRent = &NextRent{StartDate: c.StartDate, MonthlyRent: c.MonthlyRent}
 			break
 		}
@@ -252,18 +258,21 @@ func (lease *LeaseDetails) describeRent(today time.Time) int {
 
 // Changes are newest first. Only the last adjustment covering this period
 // determines whether its rent was retained. A later void does not reprice it.
-func (lease *LeaseDetails) keptPrepaidRent(charge LeaseCharge) bool {
+func (lease *LeaseDetails) keptRent(i int, fullStart time.Time) bool {
+	charge := lease.Charges[i]
 	for _, change := range lease.Changes {
-		if change.Kind != "rent" || charge.StartDate.Before(change.EffectiveStart) || charge.StartDate.After(change.NewEndDate) {
+		if change.Kind != "rent" || fullStart.Before(change.EffectiveStart) || fullStart.After(change.NewEndDate) {
 			continue
 		}
 		if charge.MonthlyRent == change.NewMonthlyRent {
 			return false
 		}
-		return slices.ContainsFunc(lease.Receipts, func(r LeaseReceipt) bool {
+		paid := slices.ContainsFunc(lease.Receipts, func(r LeaseReceipt) bool {
 			return r.ChargeID == charge.ID && !r.RecordedAt.After(change.ChangedAt) &&
 				(r.VoidedAt.IsZero() || r.VoidedAt.After(change.ChangedAt))
 		})
+		nextSupplement := i+1 < len(lease.Charges) && lease.Charges[i+1].Supplement
+		return !charge.AdjustedAt.IsZero() || !domain.CanStartRentAdjustment(paid, charge.Supplement, nextSupplement)
 	}
 	return false
 }

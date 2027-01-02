@@ -85,3 +85,42 @@ func TestLEASE_048_RenewalAndAdjustmentHistory(t *testing.T) {
 		t.Errorf("wrong renewal: %+v", r)
 	}
 }
+
+func TestLEASE_048_RentForecastAcrossRenewalSupplement(t *testing.T) {
+	now := time.Date(2026, 2, 1, 1, 0, 0, 0, time.UTC)
+	_, s, in := receiptFixtureAt(t, func() time.Time { return now })
+	in.StartDate, in.EndDate = "2026-01-01", "2026-04-15"
+	id := createForDetails(t, s, in, receiptDeposit(9300, "", "")).Id.String()
+	before, _ := readDetails(t, s, id)
+	feb := before.Charges[1].Id.String()
+	march := before.Charges[2].Id.String()
+	april := before.Charges[3]
+	saveRent(t, s, adjustCharge(asStaff, id, march, 5100))
+	postReceipts(t, s, createReceipts(id, "april", "cash", "2026-02-01",
+		receiptItem{april.Id.String(), april.AmountDue, false}), 1)
+	now = now.Add(time.Hour)
+	adjustment := readPreview(t, s, adjustmentPreview(asStaff, id, feb, 6000))
+	saveRent(t, s, adjustRent(asStaff, id, feb, 6000, adjustment.PreviewToken))
+	now = now.Add(time.Hour)
+	renewal := readPreview(t, s, renewalPreview(asStaff, id, "2026-05-31", 6500))
+	saveRent(t, s, renewLease(asStaff, id, "2026-05-31", 6500, renewal.PreviewToken))
+
+	check := func(want int) {
+		t.Helper()
+		got, body := readDetails(t, s, id)
+		if got.MonthlyRent != want || got.AmountDue != want || got.NextRent == nil ||
+			got.NextRent.StartDate.String() != "2026-05-01" || got.NextRent.MonthlyRent != 6500 {
+			t.Fatalf("wrong current or future terms at %s: %s", now, body)
+		}
+		if len(got.Charges) != 7 || got.Charges[2].AmountDue != 5100 ||
+			got.Charges[4].StartDate == nil || got.Charges[4].StartDate.String() != "2026-04-16" ||
+			got.Charges[4].MonthlyRent == nil || *got.Charges[4].MonthlyRent != 5800 {
+			t.Fatalf("missing manual adjustment or old-rent supplement: %s", body)
+		}
+	}
+	check(6000)
+	now = time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	check(5800)
+	now = time.Date(2026, 4, 16, 0, 0, 0, 0, time.UTC)
+	check(5800)
+}
