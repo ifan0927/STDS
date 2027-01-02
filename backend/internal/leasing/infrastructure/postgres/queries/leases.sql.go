@@ -323,19 +323,22 @@ INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, 
                             cycle, monthly_rent, billing_half_months, full_period_start_date)
 SELECT l.id, 'rent', unnest($1::date[]), unnest($2::date[]),
        unnest($3::date[]), unnest($4::bigint[]),
-       l.cycle, unnest($5::bigint[]), l.billing_half_months, unnest($6::date[])
+       unnest($5::text[]), unnest($6::bigint[]), unnest($7::bigint[]),
+       unnest($8::date[])
 FROM leasing_lease l
-WHERE l.id = $7::uuid
+WHERE l.id = $9::uuid
 `
 
 type InsertRentChargesParams struct {
-	Starts       []pgtype.Date
-	Ends         []pgtype.Date
-	DueDates     []pgtype.Date
-	Amounts      []int64
-	MonthlyRents []int64
-	FullStarts   []pgtype.Date
-	LeaseID      string
+	Starts            []pgtype.Date
+	Ends              []pgtype.Date
+	DueDates          []pgtype.Date
+	Amounts           []int64
+	Cycles            []string
+	MonthlyRents      []int64
+	BillingHalfMonths []int64
+	FullStarts        []pgtype.Date
+	LeaseID           string
 }
 
 func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesParams) (int64, error) {
@@ -344,7 +347,9 @@ func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesPa
 		arg.Ends,
 		arg.DueDates,
 		arg.Amounts,
+		arg.Cycles,
 		arg.MonthlyRents,
+		arg.BillingHalfMonths,
 		arg.FullStarts,
 		arg.LeaseID,
 	)
@@ -604,6 +609,7 @@ SELECT l.start_date, l.cycle, l.monthly_rent, l.billing_half_months,
        coalesce(c.id::text, '')::text AS charge_id, c.period_start_date, c.period_end_date, c.due_date,
        coalesce(c.kind = 'rent' AND c.superseded_by_change_id IS NULL, false)::boolean AS active_rent,
        coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
+       c.cycle AS charge_cycle, c.billing_half_months AS charge_half_months, c.full_period_start_date,
        c.monthly_rent AS charge_rent, c.amount AS original_amount, coalesce(a.new_amount, c.amount, 0)::bigint AS amount_due,
        coalesce(a.adjustments, 0)::bigint AS adjustments, payments.receipts, payments.voids
 FROM leasing_lease l
@@ -624,26 +630,29 @@ ORDER BY c.period_start_date, c.id
 `
 
 type LeaseRentScheduleRow struct {
-	StartDate         pgtype.Date
-	Cycle             string
-	MonthlyRent       int32
-	BillingHalfMonths int32
-	Voided            bool
-	PropertyEnded     bool
-	NextStart         pgtype.Date
-	Changes           int64
-	ChargeID          string
-	PeriodStartDate   pgtype.Date
-	PeriodEndDate     pgtype.Date
-	DueDate           pgtype.Date
-	ActiveRent        bool
-	Supplement        bool
-	ChargeRent        pgtype.Int4
-	OriginalAmount    pgtype.Int8
-	AmountDue         int64
-	Adjustments       int64
-	Receipts          int64
-	Voids             int64
+	StartDate           pgtype.Date
+	Cycle               string
+	MonthlyRent         int32
+	BillingHalfMonths   int32
+	Voided              bool
+	PropertyEnded       bool
+	NextStart           pgtype.Date
+	Changes             int64
+	ChargeID            string
+	PeriodStartDate     pgtype.Date
+	PeriodEndDate       pgtype.Date
+	DueDate             pgtype.Date
+	ActiveRent          bool
+	Supplement          bool
+	ChargeCycle         pgtype.Text
+	ChargeHalfMonths    pgtype.Int4
+	FullPeriodStartDate pgtype.Date
+	ChargeRent          pgtype.Int4
+	OriginalAmount      pgtype.Int8
+	AmountDue           int64
+	Adjustments         int64
+	Receipts            int64
+	Voids               int64
 }
 
 // One snapshot for the schedule, the next lease and all append-only event counts.
@@ -671,6 +680,9 @@ func (q *Queries) LeaseRentSchedule(ctx context.Context, id string) ([]LeaseRent
 			&i.DueDate,
 			&i.ActiveRent,
 			&i.Supplement,
+			&i.ChargeCycle,
+			&i.ChargeHalfMonths,
+			&i.FullPeriodStartDate,
 			&i.ChargeRent,
 			&i.OriginalAmount,
 			&i.AmountDue,

@@ -3,6 +3,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"reflect"
@@ -13,6 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"stds/backend/internal/apigen"
+	"stds/backend/internal/leasing/domain"
+	leasing "stds/backend/internal/leasing/infrastructure/postgres"
+	"stds/backend/internal/platform/infrastructure/postgres"
 )
 
 type previewPeriod map[string]any
@@ -222,6 +226,65 @@ func TestLEASE_048_PreviewUsesChargeRent(t *testing.T) {
 			checkPreview(t, got, tc.replaced, nil, tc.paid, 11800, tc.march, fullMonth(2026, 4, 6000))
 		})
 	}
+}
+
+func TestLEASE_048_PreviewsUseStoredChargeTerms(t *testing.T) {
+	tx, s, in := receiptFixture(t)
+	id := insertLeaseRow(t, tx, insertLease, in.RoomID, in.TenantID, "2026-01-01", "2026-06-10", "monthly", 5800, 2)
+	const charge = `INSERT INTO leasing_charge
+		(lease_id, kind, period_start_date, period_end_date, due_date, amount,
+		 cycle, monthly_rent, billing_half_months, full_period_start_date)
+		VALUES ($1, 'rent', $2, $3, $2, $4, $5, 5800, $6, $7) RETURNING id`
+	january := insertLeaseRow(t, tx, charge, id, "2026-01-01", "2026-01-31", 5800, "monthly", 2, "2026-01-01")
+	february := insertLeaseRow(t, tx, charge, id, "2026-02-01", "2026-04-30", 14500, "quarterly", 5, "2026-02-01")
+	may := insertLeaseRow(t, tx, charge, id, "2026-05-01", "2026-05-31", 5800, "quarterly", 5, "2026-05-01")
+	insertLeaseRow(t, tx, insertPayment, may, 5800, activeID, false)
+	june := insertLeaseRow(t, tx, charge, id, "2026-06-01", "2026-06-10", 1930, "quarterly", 5, "2026-05-01")
+
+	// The HTTP previews expose dates and amounts but omit the stored billing terms.
+	err := postgres.TxRunner{Pool: tx}.InTx(t.Context(), func(ctx context.Context) error {
+		schedule, err := (leasing.LeaseStore{}).LeaseRentSchedule(ctx, id)
+		if err != nil {
+			return err
+		}
+		want := []struct {
+			id         string
+			cycle      domain.RentCycle
+			halves     int
+			startMonth time.Month
+			partial    bool
+		}{
+			{january, domain.Monthly, 2, time.January, false},
+			{february, domain.Quarterly, 5, time.February, false},
+			{may, domain.Quarterly, 5, time.May, true},
+			{june, domain.Quarterly, 5, time.May, true},
+		}
+		if len(schedule.Charges) != len(want) {
+			t.Errorf("got %d charges, want %d", len(schedule.Charges), len(want))
+			return nil
+		}
+		for i, w := range want {
+			c := schedule.Charges[i]
+			fullStart := domain.Date{Year: 2026, Month: w.startMonth, Day: 1}
+			if c.ChargeID != w.id || c.Cycle != w.cycle || c.BillingHalfMonths != w.halves ||
+				c.FullPeriodStartDate != fullStart || c.Partial != w.partial {
+				t.Errorf("charge %d = %+v, want %+v", i, c, w)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	adjusted := readPreview(t, s, adjustmentPreview(asStaff, id, january, 6000))
+	checkPreview(t, adjusted, []string{january, february}, nil, 1, 28730,
+		fullMonth(2026, 1, 6000), periodDue("2026-02-01", "2026-04-30", 6000, 15000, false, false))
+
+	// Complete May's quarter at 2.5 months less the paid May charge, then resume monthly billing.
+	renewed := readPreview(t, s, renewalPreview(asStaff, id, "2026-08-31", 6000))
+	checkPreview(t, renewed, []string{june}, nil, 1, 40800,
+		periodDue("2026-06-01", "2026-07-31", 5800, 8700, true, false), fullMonth(2026, 8, 6000))
 }
 
 func TestLEASE_048_ExtendUnpaidSupplementPreview(t *testing.T) {

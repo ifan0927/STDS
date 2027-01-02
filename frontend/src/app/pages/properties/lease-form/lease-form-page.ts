@@ -11,7 +11,8 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, ValueChangeEvent } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { addDays, addMonths, subDays } from 'date-fns';
+import { addDays } from 'date-fns';
+import { defaultExpiry } from '../lease-expiry';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -221,7 +222,7 @@ export class LeaseFormPage {
     this.price.set(price);
     const start = typedPickerDate(startDate.value);
     if (!endDate.dirty)
-      endDate.setValue(start ? calendarDate(subDays(addMonths(start, 12), 1)) : '', {
+      endDate.setValue(start ? defaultExpiry(start) : '', {
         onlySelf: true,
       });
     if (!monthlyRent.dirty) monthlyRent.setValue(price.monthlyRent, { emitEvent: false });

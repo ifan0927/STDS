@@ -40,9 +40,10 @@ type LeasePreview struct {
 
 type PreviewPeriod struct {
 	RentPeriod
-	FullPeriodStartDate time.Time
-	MonthlyRent         int
-	Supplement, Merged  bool
+	FullPeriodStartDate            time.Time
+	Cycle                          string
+	MonthlyRent, BillingHalfMonths int
+	Supplement, Merged             bool
 }
 
 func (l leaseCases) previewSchedule(ctx context.Context, id string) (RentSchedule, error) {
@@ -65,7 +66,7 @@ func (l leaseCases) calculateRentAdjustment(ctx context.Context, in RentAdjustme
 	if err != nil {
 		return LeasePreview{}, err
 	}
-	change, err := domain.AdjustRent(s.Charges, s.Terms, in.FromChargeID, in.MonthlyRent)
+	change, err := domain.AdjustRent(s.Charges, in.FromChargeID, in.MonthlyRent)
 	if err != nil {
 		return LeasePreview{}, err
 	}
@@ -111,18 +112,9 @@ func (s RentSchedule) preview(input any, change domain.RentChange, renewal bool)
 		PreviewToken: hex.EncodeToString(token[:]),
 	}
 	for i, c := range change.New {
-		fullStart := c.StartDate
-		if c.Supplement {
-			// A supplement extends the last billing period, even after multiple splits.
-			for j := len(s.Charges) - 1; j >= 0; j-- {
-				if !s.Charges[j].Supplement {
-					fullStart = s.Charges[j].StartDate
-					break
-				}
-			}
-		}
 		out.NewPeriods = append(out.NewPeriods, PreviewPeriod{
-			FullPeriodStartDate: midnightUTC(fullStart),
+			FullPeriodStartDate: midnightUTC(c.FullPeriodStartDate),
+			Cycle:               string(c.Cycle), BillingHalfMonths: c.BillingHalfMonths,
 			RentPeriod: RentPeriod{StartDate: midnightUTC(c.StartDate), EndDate: midnightUTC(c.EndDate),
 				DueDate: midnightUTC(c.DueDate), AmountDue: c.AmountDue, Partial: c.Partial},
 			MonthlyRent: c.MonthlyRent, Supplement: c.Supplement,

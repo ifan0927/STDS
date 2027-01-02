@@ -1062,3 +1062,87 @@ func checkMissingLease(t *testing.T, s *contractServer) {
 		})
 	}
 }
+
+type adjustedRentLeases struct {
+	sampleLeases
+	februaryPaid bool
+}
+
+func (s adjustedRentLeases) LeaseRentSchedule(ctx context.Context, id string) (leasing.RentSchedule, error) {
+	schedule, err := s.sampleLeases.LeaseRentSchedule(ctx, id)
+	if err != nil {
+		return leasing.RentSchedule{}, err
+	}
+	january := schedule.Charges[0]
+	january.Cycle, january.BillingHalfMonths = domain.Monthly, 2
+	january.FullPeriodStartDate = january.StartDate
+	february := january
+	february.ChargeID = inactiveID
+	february.StartDate = domain.Date{Year: 2026, Month: 2, Day: 1}
+	february.DueDate, february.FullPeriodStartDate = february.StartDate, february.StartDate
+	february.EndDate = domain.Date{Year: 2026, Month: 2, Day: 28}
+	january.Adjusted, january.AmountDue = true, 5000
+	schedule.Adjustments = 1
+	if s.februaryPaid {
+		february.ReceiptCount, schedule.Receipts = 1, 1
+	}
+	schedule.Charges = []domain.RentCharge{january, february}
+	return schedule, nil
+}
+
+func TestLEASE_047_AdjustedStartContract(t *testing.T) {
+	c := loadContract(t)
+	for _, tc := range []struct {
+		name    string
+		paid    bool
+		monthly int
+	}{
+		{"LEASE-047 February adjustable", false, 6000},
+		{"LEASE-047 February paid with different rent", true, 6000},
+		{"LEASE-047 February paid with identical rent", true, 5800},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, err := server.New(server.Config{
+				Logger: slog.New(slog.DiscardHandler), Authenticate: authenticateFromHeader,
+				Deps:  usecase.NewDeps(passTx{}, nopAudit{}, newMemKeys(), time.Now),
+				Users: newMemUsers(contractPeople()...), Facilities: sampleFacilities{}, Parties: sampleParties{},
+				Properties: sampleProperties{}, Rooms: sampleRooms{}, Leases: adjustedRentLeases{februaryPaid: tc.paid},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := contractServer{handler: h}
+			// Saving rechecks eligibility before comparing the preview token.
+			token := "outdated"
+			for _, method := range []string{http.MethodGet, http.MethodPost} {
+				request := adjustmentPreview(asStaff, activeID, pendingID, tc.monthly)
+				if method == http.MethodPost {
+					request = adjustRent(asStaff, activeID, pendingID, tc.monthly, token)
+				}
+				req, rec := s.send(request)
+				c.validate(t, req, rec)
+				if tc.paid {
+					want := apigen.FieldError{Field: "fromChargeId", Code: "leasing.no_adjustable_rent_period",
+						Message: "所選期別之後都已收款或手動調整過，沒有可以調整的期別"}
+					if rec.Code != 422 {
+						t.Errorf("%s = %d %s, want 422", method, rec.Code, rec.Body)
+						continue
+					}
+					p := decodeProblem(t, rec)
+					if p.Code != want.Code || p.Title != want.Message || p.Errors == nil || !slices.Equal(*p.Errors, []apigen.FieldError{want}) {
+						t.Errorf("%s = %s, want only %+v", method, rec.Body, want)
+					}
+					continue
+				}
+				var got apigen.LeasePreview
+				if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.PreviewToken == "" ||
+					len(got.KeptAdjustedChargeIds) != 1 || got.KeptAdjustedChargeIds[0].String() != pendingID ||
+					len(got.ReplacedChargeIds) != 1 || got.ReplacedChargeIds[0].String() != inactiveID ||
+					len(got.NewPeriods) != 1 || got.NewPeriods[0].AmountDue != 6000 || got.TotalAmount != 11000 {
+					t.Fatalf("%s = %d %s, want January kept and February adjusted", method, rec.Code, rec.Body)
+				}
+				token = got.PreviewToken
+			}
+		})
+	}
+}

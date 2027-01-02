@@ -53,7 +53,10 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 
 	charges := make([]application.PreviewPeriod, len(lease.RentCharges))
 	for i, period := range lease.RentCharges {
-		charges[i] = application.PreviewPeriod{RentPeriod: period, MonthlyRent: lease.MonthlyRent, FullPeriodStartDate: period.StartDate}
+		charges[i] = application.PreviewPeriod{
+			RentPeriod: period, FullPeriodStartDate: period.StartDate,
+			Cycle: lease.Cycle, MonthlyRent: lease.MonthlyRent, BillingHalfMonths: lease.BillingHalfMonths,
+		}
 	}
 	if err := insertRentCharges(ctx, q, id, charges); err != nil {
 		return "", err
@@ -71,6 +74,8 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 func insertRentCharges(ctx context.Context, q *queries.Queries, id string, periods []application.PreviewPeriod) error {
 	charges := queries.InsertRentChargesParams{LeaseID: id}
 	for _, charge := range periods {
+		charges.Cycles = append(charges.Cycles, charge.Cycle)
+		charges.BillingHalfMonths = append(charges.BillingHalfMonths, int64(charge.BillingHalfMonths))
 		charges.MonthlyRents = append(charges.MonthlyRents, int64(charge.MonthlyRent))
 		charges.FullStarts = append(charges.FullStarts, leaseDate(charge.FullPeriodStartDate))
 		charges.Starts = append(charges.Starts, leaseDate(charge.StartDate))
@@ -412,10 +417,12 @@ func (s LeaseStore) LeaseRentSchedule(ctx context.Context, id string) (applicati
 		}
 		charge := domain.RentCharge{
 			RentPeriod: period, ChargeID: row.ChargeID, MonthlyRent: int(row.ChargeRent.Int32),
-			OriginalAmount: int(row.OriginalAmount.Int64), Adjusted: row.Adjustments > 0, Supplement: row.Supplement,
+			Cycle: domain.RentCycle(row.ChargeCycle.String), BillingHalfMonths: int(row.ChargeHalfMonths.Int32),
+			FullPeriodStartDate: rentDate(row.FullPeriodStartDate),
+			OriginalAmount:      int(row.OriginalAmount.Int64), Adjusted: row.Adjustments > 0, Supplement: row.Supplement,
 			ReceiptCount: int(row.Receipts), VoidedCount: int(row.Voids),
 		}
-		charge.DerivePartial(rentDate(r.StartDate), schedule.Terms.Cycle)
+		charge.DerivePartial(rentDate(r.StartDate))
 		schedule.Charges = append(schedule.Charges, charge)
 	}
 	return schedule, nil
