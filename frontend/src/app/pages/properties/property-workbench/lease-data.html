@@ -8,14 +8,10 @@
         [nzMessage]="'租約已於 ' + date(data.endDate) + ' 到期'"
       />
       <ng-template #renewAction>
-        @if (user.can('leasing.lease.create')) {
+        @if (data.allowedActions.includes('leasing.lease.renew')) {
           <a
             [routerLink]="['/workbench/leases', data.id, 'renew']"
             [queryParams]="{ room: data.room.id }"
-            [state]="{
-              subtitle:
-                data.room.propertyDisplayName + ' ' + data.room.number + ' ' + data.tenant.name,
-            }"
             >{{ renew }}</a
           >
         }

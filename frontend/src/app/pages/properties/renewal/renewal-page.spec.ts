@@ -1,9 +1,19 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { zhTW } from 'date-fns/locale/zh-TW';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { of } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { LeasingService } from '../../../api/generated/client';
+import type { LeasePreview, PreviewRenewalParams } from '../../../api/generated/client/model';
+import {
+  renewalData,
+  id,
+  overlap,
+  blocked,
+  failure,
+} from '../../../../../e2e/ui-shots/renewal-data';
 import { RenewalPage } from './renewal-page';
 
 describe('RenewalPage', () => {
@@ -15,18 +25,64 @@ describe('RenewalPage', () => {
     vi.useRealTimers();
   });
 
-  function open(id = 'normal', forbidden = false) {
+  function open(key = 'normal', forbidden = false) {
+    const data = renewalData(key);
+    let failed = false;
+    function reject(status: number, title: string, field?: string) {
+      return throwError(
+        () =>
+          new HttpErrorResponse({
+            status,
+            headers: new HttpHeaders({ 'Content-Type': 'application/problem+json' }),
+            error: {
+              type: 'about:blank',
+              status,
+              title,
+              code: 'leasing.lease_change_outdated',
+              operationRefused: true,
+              errors: field
+                ? [{ field, message: title, code: 'leasing.lease_period_overlap' }]
+                : undefined,
+            },
+          }),
+      );
+    }
+    const api = {
+      getLease: vi.fn(() => {
+        if (key === 'missing') return reject(404, '找不到租約');
+        if (key === 'error') return reject(500, '無法讀取租約');
+        return of(data.lease);
+      }),
+      getRoom: vi.fn(() => of(data.room)),
+      previewRenewal: vi.fn((_id: string, params: PreviewRenewalParams) => {
+        if (key === 'overlap' && params.endDate === '2027-12-31')
+          return reject(409, overlap, 'endDate');
+        if (key === 'failure' && !failed) {
+          failed = true;
+          return reject(500, failure);
+        }
+        return of(data.preview(params.endDate, params.monthlyRent));
+      }),
+      renewLease: vi.fn(() => {
+        const outcome = data.save();
+        if (outcome === 'blocked') return reject(409, blocked);
+        if (outcome === 'unknown') return reject(500, '無法確認');
+        return of(data.preview('2027-12-31', 6000));
+      }),
+    };
     const success = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        { provide: LeasingService, useValue: api },
         provideNzDateFnsAdapter({ locale: zhTW }),
         { provide: NzMessageService, useValue: { success } },
         {
           provide: ActivatedRoute,
           useValue: {
-            paramMap: of(convertToParamMap({ id })),
-            snapshot: { data: { forbidden }, queryParams: { room: 'room-id' } },
+            routeConfig: { path: ':id' },
+            url: of([{ path: id }]),
+            snapshot: { data: { forbidden } },
           },
         },
       ],
@@ -35,6 +91,7 @@ describe('RenewalPage', () => {
     const fixture = TestBed.createComponent(RenewalPage);
     const page = fixture.componentInstance;
     const root: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
     fixture.detectChanges();
     function settle() {
       vi.advanceTimersByTime(301);
@@ -47,7 +104,7 @@ describe('RenewalPage', () => {
       rent().dispatchEvent(new Event('input'));
       fixture.detectChanges();
     }
-    return { page, root, button, rent, raise, settle, success, navigate };
+    return { api, data, page, root, button, rent, raise, settle, success, navigate };
   }
 
   it('defaults to another year and the last monthly rent', () => {
@@ -107,19 +164,19 @@ describe('RenewalPage', () => {
   });
 
   it('returns to the same room and lease tab with a dated toast', () => {
-    const { button, settle, raise, success, navigate, page } = open();
+    const { button, settle, raise, success, navigate, page, data } = open();
     raise();
     settle();
     button().click();
     expect(navigate).toHaveBeenCalledWith(['/workbench'], {
-      queryParams: { room: 'room-id', lease: 'normal', tab: 'lease' },
+      queryParams: { room: data.room.id, lease: id, tab: 'lease' },
     });
     expect(success).toHaveBeenCalledWith('已續約至 2027-12-31');
     expect(page.canLeave('/workbench')).toBe(true);
   });
 
   it('retains input and refreshes the comparison after a blocked save', () => {
-    const { page, button, settle, raise, rent, success } = open('blocked');
+    const { page, button, settle, raise, rent, success, api } = open('blocked');
     raise();
     settle();
     expect(page.result()?.periods[0].before).toBe(2000);
@@ -129,8 +186,15 @@ describe('RenewalPage', () => {
     settle();
     expect(rent().value).toBe('6000');
     expect(page.result()?.periods[0].after).toBe(3677);
+    expect(api.getLease).toHaveBeenCalledTimes(2);
     expect(success).not.toHaveBeenCalled();
     button().click();
+    expect(api.renewLease.mock.calls[1]).not.toEqual(api.renewLease.mock.calls[0]);
+    expect(api.renewLease).toHaveBeenLastCalledWith(
+      id,
+      { endDate: '2027-03-11', monthlyRent: 6000, previewToken: 'updated' },
+      { 'Idempotency-Key': expect.any(String) },
+    );
     expect(success).toHaveBeenCalledOnce();
   });
 
@@ -146,8 +210,8 @@ describe('RenewalPage', () => {
   });
 
   it('locks and resends the same body and key after an unclear result', () => {
-    const { page, root, settle, raise, button, success } = open('unknown');
-    const send = vi.spyOn(page.lease(), 'save');
+    const { page, root, settle, raise, button, success, api } = open('unknown');
+    const send = api.renewLease;
     raise();
     settle();
     button().click();
@@ -157,8 +221,42 @@ describe('RenewalPage', () => {
     expect(success).not.toHaveBeenCalled();
     root.querySelector<HTMLButtonElement>('nz-alert button')!.click();
     expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledWith(
+      id,
+      { endDate: '2027-12-31', monthlyRent: 6000, previewToken: 'initial' },
+      { 'Idempotency-Key': expect.any(String) },
+    );
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
     expect(success).toHaveBeenCalledOnce();
+  });
+
+  it('discards a late response after a rent edit', () => {
+    const { api, data, page, settle, raise, button } = open();
+    const pending = new Subject<LeasePreview>();
+    api.previewRenewal.mockReturnValueOnce(pending);
+    settle();
+    expect(button().disabled).toBe(true);
+    raise();
+    settle();
+    pending.next(data.preview('2027-12-31', 5800));
+    expect(page.result()?.totalAmount).toBe(141600);
+    expect(api.previewRenewal).toHaveBeenLastCalledWith(id, {
+      endDate: '2027-12-31',
+      monthlyRent: 6000,
+    });
+  });
+
+  it('does not block the full-page login redirect on a 401', () => {
+    const { api, page, raise, settle, button } = open();
+    api.renewLease.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 401 })));
+    raise();
+    settle();
+    button().click();
+    const event = new Event('beforeunload', { cancelable: true });
+    page.beforeUnload(event as BeforeUnloadEvent);
+    expect(event.defaultPrevented).toBe(false);
+    expect(page.submission.outcomeUnknown()).toBe(false);
+    expect(api.previewRenewal).toHaveBeenCalledOnce();
   });
 
   it('warns on leaving edits but allows session expiry', () => {

@@ -1,5 +1,4 @@
 import { RouterLink } from '@angular/router';
-import { CurrentUser } from '../../../core/current-user';
 import { pageNames } from '../../../core/shared-text';
 import {
   ChangeDetectionStrategy,
@@ -107,7 +106,6 @@ function chargeTag(charge: LeaseCharge) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaseData {
-  protected readonly user = inject(CurrentUser);
   protected readonly renew = pageNames.renewLease;
   readonly lease = input.required<LeaseDetails | null>();
   readonly state = input.required<ViewState>();

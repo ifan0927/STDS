@@ -26,7 +26,7 @@ const renewal = {
 export const workbenchRoutes: Routes = [
   {
     ...renewal,
-    canMatch: [requireAction('leasing.lease.create', 'tryNextRoute')],
+    canMatch: [requireAction('leasing.lease.renew', 'tryNextRoute')],
     canDeactivate: [(page, _route, _state, next) => page.canLeave(next.url)],
   },
   { ...renewal, data: { forbidden: true } },

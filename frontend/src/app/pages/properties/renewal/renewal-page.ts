@@ -1,14 +1,19 @@
-import { showProblemOnForm } from '../../../core/problem';
+import { HttpErrorResponse } from '@angular/common/http';
+import { comparison } from './renewal-comparison';
+import { readProblem, showProblemOnForm } from '../../../core/problem';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { addMonths } from 'date-fns';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { EMPTY, startWith, switchMap, timer } from 'rxjs';
-import { PreviewRentPeriodsQueryParams } from '../../../api/generated/zod/leasing/leasing.zod';
+import { EMPTY, catchError, map, of, startWith, switchMap, tap, timer } from 'rxjs';
+import {
+  GetLeaseParams,
+  PreviewRenewalQueryParams,
+} from '../../../api/generated/zod/leasing/leasing.zod';
 import { contractChecks } from '../../../core/contract-checks';
 import { calendarDate, formatDate, formatMoney, pickerDate } from '../../../core/format';
 import { FormSubmission, setEditable } from '../../../core/form-submission';
@@ -21,9 +26,17 @@ import { Grid } from '../../../templates/grid/grid';
 import { GridItem } from '../../../templates/grid/grid-item';
 import { PageBody } from '../../../templates/page-frame/page-body';
 import { PageFrame } from '../../../templates/page-frame/page-frame';
-import { RentComparisonPanel, RentComparison } from '../rent-comparison/rent-comparison-panel';
-import { Renewal, walkthrough } from './renewal-walkthrough';
+import { RentComparisonPanel } from '../rent-comparison/rent-comparison-panel';
+import { LeasingService } from '../../../api/generated/client';
+import type {
+  LeaseDetails,
+  LeasePreview,
+  RenewLeaseBody,
+} from '../../../api/generated/client/model';
+import { checkedPathParam } from '../../../core/path-param';
+import { errorState, ViewState } from '../../../core/view-state';
 
+const missing = '找不到租約';
 const labels = { endDate: '新到期日', monthlyRent: '月租金' };
 const back = '返回工作台';
 const leave = '內容尚未儲存，仍要離開此頁面嗎？';
@@ -55,35 +68,54 @@ const renewed = (end: string) => '已續約至 ' + formatDate(end);
 export class RenewalPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly subtitle = this.router.currentNavigation()?.extras.state?.['subtitle'];
+  private readonly api = inject(LeasingService);
   private readonly messages = inject(NzMessageService);
-  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
-  readonly lease = computed(() =>
-    walkthrough(this.params().get('id')!, this.route.snapshot.queryParams['room'], this.subtitle),
-  );
-  readonly state = computed(() =>
-    this.route.snapshot.data['forbidden'] ? { kind: 'forbidden' as const } : this.lease().state,
-  );
+  private readonly param = checkedPathParam('id', GetLeaseParams.shape.id);
+  readonly state = signal<ViewState>({ kind: 'loading' });
+  readonly lease = signal<LeaseDetails | undefined>(undefined);
+  readonly price = signal<number | undefined>(undefined);
+  readonly subtitle = computed(() => {
+    const data = this.lease();
+    return data
+      ? [data.room.propertyDisplayName, data.room.number, data.tenant.name].join(' ')
+      : '';
+  });
   readonly title = pageNames.renewLease;
   readonly date = formatDate;
   readonly money = formatMoney;
-  readonly returnTo = computed(() => ({ label: back, query: this.lease().query }));
+  readonly returnTo = computed(() => ({
+    label: back,
+    query: { room: this.lease()!.room.id, lease: this.lease()!.id, tab: 'lease' },
+  }));
   readonly form = inject(FormBuilder).nonNullable.group({ endDate: '', monthlyRent: 0 });
   readonly fields = this.form.controls;
-  readonly checks = contractChecks<typeof PreviewRentPeriodsQueryParams.shape, keyof typeof labels>(
-    PreviewRentPeriodsQueryParams,
+  readonly checks = contractChecks<typeof PreviewRenewalQueryParams.shape, keyof typeof labels>(
+    PreviewRenewalQueryParams,
     this.fields,
     labels,
     () => undefined,
   );
-  readonly result = signal<RentComparison | undefined>(undefined);
+  private readonly preview = signal<LeasePreview | undefined>(undefined);
+  readonly result = computed(() => {
+    const data = this.preview();
+    return data && comparison(this.lease()!, data);
+  });
   readonly loading = signal(false);
   readonly failure = signal('');
-  private readonly request = new IdempotentSubmission(null, (body: Renewal, key) =>
-    this.lease().save(body, key),
+  private expired = false;
+  private refresh = false;
+  private readonly request = new IdempotentSubmission(null, (body: RenewLeaseBody, key) =>
+    this.api.renewLease(this.lease()!.id, body, { 'Idempotency-Key': key }).pipe(
+      tap({
+        error: (error: unknown) => {
+          this.expired = error instanceof HttpErrorResponse && error.status === 401;
+          this.refresh = !this.expired;
+        },
+      }),
+    ),
   );
   readonly submission = new FormSubmission({
-    record: this.lease,
+    record: this.param,
     canSave: computed(() => this.state().kind === 'ready'),
     form: this.form,
     idempotent: this.request,
@@ -92,56 +124,96 @@ export class RenewalPage {
   readonly recovery = {
     heading,
     description,
-    saved: (body: Renewal) => {
+    saved: () => {
       this.form.markAsPristine();
-      this.messages.success(renewed(body.endDate));
-      void this.router.navigate(['/workbench'], { queryParams: this.lease().query });
+      this.messages.success(renewed(this.fields.endDate.value));
+      void this.router.navigate(['/workbench'], { queryParams: this.returnTo().query });
     },
   };
 
   constructor() {
-    this.route.paramMap
+    if (this.route.snapshot.data['forbidden']) {
+      this.state.set({ kind: 'forbidden' });
+      return;
+    }
+    toObservable(this.param)
       .pipe(
-        switchMap(() => {
-          if (this.state().kind !== 'ready') return EMPTY;
-          const lease = this.lease();
-          this.checks.reset();
-          this.form.reset(
-            {
-              endDate: lease.exampleEnd ?? calendarDate(addMonths(pickerDate(lease.endDate)!, 12)),
-              monthlyRent: lease.exampleRent ?? lease.monthlyRent,
-            },
-            { emitEvent: false },
+        switchMap((param) => {
+          this.preview.set(undefined);
+          this.lease.set(undefined);
+          this.refresh = false;
+          if (param.status !== 'valid') {
+            this.state.set({ kind: 'notFound', title: missing });
+            return EMPTY;
+          }
+          this.state.set({ kind: 'loading' });
+          return this.api.getLease(param.value).pipe(
+            switchMap((lease) =>
+              this.api.getRoom(lease.room.id).pipe(map((room) => ({ lease, room }))),
+            ),
+            switchMap(({ lease, room }) => {
+              this.lease.set(lease);
+              this.price.set(room.rents.find((r) => r.cycle === lease.cycle)?.monthlyRent);
+              this.checks.reset();
+              this.form.reset({
+                endDate: calendarDate(addMonths(pickerDate(lease.endDate)!, 12)),
+                monthlyRent: lease.charges.filter((c) => c.kind === 'rent').at(-1)!.monthlyRent!,
+              });
+              this.state.set({ kind: 'ready' });
+              return this.form.valueChanges.pipe(
+                startWith(null),
+                switchMap(() => this.compare()),
+              );
+            }),
+            catchError((error) => {
+              this.state.set(errorState(error));
+              return EMPTY;
+            }),
           );
-          return this.form.valueChanges.pipe(startWith(null));
-        }),
-        switchMap(() => {
-          if (this.form.disabled) return EMPTY;
-          if (this.fields.endDate.hasError('server'))
-            this.fields.endDate.updateValueAndValidity({ onlySelf: true, emitEvent: false });
-          this.result.set(undefined);
-          this.failure.set('');
-          this.loading.set(this.checks.canSubmit());
-          return this.loading() ? timer(300) : EMPTY;
         }),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
+      .subscribe();
+  }
+
+  private compare() {
+    if (this.form.disabled || this.expired) return EMPTY;
+    for (const field of Object.values(this.fields)) {
+      if (field.hasError('server'))
+        field.updateValueAndValidity({ onlySelf: true, emitEvent: false });
+    }
+    this.preview.set(undefined);
+    this.failure.set('');
+    this.loading.set(this.checks.canSubmit());
+    if (!this.loading()) return EMPTY;
+    const lease = this.lease()!;
+    return timer(300).pipe(
+      switchMap(() => (this.refresh ? this.api.getLease(lease.id) : of(lease))),
+      switchMap((current) => {
+        this.refresh = false;
+        this.lease.set(current);
+        return this.api.previewRenewal(current.id, this.form.getRawValue());
+      }),
+      tap((result) => {
+        this.preview.set(result);
         this.loading.set(false);
-        const reply = this.lease().preview(this.form.getRawValue());
-        if ('error' in reply) {
-          showProblemOnForm(this.form, {
-            message: reply.error,
-            fieldErrors: [{ field: 'endDate', message: reply.error }],
-          });
-        } else if ('failure' in reply) this.failure.set(reply.failure);
-        else this.result.set(reply.comparison);
-      });
+      }),
+      catchError((error) => {
+        this.expired = error instanceof HttpErrorResponse && error.status === 401;
+        const problem = readProblem(error);
+        showProblemOnForm(this.form, problem);
+        if (!problem.fieldErrors.length) this.failure.set(problem.message);
+        this.loading.set(false);
+        return EMPTY;
+      }),
+    );
   }
 
   save() {
-    if (!this.result()) return;
-    this.submission.send(() => this.request.submit(this.form.getRawValue()), this.recovery.saved);
+    const preview = this.preview();
+    if (!preview || this.form.invalid) return;
+    const body = { ...this.form.getRawValue(), previewToken: preview.previewToken };
+    this.submission.send(() => this.request.submit(body), this.recovery.saved);
   }
 
   canLeave(url: string) {
@@ -151,6 +223,7 @@ export class RenewalPage {
   }
 
   beforeUnload(event: BeforeUnloadEvent) {
+    if (this.expired) return;
     if (this.form.dirty || this.submission.outcomeUnknown()) event.preventDefault();
   }
 }

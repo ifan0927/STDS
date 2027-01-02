@@ -1,22 +1,53 @@
-import { adminMe, loggedIn, tabReplies } from './fixtures';
-import { expect, test } from './harness';
+import { adminMe, loggedIn, tabReplies, problem } from './fixtures';
+import { expect, test, type ApiMap } from './harness';
+
+import { renewalData, id as leaseId, action, overlap, blocked, failure } from './renewal-data';
+import type { LeaseDetails } from '../../src/app/api/generated/client/model';
 
 const session = {
   ...loggedIn,
   'GET /api/v1/me': {
     json: {
       ...adminMe,
-      allowedActions: ['leasing.room.list', 'leasing.lease.view', 'leasing.lease.create'],
+      allowedActions: ['leasing.room.list', 'leasing.lease.view', 'leasing.lease.create', action],
     },
   },
 };
 
+const path = '/workbench/leases/' + leaseId + '/renew';
+function answers(key: string): ApiMap {
+  const data = renewalData(key);
+  const url = '/api/v1/leases/' + leaseId;
+  return {
+    ...session,
+    ['GET ' + url]:
+      key === 'missing'
+        ? problem(404, '找不到租約', 'leasing.lease_not_found')
+        : key === 'error'
+          ? problem(500, '無法讀取租約', 'platform.internal')
+          : { json: data.lease },
+    ['GET /api/v1/rooms/' + data.room.id]: { json: data.room },
+    ['GET ' + url + '/renewal-preview']: (query) => {
+      if (key === 'overlap') {
+        const code = 'leasing.lease_period_overlap';
+        return problem(409, overlap, code, [{ field: 'endDate', code, message: overlap }]);
+      }
+      if (key === 'failure') return problem(500, failure, 'platform.internal');
+      return { json: data.preview(query.get('endDate')!, Number(query.get('monthlyRent'))) };
+    },
+    ['POST ' + url + '/renew']: () =>
+      data.save() === 'blocked'
+        ? problem(409, blocked, 'leasing.lease_change_outdated')
+        : problem(500, '無法確認', 'platform.internal'),
+  };
+}
+
 for (const width of [1280, 1920]) {
   for (const id of ['normal', 'paid', 'blocked', 'long']) {
     test(`renewal ${id} at ${width}`, async ({ page, api, shot }) => {
-      api(session);
+      api(answers(id));
       await page.setViewportSize({ width, height: 720 });
-      await page.goto('/workbench/leases/' + (id === 'long' ? 'normal' : id) + '/renew');
+      await page.goto(path);
       const table = page.locator('app-rent-comparison-panel app-panel-table');
       const save = page.getByRole('button', { name: '儲存' });
       await expect(save).toBeEnabled();
@@ -133,9 +164,9 @@ for (const [id, text] of [
     api(
       id === 'forbidden'
         ? { ...loggedIn, 'GET /api/v1/me': { json: { ...adminMe, allowedActions: [] } } }
-        : session,
+        : answers(id),
     );
-    await page.goto('/workbench/leases/' + id + '/renew');
+    await page.goto(path);
     if (id === 'unknown') await page.getByRole('button', { name: '儲存' }).click();
     await expect(page.getByText(text, { exact: false }).first()).toBeVisible();
     if (id === 'overlap' || id === 'failure')
@@ -144,18 +175,65 @@ for (const [id, text] of [
   });
 }
 
+function workbench(reason?: string): ApiMap {
+  const url = '/api/v1/leases/0193f0a0-0000-7000-8000-000000001027';
+  const replies: ApiMap = tabReplies;
+  const original = replies['GET ' + url] as { json: LeaseDetails };
+  const lease = {
+    ...original.json,
+    allowedActions: reason ? [] : [action],
+    blockedActions: reason ? [{ action, reason }] : [],
+  };
+  const data = renewalData('normal');
+  return {
+    ...session,
+    ...tabReplies,
+    ['GET ' + url]: { json: lease },
+    ['GET ' + url + '/renewal-preview']: (query) => ({
+      json: data.preview(query.get('endDate')!, 5800),
+    }),
+    ['POST ' + url + '/renew']: { json: data.preview('2027-12-31', 5800) },
+  };
+}
+
+test('renewal is first and displays the lease block reason', async ({ page, api, shot }) => {
+  const reason = '此物業已結束代管，不能續約，請先恢復代管';
+  api(workbench(reason));
+  await page.goto('/workbench');
+  await page.getByRole('option').filter({ hasText: 'B01' }).click();
+  await page.getByRole('button', { name: '租約操作' }).click();
+  const first = page.getByRole('menuitem').filter({ hasText: '續約' }).first();
+  await expect(first).toHaveAttribute('aria-disabled', 'true');
+  await expect(first).toContainText(reason);
+  await expect(page.getByRole('link', { name: '續約' })).toHaveCount(0);
+  await shot('renewal-menu-blocked');
+});
+
 test('renewal from expired reminder returns to the same room', async ({ page, api, shot }) => {
-  api({ ...session, ...tabReplies });
+  api(workbench());
   await page.goto('/workbench');
   await page.getByRole('option').filter({ hasText: 'B01' }).click();
   const link = page.getByRole('link', { name: '續約' });
   await expect(link).toBeVisible();
   await shot('renewal-reminder');
+  const trigger = page.getByRole('button', { name: '租約操作' });
+  await trigger.click();
+  const first = page
+    .locator('nz-dropdown-menu [role=menuitem], .ant-dropdown [role=menuitem]')
+    .first();
+  await expect(first).toHaveText('續約');
+  expect(await first.getAttribute('href')).toBe(await link.getAttribute('href'));
+  await shot('renewal-menu');
+  await first.press('Escape');
   await link.click();
   await expect(page).toHaveURL(/\/workbench\/leases\/.+\/renew/);
   await expect(page.locator('app-page-frame .header')).toContainText('B01');
   const room = new URL(page.url()).searchParams.get('room');
   expect(room).toBeTruthy();
+  await expect(page.locator('#endDate')).toHaveValue('2027-08-30');
+  await page.locator('#endDate').fill('2027-12-31');
+  await page.locator('#endDate').press('Enter');
+  await page.locator('h1').click();
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.getByText('已續約至 2027-12-31')).toBeVisible();
   await expect(page.getByRole('tab', { name: '租約', selected: true })).toBeVisible();
@@ -164,8 +242,8 @@ test('renewal from expired reminder returns to the same room', async ({ page, ap
 });
 
 test('renewal comparison pending and missing fields', async ({ page, api, shot }) => {
-  api(session);
-  await page.goto('/workbench/leases/normal/renew');
+  api(answers('normal'));
+  await page.goto(path);
   const save = page.getByRole('button', { name: '儲存' });
   await expect(save).toBeEnabled();
   const rent = page.locator('#monthlyRent');

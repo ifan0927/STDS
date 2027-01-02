@@ -6,7 +6,8 @@
           {{ data.tenant.phones[0] || '—' }}　租約至 {{ date(data.endDate) }}
         }
         @let query = (details.room() ?? row.room).status === 'rentable' && leaseQuery();
-        @if (row.lease && (query || canVoid() || reason())) {
+        @let canRenew = lease()?.allowedActions.includes('leasing.lease.renew');
+        @if (row.lease && (canRenew || renewReason() || query || canVoid() || reason())) {
           @let disabled = !canSwitch() || leaseState().kind === 'loading';
           <button
             nz-button
@@ -35,6 +36,32 @@
               tabindex="-1"
               (keydown.escape)="menuVisible = false; trigger.elementRef.nativeElement.focus()"
             >
+              @if (renewReason(); as blocked) {
+                <li nz-menu-item role="none" nzDisabled>
+                  <button
+                    nz-button
+                    nzType="link"
+                    nzSize="small"
+                    role="menuitem"
+                    aria-disabled="true"
+                  >
+                    <span nz-typography nzDisabled>{{ pageNames.renewLease }}</span>
+                    <span nz-typography>（{{ blocked }}）</span>
+                  </button>
+                </li>
+              } @else if (canRenew) {
+                <li nz-menu-item role="none">
+                  <a
+                    role="menuitem"
+                    nz-button
+                    nzType="link"
+                    nzSize="small"
+                    [routerLink]="['/workbench/leases', row.lease.id, 'renew']"
+                    [queryParams]="{ room: row.room.id }"
+                    >{{ pageNames.renewLease }}</a
+                  >
+                </li>
+              }
               @if (query) {
                 <li nz-menu-item role="none">
                   <a

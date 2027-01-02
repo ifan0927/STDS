@@ -1,9 +1,4 @@
-<app-page-frame
-  width="formWithResult"
-  [title]="title"
-  [state]="state()"
-  [subtitle]="state().kind === 'ready' ? lease().subtitle : ''"
->
+<app-page-frame width="formWithResult" [title]="title" [state]="state()" [subtitle]="subtitle()">
   <ng-container *appPageBody>
     <app-grid>
       <app-grid-item [span]="16">
@@ -12,13 +7,13 @@
           [submission]="submission"
           [recovery]="recovery"
           [canSave]="true"
-          [saveDisabled]="!result()"
+          [saveDisabled]="!result() || form.invalid"
           (save)="save()"
           listLink="/workbench"
           [returnTo]="returnTo()"
         >
           <ng-container *appFormFields>
-            <p>目前租期 {{ date(lease().startDate) }} 至 {{ date(lease().endDate) }}</p>
+            <p>目前租期 {{ date(lease()!.startDate) }} 至 {{ date(lease()!.endDate) }}</p>
             <ng-template #tip let-control><app-field-errors [control]="control" /></ng-template>
             <app-date-input
               fieldId="endDate"
@@ -30,7 +25,7 @@
             />
             <nz-form-item>
               <nz-form-label nzRequired nzFor="monthlyRent">月租金（元）</nz-form-label>
-              <nz-form-control [nzErrorTip]="tip" [nzExtra]="'房間定價 ' + money(lease().price)">
+              <nz-form-control [nzErrorTip]="tip" [nzExtra]="'房間定價 ' + money(price())">
                 <input
                   nz-input
                   id="monthlyRent"
