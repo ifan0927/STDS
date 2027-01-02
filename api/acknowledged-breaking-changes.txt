@@ -1,1 +1,8 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
+POST /rooms added the new required request property `hasMeter`
+POST /rooms added the required property `hasMeter` to the response with the `201` status
+GET /rooms/{id} added the required property `hasMeter` to the response with the `200` status
+PUT /rooms/{id} added the new required request property `hasMeter`
+PUT /rooms/{id} added the required property `hasMeter` to the response with the `200` status
+POST /rooms/{id}/deactivate added the required property `hasMeter` to the response with the `200` status
+POST /rooms/{id}/restore added the required property `hasMeter` to the response with the `200` status

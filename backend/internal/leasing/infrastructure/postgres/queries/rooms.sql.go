@@ -30,9 +30,9 @@ func (q *Queries) CountRooms(ctx context.Context, arg CountRoomsParams) (int64, 
 }
 
 const createRoom = `-- name: CreateRoom :one
-INSERT INTO leasing_room (property_id, number, type, floor, area_hundredths, notes)
-VALUES ($1, $2, $3, nullif($4::text, ''),
-        nullif($5::bigint, 0), nullif($6::text, ''))
+INSERT INTO leasing_room (property_id, number, type, has_meter, floor, area_hundredths, notes)
+VALUES ($1, $2, $3, $4, nullif($5::text, ''),
+        nullif($6::bigint, 0), nullif($7::text, ''))
 RETURNING id
 `
 
@@ -40,6 +40,7 @@ type CreateRoomParams struct {
 	PropertyID     string
 	Number         string
 	Type           string
+	HasMeter       bool
 	Floor          string
 	AreaHundredths int64
 	Note           string
@@ -50,6 +51,7 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (string,
 		arg.PropertyID,
 		arg.Number,
 		arg.Type,
+		arg.HasMeter,
 		arg.Floor,
 		arg.AreaHundredths,
 		arg.Note,
@@ -235,7 +237,7 @@ const roomByID = `-- name: RoomByID :one
 SELECT r.id, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        r.number, r.type, coalesce(r.floor, '')::text AS floor,
        coalesce(r.area_hundredths, 0)::integer AS area_hundredths, r.status,
-       coalesce(r.notes, '')::text AS note,
+       r.has_meter, coalesce(r.notes, '')::text AS note,
        EXISTS (SELECT 1 FROM leasing_lease WHERE room_id = r.id AND voided_at IS NULL) AS has_leases,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
@@ -275,6 +277,7 @@ type RoomByIDRow struct {
 	Floor               string
 	AreaHundredths      int32
 	Status              string
+	HasMeter            bool
 	Note                string
 	HasLeases           bool
 	VoidedLeases        []byte
@@ -296,6 +299,7 @@ func (q *Queries) RoomByID(ctx context.Context, id string) (RoomByIDRow, error) 
 		&i.Floor,
 		&i.AreaHundredths,
 		&i.Status,
+		&i.HasMeter,
 		&i.Note,
 		&i.HasLeases,
 		&i.VoidedLeases,
@@ -374,14 +378,15 @@ func (q *Queries) RoomRentsByID(ctx context.Context, id string) ([]RoomRentsByID
 
 const updateRoom = `-- name: UpdateRoom :exec
 UPDATE leasing_room
-SET number = $1, type = $2, floor = nullif($3::text, ''),
-    area_hundredths = nullif($4::bigint, 0), notes = nullif($5::text, '')
-WHERE id = $6
+SET number = $1, type = $2, has_meter = $3, floor = nullif($4::text, ''),
+    area_hundredths = nullif($5::bigint, 0), notes = nullif($6::text, '')
+WHERE id = $7
 `
 
 type UpdateRoomParams struct {
 	Number         string
 	Type           string
+	HasMeter       bool
 	Floor          string
 	AreaHundredths int64
 	Note           string
@@ -392,6 +397,7 @@ func (q *Queries) UpdateRoom(ctx context.Context, arg UpdateRoomParams) error {
 	_, err := q.db.Exec(ctx, updateRoom,
 		arg.Number,
 		arg.Type,
+		arg.HasMeter,
 		arg.Floor,
 		arg.AreaHundredths,
 		arg.Note,

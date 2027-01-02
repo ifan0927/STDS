@@ -25,6 +25,8 @@ export interface Room {
    */
   number: string;
   type: RoomType;
+  /** 房間是否設有電表 */
+  hasMeter: boolean;
   /**
    * 樓層，沒填時是空字串
    * @maxLength 10

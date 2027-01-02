@@ -10,7 +10,8 @@ import {
   computed,
   viewChild,
 } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
@@ -34,7 +35,7 @@ import { FormFields, FormPage, FormSection } from '../../../templates/form-page/
 import { RentInput } from '../../../templates/rent-input/rent-input';
 import { roomTypes } from '../room-labels';
 
-import { tap } from 'rxjs';
+import { distinctUntilChanged, tap } from 'rxjs';
 import { roomTitle } from '../property-workbench/workbench-items';
 
 const remove = 'leasing.room.delete';
@@ -51,6 +52,7 @@ const labels = {
   propertyId: pageNames.properties,
   number: '房號',
   type: '房型',
+  hasMeter: '電表',
   floor: '樓層',
   areaHundredths: '坪數',
   rents: '繳法與租金',
@@ -68,6 +70,7 @@ const description = '房間可能已新增。請以相同內容重新送出，�
     NzModalModule,
     AreaInput,
     NzCheckboxModule,
+    FormsModule,
     ReactiveFormsModule,
     NzFormModule,
     NzGridModule,
@@ -108,6 +111,7 @@ export class RoomForm implements OnInit {
     propertyId: new FormControl<string | null>(null),
     number: new FormControl('', { nonNullable: true }),
     type: new FormControl<NewRoom['type'] | null>(null),
+    hasMeter: new FormControl(true, { nonNullable: true }),
     floor: new FormControl('', { nonNullable: true }),
     areaHundredths: new FormControl<number | null>(null),
     note: new FormControl('', { nonNullable: true }),
@@ -144,6 +148,20 @@ export class RoomForm implements OnInit {
   };
   protected readonly recovery = { description, saved: (room: Room) => this.saved.emit(room) };
 
+  constructor() {
+    const { type, hasMeter } = this.form.controls;
+    type.valueChanges.pipe(distinctUntilChanged(), takeUntilDestroyed()).subscribe((value) => {
+      if (!this.room() && hasMeter.pristine)
+        hasMeter.setValue(value !== 'parking', { onlySelf: true });
+    });
+  }
+
+  protected setNoMeter(checked: boolean) {
+    const { hasMeter } = this.form.controls;
+    hasMeter.markAsDirty();
+    hasMeter.setValue(!checked);
+  }
+
   ngOnInit() {
     const room = this.room();
     if (!room) {
@@ -155,6 +173,7 @@ export class RoomForm implements OnInit {
       propertyId,
       number,
       type,
+      hasMeter: room.hasMeter,
       floor,
       areaHundredths: areaHundredths ?? null,
       note,
@@ -189,13 +208,23 @@ export class RoomForm implements OnInit {
     }
     this.checks.save(() => {
       if (!rentsValid || area.hasError('area')) return;
-      const { propertyId, number, type, rents, facilityIds, floor, areaHundredths, note } =
-        this.form.getRawValue();
+      const {
+        propertyId,
+        number,
+        type,
+        hasMeter,
+        rents,
+        facilityIds,
+        floor,
+        areaHundredths,
+        note,
+      } = this.form.getRawValue();
       if (propertyId === null || type === null) return;
       const id = this.id();
       const body = {
         number,
         type,
+        hasMeter,
         rents,
         facilityIds,
         ...(floor && { floor }),

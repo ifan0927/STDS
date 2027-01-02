@@ -15,6 +15,8 @@ export interface NewRoom {
    */
   number: string;
   type: RoomType;
+  /** 房間是否設有電表 */
+  hasMeter: boolean;
   /**
    * 樓層，去掉首尾的一般空格與全形空格後最多 10 字，只有空白視為沒填
    * @pattern ^[ \u3000]*(([^\uD800-\uDFFF \u3000]|[\uD800-\uDBFF][\uDC00-\uDFFF])([^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,9}[ \u3000]*)?$

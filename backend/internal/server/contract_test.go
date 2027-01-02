@@ -237,27 +237,37 @@ func contractCases(t *testing.T) []contractCase {
 		{name: "rooms NUL", req: contractRequest{method: "GET", path: "/rooms?q=%00", actor: asStaff}, status: 422, code: "platform.invalid_request", field: "q"},
 
 		// createRoom
+		{name: "LEASE-051 create room without meter", req: roomWithDetails(t, pendingID, "101", map[string]any{"hasMeter": false}), status: 201, check: wantRoomWithoutMeter},
+		{name: "LEASE-051 create room missing hasMeter", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k",
+			body: `{"propertyId":"` + pendingID + `","number":"101","type":"suite","rents":` + oneRoomRent + `}`},
+			status: 422, code: "platform.invalid_request", field: "hasMeter"},
 		{name: "LEASE-017 create room leasing", req: createRoom(asStaff, "k", pendingID, "101", "suite"), status: 201, sendTwice: true},
 		{name: "LEASE-017 create room admin", req: createRoom(asAdmin, "k", pendingID, "101", "suite"), status: 201},
 		{name: "LEASE-017 create room scrivener", req: createRoom(activeID+":scrivener_staff", "k", pendingID, "101", "suite"), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-017 create room no role", req: createRoom(pendingID+":", "k", pendingID, "101", "suite"), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-017 room missing key", req: createRoom(asStaff, "", pendingID, "101", "suite"), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
 		{name: "LEASE-017 room invalid key", req: createRoom(asStaff, "a b", pendingID, "101", "suite"), status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
-		{name: "LEASE-014 room missing property", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"number":"101","type":"suite","rents":` + oneRoomRent + `}`}, status: 422, code: "platform.invalid_request", field: "propertyId"},
-		{name: "LEASE-017 room missing number", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"propertyId":"` + pendingID + `","type":"suite","rents":` + oneRoomRent + `}`}, status: 422, code: "platform.invalid_request", field: "number"},
-		{name: "LEASE-018 room missing type", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"propertyId":"` + pendingID + `","number":"101","rents":` + oneRoomRent + `}`}, status: 422, code: "platform.invalid_request", field: "type"},
+		{name: "LEASE-014 room missing property", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"number":"101","type":"suite","hasMeter":true,"rents":` + oneRoomRent + `}`}, status: 422, code: "platform.invalid_request", field: "propertyId"},
+		{name: "LEASE-017 room missing number", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"propertyId":"` + pendingID + `","type":"suite","hasMeter":true,"rents":` + oneRoomRent + `}`}, status: 422, code: "platform.invalid_request", field: "number"},
+		{name: "LEASE-018 room missing type", req: contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: "k", body: `{"propertyId":"` + pendingID + `","number":"101","hasMeter":true,"rents":` + oneRoomRent + `}`}, status: 422, code: "platform.invalid_request", field: "type"},
 		{name: "LEASE-014 room malformed property", req: createRoom(asStaff, "k", "bad-id", "101", "suite"), status: 422, code: "platform.invalid_request", field: "propertyId"},
 		{name: "LEASE-014 room noncanonical property", req: createRoom(asStaff, "k", "{"+pendingID+"}", "101", "suite"), status: 422, code: "platform.invalid_request", field: "propertyId"},
 		{name: "LEASE-017 room long number", req: createRoom(asStaff, "k", pendingID, " 　"+strings.Repeat("房", 21)+"　 ", "suite"), status: 422, code: "platform.invalid_request", field: "number"},
 		{name: "LEASE-018 room invalid type", req: createRoom(asStaff, "k", pendingID, "101", "studio"), status: 422, code: "platform.invalid_request", field: "type"},
 
 		// updateRoom
+		{name: "LEASE-051 update room without meter", req: roomUpdateWith(t, updateRoom(asStaff, activeID, "101"), map[string]any{"hasMeter": false}), status: 200, check: wantRoomWithoutMeter},
+		{name: "LEASE-051 update room missing hasMeter", req: contractRequest{method: "PUT", path: "/rooms/" + activeID, actor: asStaff,
+			body: `{"number":"101","type":"suite","rents":` + oneRoomRent + `}`},
+			status: 422, code: "platform.invalid_request", field: "hasMeter"},
 		{name: "LEASE-016 update room leasing", req: updateRoom(asStaff, activeID, "101"), status: 200},
 		{name: "LEASE-016 update room admin", req: updateRoom(asAdmin, activeID, "101"), status: 200},
 		{name: "LEASE-016 update room scrivener", req: updateRoom(activeID+":scrivener_staff", activeID, "101"), status: 403, code: "platform.forbidden"},
 		{name: "LEASE-016 update room no role", req: updateRoom(pendingID+":", activeID, "101"), status: 403, code: "platform.forbidden"},
 
 		// getRoom
+		{name: "LEASE-051 view room without meter", req: viewRoom(asStaff, activeID), status: 200, check: wantRoomWithoutMeter},
+		{name: "LEASE-051 view room meter forbidden", req: viewRoom(pendingID+":", leasedRoomID), status: 403, code: "platform.forbidden"},
 		{name: "view room leasing", req: viewRoom(asStaff, activeID), status: 200},
 		{name: "view room admin", req: viewRoom(asAdmin, activeID), status: 200},
 		{name: "view room scrivener", req: viewRoom(activeID+":scrivener_staff", activeID), status: 403, code: "platform.forbidden"},
@@ -946,6 +956,25 @@ func TestLEASE_034_PartyWithoutLeaseContract(t *testing.T) {
 				t.Fatalf("unreferenced party = %d %s, want %d", rec.Code, rec.Body, want)
 			}
 		})
+	}
+}
+
+func wantRoomWithoutMeter(t *testing.T, body []byte) {
+	t.Helper()
+	var room map[string]any
+	if json.Unmarshal(body, &room) != nil || room["hasMeter"] != false {
+		t.Errorf("want hasMeter=false, got %s", body)
+	}
+}
+
+func TestLEASE_051_RoomMeterContract(t *testing.T) {
+	schemas := loadContract(t).spec.Components.Schemas
+	for _, name := range []string{"NewRoom", "RoomUpdate", "Room"} {
+		room := schemas[name].Value
+		field := room.Properties["hasMeter"]
+		if !slices.Contains(room.Required, "hasMeter") || field == nil || !field.Value.Type.Is("boolean") || field.Value.Nullable {
+			t.Errorf("%s must require a non-null boolean hasMeter", name)
+		}
 	}
 }
 

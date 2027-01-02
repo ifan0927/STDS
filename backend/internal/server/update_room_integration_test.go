@@ -36,6 +36,7 @@ func TestLEASE_016_ReplaceRoomAndAudit(t *testing.T) {
 		"type": "apartment", "floor": " 　2F　 ", "areaHundredths": 1250, "note": " 朝南\n近電梯 ",
 	})
 	want := map[string]any{
+		"hasMeter":     true,
 		"voidedLeases": []any{},
 		"id":           id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "Ab2", "type": "apartment",
 		"floor": "2F", "areaHundredths": float64(1250), "note": " 朝南\n近電梯 ", "status": "rentable",
@@ -118,7 +119,7 @@ func TestLEASE_020_ReplaceRoomRents(t *testing.T) {
 	}
 
 	// Omitting rents cannot silently keep the old set or remove the last cycle.
-	r.body = `{"number":"103","type":"suite"}`
+	r.body = `{"number":"103","type":"suite","hasMeter":true}`
 	req, rec := s.send(r)
 	loadContract(t).validate(t, req, rec)
 	wantRoomError(t, rec, 422, apigen.FieldError{Field: "rents", Code: "leasing.room_rents_required", Message: "至少填一種繳法"})

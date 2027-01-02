@@ -296,6 +296,8 @@ type LeasingRoom struct {
 	LegacyID *string
 	// 房間備註，未填為 NULL
 	Notes *string
+	// 房間是否設有電表
+	HasMeter bool
 }
 
 // 房間勾選的設備

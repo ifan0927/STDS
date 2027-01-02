@@ -110,6 +110,7 @@ const extras: Record<string, Pick<Room, 'rents' | 'facilities' | 'note'>> = {
 };
 const detail = (item: RoomListItem): Room => ({
   ...item,
+  hasMeter: true,
   voidedLeases: [],
   ...(extras[item.id] ?? { rents: [], facilities: [], note: '' }),
 });
@@ -389,6 +390,19 @@ describe('PropertyWorkbenchPage', () => {
       '房型 車位',
       '房型 車位',
     ]);
+  });
+
+  it('LEASE-051 shows the meter row only for rooms without a meter', async () => {
+    detailReply = (id) => {
+      const item = id === a2.id ? a2 : space;
+      return of(new HttpResponse({ body: { ...detail(item), hasMeter: item === space } }));
+    };
+    await open(at(hill, a2));
+    expect(details()).toContain('房型 套房');
+    expect(details().filter((row) => row.startsWith('電表'))).toEqual(['電表 未設電表']);
+    await pickRoom('車位2');
+    expect(details()).toContain('房型 車位');
+    expect(details().join(' ')).not.toContain('電表');
   });
 
   it('shows the chosen room, with — for a missing floor and area', async () => {

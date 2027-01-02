@@ -34,6 +34,7 @@ func TestLEASE_017_CreateRoomDefaultsReplayAndAudit(t *testing.T) {
 		t.Fatalf("missing room ID: %s", rec.Body)
 	}
 	want := map[string]any{
+		"hasMeter":     true,
 		"voidedLeases": []any{},
 		"id":           id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": number, "type": "parking",
 		"floor": "", "status": "rentable", "rents": []any{roomRent("monthly", 8000, 2, 8000)}, "facilities": []any{}, "note": "",
@@ -103,6 +104,26 @@ func TestLEASE_017_RoomNumberUniqueness(t *testing.T) {
 		if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &room) != nil ||
 			room.Number != tc.number || room.PropertyId.String() != tc.property {
 			t.Errorf("%s = %d %s, want 201 with the requested property and number", tc.key, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestLEASE_051_RoomMeterRoundTrip(t *testing.T) {
+	_, s := roomTestServer(t)
+	req, rec := s.send(roomWithDetails(t, pendingID, "101", map[string]any{"hasMeter": false}))
+	loadContract(t).validate(t, req, rec)
+	var room struct{ ID string }
+	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &room) != nil || room.ID == "" {
+		t.Fatalf("create suite without a meter = %d %s", rec.Code, rec.Body)
+	}
+	wantRoomWithoutMeter(t, rec.Body.Bytes())
+	if got := roomView(t, s, asStaff, room.ID)["hasMeter"]; got != false {
+		t.Fatalf("stored hasMeter = %v, want false", got)
+	}
+	for _, want := range []bool{true, false} {
+		r := roomUpdateWith(t, updateRoom(asStaff, room.ID, "101"), map[string]any{"hasMeter": want})
+		if got := savedRoom(t, s, room.ID, r)["hasMeter"]; got != want {
+			t.Errorf("updated hasMeter = %v, want %t", got, want)
 		}
 	}
 }

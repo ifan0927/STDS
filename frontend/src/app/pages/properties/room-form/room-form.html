@@ -48,6 +48,24 @@
             />
           </nz-form-control>
         </nz-form-item>
+        <nz-form-item (focusout)="checks.blur('hasMeter')">
+          <nz-form-control
+            nzExtra="不列入電表抄錄，不收取電費"
+            [nzValidateStatus]="form.controls.hasMeter"
+            [nzErrorTip]="tip"
+          >
+            <label
+              nz-checkbox
+              for="hasMeter"
+              nzId="hasMeter"
+              [ngModelOptions]="{ standalone: true }"
+              [ngModel]="!form.controls.hasMeter.value"
+              [disabled]="form.controls.hasMeter.disabled"
+              (ngModelChange)="setNoMeter($event)"
+              >未設電表</label
+            >
+          </nz-form-control>
+        </nz-form-item>
       </div>
     </div>
     <div nz-row [nzGutter]="24">

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -8,6 +9,7 @@ import type { Room } from '../../../api/generated/client/model';
 import { CurrentUser } from '../../../core/current-user';
 import { routes } from '../../../app.routes';
 import { of } from 'rxjs';
+import { RoomForm } from './room-form';
 
 const id = '0193f0b0-0000-7000-8000-000000000001';
 const propertyId = '0193f0a0-0000-7000-8000-000000000002';
@@ -22,6 +24,7 @@ const monthly = { cycle: 'monthly', monthlyRent: 8500, billingHalfMonths: 2 } as
 const fields = {
   number: '203',
   type: 'suite',
+  hasMeter: true,
   floor: '2 樓',
   areaHundredths: 825,
   note: ' 前段\r\n\n後段　',
@@ -124,6 +127,40 @@ describe('editing a room', () => {
     expect(root().textContent).toContain('找不到此房間');
     expect(root().querySelector('form')).toBeNull();
   });
+  function noMeter() {
+    const label = Array.from(root().querySelectorAll('label')).find(
+      (item) => item.textContent.trim() === '未設電表',
+    );
+    const checkbox = label?.querySelector<HTMLInputElement>('input[type=checkbox]');
+    expect(checkbox).toBeTruthy();
+    return checkbox!;
+  }
+
+  for (const hasMeter of [true, false]) {
+    it(`LEASE-051 keeps hasMeter=${hasMeter} when editing the room type`, async () => {
+      const record = { ...room, hasMeter };
+      await open(record);
+      expect(root().textContent).toContain('不列入電表抄錄，不收取電費');
+      expect(noMeter().checked).toBe(!hasMeter);
+      const component = harness.routeDebugElement!.query(By.directive(RoomForm))
+        .componentInstance as RoomForm;
+      const type = hasMeter ? 'parking' : 'shared';
+      component['form'].controls.type.setValue(type);
+      await harness.fixture.whenStable();
+      expect(noMeter().checked).toBe(!hasMeter);
+      expect(save().request.body).toMatchObject({ type, hasMeter });
+    });
+  }
+
+  it('LEASE-051 lets the user remove a meter on edit', async () => {
+    await open();
+    expect(noMeter().checked).toBe(false);
+    noMeter().click();
+    await harness.fixture.whenStable();
+    expect(noMeter().checked).toBe(true);
+    expect(save().request.body.hasMeter).toBe(false);
+  });
+
   it('round trips unchanged fields without property, amount due or idempotency key', async () => {
     await open();
     expect(field('h1').textContent).toBe('編輯房間');
@@ -155,6 +192,7 @@ describe('editing a room', () => {
     expect(save().request.body).toStrictEqual({
       number: '203',
       type: 'suite',
+      hasMeter: true,
       rents: [annual, monthly],
       facilityIds: [air.id, washer.id],
     });
@@ -166,6 +204,7 @@ describe('editing a room', () => {
     expect(save().request.body).toStrictEqual({
       number: '203',
       type: 'suite',
+      hasMeter: true,
       rents: [monthly],
       facilityIds: [air.id, washer.id],
     });

@@ -38,7 +38,7 @@ func (*recordingRooms) UpdateRoom(ctx context.Context, room leasing.Room) error 
 }
 
 func updateRoom(actor, id, number string) contractRequest {
-	body, _ := json.Marshal(map[string]any{"number": number, "type": "suite", "rents": json.RawMessage(oneRoomRent)})
+	body, _ := json.Marshal(map[string]any{"number": number, "type": "suite", "hasMeter": true, "rents": json.RawMessage(oneRoomRent)})
 	return contractRequest{method: "PUT", path: "/rooms/" + id, actor: actor, body: string(body)}
 }
 

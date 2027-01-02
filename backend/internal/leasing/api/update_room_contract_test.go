@@ -32,10 +32,10 @@ func TestLEASE_016_RoomUpdateContract(t *testing.T) {
 	delete(fields, "propertyId")
 	required := slices.Clone(body.Value.Required)
 	slices.Sort(required)
-	if !reflect.DeepEqual(body.Value.Properties, fields) || !slices.Equal(required, []string{"number", "type"}) {
-		t.Error("want NewRoom fields and constraints except propertyId, with only number and type required")
+	if !reflect.DeepEqual(body.Value.Properties, fields) || !slices.Equal(required, []string{"hasMeter", "number", "type"}) {
+		t.Error("want NewRoom fields and constraints except propertyId, with only hasMeter, number and type required")
 	}
-	input := map[string]any{"number": "101", "type": "suite", "rents": []any{
+	input := map[string]any{"number": "101", "type": "suite", "hasMeter": true, "rents": []any{
 		map[string]any{"cycle": "monthly", "monthlyRent": float64(8000), "billingHalfMonths": float64(2)},
 	}}
 	if err := body.Value.VisitJSON(input); err != nil {
