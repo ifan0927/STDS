@@ -242,12 +242,30 @@ func (lease *LeaseDetails) describeRent(today time.Time) int {
 				months = c.BillingHalfMonths
 			}
 			found = true
-		} else if c.MonthlyRent != lease.MonthlyRent {
+		} else if c.MonthlyRent != lease.MonthlyRent && !lease.keptPrepaidRent(c) {
 			lease.NextRent = &NextRent{StartDate: c.StartDate, MonthlyRent: c.MonthlyRent}
 			break
 		}
 	}
 	return months
+}
+
+// Changes are newest first. Only the last adjustment covering this period
+// determines whether its rent was retained. A later void does not reprice it.
+func (lease *LeaseDetails) keptPrepaidRent(charge LeaseCharge) bool {
+	for _, change := range lease.Changes {
+		if change.Kind != "rent" || charge.StartDate.Before(change.EffectiveStart) || charge.StartDate.After(change.NewEndDate) {
+			continue
+		}
+		if charge.MonthlyRent == change.NewMonthlyRent {
+			return false
+		}
+		return slices.ContainsFunc(lease.Receipts, func(r LeaseReceipt) bool {
+			return r.ChargeID == charge.ID && !r.RecordedAt.After(change.ChangedAt) &&
+				(r.VoidedAt.IsZero() || r.VoidedAt.After(change.ChangedAt))
+		})
+	}
+	return false
 }
 
 type LeaseDetails struct {

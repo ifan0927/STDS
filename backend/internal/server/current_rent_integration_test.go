@@ -8,15 +8,17 @@ import (
 )
 
 func TestLEASE_047_PrepaidPeriodRetainsRent(t *testing.T) {
-	now := time.Date(2026, 1, 31, 15, 59, 0, 0, time.UTC)
-	tx, s, in := receiptFixtureAt(t, func() time.Time { return now })
-	in.StartDate, in.EndDate = "2026-01-01", "2026-04-30"
+	now := time.Date(2026, 1, 31, 15, 58, 0, 0, time.UTC)
+	_, s, in := receiptFixtureAt(t, func() time.Time { return now })
+	in.StartDate, in.EndDate = "2026-01-01", "2026-05-31"
 	id := createForDetails(t, s, in, receiptDeposit(9300, "", "")).Id.String()
 	before, _ := readDetails(t, s, id)
 	if before.Changes == nil || len(before.Changes) != 0 || before.NextRent != nil {
 		t.Fatal("unexpected initial history or next rent")
 	}
-	insertLeaseRow(t, tx, insertPayment, before.Charges[2].Id.String(), 5800, activeID, false)
+	postReceipts(t, s, createReceipts(id, "march", "cash", "2026-01-31",
+		receiptItem{before.Charges[2].Id.String(), 5800, false}), 1)
+	now = now.Add(time.Minute)
 	feb := before.Charges[1].Id.String()
 	preview := readPreview(t, s, adjustmentPreview(asStaff, id, feb, 6000))
 	saveRent(t, s, adjustRent(asStaff, id, feb, 6000, preview.PreviewToken))
@@ -29,7 +31,24 @@ func TestLEASE_047_PrepaidPeriodRetainsRent(t *testing.T) {
 	}
 	check(5800, 6000, "2026-02-01")
 	now = now.Add(time.Minute)
-	check(6000, 5800, "2026-03-01")
+	february, body := readDetails(t, s, id)
+	if february.MonthlyRent != 6000 || february.AmountDue != 6000 || february.NextRent != nil {
+		t.Fatalf("prepaid March must not announce a rent cut: %s", body)
+	}
+
+	// Skip March and the unchanged April, but still announce May even if
+	// its new rent is collected after the adjustment.
+	may := february.Charges[4].Id.String()
+	preview = readPreview(t, s, adjustmentPreview(asStaff, id, may, 6500))
+	request := adjustRent(asStaff, id, may, 6500, preview.PreviewToken)
+	request.idempotencyKey += "-may"
+	saveRent(t, s, request)
+	check(6000, 6500, "2026-05-01")
+	now = now.Add(time.Hour)
+	adjusted, _ := readDetails(t, s, id)
+	postReceipts(t, s, createReceipts(id, "may", "cash", "2026-02-01",
+		receiptItem{adjusted.Charges[4].Id.String(), 6500, false}), 1)
+	check(6000, 6500, "2026-05-01")
 	now = time.Date(2026, 3, 12, 0, 0, 0, 0, time.UTC)
 	check(5800, 6000, "2026-04-01")
 }
