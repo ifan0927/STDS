@@ -132,3 +132,40 @@ func TestLEASE_047_AdjustRentLockOrder(t *testing.T) {
 		t.Errorf("want lease lock before reading schedule: %q", trace.statements)
 	}
 }
+
+func TestLEASE_047_ConcurrentRentAdjustmentsFromSamePeriod(t *testing.T) {
+	pool, id, june := unpaidJuneCharge(t)
+	s := facilityServer(t, pool, pool)
+	a := readPreview(t, s, adjustmentPreview(asStaff, id, june, 6500))
+	b := readPreview(t, s, adjustmentPreview(asAdmin, id, june, 6100))
+	first := adjustRent(asStaff, id, june, 6500, a.PreviewToken)
+	second := adjustRent(asAdmin, id, june, 6100, b.PreviewToken)
+	second.idempotencyKey = "other-" + id
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	loser := runBlockedPropertyRequest(t, ctx, pool, first, second, 200, "")
+	// The winner superseded the selected charge. Validate it before comparing tokens.
+	wantVoidProblem(t, loser, 409, unavailablePeriod)
+
+	var changes, audits, periods, rent int
+	var winner bool
+	var replacement string
+	err := pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM leasing_lease_change WHERE lease_id=l.id),
+		(SELECT count(*) FROM platform_audit_log WHERE action='leasing.lease.adjust_rent' AND target_id=l.id::text),
+		(SELECT count(*) FROM leasing_charge WHERE lease_id=l.id AND period_start_date='2026-06-01'),
+		l.monthly_rent, ch.changed_by=$3 AND ch.new_monthly_rent=6500 AND current_charge.monthly_rent=6500,
+		current_charge.id
+		FROM leasing_lease l
+		JOIN leasing_charge old ON old.lease_id=l.id AND old.id=$2
+		JOIN leasing_lease_change ch ON ch.id=old.superseded_by_change_id
+		JOIN leasing_charge current_charge ON current_charge.lease_id=l.id
+			AND current_charge.period_start_date=old.period_start_date AND current_charge.superseded_by_change_id IS NULL
+		WHERE l.id=$1`, id, june, activeID).Scan(&changes, &audits, &periods, &rent, &winner, &replacement)
+	if err != nil || changes != 1 || audits != 1 || periods != 2 || rent != 6500 || !winner || replacement == june {
+		t.Fatalf("changes=%d audits=%d June rows=%d rent=%d winner=%t replacement=%s, %v",
+			changes, audits, periods, rent, winner, replacement, err)
+	}
+	checkRentBalance(t, pool, replacement, chargeBalance{6500, 0, 6500, false}, 0)
+}

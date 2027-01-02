@@ -7,7 +7,7 @@ import (
 	platform "stds/backend/internal/platform/domain"
 )
 
-func TestLeaseChangeOutdatedCode(t *testing.T) {
+func TestLEASE_047_LeaseChangeOutdatedCode(t *testing.T) {
 	code := domain.ErrLeaseChangeOutdated
 	if code.ID() != "leasing.lease_change_outdated" || code.Kind() != platform.KindConflict ||
 		code.Message() != "租約資料已變更，請重新確認變更前後對照" {
