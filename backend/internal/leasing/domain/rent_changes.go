@@ -31,6 +31,10 @@ func (p RentPeriod) EndsEarly(start Date, cycle RentCycle) bool {
 	return p.EndDate.midnightUTC().AddDate(0, 0, 1).Before(start.monthBoundary(offset + cycle.maxHalfMonths()/2))
 }
 
+func (c *RentCharge) DerivePartial(leaseStart Date, cycle RentCycle) {
+	c.Partial = c.Supplement || c.EndsEarly(leaseStart, cycle)
+}
+
 func (c RentCharge) hasReceipts() bool {
 	return c.ReceiptCount > c.VoidedCount
 }

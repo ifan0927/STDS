@@ -380,12 +380,13 @@ func (s LeaseStore) LeaseRentSchedule(ctx context.Context, id string) (applicati
 			StartDate: rentDate(row.PeriodStartDate), EndDate: rentDate(row.PeriodEndDate),
 			DueDate: rentDate(row.DueDate), AmountDue: int(row.AmountDue),
 		}
-		period.Partial = row.Supplement || period.EndsEarly(rentDate(r.StartDate), schedule.Terms.Cycle)
-		schedule.Charges = append(schedule.Charges, domain.RentCharge{
+		charge := domain.RentCharge{
 			RentPeriod: period, ChargeID: row.ChargeID, MonthlyRent: int(row.ChargeRent.Int32),
 			OriginalAmount: int(row.OriginalAmount.Int64), Adjusted: row.Adjustments > 0, Supplement: row.Supplement,
 			ReceiptCount: int(row.Receipts), VoidedCount: int(row.Voids),
-		})
+		}
+		charge.DerivePartial(rentDate(r.StartDate), schedule.Terms.Cycle)
+		schedule.Charges = append(schedule.Charges, charge)
 	}
 	return schedule, nil
 }
