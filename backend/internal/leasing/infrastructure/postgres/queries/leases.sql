@@ -44,6 +44,7 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
        coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
        c.kind, c.cycle AS charge_cycle, c.monthly_rent AS charge_monthly_rent,
+       c.billing_half_months AS charge_half_months,
        c.period_start_date, c.period_end_date, c.due_date, c.id AS charge_id, c.amount AS original_amount,
        (b.charge_id IS NOT NULL)::boolean AS has_balance, coalesce(b.amount_due, 0)::bigint AS amount,
        coalesce(b.amount_received, 0)::bigint AS paid, coalesce(b.amount_outstanding, 0)::bigint AS outstanding,
@@ -224,3 +225,11 @@ WHERE lease_id = @lease_id AND id = ANY(@charge_ids::uuid[]) AND superseded_by_c
 UPDATE leasing_lease l SET monthly_rent = ch.new_monthly_rent, end_date = ch.new_end_date
 FROM leasing_lease_change ch
 WHERE ch.id = @change_id AND ch.lease_id = l.id AND l.id = @lease_id;
+
+-- name: LeaseChanges :many
+SELECT ch.kind, ch.changed_at, u.display_name, ch.previous_end_date, ch.new_end_date,
+       ch.effective_period_start_date, ch.previous_monthly_rent, ch.new_monthly_rent
+FROM leasing_lease_change ch
+JOIN platform_user u ON u.id = ch.changed_by
+WHERE ch.lease_id = @lease_id
+ORDER BY ch.changed_at DESC, ch.id DESC;

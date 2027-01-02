@@ -193,6 +193,7 @@ type OtherLease struct {
 }
 
 type LeaseCharge struct {
+	BillingHalfMonths int
 	RentPeriod
 	Supplement                                        bool
 	Cycle                                             string
@@ -215,7 +216,70 @@ type LeaseReceipt struct {
 	AllowedActions     []string
 }
 
+type LeaseChange struct {
+	Kind, ChangedByName                                    string
+	ChangedAt, PreviousEndDate, NewEndDate, EffectiveStart time.Time
+	PreviousMonthlyRent, NewMonthlyRent                    int
+}
+
+type NextRent struct {
+	StartDate   time.Time
+	MonthlyRent int
+}
+
+// Charges are ordered by start date. The first period also covers the
+// pre-lease display, and the last stays current after expiry.
+func (lease *LeaseDetails) describeRent(today time.Time) int {
+	months := lease.BillingHalfMonths
+	found := false
+	var fullStart time.Time
+	for i, c := range lease.Charges {
+		if c.Kind != "rent" {
+			continue
+		}
+		// A renewal can add multiple supplements beyond the end date
+		// recorded by an earlier adjustment. They inherit the original rent.
+		if !c.Supplement {
+			fullStart = c.StartDate
+		}
+		if !found || !c.StartDate.After(today) {
+			lease.MonthlyRent = c.MonthlyRent
+			if c.BillingHalfMonths > 0 {
+				months = c.BillingHalfMonths
+			}
+			found = true
+		} else if c.MonthlyRent != lease.MonthlyRent && !lease.keptRent(i, fullStart) {
+			lease.NextRent = &NextRent{StartDate: c.StartDate, MonthlyRent: c.MonthlyRent}
+			break
+		}
+	}
+	return months
+}
+
+// Changes are newest first. Only the last adjustment covering this period
+// determines whether its rent was retained. A later void does not reprice it.
+func (lease *LeaseDetails) keptRent(i int, fullStart time.Time) bool {
+	charge := lease.Charges[i]
+	for _, change := range lease.Changes {
+		if change.Kind != "rent" || fullStart.Before(change.EffectiveStart) || fullStart.After(change.NewEndDate) {
+			continue
+		}
+		if charge.MonthlyRent == change.NewMonthlyRent {
+			return false
+		}
+		paid := slices.ContainsFunc(lease.Receipts, func(r LeaseReceipt) bool {
+			return r.ChargeID == charge.ID && !r.RecordedAt.After(change.ChangedAt) &&
+				(r.VoidedAt.IsZero() || r.VoidedAt.After(change.ChangedAt))
+		})
+		nextSupplement := i+1 < len(lease.Charges) && lease.Charges[i+1].Supplement
+		return !charge.AdjustedAt.IsZero() || !domain.CanStartRentAdjustment(paid, charge.Supplement, nextSupplement)
+	}
+	return false
+}
+
 type LeaseDetails struct {
+	Changes               []LeaseChange
+	NextRent              *NextRent
 	Voided, PropertyEnded bool
 	Charges               []LeaseCharge
 	Receipts              []LeaseReceipt
@@ -246,7 +310,8 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 		other := &lease.OtherLeases[i]
 		other.Status, _ = domain.LeaseState(today, calendarDate(other.StartDate), calendarDate(other.EndDate))
 	}
-	lease.AmountDue, err = domain.AmountDue(lease.MonthlyRent, lease.BillingHalfMonths)
+	months := lease.describeRent(midnightUTC(today))
+	lease.AmountDue, err = domain.AmountDue(lease.MonthlyRent, months)
 	if err != nil {
 		return LeaseDetails{}, err
 	}

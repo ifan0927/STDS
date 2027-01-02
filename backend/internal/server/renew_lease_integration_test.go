@@ -15,17 +15,28 @@ import (
 
 // Each fixture has one lease change after the save. Read the schedule back
 // independently of the POST response, including the stored period boundaries.
-func checkRenewal(t *testing.T, tx pgx.Tx, s contractServer, id, end string, preview leasePreview) apigen.LeaseDetails {
+func checkRenewal(t *testing.T, tx pgx.Tx, s contractServer, id, end string, preview leasePreview, wantRent int) apigen.LeaseDetails {
 	t.Helper()
+	var previousRent int
+	if err := tx.QueryRow(t.Context(), "SELECT monthly_rent FROM leasing_lease WHERE id=$1", id).Scan(&previousRent); err != nil {
+		t.Fatal(err)
+	}
 	before, _ := readDetails(t, s, id)
 	if !slices.Contains(before.AllowedActions, renewAction) {
 		t.Errorf("renewal missing from %v", before.AllowedActions)
 	}
 	audit := leaseAuditStart(t, tx)
 	saveRent(t, s, renewLease(asStaff, id, end, 6000, preview.PreviewToken))
+	var renewedRent int
+	if err := tx.QueryRow(t.Context(), "SELECT monthly_rent FROM leasing_lease WHERE id=$1", id).Scan(&renewedRent); err != nil {
+		t.Fatal(err)
+	}
+	if renewedRent != 6000 {
+		t.Errorf("stored monthly rent after renewal = %d, want 6000", renewedRent)
+	}
 	got, body := readDetails(t, s, id)
 	kept := len(before.RentCharges) - len(preview.ReplacedChargeIDs)
-	if got.EndDate.String() != end || got.MonthlyRent != 6000 || got.RentTotalAmount != preview.TotalAmount ||
+	if got.EndDate.String() != end || got.MonthlyRent != wantRent || got.RentTotalAmount != preview.TotalAmount ||
 		len(got.RentCharges) != kept+len(preview.NewPeriods) ||
 		len(got.Charges) != len(before.Charges)-len(preview.ReplacedChargeIDs)+len(preview.NewPeriods) {
 		t.Fatalf("wrong renewed terms or schedule: %s", body)
@@ -45,7 +56,7 @@ func checkRenewal(t *testing.T, tx pgx.Tx, s contractServer, id, end string, pre
 		(SELECT count(*) FROM leasing_charge WHERE lease_id=$1),
 		ARRAY(SELECT c.id::text FROM leasing_charge c JOIN leasing_lease_change ch
 			ON ch.id=c.superseded_by_change_id WHERE ch.lease_id=$1)
-		FROM leasing_lease_change WHERE lease_id=$1`, id, before.EndDate.Time, got.EndDate.Time, before.MonthlyRent,
+		FROM leasing_lease_change WHERE lease_id=$1`, id, before.EndDate.Time, got.EndDate.Time, previousRent,
 		activeID, audit).Scan(&changes, &matching, &audits, &rows, &marked)
 	if err != nil || changes != 1 || matching != 1 || audits != 1 || rows != len(before.Charges)+len(preview.NewPeriods) ||
 		!slices.Equal(marked, preview.ReplacedChargeIDs) {
@@ -85,7 +96,7 @@ func TestLEASE_048_RenewExpiredLease(t *testing.T) {
 		periods = append(periods, fullMonth(2027, month, 6000))
 	}
 	checkPreview(t, preview, nil, nil, 0, 105600, periods...)
-	checkRenewal(t, tx, s, id, "2027-06-30", preview)
+	checkRenewal(t, tx, s, id, "2027-06-30", preview, 6000)
 	workbench(t, s, asStaff, "?view=expiring", 0)
 	var matches bool
 	err := tx.QueryRow(t.Context(), `SELECT effective_period_start_date='2027-01-01'
@@ -118,7 +129,7 @@ func TestLEASE_048_SaveMarchAtChargeRent(t *testing.T) {
 			}
 			preview := readPreview(t, s, renewalPreview(asStaff, id, "2026-04-30", 6000))
 			checkPreview(t, preview, replaced, nil, paid, 11800, march, fullMonth(2026, 4, 6000))
-			checkRenewal(t, tx, s, id, "2026-04-30", preview)
+			checkRenewal(t, tx, s, id, "2026-04-30", preview, 5800)
 		})
 	}
 }
@@ -128,7 +139,7 @@ func TestLEASE_048_ReplaceUnpaidSupplement(t *testing.T) {
 	insertLeaseRow(t, tx, insertPayment, activeID, 2123, adminID, false)
 	preview := readPreview(t, s, renewalPreview(asStaff, id, "2026-03-31", 6000))
 	checkPreview(t, preview, []string{pendingID}, nil, 1, 5800, periodDue("2026-03-12", "2026-03-31", 5800, 3677, true, false))
-	checkRenewal(t, tx, s, id, "2026-03-31", preview)
+	checkRenewal(t, tx, s, id, "2026-03-31", preview, 5800)
 }
 
 func TestLEASE_048_SaveZeroSupplement(t *testing.T) {
@@ -136,7 +147,7 @@ func TestLEASE_048_SaveZeroSupplement(t *testing.T) {
 	insertLeaseRow(t, tx, insertPayment, ids[0], 5815, activeID, false)
 	preview := readPreview(t, s, renewalPreview(asStaff, id, "2026-01-31", 6000))
 	checkPreview(t, preview, nil, nil, 1, 5815, periodDue("2026-01-31", "2026-01-31", 5815, 0, true, false))
-	got := checkRenewal(t, tx, s, id, "2026-01-31", preview)
+	got := checkRenewal(t, tx, s, id, "2026-01-31", preview, 5815)
 	zero := got.Charges[1]
 	req, rec := s.send(adjustCharge(asAdmin, id, zero.Id.String(), 100))
 	loadContract(t).validate(t, req, rec)

@@ -823,6 +823,36 @@ export const OtherLease = zod.object({
 export type OtherLease = zod.input<typeof OtherLease>;
 export type OtherLeaseOutput = zod.output<typeof OtherLease>;
 
+export const nextRentMonthlyRentMin = 1;
+
+export const NextRent = zod
+  .object({
+    startDate: zod.iso.date(),
+    monthlyRent: zod.int().min(nextRentMonthlyRentMin),
+  })
+  .describe('之後第一個月租金不同的期別，沒有時省略');
+
+export type NextRent = zod.input<typeof NextRent>;
+export type NextRentOutput = zod.output<typeof NextRent>;
+
+export const leaseChangePreviousMonthlyRentMin = 1;
+
+export const leaseChangeNewMonthlyRentMin = 1;
+
+export const LeaseChange = zod.object({
+  kind: zod.enum(['rent', 'renewal']),
+  changedAt: zod.iso.datetime({ offset: true }),
+  changedByName: zod.string(),
+  previousMonthlyRent: zod.int().min(leaseChangePreviousMonthlyRentMin),
+  newMonthlyRent: zod.int().min(leaseChangeNewMonthlyRentMin),
+  effectiveStart: zod.iso.date().optional().describe('僅調租提供起始期別起日'),
+  previousEndDate: zod.iso.date().optional().describe('僅續約提供原到期日'),
+  newEndDate: zod.iso.date().optional().describe('僅續約提供新到期日'),
+});
+
+export type LeaseChange = zod.input<typeof LeaseChange>;
+export type LeaseChangeOutput = zod.output<typeof LeaseChange>;
+
 export const currentRentChargeAmountDueMin = 0;
 
 export const CurrentRentCharge = zod.object({
@@ -958,7 +988,7 @@ export const LeaseDetails = zod.object({
   amountDue: zod
     .int()
     .min(leaseDetailsAmountDueMin)
-    .describe('依租約目前的月租金與計費月數計算的完整一期應繳'),
+    .describe('依下列月租金與計費月數計算的完整一期應繳'),
   rentTotalAmount: zod
     .int()
     .min(leaseDetailsRentTotalAmountMin)
@@ -971,7 +1001,13 @@ export const LeaseDetails = zod.object({
   startDate: zod.iso.date(),
   endDate: zod.iso.date(),
   cycle: RentCycle,
-  monthlyRent: zod.int().min(leaseDetailsMonthlyRentMin).max(leaseDetailsMonthlyRentMax),
+  changes: zod.array(LeaseChange).describe('續約與調租紀錄，最新在前，無異動時為空陣列'),
+  nextRent: NextRent.optional(),
+  monthlyRent: zod
+    .int()
+    .min(leaseDetailsMonthlyRentMin)
+    .max(leaseDetailsMonthlyRentMax)
+    .describe('台北今天所在期別的月租金，未開始取第一期，已到期取最後一期'),
   billingHalfMonths: zod
     .int()
     .min(leaseDetailsBillingHalfMonthsMin)

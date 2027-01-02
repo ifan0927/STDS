@@ -193,7 +193,7 @@ func TestLEASE_047_AdjustToCurrentRentFromEarlierPeriod(t *testing.T) {
 	feb := readPreview(t, s, adjustmentPreview(asStaff, id, ids[1], 6000))
 	saveRent(t, s, adjustRent(asStaff, id, ids[1], 6000, feb.PreviewToken))
 	before, _ := readDetails(t, s, id)
-	if before.MonthlyRent != 6000 || before.Charges[0].AmountDue != 5800 || before.Charges[1].AmountDue != 6000 {
+	if before.MonthlyRent != 5800 || before.Charges[0].AmountDue != 5800 || before.Charges[1].AmountDue != 6000 {
 		t.Fatalf("expected different January and February rents: %+v", before.Charges)
 	}
 	jan := readPreview(t, s, adjustmentPreview(asAdmin, id, ids[0], 6000))
