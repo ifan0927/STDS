@@ -18,7 +18,9 @@
       @if (!data.nextRent) {
         <nz-descriptions-item nzTitle="月租金">{{ rentText(data) }}</nz-descriptions-item>
       }
-      <nz-descriptions-item nzTitle="每期應繳">{{ money(data.amountDue) }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="每期應繳" [nzSpan]="data.nextRent ? 2 : 1">{{
+        money(data.amountDue)
+      }}</nz-descriptions-item>
       @if (data.nextRent) {
         <nz-descriptions-item nzTitle="月租金" [nzSpan]="3">{{
           rentText(data)
