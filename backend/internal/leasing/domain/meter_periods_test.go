@@ -182,6 +182,21 @@ func TestLEASE_053_MeterReadingsInTaipei(t *testing.T) {
 	}
 }
 
+func TestLEASE_053_AfterMeterReadingsStop(t *testing.T) {
+	schedule := domain.MeterSchedule{
+		meterChange(t, "2026-02", domain.MeterOddMonths),
+		meterChange(t, "2027-02", domain.NoMeterReadings),
+	}
+	now := time.Date(2027, time.March, 15, 12, 0, 0, 0, time.FixedZone("Asia/Taipei", 8*60*60))
+	want := meterPeriod(t, "2026-12-01", "2027-01-31")
+	if got, ok := schedule.LatestFinished(now); !ok || got != want {
+		t.Errorf("latest finished = %+v, %t, want %+v, true", got, ok, want)
+	}
+	if got, ok := schedule.CurrentReadableFrom(now); ok {
+		t.Errorf("current readable from = %v, want no current period", got)
+	}
+}
+
 func TestLEASE_052_MeterPeriodContinuity(t *testing.T) {
 	rng := rand.New(rand.NewPCG(52, 53))
 	cycles := []domain.MeterCycle{
