@@ -25,8 +25,7 @@ describe('RenewalPage', () => {
     vi.useRealTimers();
   });
 
-  function open(key = 'normal', forbidden = false) {
-    const data = renewalData(key);
+  function open(key = 'normal', forbidden = false, data = renewalData(key)) {
     let failed = false;
     function reject(status: number, title: string, field?: string) {
       return throwError(
@@ -118,6 +117,62 @@ describe('RenewalPage', () => {
     expect(button().disabled).toBe(false);
     expect(page.result()?.periods).toHaveLength(12);
     expect(root.textContent).toContain('$139,200');
+  });
+
+  it.each([
+    ['2026-01-01', '2026-12-31', '2027-12-31'],
+    ['2026-03-01', '2027-02-28', '2028-02-29'],
+    ['2026-01-31', '2027-01-30', '2028-01-30'],
+    ['2026-01-31', '2027-02-27', '2028-02-28'],
+    ['2026-01-01', '2026-03-11', '2027-03-11'],
+  ])('renews %s through %s to %s by default', (startDate, endDate, expected) => {
+    const data = renewalData('normal');
+    Object.assign(data.lease, { startDate, endDate });
+    const { page, api, settle } = open('normal', false, data);
+    expect(page.fields.endDate.value).toBe(expected);
+    settle();
+    expect(api.previewRenewal).toHaveBeenCalledWith(id, { endDate: expected, monthlyRent: 5800 });
+  });
+
+  it('defaults to the last rent when the first period costs less', () => {
+    const data = renewalData('normal');
+    const rents = data.lease.charges.filter((c) => c.kind === 'rent');
+    rents.at(-1)!.monthlyRent = 6000;
+    expect(rents[0].monthlyRent).toBe(5800);
+    const { page } = open('normal', false, data);
+    expect(page.fields.monthlyRent.value).toBe(6000);
+  });
+
+  it('marks the unpaid March replacement only when the preview fills the period', () => {
+    const { api, data, page, root, settle } = open('merge');
+    expect(data.lease.charges.at(-1)).toMatchObject({
+      startDate: '2026-03-01',
+      endDate: '2026-03-11',
+      receivedAmount: 0,
+    });
+    for (const [endDate, amountDue, merged] of [
+      ['2026-03-20', 3867, false],
+      ['2026-03-31', 5800, true],
+    ] as const) {
+      const preview = data.preview(endDate, 5800);
+      preview.newPeriods = [{ ...preview.newPeriods[0], endDate, amountDue, merged }];
+      preview.totalAmount = 11600 + amountDue;
+      api.previewRenewal.mockReturnValueOnce(of(preview));
+      page.fields.endDate.setValue(endDate);
+      settle();
+      expect(page.result()?.periods[0]).toMatchObject({ startDate: '2026-03-01', endDate });
+      expect(root.textContent?.includes('併為完整一期')).toBe(merged);
+    }
+  });
+
+  it('warns on refresh or close while the renewal outcome is unknown', () => {
+    const { button, settle } = open('unknown');
+    settle();
+    button().click();
+    settle();
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it('debounces changes and prevents stale saves including Enter', () => {
