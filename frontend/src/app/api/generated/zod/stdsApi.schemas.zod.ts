@@ -774,7 +774,9 @@ export const Lease = zod.object({
   rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
   allowedActions: zod
     .array(zod.string())
-    .describe('可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent。'),
+    .describe(
+      '可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。',
+    ),
   blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),
 });
 
@@ -836,7 +838,7 @@ export type CurrentRentChargeOutput = zod.output<typeof CurrentRentCharge>;
 export const leaseChargeMonthlyRentMin = 1;
 export const leaseChargeMonthlyRentMax = 2147483647;
 
-export const leaseChargeOriginalAmountMin = 1;
+export const leaseChargeOriginalAmountMin = 0;
 
 export const leaseChargeAmountDueMin = 0;
 
@@ -995,12 +997,12 @@ export const LeaseDetails = zod.object({
   allowedActions: zod
     .array(zod.string())
     .describe(
-      '可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent。已作廢時為空陣列。',
+      '可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。已作廢時為空陣列。',
     ),
   blockedActions: zod
     .array(BlockedAction)
     .describe(
-      '有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。已作廢時為空陣列。',
+      '有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。物業已結束代管時列出 leasing.lease.renew 與原因「此物業已結束代管，不能續約，請先恢復代管」。已作廢時為空陣列。',
     ),
 });
 
@@ -1041,7 +1043,7 @@ export const VoidedReceipt = zod.object({
 export type VoidedReceipt = zod.input<typeof VoidedReceipt>;
 export type VoidedReceiptOutput = zod.output<typeof VoidedReceipt>;
 
-export const adjustedChargeOriginalAmountMin = 1;
+export const adjustedChargeOriginalAmountMin = 0;
 
 export const adjustedChargeAmountDueMin = 0;
 export const adjustedChargeAmountDueMax = 2147483647;

@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyLeaseChange = `-- name: ApplyLeaseChange :execrows
+UPDATE leasing_lease l SET monthly_rent = ch.new_monthly_rent, end_date = ch.new_end_date
+FROM leasing_lease_change ch
+WHERE ch.id = $1 AND ch.lease_id = l.id AND l.id = $2
+`
+
+type ApplyLeaseChangeParams struct {
+	ChangeID string
+	LeaseID  string
+}
+
+func (q *Queries) ApplyLeaseChange(ctx context.Context, arg ApplyLeaseChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyLeaseChange, arg.ChangeID, arg.LeaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const chargeForAdjustment = `-- name: ChargeForAdjustment :one
 SELECT c.amount AS original_amount, b.amount_due::bigint AS amount_due,
        (b.amount_received > 0)::boolean AS has_receipts
@@ -236,11 +255,43 @@ func (q *Queries) InsertReceiptVoid(ctx context.Context, arg InsertReceiptVoidPa
 	return display_name, err
 }
 
+const insertRenewalChange = `-- name: InsertRenewalChange :one
+INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
+                                  previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
+SELECT l.id, 'renewal', $1::date, l.end_date, $2::date,
+       l.monthly_rent, $3::bigint, $4::uuid, $5::timestamptz
+FROM leasing_lease l WHERE l.id = $6
+RETURNING id
+`
+
+type InsertRenewalChangeParams struct {
+	EffectiveStart pgtype.Date
+	EndDate        pgtype.Date
+	MonthlyRent    int64
+	ActorID        string
+	ChangedAt      pgtype.Timestamptz
+	LeaseID        string
+}
+
+func (q *Queries) InsertRenewalChange(ctx context.Context, arg InsertRenewalChangeParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRenewalChange,
+		arg.EffectiveStart,
+		arg.EndDate,
+		arg.MonthlyRent,
+		arg.ActorID,
+		arg.ChangedAt,
+		arg.LeaseID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertRentChange = `-- name: InsertRentChange :one
 INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
                                   previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
 SELECT l.id, 'rent', c.period_start_date, l.end_date, l.end_date,
-       l.monthly_rent, $1::bigint, $2::uuid, $3::timestamptz
+       c.monthly_rent, $1::bigint, $2::uuid, $3::timestamptz
 FROM leasing_lease l JOIN leasing_charge c ON c.lease_id = l.id
 WHERE l.id = $4 AND c.id = $5 AND c.superseded_by_change_id IS NULL
 RETURNING id
@@ -272,17 +323,19 @@ INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, 
                             cycle, monthly_rent, billing_half_months, full_period_start_date)
 SELECT l.id, 'rent', unnest($1::date[]), unnest($2::date[]),
        unnest($3::date[]), unnest($4::bigint[]),
-       l.cycle, l.monthly_rent, l.billing_half_months, unnest($1::date[])
+       l.cycle, unnest($5::bigint[]), l.billing_half_months, unnest($6::date[])
 FROM leasing_lease l
-WHERE l.id = $5::uuid
+WHERE l.id = $7::uuid
 `
 
 type InsertRentChargesParams struct {
-	Starts   []pgtype.Date
-	Ends     []pgtype.Date
-	DueDates []pgtype.Date
-	Amounts  []int64
-	LeaseID  string
+	Starts       []pgtype.Date
+	Ends         []pgtype.Date
+	DueDates     []pgtype.Date
+	Amounts      []int64
+	MonthlyRents []int64
+	FullStarts   []pgtype.Date
+	LeaseID      string
 }
 
 func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesParams) (int64, error) {
@@ -291,6 +344,8 @@ func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesPa
 		arg.Ends,
 		arg.DueDates,
 		arg.Amounts,
+		arg.MonthlyRents,
+		arg.FullStarts,
 		arg.LeaseID,
 	)
 	if err != nil {
@@ -301,7 +356,7 @@ func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesPa
 
 const leaseDetails = `-- name: LeaseDetails :many
 SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
-       (l.voided_at IS NOT NULL)::boolean AS lease_voided,
+       (l.voided_at IS NOT NULL)::boolean AS lease_voided, (p.status = 'ended')::boolean AS property_ended,
        r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -346,6 +401,7 @@ type LeaseDetailsRow struct {
 	MonthlyRent         int32
 	BillingHalfMonths   int32
 	LeaseVoided         bool
+	PropertyEnded       bool
 	Number              string
 	PropertyID          string
 	PropertyDisplayName string
@@ -401,6 +457,7 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 			&i.MonthlyRent,
 			&i.BillingHalfMonths,
 			&i.LeaseVoided,
+			&i.PropertyEnded,
 			&i.Number,
 			&i.PropertyID,
 			&i.PropertyDisplayName,
@@ -444,6 +501,24 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 		return nil, err
 	}
 	return items, nil
+}
+
+const leaseParents = `-- name: LeaseParents :one
+SELECT r.property_id, l.room_id
+FROM leasing_lease l JOIN leasing_room r ON r.id = l.room_id
+WHERE l.id = $1
+`
+
+type LeaseParentsRow struct {
+	PropertyID string
+	RoomID     string
+}
+
+func (q *Queries) LeaseParents(ctx context.Context, id string) (LeaseParentsRow, error) {
+	row := q.db.QueryRow(ctx, leaseParents, id)
+	var i LeaseParentsRow
+	err := row.Scan(&i.PropertyID, &i.RoomID)
+	return i, err
 }
 
 const leasePeriodOverlaps = `-- name: LeasePeriodOverlaps :one
@@ -739,23 +814,6 @@ type SupersedeRentChargesParams struct {
 
 func (q *Queries) SupersedeRentCharges(ctx context.Context, arg SupersedeRentChargesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, supersedeRentCharges, arg.ChangeID, arg.LeaseID, arg.ChargeIds)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateLeaseRent = `-- name: UpdateLeaseRent :execrows
-UPDATE leasing_lease SET monthly_rent = $1::bigint WHERE id = $2
-`
-
-type UpdateLeaseRentParams struct {
-	MonthlyRent int64
-	LeaseID     string
-}
-
-func (q *Queries) UpdateLeaseRent(ctx context.Context, arg UpdateLeaseRentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateLeaseRent, arg.MonthlyRent, arg.LeaseID)
 	if err != nil {
 		return 0, err
 	}

@@ -16,7 +16,7 @@ INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, 
                             cycle, monthly_rent, billing_half_months, full_period_start_date)
 SELECT l.id, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
        unnest(@due_dates::date[]), unnest(@amounts::bigint[]),
-       l.cycle, l.monthly_rent, l.billing_half_months, unnest(@starts::date[])
+       l.cycle, unnest(@monthly_rents::bigint[]), l.billing_half_months, unnest(@full_starts::date[])
 FROM leasing_lease l
 WHERE l.id = @lease_id::uuid;
 
@@ -37,7 +37,7 @@ FROM receipt r JOIN platform_user u ON u.id = r.handled_by;
 
 -- name: LeaseDetails :many
 SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
-       (l.voided_at IS NOT NULL)::boolean AS lease_voided,
+       (l.voided_at IS NOT NULL)::boolean AS lease_voided, (p.status = 'ended')::boolean AS property_ended,
        r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
@@ -77,6 +77,11 @@ FROM leasing_lease l
 JOIN leasing_party t ON t.id = l.tenant_id
 WHERE l.room_id = @room_id AND l.id <> @id AND l.voided_at IS NULL
 ORDER BY l.start_date;
+
+-- name: LeaseParents :one
+SELECT r.property_id, l.room_id
+FROM leasing_lease l JOIN leasing_room r ON r.id = l.room_id
+WHERE l.id = @id;
 
 -- name: LockLease :one
 SELECT (voided_at IS NOT NULL)::boolean AS voided FROM leasing_lease WHERE id = @id FOR UPDATE;
@@ -198,14 +203,24 @@ ORDER BY c.period_start_date, c.id;
 INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
                                   previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
 SELECT l.id, 'rent', c.period_start_date, l.end_date, l.end_date,
-       l.monthly_rent, @monthly_rent::bigint, @actor_id::uuid, @changed_at::timestamptz
+       c.monthly_rent, @monthly_rent::bigint, @actor_id::uuid, @changed_at::timestamptz
 FROM leasing_lease l JOIN leasing_charge c ON c.lease_id = l.id
 WHERE l.id = @lease_id AND c.id = @from_charge_id AND c.superseded_by_change_id IS NULL
+RETURNING id;
+
+-- name: InsertRenewalChange :one
+INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
+                                  previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
+SELECT l.id, 'renewal', @effective_start::date, l.end_date, @end_date::date,
+       l.monthly_rent, @monthly_rent::bigint, @actor_id::uuid, @changed_at::timestamptz
+FROM leasing_lease l WHERE l.id = @lease_id
 RETURNING id;
 
 -- name: SupersedeRentCharges :execrows
 UPDATE leasing_charge SET superseded_by_change_id = @change_id::uuid
 WHERE lease_id = @lease_id AND id = ANY(@charge_ids::uuid[]) AND superseded_by_change_id IS NULL;
 
--- name: UpdateLeaseRent :execrows
-UPDATE leasing_lease SET monthly_rent = @monthly_rent::bigint WHERE id = @lease_id;
+-- name: ApplyLeaseChange :execrows
+UPDATE leasing_lease l SET monthly_rent = ch.new_monthly_rent, end_date = ch.new_end_date
+FROM leasing_lease_change ch
+WHERE ch.id = @change_id AND ch.lease_id = l.id AND l.id = @lease_id;

@@ -1,1 +1,3 @@
 # Accepted breaking changes, as the exact lines scripts/ci/contract-breaking.sh prints. A pull request that adds entries also deletes the ones already merged.
+GET /leases/{id} the `charges/items/originalAmount` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+POST /leases/{id}/charges/{chargeId}/adjust the `originalAmount` response property's min was decreased from `1.00` to `0.00` for the response status `200`

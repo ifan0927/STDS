@@ -11,6 +11,8 @@ import (
 )
 
 type LeaseStore interface {
+	LockLeaseForRenewal(ctx context.Context, leaseID string) error
+	SaveRenewal(ctx context.Context, in RenewalInput, preview LeasePreview, actorID string, at time.Time) error
 	LeaseRentSchedule(context.Context, string) (RentSchedule, error)
 	LockLeaseForRentAdjustment(ctx context.Context, leaseID string) error
 	SaveRentAdjustment(ctx context.Context, in RentAdjustmentInput, preview LeasePreview, actorID string, at time.Time) error
