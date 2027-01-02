@@ -2187,6 +2187,49 @@ components:
           enum: [upcoming, active, expired]
           description: 同房間的其他租約不含已作廢的租約
           x-go-type: LeaseDetailsStatus
+    NextRent:
+      type: object
+      description: 之後第一個月租金不同的期別，沒有時省略
+      additionalProperties: false
+      required: [startDate, monthlyRent]
+      properties:
+        startDate:
+          type: string
+          format: date
+        monthlyRent:
+          type: integer
+          minimum: 1
+    LeaseChange:
+      type: object
+      additionalProperties: false
+      required: [kind, changedAt, changedByName, previousMonthlyRent, newMonthlyRent]
+      properties:
+        kind:
+          type: string
+          enum: [rent, renewal]
+        changedAt:
+          type: string
+          format: date-time
+        changedByName:
+          type: string
+        previousMonthlyRent:
+          type: integer
+          minimum: 1
+        newMonthlyRent:
+          type: integer
+          minimum: 1
+        effectiveStart:
+          description: 僅調租提供起始期別起日
+          type: string
+          format: date
+        previousEndDate:
+          description: 僅續約提供原到期日
+          type: string
+          format: date
+        newEndDate:
+          description: 僅續約提供新到期日
+          type: string
+          format: date
     LeaseDetails:
       type: object
       additionalProperties: false
@@ -2238,7 +2281,7 @@ components:
         amountDue:
           type: integer
           minimum: 1
-          description: 依租約目前的月租金與計費月數計算的完整一期應繳
+          description: 依下列月租金與計費月數計算的完整一期應繳
         rentTotalAmount:
           type: integer
           minimum: 0
@@ -2261,7 +2304,15 @@ components:
           format: date
         cycle:
           $ref: "#/components/schemas/RentCycle"
+        changes:
+          type: array
+          description: 續約與調租紀錄，最新在前，無異動時為空陣列
+          items:
+            $ref: "#/components/schemas/LeaseChange"
+        nextRent:
+          $ref: "#/components/schemas/NextRent"
         monthlyRent:
+          description: 台北今天所在期別的月租金，未開始取第一期，已到期取最後一期
           type: integer
           minimum: 1
           maximum: 2147483647

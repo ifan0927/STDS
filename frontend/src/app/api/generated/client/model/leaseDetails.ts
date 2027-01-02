@@ -4,12 +4,14 @@
  */
 import type { BlockedAction } from './blockedAction';
 import type { CurrentRentCharge } from './currentRentCharge';
+import type { LeaseChange } from './leaseChange';
 import type { LeaseCharge } from './leaseCharge';
 import type { LeaseDetailsDeposit } from './leaseDetailsDeposit';
 import type { LeaseDetailsRoom } from './leaseDetailsRoom';
 import type { LeaseDetailsStatus } from './leaseDetailsStatus';
 import type { LeaseDetailsTenant } from './leaseDetailsTenant';
 import type { LeaseReceipt } from './leaseReceipt';
+import type { NextRent } from './nextRent';
 import type { OtherLease } from './otherLease';
 import type { RentCycle } from './rentCycle';
 
@@ -18,7 +20,7 @@ export interface LeaseDetails {
   room: LeaseDetailsRoom;
   tenant: LeaseDetailsTenant;
   /**
-   * 依租約目前的月租金與計費月數計算的完整一期應繳
+   * 依下列月租金與計費月數計算的完整一期應繳
    * @minimum 1
    */
   amountDue: number;
@@ -35,7 +37,11 @@ export interface LeaseDetails {
   startDate: string;
   endDate: string;
   cycle: RentCycle;
+  /** 續約與調租紀錄，最新在前，無異動時為空陣列 */
+  changes?: LeaseChange[];
+  nextRent?: NextRent;
   /**
+   * 台北今天所在期別的月租金，未開始取第一期，已到期取最後一期
    * @minimum 1
    * @maximum 2147483647
    */

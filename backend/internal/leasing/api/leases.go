@@ -109,6 +109,24 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 		Status: apigen.LeaseDetailsStatus(lease.Status), DaysToEnd: lease.DaysToEnd,
 		AmountDue: lease.AmountDue, RentTotalAmount: lease.RentTotalAmount,
 	}
+	if next := lease.NextRent; next != nil {
+		out.NextRent = &apigen.NextRent{StartDate: types.Date{Time: next.StartDate}, MonthlyRent: next.MonthlyRent}
+	}
+	changes := make([]apigen.LeaseChange, len(lease.Changes))
+	for i, c := range lease.Changes {
+		item := apigen.LeaseChange{
+			Kind: apigen.LeaseChangeKind(c.Kind), ChangedAt: c.ChangedAt, ChangedByName: c.ChangedByName,
+			PreviousMonthlyRent: c.PreviousMonthlyRent, NewMonthlyRent: c.NewMonthlyRent,
+		}
+		if c.Kind == "renewal" {
+			item.PreviousEndDate = &types.Date{Time: c.PreviousEndDate}
+			item.NewEndDate = &types.Date{Time: c.NewEndDate}
+		} else {
+			item.EffectiveStart = &types.Date{Time: c.EffectiveStart}
+		}
+		changes[i] = item
+	}
+	out.Changes = &changes
 	for i, charge := range base.RentCharges {
 		out.RentCharges[i] = apigen.CurrentRentCharge(charge)
 	}

@@ -25,7 +25,7 @@ func TestLEASE_030_MixedPeriodsAndDepositLast(t *testing.T) {
 	}
 
 	got, body := readDetails(t, s, lease)
-	if got.Cycle != "quarterly" || got.MonthlyRent != 6000 || len(got.Charges) != 3 || len(got.Receipts) != 3 {
+	if got.Cycle != "quarterly" || got.MonthlyRent != 5800 || len(got.Charges) != 3 || len(got.Receipts) != 3 {
 		t.Fatalf("unexpected lease terms or collection counts: %s", body)
 	}
 	for i, want := range []struct {

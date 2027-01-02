@@ -165,7 +165,8 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 		}
 		lease.Charges = append(lease.Charges, application.LeaseCharge{
 			Cycle: row.ChargeCycle.String, MonthlyRent: int(row.ChargeMonthlyRent.Int32), Supplement: row.Supplement,
-			ID: row.ChargeID, Kind: row.Kind, RentPeriod: period, OriginalAmount: int(row.OriginalAmount),
+			BillingHalfMonths: int(row.ChargeHalfMonths.Int32),
+			ID:                row.ChargeID, Kind: row.Kind, RentPeriod: period, OriginalAmount: int(row.OriginalAmount),
 			ReceivedAmount: int(row.Paid), OutstandingAmount: int(row.Outstanding), Settled: row.Settled,
 			AdjustedAt: row.AdjustedAt.Time, AdjustedByName: row.AdjustedByName,
 		})
@@ -176,6 +177,18 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 			lease.DepositAmount, lease.DepositDueDate = int(row.Amount), row.DueDate.Time
 			lease.DepositReceivedAmount = int(row.Paid)
 		}
+	}
+	changes, err := q.LeaseChanges(ctx, id)
+	if err != nil {
+		return application.LeaseDetails{}, fmt.Errorf("postgres: read lease changes: %w", err)
+	}
+	for _, change := range changes {
+		lease.Changes = append(lease.Changes, application.LeaseChange{
+			Kind: change.Kind, ChangedAt: change.ChangedAt.Time, ChangedByName: change.DisplayName,
+			PreviousEndDate: change.PreviousEndDate.Time, NewEndDate: change.NewEndDate.Time,
+			EffectiveStart:      change.EffectivePeriodStartDate.Time,
+			PreviousMonthlyRent: int(change.PreviousMonthlyRent), NewMonthlyRent: int(change.NewMonthlyRent),
+		})
 	}
 	others, err := q.OtherLeases(ctx, queries.OtherLeasesParams{RoomID: r.RoomID, ID: r.ID})
 	if err != nil {

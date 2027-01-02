@@ -193,6 +193,7 @@ type OtherLease struct {
 }
 
 type LeaseCharge struct {
+	BillingHalfMonths int
 	RentPeriod
 	Supplement                                        bool
 	Cycle                                             string
@@ -215,7 +216,43 @@ type LeaseReceipt struct {
 	AllowedActions     []string
 }
 
+type LeaseChange struct {
+	Kind, ChangedByName                                    string
+	ChangedAt, PreviousEndDate, NewEndDate, EffectiveStart time.Time
+	PreviousMonthlyRent, NewMonthlyRent                    int
+}
+
+type NextRent struct {
+	StartDate   time.Time
+	MonthlyRent int
+}
+
+// Charges are ordered by start date. The first period also covers the
+// pre-lease display, and the last stays current after expiry.
+func (lease *LeaseDetails) describeRent(today time.Time) int {
+	months := lease.BillingHalfMonths
+	found := false
+	for _, c := range lease.Charges {
+		if c.Kind != "rent" {
+			continue
+		}
+		if !found || !c.StartDate.After(today) {
+			lease.MonthlyRent = c.MonthlyRent
+			if c.BillingHalfMonths > 0 {
+				months = c.BillingHalfMonths
+			}
+			found = true
+		} else if c.MonthlyRent != lease.MonthlyRent {
+			lease.NextRent = &NextRent{StartDate: c.StartDate, MonthlyRent: c.MonthlyRent}
+			break
+		}
+	}
+	return months
+}
+
 type LeaseDetails struct {
+	Changes               []LeaseChange
+	NextRent              *NextRent
 	Voided, PropertyEnded bool
 	Charges               []LeaseCharge
 	Receipts              []LeaseReceipt
@@ -246,7 +283,8 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 		other := &lease.OtherLeases[i]
 		other.Status, _ = domain.LeaseState(today, calendarDate(other.StartDate), calendarDate(other.EndDate))
 	}
-	lease.AmountDue, err = domain.AmountDue(lease.MonthlyRent, lease.BillingHalfMonths)
+	months := lease.describeRent(midnightUTC(today))
+	lease.AmountDue, err = domain.AmountDue(lease.MonthlyRent, months)
 	if err != nil {
 		return LeaseDetails{}, err
 	}

@@ -19,6 +19,7 @@ import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
 import { NzFlexModule } from 'ng-zorro-antd/flex';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import type {
+  LeaseChange,
   LeaseCharge,
   LeaseChargeStatus,
   LeaseDetails,
@@ -54,6 +55,32 @@ const chargeLabels = {
   settled: '已結清',
   waived: '免收',
 } satisfies Record<LeaseChargeStatus, string>;
+
+function rentText({ monthlyRent, nextRent }: LeaseDetails) {
+  const amount = formatMoney(monthlyRent);
+  return nextRent
+    ? `${amount}（${formatDate(nextRent.startDate)} 起 ${formatMoney(nextRent.monthlyRent)}）`
+    : amount;
+}
+
+function changeText(change: LeaseChange) {
+  const { kind, changedAt, changedByName, previousMonthlyRent, newMonthlyRent } = change;
+  const date = formatDateTime(changedAt).split(' ')[0];
+  const parts: string[] = [];
+  if (kind === 'renewal') {
+    parts.push(
+      `到期日 ${formatDate(change.previousEndDate)} 改為 ${formatDate(change.newEndDate)}`,
+    );
+  } else {
+    parts.push(`自 ${formatDate(change.effectiveStart)} 起`);
+  }
+  if (previousMonthlyRent !== newMonthlyRent) {
+    const label = kind === 'renewal' ? '月租金 ' : '';
+    parts.push(`${label}${formatMoney(previousMonthlyRent)} 改為 ${formatMoney(newMonthlyRent)}`);
+  }
+  parts.push(changedByName);
+  return `${date} ${kind === 'renewal' ? '續約' : '調整租金'}：${parts.join('，')}`;
+}
 
 function summary(charges: LeaseCharge[]) {
   const counts = new Map<LeaseChargeStatus, number>();
@@ -107,6 +134,12 @@ export class LeaseData {
   readonly state = input.required<ViewState>();
   readonly leaseChange = output<string>();
   protected readonly expanded = linkedSignal({
+    source: computed(() => this.lease()?.id),
+    computation: () => false,
+  });
+  protected readonly rentText = rentText;
+  protected readonly changeText = changeText;
+  protected readonly showAll = linkedSignal({
     source: computed(() => this.lease()?.id),
     computation: () => false,
   });

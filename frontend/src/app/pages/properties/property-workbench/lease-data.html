@@ -15,8 +15,15 @@
         ><nz-tag [nzColor]="color(data)">{{ labels[data.status] }}</nz-tag></nz-descriptions-item
       >
       <nz-descriptions-item nzTitle="繳法">{{ cycles[data.cycle] }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="月租金">{{ money(data.monthlyRent) }}</nz-descriptions-item>
+      @if (!data.nextRent) {
+        <nz-descriptions-item nzTitle="月租金">{{ rentText(data) }}</nz-descriptions-item>
+      }
       <nz-descriptions-item nzTitle="每期應繳">{{ money(data.amountDue) }}</nz-descriptions-item>
+      @if (data.nextRent) {
+        <nz-descriptions-item nzTitle="月租金" [nzSpan]="3">{{
+          rentText(data)
+        }}</nz-descriptions-item>
+      }
       <nz-descriptions-item nzTitle="押金" [nzSpan]="3">
         @if (!data.deposit.amount) {
           {{
@@ -33,6 +40,20 @@
         data.tenant.phones.join('、') || '—'
       }}</nz-descriptions-item>
       <nz-descriptions-item nzTitle="證號">{{ data.tenant.identityDisplay }}</nz-descriptions-item>
+      @if (data.changes; as changes) {
+        @if (changes.length) {
+          <nz-descriptions-item nzTitle="異動紀錄" [nzSpan]="3">
+            <div>
+              @for (change of showAll() ? changes : changes.slice(0, 3); track $index) {
+                <div>{{ changeText(change) }}</div>
+              }
+              @if (changes.length > 3 && !showAll()) {
+                <button nz-button nzType="link" (click)="showAll.set(true)">顯示全部</button>
+              }
+            </div>
+          </nz-descriptions-item>
+        }
+      }
     </nz-descriptions>
     <div>
       各期應繳　租金共 {{ data.rentCharges.length }} 期，合計 {{ money(data.rentTotalAmount) }}
