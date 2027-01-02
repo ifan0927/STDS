@@ -170,9 +170,12 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 		lease.DepositReceivedAmount = deposit.Amount
 	}
 	lease.describeActions(c.Actor, false, nil)
-	if usecase.Allowed(c.Actor, usecase.ActionLeaseAdjustRent) {
-		lease.AllowedActions = append(lease.AllowedActions, string(usecase.ActionLeaseAdjustRent))
+	// New rent charges have no receipts or supplements. Only the deposit can be paid at creation.
+	charges := make([]LeaseCharge, len(lease.RentCharges))
+	for i, period := range lease.RentCharges {
+		charges[i] = LeaseCharge{Kind: "rent", RentPeriod: period}
 	}
+	lease.describeRentAdjustment(c.Actor, false, charges)
 	return lease, nil
 }
 
@@ -248,7 +251,7 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	}
 	lease.describeActions(c.Actor, lease.Voided, lease.Receipts)
 	lease.describeCollections(c.Actor, today)
-	lease.describeRentAdjustment(c.Actor)
+	lease.describeRentAdjustment(c.Actor, lease.Voided, lease.Charges)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}

@@ -866,7 +866,7 @@ export const LeaseCharge = zod
     allowedActions: zod
       .array(zod.string())
       .describe(
-        '未作廢租約中，沒有未作廢收款且同一期沒有續約補足的租金項目包含 leasing.lease.adjust_rent，可選為調租起始期別。',
+        '租約未作廢且使用者有調租權限時，僅在租金項目沒有未作廢的收款、本身不是補足期別且同一期沒有續約補足時，列出 leasing.lease.adjust_rent，表示可選為調租起始期別。',
       ),
     blockedActions: zod.array(BlockedAction),
   })

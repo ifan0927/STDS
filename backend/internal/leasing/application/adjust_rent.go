@@ -31,15 +31,15 @@ func (l leaseCases) adjustRent(ctx context.Context, c usecase.Call, in AdjustRen
 	return preview, nil
 }
 
-func (lease *LeaseDetails) describeRentAdjustment(actor usecase.Actor) {
-	if lease.Voided || !usecase.Allowed(actor, usecase.ActionLeaseAdjustRent) {
+func (lease *Lease) describeRentAdjustment(actor usecase.Actor, voided bool, charges []LeaseCharge) {
+	if voided || !usecase.Allowed(actor, usecase.ActionLeaseAdjustRent) {
 		return
 	}
 	action := string(usecase.ActionLeaseAdjustRent)
 	available := false
-	for i := range lease.Charges {
-		charge := &lease.Charges[i]
-		nextSupplement := i+1 < len(lease.Charges) && lease.Charges[i+1].Supplement
+	for i := range charges {
+		charge := &charges[i]
+		nextSupplement := i+1 < len(charges) && charges[i+1].Supplement
 		if charge.Kind == "rent" && domain.CanStartRentAdjustment(charge.ReceivedAmount > 0, charge.Supplement, nextSupplement) {
 			charge.AllowedActions = append(charge.AllowedActions, action)
 			available = true
