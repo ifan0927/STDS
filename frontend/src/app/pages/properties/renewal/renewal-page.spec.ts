@@ -300,4 +300,17 @@ describe('RenewalPage', () => {
       expect(page.state().kind).toBe(id === 'missing' ? 'notFound' : id);
     });
   }
+
+  it('reads the lease only after receiving the renewal preview', () => {
+    const { api, settle, data, button } = open();
+    const pending = new Subject<LeasePreview>();
+    api.previewRenewal.mockReturnValueOnce(pending);
+    settle();
+    expect(api.getLease).toHaveBeenCalledOnce();
+    pending.next(data.preview('2027-12-31', 5800));
+    pending.complete();
+    settle();
+    expect(api.getLease).toHaveBeenCalledTimes(2);
+    expect(button().disabled).toBe(false);
+  });
 });

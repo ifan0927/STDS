@@ -23,7 +23,19 @@ const renewal = {
   loadComponent: () => import('./renewal/renewal-page').then((m) => m.RenewalPage),
 };
 
+const adjustRent = {
+  path: 'workbench/leases/:id/adjust-rent',
+  title: `${pageNames.adjustRent} | STDS`,
+  loadComponent: () => import('./adjust-rent/adjust-rent-page').then((m) => m.AdjustRentPage),
+};
+
 export const workbenchRoutes: Routes = [
+  {
+    ...adjustRent,
+    canMatch: [requireAction('leasing.lease.adjust_rent', 'tryNextRoute')],
+    canDeactivate: [(page, _route, _state, next) => page.canLeave(next.url)],
+  },
+  { ...adjustRent, data: { forbidden: true } },
   {
     ...renewal,
     canMatch: [requireAction('leasing.lease.renew', 'tryNextRoute')],

@@ -7,6 +7,7 @@ export const pageNames = {
   createRoom: '新增房間',
   createLease: '新增租約',
   renewLease: '續約',
+  adjustRent: '調整租金',
   workbench: '物業工作台',
   properties: '物業',
   createProperty: '新增物業',
