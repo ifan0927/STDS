@@ -108,7 +108,11 @@ func renameFacility(id, name string) contractRequest {
 	return changeFacility(id, "rename", `{"name":`+string(value)+`}`)
 }
 
-func contractCases() []contractCase {
+func contractCases(t *testing.T) []contractCase {
+	token := sampleRentToken(t)
+	saveRent := adjustRent(asStaff, activeID, pendingID, 6000, token)
+	withoutKey := saveRent
+	withoutKey.idempotencyKey = ""
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
 	room := func(name string) contractRequest {
@@ -277,6 +281,13 @@ func contractCases() []contractCase {
 		{name: "LEASE-048 renewal preview", req: renewalPreview(asAdmin, activeID, "2026-12-31", 6000), status: 200},
 		{name: "LEASE-048 renew missing lease", req: renewalPreview(asStaff, unknownID, "2026-12-31", 6000),
 			status: 404, code: "leasing.lease_not_found"},
+
+		// adjustRent
+		{name: "LEASE-047 save rent", req: saveRent, status: 200},
+		{name: "LEASE-047 different rent from preview", req: adjustRent(asStaff, activeID, pendingID, 6100, token),
+			status: 409, code: "leasing.lease_change_outdated"},
+		{name: "LEASE-047 save without key", req: withoutKey,
+			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
 
 		// voidLease
 		{name: "LEASE-049 void lease", req: voidLease(asAdmin, activeID, "誤建"), status: 200},
@@ -799,7 +810,7 @@ func TestContract(t *testing.T) {
 	// exercised[operationID] records whether a success (true) and an error
 	// (false) of the operation were seen.
 	exercised := map[string]map[bool]bool{}
-	for _, tc := range contractCases() {
+	for _, tc := range contractCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newContractServer(t)
 			req, rec := s.send(tc.req)

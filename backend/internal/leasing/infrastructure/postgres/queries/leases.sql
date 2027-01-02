@@ -11,7 +11,7 @@ INSERT INTO leasing_lease (room_id, tenant_id, start_date, end_date, cycle, mont
 VALUES (@room_id, @tenant_id, @start_date, @end_date, @cycle, @monthly_rent::bigint, @billing_half_months::bigint)
 RETURNING id;
 
--- name: InsertRentCharges :exec
+-- name: InsertRentCharges :execrows
 INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount,
                             cycle, monthly_rent, billing_half_months, full_period_start_date)
 SELECT l.id, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
@@ -42,6 +42,7 @@ SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthl
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
+       coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
        c.kind, c.cycle AS charge_cycle, c.monthly_rent AS charge_monthly_rent,
        c.period_start_date, c.period_end_date, c.due_date, c.id AS charge_id, c.amount AS original_amount,
        (b.charge_id IS NOT NULL)::boolean AS has_balance, coalesce(b.amount_due, 0)::bigint AS amount,
@@ -192,3 +193,19 @@ CROSS JOIN LATERAL (
 ) payments
 WHERE l.id = @id
 ORDER BY c.period_start_date, c.id;
+
+-- name: InsertRentChange :one
+INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
+                                  previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
+SELECT l.id, 'rent', c.period_start_date, l.end_date, l.end_date,
+       l.monthly_rent, @monthly_rent::bigint, @actor_id::uuid, @changed_at::timestamptz
+FROM leasing_lease l JOIN leasing_charge c ON c.lease_id = l.id
+WHERE l.id = @lease_id AND c.id = @from_charge_id AND c.superseded_by_change_id IS NULL
+RETURNING id;
+
+-- name: SupersedeRentCharges :execrows
+UPDATE leasing_charge SET superseded_by_change_id = @change_id::uuid
+WHERE lease_id = @lease_id AND id = ANY(@charge_ids::uuid[]) AND superseded_by_change_id IS NULL;
+
+-- name: UpdateLeaseRent :execrows
+UPDATE leasing_lease SET monthly_rent = @monthly_rent::bigint WHERE id = @lease_id;

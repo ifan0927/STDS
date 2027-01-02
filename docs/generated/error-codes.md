@@ -16,6 +16,7 @@
 | `leasing.facility_state` | 目前狀態不允許 | 設施項目目前的狀態不允許此操作 |
 | `leasing.lease_already_voided` | 目前狀態不允許 | 此租約已作廢 |
 | `leasing.lease_billing_months_changed` | 目前狀態不允許 | 此房間的計費月數已變更，請重新確認租金 |
+| `leasing.lease_change_outdated` | 目前狀態不允許 | 租約資料已變更，請重新確認變更前後對照 |
 | `leasing.lease_cycle_not_priced` | 目前狀態不允許 | 此房間沒有這個繳法的定價，請重新選擇 |
 | `leasing.lease_due_not_whole` | 輸入不符規則 | 每期應繳必須是整數元，請調整月租金 |
 | `leasing.lease_due_zero` | 輸入不符規則 | 月租金太低，有一期的應繳是 0 元，請調整月租金 |

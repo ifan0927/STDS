@@ -8,6 +8,7 @@ import (
 
 var (
 	ErrRenewalPropertyEnded  = platform.Define("leasing.renewal_property_ended", platform.KindConflict, "此物業已結束代管，不能續約，請先恢復代管")
+	ErrLeaseChangeOutdated   = platform.Define("leasing.lease_change_outdated", platform.KindConflict, "租約資料已變更，請重新確認變更前後對照")
 	ErrRentPeriodUnavailable = platform.Define("leasing.rent_period_unavailable", platform.KindConflict, "此期別已有收款或已變更，請重新選擇")
 	ErrLeaseRentUnchanged    = platform.Define("leasing.lease_rent_unchanged", platform.KindInvalid, "月租金沒有變更")
 	ErrRenewalEndNotLater    = platform.Define("leasing.renewal_end_not_later", platform.KindInvalid, "新到期日須晚於目前的到期日")
@@ -71,15 +72,20 @@ func (change *RentChange) add(period RentPeriod, monthlyRent int, supplement boo
 
 // In date order, a split period consists of one original charge followed
 // immediately by one or more supplements. Voiding a receipt keeps that split.
-func inSupplementedPeriod(charges []RentCharge, i int) bool {
-	return charges[i].Supplement || (i+1 < len(charges) && charges[i+1].Supplement)
+func CanStartRentAdjustment(hasReceipts, supplement, followedBySupplement bool) bool {
+	return !hasReceipts && !supplement && !followedBySupplement
+}
+
+func canAdjustPeriod(charges []RentCharge, i int) bool {
+	return CanStartRentAdjustment(charges[i].hasReceipts(), charges[i].Supplement,
+		i+1 < len(charges) && charges[i+1].Supplement)
 }
 
 // AdjustRent expects the lease's active rent charges in chronological order.
 // Only the selected charge and those after it participate in the counts (LEASE-047).
 func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthlyRent int) (RentChange, error) {
 	from := slices.IndexFunc(charges, func(c RentCharge) bool { return c.ChargeID == fromChargeID })
-	if from < 0 || charges[from].hasReceipts() || inSupplementedPeriod(charges, from) {
+	if from < 0 || !canAdjustPeriod(charges, from) {
 		return RentChange{}, platform.AtField(ErrRentPeriodUnavailable, "fromChargeId")
 	}
 	if monthlyRent <= 0 {
@@ -97,7 +103,7 @@ func AdjustRent(charges []RentCharge, rent RoomRent, fromChargeID string, monthl
 		case c.hasReceipts():
 			change.WithReceipts++
 			continue
-		case inSupplementedPeriod(charges, i):
+		case !canAdjustPeriod(charges, i):
 			continue
 		case c.Adjusted:
 			change.KeptAdjustedIDs = append(change.KeptAdjustedIDs, c.ChargeID)

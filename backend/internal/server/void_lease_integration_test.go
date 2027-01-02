@@ -42,7 +42,7 @@ func TestLEASE_049_VoidLeaseDeposits(t *testing.T) {
 			lease := createForDetails(t, s, in, tc.deposit)
 			id := lease.Id.String()
 			before, _ := readDetails(t, s, id)
-			if !slices.Equal(before.AllowedActions, []string{voidLeaseAction}) || len(before.BlockedActions) != 0 {
+			if !slices.Equal(before.AllowedActions, []string{voidLeaseAction, adjustRentAction}) || len(before.BlockedActions) != 0 {
 				t.Errorf("before void: allowed %v, blocked %v", before.AllowedActions, before.BlockedActions)
 			}
 			requireLeaseVoid(t, s, voidLease(asAdmin, id, "　房號錯誤 "))
@@ -133,7 +133,7 @@ func TestLEASE_049_VoidLeaseAfterRentReceiptVoid(t *testing.T) {
 	receipt := insertLeaseRow(t, tx, insertPayment, charges[1], 1000, activeID, false)
 	blocked := apigen.BlockedAction{Action: voidLeaseAction, Reason: leaseHasRentReceipts.Message}
 	before, _ := readDetails(t, s, id)
-	if len(before.AllowedActions) != 0 || !slices.Equal(before.BlockedActions, []apigen.BlockedAction{blocked}) {
+	if !slices.Equal(before.AllowedActions, []string{adjustRentAction}) || !slices.Equal(before.BlockedActions, []apigen.BlockedAction{blocked}) {
 		t.Errorf("with rent: allowed %v, blocked %v", before.AllowedActions, before.BlockedActions)
 	}
 	request := voidLease(asStaff, id, "誤建")
@@ -146,7 +146,7 @@ func TestLEASE_049_VoidLeaseAfterRentReceiptVoid(t *testing.T) {
 		t.Fatalf("void receipt = %d %s", rec.Code, rec.Body)
 	}
 	after, _ := readDetails(t, s, id)
-	if !slices.Equal(after.AllowedActions, []string{voidLeaseAction}) || len(after.BlockedActions) != 0 {
+	if !slices.Equal(after.AllowedActions, []string{voidLeaseAction, adjustRentAction}) || len(after.BlockedActions) != 0 {
 		t.Errorf("after receipt void: allowed %v, blocked %v", after.AllowedActions, after.BlockedActions)
 	}
 	// A business refusal retires the first key (ADR 0037).
