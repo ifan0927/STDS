@@ -53,7 +53,7 @@ describe('RenewalPage', () => {
         if (key === 'error') return reject(500, '無法讀取租約');
         return of(data.lease);
       }),
-      getRoom: vi.fn(() => of(data.room)),
+      getRoom: vi.fn(() => (key === 'room-error' ? reject(500, '無法讀取房間') : of(data.room))),
       previewRenewal: vi.fn((_id: string, params: PreviewRenewalParams) => {
         if (key === 'overlap' && params.endDate === '2027-12-31')
           return reject(409, overlap, 'endDate');
@@ -186,10 +186,12 @@ describe('RenewalPage', () => {
     settle();
     expect(rent().value).toBe('6000');
     expect(page.result()?.periods[0].after).toBe(3677);
-    expect(api.getLease).toHaveBeenCalledTimes(2);
+    expect(api.getLease).toHaveBeenCalledTimes(3);
     expect(success).not.toHaveBeenCalled();
     button().click();
     expect(api.renewLease.mock.calls[1]).not.toEqual(api.renewLease.mock.calls[0]);
+    const [rejected, retry] = vi.mocked(TestBed.inject(LeasingService).renewLease).mock.calls;
+    expect(retry[2]['Idempotency-Key']).not.toBe(rejected[2]['Idempotency-Key']);
     expect(api.renewLease).toHaveBeenLastCalledWith(
       id,
       { endDate: '2027-03-11', monthlyRent: 6000, previewToken: 'updated' },
@@ -228,6 +230,26 @@ describe('RenewalPage', () => {
     );
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
     expect(success).toHaveBeenCalledOnce();
+  });
+
+  it('shows a new manual adjustment on the next preview', () => {
+    const { api, root, raise, settle } = open('merge');
+    const original = renewalData('merge').lease;
+    delete original.charges[2].adjustedAt;
+    original.charges[2].amountDue = 2123;
+    api.getLease.mockReturnValueOnce(of(original));
+    settle();
+    expect(root.textContent).not.toContain('原手動調整');
+    raise();
+    settle();
+    expect(root.textContent).toContain('原手動調整為 $2,000，不保留');
+  });
+
+  it('keeps renewal usable without a room price', () => {
+    const { root, button, settle } = open('room-error');
+    settle();
+    expect(root.textContent).toContain('房間定價 —');
+    expect(button().disabled).toBe(false);
   });
 
   it('discards a late response after a rent edit', () => {

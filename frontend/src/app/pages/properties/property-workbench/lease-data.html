@@ -11,6 +11,7 @@
         @if (data.allowedActions.includes('leasing.lease.renew')) {
           <a
             [routerLink]="['/workbench/leases', data.id, 'renew']"
+            queryParamsHandling="merge"
             [queryParams]="{ room: data.room.id }"
             >{{ renew }}</a
           >

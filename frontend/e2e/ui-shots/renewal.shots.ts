@@ -211,7 +211,7 @@ test('renewal is first and displays the lease block reason', async ({ page, api,
 
 test('renewal from expired reminder returns to the same room', async ({ page, api, shot }) => {
   api(workbench());
-  await page.goto('/workbench');
+  await page.goto('/workbench?view=all');
   await page.getByRole('option').filter({ hasText: 'B01' }).click();
   const link = page.getByRole('link', { name: '續約' });
   await expect(link).toBeVisible();
@@ -228,6 +228,7 @@ test('renewal from expired reminder returns to the same room', async ({ page, ap
   await link.click();
   await expect(page).toHaveURL(/\/workbench\/leases\/.+\/renew/);
   await expect(page.locator('app-page-frame .header')).toContainText('B01');
+  await expect(page.getByRole('link', { name: '返回工作台' })).toHaveAttribute('href', /view=all/);
   const room = new URL(page.url()).searchParams.get('room');
   expect(room).toBeTruthy();
   await expect(page.locator('#endDate')).toHaveValue('2027-08-30');
@@ -238,6 +239,7 @@ test('renewal from expired reminder returns to the same room', async ({ page, ap
   await expect(page.getByText('已續約至 2027-12-31')).toBeVisible();
   await expect(page.getByRole('tab', { name: '租約', selected: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('room')).toBe(room);
+  expect(new URL(page.url()).searchParams.get('view')).toBe('all');
   await expect(page.getByText(/租約已於 2026-08-30 到期/)).toBeVisible();
 });
 
@@ -258,4 +260,20 @@ test('renewal comparison pending and missing fields', async ({ page, api, shot }
   await expect(page.locator('app-rent-comparison-panel [role=status]')).toBeVisible();
   await expect(save).toBeDisabled();
   await shot('renewal-loading');
+});
+
+test('dirty renewal redirects on 401 without a leave prompt', async ({ page, api }) => {
+  api({
+    ...answers('normal'),
+    ['POST /api/v1/leases/' + leaseId + '/renew']: problem(
+      401,
+      '登入過期',
+      'platform.unauthenticated',
+    ),
+  });
+  await page.goto(path);
+  await page.locator('#monthlyRent').fill('6000');
+  page.on('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page).toHaveURL(/\/login$/);
 });

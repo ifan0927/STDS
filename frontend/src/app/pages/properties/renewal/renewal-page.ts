@@ -9,7 +9,7 @@ import { addMonths } from 'date-fns';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { EMPTY, catchError, map, of, startWith, switchMap, tap, timer } from 'rxjs';
+import { EMPTY, catchError, forkJoin, map, of, startWith, switchMap, tap, timer } from 'rxjs';
 import {
   GetLeaseParams,
   PreviewRenewalQueryParams,
@@ -85,7 +85,12 @@ export class RenewalPage {
   readonly money = formatMoney;
   readonly returnTo = computed(() => ({
     label: back,
-    query: { room: this.lease()!.room.id, lease: this.lease()!.id, tab: 'lease' },
+    query: {
+      ...this.route.snapshot.queryParams,
+      room: this.lease()!.room.id,
+      lease: this.lease()!.id,
+      tab: 'lease',
+    },
   }));
   readonly form = inject(FormBuilder).nonNullable.group({ endDate: '', monthlyRent: 0 });
   readonly fields = this.form.controls;
@@ -103,13 +108,11 @@ export class RenewalPage {
   readonly loading = signal(false);
   readonly failure = signal('');
   private expired = false;
-  private refresh = false;
   private readonly request = new IdempotentSubmission(null, (body: RenewLeaseBody, key) =>
     this.api.renewLease(this.lease()!.id, body, { 'Idempotency-Key': key }).pipe(
       tap({
         error: (error: unknown) => {
           this.expired = error instanceof HttpErrorResponse && error.status === 401;
-          this.refresh = !this.expired;
         },
       }),
     ),
@@ -141,7 +144,6 @@ export class RenewalPage {
         switchMap((param) => {
           this.preview.set(undefined);
           this.lease.set(undefined);
-          this.refresh = false;
           if (param.status !== 'valid') {
             this.state.set({ kind: 'notFound', title: missing });
             return EMPTY;
@@ -149,11 +151,14 @@ export class RenewalPage {
           this.state.set({ kind: 'loading' });
           return this.api.getLease(param.value).pipe(
             switchMap((lease) =>
-              this.api.getRoom(lease.room.id).pipe(map((room) => ({ lease, room }))),
+              this.api.getRoom(lease.room.id).pipe(
+                catchError(() => of(undefined)),
+                map((room) => ({ lease, room })),
+              ),
             ),
             switchMap(({ lease, room }) => {
               this.lease.set(lease);
-              this.price.set(room.rents.find((r) => r.cycle === lease.cycle)?.monthlyRent);
+              this.price.set(room?.rents.find((r) => r.cycle === lease.cycle)?.monthlyRent);
               this.checks.reset();
               this.form.reset({
                 endDate: calendarDate(addMonths(pickerDate(lease.endDate)!, 12)),
@@ -188,13 +193,14 @@ export class RenewalPage {
     if (!this.loading()) return EMPTY;
     const lease = this.lease()!;
     return timer(300).pipe(
-      switchMap(() => (this.refresh ? this.api.getLease(lease.id) : of(lease))),
-      switchMap((current) => {
-        this.refresh = false;
+      switchMap(() =>
+        forkJoin({
+          current: this.api.getLease(lease.id),
+          result: this.api.previewRenewal(lease.id, this.form.getRawValue()),
+        }),
+      ),
+      tap(({ current, result }) => {
         this.lease.set(current);
-        return this.api.previewRenewal(current.id, this.form.getRawValue());
-      }),
-      tap((result) => {
         this.preview.set(result);
         this.loading.set(false);
       }),
@@ -223,7 +229,6 @@ export class RenewalPage {
   }
 
   beforeUnload(event: BeforeUnloadEvent) {
-    if (this.expired) return;
-    if (this.form.dirty || this.submission.outcomeUnknown()) event.preventDefault();
+    if (this.submission.outcomeUnknown()) event.preventDefault();
   }
 }

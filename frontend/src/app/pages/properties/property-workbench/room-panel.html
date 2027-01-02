@@ -57,6 +57,7 @@
                     nzType="link"
                     nzSize="small"
                     [routerLink]="['/workbench/leases', row.lease.id, 'renew']"
+                    queryParamsHandling="merge"
                     [queryParams]="{ room: row.room.id }"
                     >{{ pageNames.renewLease }}</a
                   >
