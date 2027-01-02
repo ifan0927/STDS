@@ -82,8 +82,19 @@ it('links to lease creation without a property filter in the all-properties view
 
 it.each(['1', '3'])('links from the panel title on both tabs for room %s', async (key) => {
   const { root, query, harness } = await open(key);
-  const action = root.querySelector<HTMLAnchorElement>('.ant-card-extra ' + link)!;
+  const trigger = root.querySelector<HTMLButtonElement>('.ant-card-extra button');
+  if (key === '3') {
+    expect(trigger!.textContent.trim()).toBe('租約操作');
+    trigger!.click();
+    await vi.waitFor(() => expect(document.querySelector('[nz-menu-item] ' + link)).toBeTruthy());
+  }
+  const find = () =>
+    key === '3'
+      ? document.querySelector('[nz-menu-item] ' + link)
+      : root.querySelector('.ant-card-extra ' + link);
+  const action = find()!;
   expect(action.textContent.trim()).toBe('新增租約');
+  if (key === '3') expect(trigger!.matches('.ant-btn-default.ant-btn-sm')).toBe(true);
   expect(action.matches('.ant-btn-link.ant-btn-sm')).toBe(true);
   expect(action.getAttribute('href')).toBe(create + '?' + new URLSearchParams(query));
   expect(root.querySelector('.header a[href^="/workbench/rooms/new"]')?.textContent).toContain(
@@ -93,7 +104,7 @@ it.each(['1', '3'])('links from the panel title on both tabs for room %s', async
   tab.click();
   await harness.fixture.whenStable();
   expect(tab.getAttribute('aria-selected')).toBe('true');
-  expect(root.querySelector('.ant-card-extra ' + link)).toBe(action);
+  expect(find()).toBe(action);
 });
 
 it.each([

@@ -29,7 +29,7 @@ export abstract class WorkbenchList {
   readonly tab = input<UrlValue>();
 
   readonly forbidden = inject(ActivatedRoute).snapshot.data['forbidden'] === true;
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
 
   private readonly picker = workbenchScope(this.property, this.forbidden);
   readonly properties = this.picker.properties;

@@ -5,8 +5,74 @@
         @if (lease(); as data) {
           {{ data.tenant.phones[0] || '—' }}　租約至 {{ date(data.endDate) }}
         }
-        @if ((details.room() ?? row.room).status === 'rentable' && leaseQuery(); as query) {
+        @let query = (details.room() ?? row.room).status === 'rentable' && leaseQuery();
+        @if (row.lease && (query || canVoid() || reason())) {
+          @let disabled = !canSwitch() || leaseState().kind === 'loading';
+          <button
+            nz-button
+            nzType="default"
+            nzSize="small"
+            nz-dropdown
+            nzTrigger="click"
+            nzPlacement="bottomRight"
+            [nzDropdownMenu]="actions"
+            [disabled]="disabled"
+            [nzDisabled]="disabled"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menuVisible"
+            [nzVisible]="menuVisible"
+            (nzVisibleChange)="$event ? focusMenu(menu) : (menuVisible = false)"
+            #trigger="nzDropdown"
+            #leaseAction
+          >
+            租約操作 <nz-icon nzType="down" />
+          </button>
+          <nz-dropdown-menu #actions="nzDropdownMenu">
+            <ul
+              nz-menu
+              #menu
+              role="menu"
+              tabindex="-1"
+              (keydown.escape)="menuVisible = false; trigger.elementRef.nativeElement.focus()"
+            >
+              @if (query) {
+                <li nz-menu-item role="none">
+                  <a
+                    role="menuitem"
+                    nz-button
+                    nzType="link"
+                    nzSize="small"
+                    routerLink="/workbench/leases/new"
+                    [queryParams]="query"
+                    >{{ pageNames.createLease }}</a
+                  >
+                </li>
+              }
+              @if (canVoid() || reason()) {
+                <li nz-menu-item role="none" [nzDisabled]="!!reason()">
+                  <button
+                    nz-button
+                    nzType="link"
+                    nzSize="small"
+                    role="menuitem"
+                    [nzDanger]="!reason()"
+                    [attr.aria-disabled]="!!reason()"
+                    (click)="openVoid()"
+                  >
+                    @if (reason()) {
+                      <span nz-typography nzDisabled>作廢租約</span>
+                      <span nz-typography>（{{ reason() }}）</span>
+                    } @else {
+                      作廢租約
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          </nz-dropdown-menu>
+        } @else if (!row.lease && query) {
           <a
+            #leaseAction
             nz-button
             nzType="link"
             nzSize="small"
@@ -49,6 +115,25 @@
             />
           } @else if (!row.lease) {
             <app-view-state [state]="{ kind: 'empty', title: '此房間目前沒有租約' }" />
+          }
+          @if (details.room()?.voidedLeases; as history) {
+            @if (history.length) {
+              <nz-divider nzText="已作廢的租約" nzOrientation="left" />
+              <div nz-flex nzVertical nzGap="middle">
+                @for (item of history; track $index) {
+                  <div>
+                    <div>
+                      {{ item.tenantName }}　{{ date(item.startDate) }} 至 {{ date(item.endDate) }}
+                    </div>
+                    <div>
+                      {{ item.voidedByName }} 於 {{ dateTime(item.voidedAt) }} 作廢，原因：{{
+                        item.reason
+                      }}
+                    </div>
+                  </div>
+                }
+              </div>
+            }
           }
         </nz-tab>
         <nz-tab nzTitle="繳款紀錄">

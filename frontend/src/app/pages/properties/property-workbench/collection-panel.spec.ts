@@ -32,6 +32,10 @@ describe('workbench collection panel', () => {
   const panel = () =>
     harness.routeNativeElement!.querySelector<HTMLElement>('app-grid-item:last-child > app-panel')!;
   const field = (selector: string) => panel().querySelector<HTMLInputElement>(selector)!;
+  const nextButton = () =>
+    Array.from(panel().querySelectorAll('button')).find(
+      (button) => button.textContent.trim() === '顯示下一期',
+    )!;
   const rows = () => Array.from(panel().querySelectorAll('tbody tr'));
   const method = () =>
     panel()
@@ -147,7 +151,7 @@ describe('workbench collection panel', () => {
       '和安大樓 A05 陳小華',
       '0912-345-678',
       '租約至 2027-01-09',
-      '新增租約',
+      '租約操作',
       '已收 $5,000',
       '原為 $5,800',
     ])
@@ -176,7 +180,7 @@ describe('workbench collection panel', () => {
     expect(rows()[1].textContent).toContain('$800');
     expect(method()).toBe('匯款');
     expect(field('#received').value).toBe('2026-03-10');
-    const next = panel().querySelector('button')!;
+    const next = nextButton();
     expect(next.textContent.trim()).toBe('顯示下一期');
     next.click();
     await stable();
@@ -296,7 +300,7 @@ describe('workbench collection panel', () => {
       ['押金', false],
       ['月繳租金', false],
     ]);
-    field('button').click();
+    nextButton().click();
     await stable();
     expect(rows()).toHaveLength(3);
   });
@@ -331,12 +335,12 @@ describe('workbench collection panel', () => {
     lease.charges.at(-1)!.dueDate = lease.charges[2].dueDate;
     await select('A05');
     expect(rows()).toHaveLength(1);
-    field('button').click();
+    nextButton().click();
     await stable();
     expect(rows()).toHaveLength(2);
     expect(rows()[1].textContent).toContain('月繳租金');
     expect(rows()[1].textContent).toContain('2026-05-10');
-    field('button').click();
+    nextButton().click();
     await stable();
     expect(rows()).toHaveLength(3);
     expect(rows()[2].textContent).toContain('押金');
