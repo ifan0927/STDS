@@ -36,8 +36,8 @@ func TestLEASE_047_PrepaidPeriodRetainsRent(t *testing.T) {
 		t.Fatalf("prepaid March must not announce a rent cut: %s", body)
 	}
 
-	// Skip March and the unchanged April, but still announce May even if
-	// its new rent is collected after the adjustment.
+	// Skip March and the unchanged April. May matches its adjustment's new
+	// rent, so it is announced without checking the receipt timestamp.
 	may := february.Charges[4].Id.String()
 	preview = readPreview(t, s, adjustmentPreview(asStaff, id, may, 6500))
 	request := adjustRent(asStaff, id, may, 6500, preview.PreviewToken)
