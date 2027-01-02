@@ -71,3 +71,5 @@
 | D-091 | 若任何新到期日都會被拒絕，`GET /leases/{id}` 是否應將 `leasing.lease.renew` 列入 `blockedActions`？例如下一份租約從原到期日的隔天開始（`leasing.lease_period_overlap`），或租期已達 20 年上限（`leasing.lease_too_long`）。目前只有物業已結束代管時列入 | #438 未規定這兩種情況是否應阻擋續約動作，需由擁有者決定 | 擁有者決定時，或 #435 做續約畫面前 | #438 / PR #456 |
 | D-092 | 統一補足期別所屬完整一期的起日。`lease_preview.go` 從末筆往前找最後一筆非補足期別，domain 的 `extendPeriod` 則取 `segments[0].StartDate`。兩者目前一致，若日後分歧可能寫錯 `full_period_start_date`，匯入舊系統期別後也有此風險。租約明細與試算依此欄位辨認補足期別，`leasing_charge_balance` 本身未直接讀取此欄位。建議由 domain 的 `RentCharge` 帶出 `segments[0].StartDate` | 需修改受保護的 domain 層，超出 #438 範圍 | 下次修改續約的 domain 計算，或匯入舊系統期別資料前 | #438 / PR #456 |
 | D-093 | 續約被擋時（`blockedActions` 含 `leasing.lease.renew`），工作台到期提醒旁的「續約」連結直接隱藏，未比照 ADR 0035 停用並說明原因。「租約操作」選單已顯示原因 | #435 受 PR 行數上限限制 | 下次修改工作台到期提醒，或平行期同事回報時 | #435 / PR #451 |
+| D-094 | 續約頁結果不明時重新整理或關閉分頁的提醒沒有單元測試守住（`beforeUnload` 的 `defaultPrevented`） | #435 受 PR 行數上限限制 | 下次修改續約頁或 PanelForm 的離開提醒時 | #435 / PR #451 |
+| D-095 | 續約試算與租約重讀以 `forkJoin` 同時送出，資料在兩次讀取之間變動時，對照的「變更前」與「原手動調整」可能來自較舊的租約，而 previewToken 仍有效。可改為先取得試算再讀租約，使變動必然讓 token 失效、儲存被擋下後重算 | #435 審閱後發現，修改邏輯需再審閱，超出本單的互審次數 | 下次修改續約或調整租金的試算流程時 | #435 / PR #451 |

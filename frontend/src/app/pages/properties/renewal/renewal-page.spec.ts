@@ -261,6 +261,7 @@ describe('RenewalPage', () => {
     raise();
     settle();
     pending.next(data.preview('2027-12-31', 5800));
+    pending.complete();
     expect(page.result()?.totalAmount).toBe(141600);
     expect(api.previewRenewal).toHaveBeenLastCalledWith(id, {
       endDate: '2027-12-31',
