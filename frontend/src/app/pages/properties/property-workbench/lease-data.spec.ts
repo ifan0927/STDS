@@ -384,6 +384,19 @@ describe('workbench lease and room tabs', () => {
     expect(Array.from(actions, (action) => action.textContent.trim())).toEqual(['編輯', '停用']);
   });
 
+  it('shows only the lease menu in the header when void is allowed', async () => {
+    change = (lease) => lease.allowedActions.push('leasing.lease.void');
+    await open();
+    await pick('A05');
+    await tab('房間資料');
+    expect(title()).toBe('和安大樓 A05 陳小華');
+    expect(
+      Array.from(right().querySelectorAll('.ant-card-head :is(a,button)'), (item) =>
+        item.textContent.trim(),
+      ),
+    ).toEqual(['租約操作']);
+  });
+
   it('keeps the expiry warning at the top of the lease tab only', async () => {
     await open();
     await pick('A01');

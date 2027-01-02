@@ -35,15 +35,17 @@ export function workbenchSelection(
     const previous = picked();
     return match(scope() ?? []) ?? match(shown()) ?? (previous && match([previous]));
   });
+  function loadRoom(roomId: string) {
+    return loadAllPages((page) =>
+      api.listWorkbenchRows({ roomId, page, pageSize: listWorkbenchRowsQueryPageSizeMax }),
+    );
+  }
   const other = rxResource({
     params: () => {
       if (known() || !scope()) return undefined;
       return checkedQueryParam(room(), ListWorkbenchRowsQueryParams.shape.roomId);
     },
-    stream: ({ params: roomId }) =>
-      loadAllPages((page) =>
-        api.listWorkbenchRows({ roomId, page, pageSize: listWorkbenchRowsQueryPageSizeMax }),
-      ),
+    stream: ({ params }) => loadRoom(params),
   });
   const selected = computed(
     () => known() ?? (other.hasValue() ? (match(other.value()) ?? null) : null),
@@ -52,5 +54,5 @@ export function workbenchSelection(
     const row = selected();
     return row ? rowId(row) : null;
   });
-  return { picked, selected, selectedId, other };
+  return { picked, selected, selectedId, other, loadRoom };
 }

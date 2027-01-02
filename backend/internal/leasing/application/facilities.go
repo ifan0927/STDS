@@ -64,9 +64,15 @@ type Service struct {
 	PreviewRentPeriods usecase.UseCase[RentPreviewInput, RentPreview]
 	ViewLease          usecase.UseCase[string, LeaseDetails]
 	CreateLease        usecase.UseCase[NewLease, Lease]
+	VoidLease          usecase.UseCase[VoidLeaseInput, LeaseVoid]
+	AdjustRent         usecase.UseCase[AdjustRentInput, LeasePreview]
+	RenewLease         usecase.UseCase[RenewLeaseInput, LeasePreview]
 	AdjustCharge       usecase.UseCase[AdjustChargeInput, AdjustedCharge]
 	CreateReceipts     usecase.UseCase[CreateReceiptsInput, []CreatedReceipt]
 	VoidReceipt        usecase.UseCase[VoidReceiptInput, VoidedReceipt]
+
+	PreviewRentAdjustment usecase.UseCase[RentAdjustmentInput, LeasePreview]
+	PreviewRenewal        usecase.UseCase[RenewalInput, LeasePreview]
 
 	ListParties         usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty         usecase.UseCase[NewParty, Party]
@@ -135,6 +141,15 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 	lease := leaseCases{tenantDetails: p, store: leases, properties: properties, rooms: rooms, parties: parties}
 	auditLease := usecase.AuditTarget(func(_ NewLease, out Lease) (string, string) {
 		return "lease", out.ID
+	})
+	auditLeaseVoid := usecase.AuditTarget(func(in VoidLeaseInput, _ LeaseVoid) (string, string) {
+		return "lease", in.LeaseID
+	})
+	auditRenewal := usecase.AuditTarget(func(in RenewLeaseInput, _ LeasePreview) (string, string) {
+		return "lease", in.LeaseID
+	})
+	auditRent := usecase.AuditTarget(func(in AdjustRentInput, _ LeasePreview) (string, string) {
+		return "lease", in.LeaseID
 	})
 	auditAdjustment := usecase.AuditTarget(func(_ AdjustChargeInput, out AdjustedCharge) (string, string) {
 		return "charge", out.ChargeID
@@ -247,9 +262,17 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 			usecase.NoAudit[RentPreviewInput, RentPreview](), room.previewRentPeriods),
 		ViewLease:      usecase.New(deps, usecase.ActionLeaseView, usecase.NoAudit[string, LeaseDetails](), lease.viewLease),
 		CreateLease:    usecase.New(deps, usecase.ActionLeaseCreate, auditLease, lease.createLease, lease.prepareTenantIdentity),
+		VoidLease:      usecase.New(deps, usecase.ActionLeaseVoid, auditLeaseVoid, lease.voidLease),
+		RenewLease:     usecase.New(deps, usecase.ActionLeaseRenew, auditRenewal, lease.renewLease),
+		AdjustRent:     usecase.New(deps, usecase.ActionLeaseAdjustRent, auditRent, lease.adjustRent),
 		AdjustCharge:   usecase.New(deps, usecase.ActionChargeAdjust, auditAdjustment, lease.adjustCharge),
 		CreateReceipts: usecase.New(deps, usecase.ActionReceiptCreate, auditReceipts, lease.createReceipts),
 		VoidReceipt:    usecase.New(deps, usecase.ActionReceiptVoid, auditVoid, lease.voidReceipt),
+
+		PreviewRentAdjustment: usecase.New(deps, usecase.ActionLeasePreviewRentAdjustment,
+			usecase.NoAudit[RentAdjustmentInput, LeasePreview](), lease.previewRentAdjustment),
+		PreviewRenewal: usecase.New(deps, usecase.ActionLeasePreviewRenewal,
+			usecase.NoAudit[RenewalInput, LeasePreview](), lease.previewRenewal),
 
 		ListParties:         usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty:         usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),

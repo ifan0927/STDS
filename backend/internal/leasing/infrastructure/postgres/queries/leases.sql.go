@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyLeaseChange = `-- name: ApplyLeaseChange :execrows
+UPDATE leasing_lease l SET monthly_rent = ch.new_monthly_rent, end_date = ch.new_end_date
+FROM leasing_lease_change ch
+WHERE ch.id = $1 AND ch.lease_id = l.id AND l.id = $2
+`
+
+type ApplyLeaseChangeParams struct {
+	ChangeID string
+	LeaseID  string
+}
+
+func (q *Queries) ApplyLeaseChange(ctx context.Context, arg ApplyLeaseChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyLeaseChange, arg.ChangeID, arg.LeaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const chargeForAdjustment = `-- name: ChargeForAdjustment :one
 SELECT c.amount AS original_amount, b.amount_due::bigint AS amount_due,
        (b.amount_received > 0)::boolean AS has_receipts
@@ -36,6 +55,23 @@ func (q *Queries) ChargeForAdjustment(ctx context.Context, arg ChargeForAdjustme
 	var i ChargeForAdjustmentRow
 	err := row.Scan(&i.OriginalAmount, &i.AmountDue, &i.HasReceipts)
 	return i, err
+}
+
+const hasRentReceipts = `-- name: HasRentReceipts :one
+SELECT EXISTS (
+    SELECT 1 FROM leasing_charge c
+    JOIN leasing_receipt r ON r.charge_id = c.id
+    WHERE c.lease_id = $1 AND c.kind = 'rent'
+      AND NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+)
+`
+
+// Use a fresh snapshot after LockLease, including any rent collected while waiting.
+func (q *Queries) HasRentReceipts(ctx context.Context, leaseID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRentReceipts, leaseID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertChargeAdjustment = `-- name: InsertChargeAdjustment :one
@@ -219,41 +255,113 @@ func (q *Queries) InsertReceiptVoid(ctx context.Context, arg InsertReceiptVoidPa
 	return display_name, err
 }
 
-const insertRentCharges = `-- name: InsertRentCharges :exec
+const insertRenewalChange = `-- name: InsertRenewalChange :one
+INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
+                                  previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
+SELECT l.id, 'renewal', $1::date, l.end_date, $2::date,
+       l.monthly_rent, $3::bigint, $4::uuid, $5::timestamptz
+FROM leasing_lease l WHERE l.id = $6
+RETURNING id
+`
+
+type InsertRenewalChangeParams struct {
+	EffectiveStart pgtype.Date
+	EndDate        pgtype.Date
+	MonthlyRent    int64
+	ActorID        string
+	ChangedAt      pgtype.Timestamptz
+	LeaseID        string
+}
+
+func (q *Queries) InsertRenewalChange(ctx context.Context, arg InsertRenewalChangeParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRenewalChange,
+		arg.EffectiveStart,
+		arg.EndDate,
+		arg.MonthlyRent,
+		arg.ActorID,
+		arg.ChangedAt,
+		arg.LeaseID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertRentChange = `-- name: InsertRentChange :one
+INSERT INTO leasing_lease_change (lease_id, kind, effective_period_start_date, previous_end_date, new_end_date,
+                                  previous_monthly_rent, new_monthly_rent, changed_by, changed_at)
+SELECT l.id, 'rent', c.period_start_date, l.end_date, l.end_date,
+       c.monthly_rent, $1::bigint, $2::uuid, $3::timestamptz
+FROM leasing_lease l JOIN leasing_charge c ON c.lease_id = l.id
+WHERE l.id = $4 AND c.id = $5 AND c.superseded_by_change_id IS NULL
+RETURNING id
+`
+
+type InsertRentChangeParams struct {
+	MonthlyRent  int64
+	ActorID      string
+	ChangedAt    pgtype.Timestamptz
+	LeaseID      string
+	FromChargeID string
+}
+
+func (q *Queries) InsertRentChange(ctx context.Context, arg InsertRentChangeParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRentChange,
+		arg.MonthlyRent,
+		arg.ActorID,
+		arg.ChangedAt,
+		arg.LeaseID,
+		arg.FromChargeID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertRentCharges = `-- name: InsertRentCharges :execrows
 INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, due_date, amount,
                             cycle, monthly_rent, billing_half_months, full_period_start_date)
 SELECT l.id, 'rent', unnest($1::date[]), unnest($2::date[]),
        unnest($3::date[]), unnest($4::bigint[]),
-       l.cycle, l.monthly_rent, l.billing_half_months, unnest($1::date[])
+       l.cycle, unnest($5::bigint[]), l.billing_half_months, unnest($6::date[])
 FROM leasing_lease l
-WHERE l.id = $5::uuid
+WHERE l.id = $7::uuid
 `
 
 type InsertRentChargesParams struct {
-	Starts   []pgtype.Date
-	Ends     []pgtype.Date
-	DueDates []pgtype.Date
-	Amounts  []int64
-	LeaseID  string
+	Starts       []pgtype.Date
+	Ends         []pgtype.Date
+	DueDates     []pgtype.Date
+	Amounts      []int64
+	MonthlyRents []int64
+	FullStarts   []pgtype.Date
+	LeaseID      string
 }
 
-func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesParams) error {
-	_, err := q.db.Exec(ctx, insertRentCharges,
+func (q *Queries) InsertRentCharges(ctx context.Context, arg InsertRentChargesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertRentCharges,
 		arg.Starts,
 		arg.Ends,
 		arg.DueDates,
 		arg.Amounts,
+		arg.MonthlyRents,
+		arg.FullStarts,
 		arg.LeaseID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const leaseDetails = `-- name: LeaseDetails :many
 SELECT l.id, l.room_id, l.tenant_id, l.start_date, l.end_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       (l.voided_at IS NOT NULL)::boolean AS lease_voided, (p.status = 'ended')::boolean AS property_ended,
        r.number, r.property_id, coalesce(p.short_name, p.name)::text AS property_display_name,
        t.name AS tenant_name, t.category, t.identity_type, t.identity_ciphertext,
        ARRAY(SELECT ph.number FROM leasing_party_phone ph
              WHERE ph.party_id = t.id ORDER BY ph.position)::text[] AS phones,
+       coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
        c.kind, c.cycle AS charge_cycle, c.monthly_rent AS charge_monthly_rent,
        c.period_start_date, c.period_end_date, c.due_date, c.id AS charge_id, c.amount AS original_amount,
        (b.charge_id IS NOT NULL)::boolean AS has_balance, coalesce(b.amount_due, 0)::bigint AS amount,
@@ -292,6 +400,8 @@ type LeaseDetailsRow struct {
 	Cycle               string
 	MonthlyRent         int32
 	BillingHalfMonths   int32
+	LeaseVoided         bool
+	PropertyEnded       bool
 	Number              string
 	PropertyID          string
 	PropertyDisplayName string
@@ -300,6 +410,7 @@ type LeaseDetailsRow struct {
 	IdentityType        pgtype.Text
 	IdentityCiphertext  []byte
 	Phones              []string
+	Supplement          bool
 	Kind                string
 	ChargeCycle         pgtype.Text
 	ChargeMonthlyRent   pgtype.Int4
@@ -345,6 +456,8 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 			&i.Cycle,
 			&i.MonthlyRent,
 			&i.BillingHalfMonths,
+			&i.LeaseVoided,
+			&i.PropertyEnded,
 			&i.Number,
 			&i.PropertyID,
 			&i.PropertyDisplayName,
@@ -353,6 +466,7 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 			&i.IdentityType,
 			&i.IdentityCiphertext,
 			&i.Phones,
+			&i.Supplement,
 			&i.Kind,
 			&i.ChargeCycle,
 			&i.ChargeMonthlyRent,
@@ -389,10 +503,28 @@ func (q *Queries) LeaseDetails(ctx context.Context, id string) ([]LeaseDetailsRo
 	return items, nil
 }
 
+const leaseParents = `-- name: LeaseParents :one
+SELECT r.property_id, l.room_id
+FROM leasing_lease l JOIN leasing_room r ON r.id = l.room_id
+WHERE l.id = $1
+`
+
+type LeaseParentsRow struct {
+	PropertyID string
+	RoomID     string
+}
+
+func (q *Queries) LeaseParents(ctx context.Context, id string) (LeaseParentsRow, error) {
+	row := q.db.QueryRow(ctx, leaseParents, id)
+	var i LeaseParentsRow
+	err := row.Scan(&i.PropertyID, &i.RoomID)
+	return i, err
+}
+
 const leasePeriodOverlaps = `-- name: LeasePeriodOverlaps :one
 SELECT EXISTS (
     SELECT 1 FROM leasing_lease
-    WHERE room_id = $1
+    WHERE room_id = $1 AND voided_at IS NULL
       AND daterange(start_date, end_date, '[]') && daterange($2::date, $3::date, '[]')
 )
 `
@@ -411,22 +543,115 @@ func (q *Queries) LeasePeriodOverlaps(ctx context.Context, arg LeasePeriodOverla
 	return exists, err
 }
 
-const lockLease = `-- name: LockLease :one
-SELECT id FROM leasing_lease WHERE id = $1 FOR UPDATE
+const leaseRentSchedule = `-- name: LeaseRentSchedule :many
+SELECT l.start_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       (l.voided_at IS NOT NULL)::boolean AS voided, (p.status = 'ended')::boolean AS property_ended,
+       (SELECT min(n.start_date) FROM leasing_lease n
+        WHERE n.room_id = l.room_id AND n.start_date > l.end_date AND n.voided_at IS NULL)::date AS next_start,
+       (SELECT count(*) FROM leasing_lease_change ch WHERE ch.lease_id = $1)::bigint AS changes,
+       coalesce(c.id::text, '')::text AS charge_id, c.period_start_date, c.period_end_date, c.due_date,
+       coalesce(c.kind = 'rent' AND c.superseded_by_change_id IS NULL, false)::boolean AS active_rent,
+       coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
+       c.monthly_rent AS charge_rent, c.amount AS original_amount, coalesce(a.new_amount, c.amount, 0)::bigint AS amount_due,
+       coalesce(a.adjustments, 0)::bigint AS adjustments, payments.receipts, payments.voids
+FROM leasing_lease l
+JOIN leasing_room r ON r.id = l.room_id
+JOIN leasing_property p ON p.id = r.property_id
+LEFT JOIN leasing_charge c ON c.lease_id = l.id
+LEFT JOIN LATERAL (
+    SELECT new_amount, count(*) OVER () AS adjustments
+    FROM leasing_charge_adjustment adj WHERE adj.charge_id = c.id ORDER BY adj.id DESC LIMIT 1
+) a ON true
+CROSS JOIN LATERAL (
+    SELECT count(*) AS receipts, count(v.receipt_id) AS voids
+    FROM leasing_receipt d LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
+    WHERE d.charge_id = c.id
+) payments
+WHERE l.id = $1
+ORDER BY c.period_start_date, c.id
 `
 
-func (q *Queries) LockLease(ctx context.Context, id string) (string, error) {
+type LeaseRentScheduleRow struct {
+	StartDate         pgtype.Date
+	Cycle             string
+	MonthlyRent       int32
+	BillingHalfMonths int32
+	Voided            bool
+	PropertyEnded     bool
+	NextStart         pgtype.Date
+	Changes           int64
+	ChargeID          string
+	PeriodStartDate   pgtype.Date
+	PeriodEndDate     pgtype.Date
+	DueDate           pgtype.Date
+	ActiveRent        bool
+	Supplement        bool
+	ChargeRent        pgtype.Int4
+	OriginalAmount    pgtype.Int8
+	AmountDue         int64
+	Adjustments       int64
+	Receipts          int64
+	Voids             int64
+}
+
+// One snapshot for the schedule, the next lease and all append-only event counts.
+func (q *Queries) LeaseRentSchedule(ctx context.Context, id string) ([]LeaseRentScheduleRow, error) {
+	rows, err := q.db.Query(ctx, leaseRentSchedule, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LeaseRentScheduleRow
+	for rows.Next() {
+		var i LeaseRentScheduleRow
+		if err := rows.Scan(
+			&i.StartDate,
+			&i.Cycle,
+			&i.MonthlyRent,
+			&i.BillingHalfMonths,
+			&i.Voided,
+			&i.PropertyEnded,
+			&i.NextStart,
+			&i.Changes,
+			&i.ChargeID,
+			&i.PeriodStartDate,
+			&i.PeriodEndDate,
+			&i.DueDate,
+			&i.ActiveRent,
+			&i.Supplement,
+			&i.ChargeRent,
+			&i.OriginalAmount,
+			&i.AmountDue,
+			&i.Adjustments,
+			&i.Receipts,
+			&i.Voids,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockLease = `-- name: LockLease :one
+SELECT (voided_at IS NOT NULL)::boolean AS voided FROM leasing_lease WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockLease(ctx context.Context, id string) (bool, error) {
 	row := q.db.QueryRow(ctx, lockLease, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
+	var voided bool
+	err := row.Scan(&voided)
+	return voided, err
 }
 
 const otherLeases = `-- name: OtherLeases :many
 SELECT l.id, t.name AS tenant_name, l.start_date, l.end_date
 FROM leasing_lease l
 JOIN leasing_party t ON t.id = l.tenant_id
-WHERE l.room_id = $1 AND l.id <> $2
+WHERE l.room_id = $1 AND l.id <> $2 AND l.voided_at IS NULL
 ORDER BY l.start_date
 `
 
@@ -574,4 +799,62 @@ func (q *Queries) RecordedReceiptAmounts(ctx context.Context, arg RecordedReceip
 		return nil, err
 	}
 	return items, nil
+}
+
+const supersedeRentCharges = `-- name: SupersedeRentCharges :execrows
+UPDATE leasing_charge SET superseded_by_change_id = $1::uuid
+WHERE lease_id = $2 AND id = ANY($3::uuid[]) AND superseded_by_change_id IS NULL
+`
+
+type SupersedeRentChargesParams struct {
+	ChangeID  string
+	LeaseID   string
+	ChargeIds []string
+}
+
+func (q *Queries) SupersedeRentCharges(ctx context.Context, arg SupersedeRentChargesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, supersedeRentCharges, arg.ChangeID, arg.LeaseID, arg.ChargeIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const voidLeaseAndDepositReceipts = `-- name: VoidLeaseAndDepositReceipts :one
+WITH voided AS (
+    UPDATE leasing_lease AS lease
+    SET voided_by = $1::uuid, voided_at = $2::timestamptz, void_reason = $3::text
+    WHERE lease.id = $4 AND lease.voided_at IS NULL
+    RETURNING lease.id, lease.voided_by, lease.voided_at, lease.void_reason
+), deposit_voids AS (
+    INSERT INTO leasing_receipt_void (receipt_id, voided_by, voided_at, reason, canceled_settlement_id)
+    SELECT r.id, l.voided_by, l.voided_at, l.void_reason,
+           CASE WHEN r.is_settlement AND NOT EXISTS (
+               SELECT 1 FROM leasing_receipt_void v WHERE v.canceled_settlement_id = r.id
+           ) THEN r.id END
+    FROM voided l
+    JOIN leasing_charge c ON c.lease_id = l.id AND c.kind = 'deposit'
+    JOIN leasing_receipt r ON r.charge_id = c.id
+    WHERE NOT EXISTS (SELECT 1 FROM leasing_receipt_void v WHERE v.receipt_id = r.id)
+)
+SELECT u.display_name FROM voided l JOIN platform_user u ON u.id = l.voided_by
+`
+
+type VoidLeaseAndDepositReceiptsParams struct {
+	ActorID  string
+	VoidTime pgtype.Timestamptz
+	Reason   string
+	LeaseID  string
+}
+
+func (q *Queries) VoidLeaseAndDepositReceipts(ctx context.Context, arg VoidLeaseAndDepositReceiptsParams) (string, error) {
+	row := q.db.QueryRow(ctx, voidLeaseAndDepositReceipts,
+		arg.ActorID,
+		arg.VoidTime,
+		arg.Reason,
+		arg.LeaseID,
+	)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
 }

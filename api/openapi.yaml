@@ -299,7 +299,7 @@ paths:
       operationId: listWorkbenchRows
       tags: [leasing]
       summary: 工作台清單
-      description: 待收每份有待收的租約各一列，先依最早應繳日升冪，同日沿用下述順序。其他篩選未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
+      description: 所有篩選與搜尋都排除已作廢的租約。待收每份有待收的租約各一列，先依最早應繳日升冪，同日沿用下述順序。其他篩選未指定 roomId 且 q 為空或未提供時，每間房間只列起租日最早的租約。搜尋時每份符合的租約各一列，沒有租約的房間只列房間。所有條件同時套用。依物業顯示名稱、物業識別碼、房號（同房間清單）、房間識別碼、起租日排序。快到期先依到期日升冪，同日沿用上述順序，已到期超過 90 天者另排在最後。
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -312,7 +312,7 @@ paths:
             pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         - name: roomId
           in: query
-          description: 列出這間房間的全部租約，沒有租約時只列房間
+          description: 列出這間房間所有未作廢的租約，沒有未作廢的租約時只列房間
           schema:
             type: string
             format: uuid
@@ -321,14 +321,14 @@ paths:
           in: query
           description: >-
             不分大小寫比對房號或房客名稱的任一部分，% _ \ 都當成一般文字，不接受控制字元。
-            房號符合時列出該房間的全部租約，沒有租約時只列房間。只有房客名稱或電話符合時，只列出符合的租約。
+            房號符合時列出該房間所有未作廢的租約，沒有未作廢的租約時只列房間。只有房客名稱或電話符合時，只列出符合的租約。
             只有數字、連字號、# 與空格且至少有四碼數字時，也比對房客任一電話的一部分，雙方都忽略連字號、# 與空格。
           schema:
             type: string
             maxLength: 100
         - name: view
           in: query
-          description: 全部、待收（台北今天或之前應繳且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有租約）。與物業條件同時套用。
+          description: 全部、待收（台北今天或之前應繳且仍有未收金額）、快到期（含已到期與剩 60 天以內）、空房（代管中且啟用中、沒有未作廢的租約）。與物業條件同時套用。
           schema:
             type: string
             enum: [all, expiring, vacant, due]
@@ -347,7 +347,7 @@ paths:
       operationId: getLease
       tags: [leasing]
       summary: 查看單筆租約、押金與各期應繳
-      description: 管理員與租賃員工可查看，物業已結束代管仍可查詢。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
+      description: 管理員與租賃員工可查看，物業已結束代管仍可查詢。已作廢的租約仍可查看，租約、收款項目及收款紀錄的 allowedActions 都是空陣列。各期應繳、租金合計與押金採用調整後的金額。押金已收金額與收款紀錄排除已作廢的收款。租約不存在時回傳 404 leasing.lease_not_found「找不到此租約」。
       parameters:
         - name: id
           in: path
@@ -364,6 +364,265 @@ paths:
                 $ref: "#/components/schemas/LeaseDetails"
         default:
           $ref: "#/components/responses/Problem"
+  /leases/{id}/rent-adjustment-preview:
+    get:
+      operationId: previewRentAdjustment
+      tags: [leasing]
+      summary: 試算調整租金
+      description: |
+        管理員與租賃員工可從指定期別試算新月租，已到期或已結束代管也可用。試算不寫入資料。
+        業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+        - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - $ref: "#/components/parameters/LeaseId"
+        - name: fromChargeId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PreviewMonthlyRent"
+      responses:
+        "200":
+          description: 自指定期別起的租金變動與整份租約的租金合計
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeasePreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /leases/{id}/adjust-rent:
+    post:
+      operationId: adjustRent
+      tags: [leasing]
+      summary: 儲存調整租金
+      description: |
+        管理員與租賃員工可調整月租金，已到期或已結束代管也可用。帶入試算時的起始期別、月租金及 previewToken。
+        鎖定租約後重新試算，結果一致才儲存。房間定價、押金、已收款、手動調整及包含續約補足的期別不變。
+        以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+        - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
+        - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+        422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - $ref: "#/components/parameters/LeaseId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fromChargeId, monthlyRent, previewToken]
+              properties:
+                fromChargeId:
+                  type: string
+                  format: uuid
+                monthlyRent:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                previewToken:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: 本次儲存採用的試算結果，含原試算的 previewToken。下次調整須重新試算。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeasePreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /leases/{id}/renewal-preview:
+    get:
+      operationId: previewRenewal
+      tags: [leasing]
+      summary: 試算續約
+      description: |
+        管理員與租賃員工可試算延長租期，已到期也可用。不滿一期時按當期原月租併期或補足。試算不寫入資料。
+        業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+        - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+        - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+        - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - $ref: "#/components/parameters/LeaseId"
+        - name: endDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/PreviewMonthlyRent"
+      responses:
+        "200":
+          description: 續約造成的期別變動與整份租約的租金合計
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeasePreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /leases/{id}/renew:
+    post:
+      operationId: renewLease
+      tags: [leasing]
+      summary: 儲存續約
+      description: |
+        管理員與租賃員工可延長租期，已到期也可續約。帶入試算時的新到期日、月租金及 previewToken。
+        鎖定物業、房間與租約後重新試算，結果一致才儲存。併期或補足依當期原月租計算，之後各期依新月租計算。
+        以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+        - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+        - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+        - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+        - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+        422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - $ref: "#/components/parameters/LeaseId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [endDate, monthlyRent, previewToken]
+              properties:
+                endDate:
+                  type: string
+                  format: date
+                monthlyRent:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                previewToken:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: 本次儲存採用的試算結果，含原試算的 previewToken。下次續約須重新試算。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeasePreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /leases/{id}/void:
+    post:
+      operationId: voidLease
+      tags: [leasing]
+      summary: 作廢租約及押金收款
+      description: |
+        管理員與租賃員工可作廢租約。原因去掉首尾空白後須為 1 至 200 字。
+        租約與所有尚未作廢的押金收款一起作廢，作廢人、時間與原因相同。先前的作廢紀錄保持原樣。
+        作廢不能復原。租約仍可查詢，不再占用房間。以相同冪等鍵與內容重送會回傳原結果。
+
+        業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 leasing.lease_has_rent_receipts「此租約已有租金收款，請先作廢收款紀錄，再作廢租約」
+        - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
+        - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+        422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: 租約識別碼及本次作廢資訊
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseVoid"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /leases/{id}/charges/{chargeId}/adjust:
     post:
       operationId: adjustCharge
@@ -373,7 +632,9 @@ paths:
         管理員與租賃員工可調整沒有收款或收款都已作廢的項目。金額為整數元，0 表示不用收款。
         保留原本金額及每次調整紀錄。成功後以相同冪等鍵與內容重送會回傳原結果。
 
-        - 404 leasing.charge_not_found「找不到此收款項目」（含項目不屬於這份租約）
+        - 404 leasing.charge_not_found「找不到此收款項目」（租約不存在）
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 404 leasing.charge_not_found「找不到此收款項目」（項目不存在或不屬於這份租約）
         - 409 leasing.charge_has_receipts「此款項已有收款，請先作廢收款紀錄」
         - 422 amount 錯誤 leasing.charge_amount_unchanged「應繳金額沒有變更」
       parameters:
@@ -427,12 +688,13 @@ paths:
         管理員與租賃員工可收取部分或全部未收金額。尚未到應繳日、租約尚未開始或已到期、物業已結束代管時也可收款。
         每個項目各記一筆，共用收款方式與收款日期，經手人為登記者。任一筆錯誤就整次不記錄。
         收款金額少於未收金額時，可在該筆指定 settle 為 true，結清後未收金額為 0，不能再收款。
-        除了 404，先列收款日期錯誤，再依送出順序列各筆的 chargeId、amount、settle 錯誤。狀態碼與主代碼依第一個錯誤。
+        確認租約存在且未作廢後，先列收款日期錯誤，再依送出順序列各筆的 chargeId、amount、settle 錯誤。狀態碼與主代碼依第一個錯誤。
         沒有其他錯誤時，才比對同一份租約已記錄且未作廢的收款。同一次登記的各筆彼此不比。
         收到疑似重複提醒後，原冪等鍵已作廢。確認仍要記錄時，請換新鍵並帶 confirmDuplicate 為 true。
         成功後以相同冪等鍵與內容重送會回傳原結果，不會再提醒重複。
 
         - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
         - 422 items[0].chargeId 錯誤 leasing.receipt_charge_unknown「找不到此收款項目，請重新整理」（含項目不屬於這份租約）
         - 422 items[1].chargeId 重複 platform.invalid_request「請求內容格式不正確」
         - 409 items[0].amount 錯誤 leasing.receipt_nothing_outstanding「此款項已沒有未收金額」
@@ -524,7 +786,9 @@ paths:
         原因去掉首尾空白後須為 1 至 200 字。作廢不能復原，原收款保留但不再計入已收。
         作廢已結清項目的任何一筆收款會一併取消結清。
 
-        - 404 leasing.receipt_not_found「找不到此收款紀錄」（含收款不屬於這份租約）
+        - 404 leasing.receipt_not_found「找不到此收款紀錄」（租約不存在）
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 404 leasing.receipt_not_found「找不到此收款紀錄」（收款不存在或不屬於這份租約）
         - 409 leasing.receipt_already_voided「此筆收款已作廢」
         - 422 reason 錯誤 leasing.void_reason_required「請填寫作廢原因」
         - 422 reason 錯誤 leasing.void_reason_too_long「作廢原因最多 200 個字」
@@ -577,7 +841,7 @@ paths:
         管理員與租賃員工可用 tenantId 選擇既有客戶，或用 newTenant 填寫新客戶，兩者擇一。
         新客戶的欄位規則同新增客戶，另須提供至少一筆電話及證號類別與號碼。欄位錯誤加上 newTenant. 前綴。
         可以補登過去的租期，起訖日都計入，最長 20 年。
-        同一房間的租期不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
+        同一房間未作廢的租約期間不可重疊，前一份租約到期的隔天可以起租。月租金可調整，送出的計費月數須與房間目前的定價相同。
         押金必填，金額大於 0 時建立一筆收款項目，應繳日為起租日。押金為 0 時不建立收款項目。
         押金已收時提供 deposit.receipt，按押金全額登記，經手人為登入者。收款日期不能晚於台北時間的今天。未收時省略 receipt。
         新客戶、租約、每期應繳、押金與收款紀錄一起儲存。成功後以相同冪等鍵與內容重送會回傳原結果。業務拒絕後鍵作廢。
@@ -685,7 +949,7 @@ paths:
       summary: 查看單筆房間
       responses:
         "200":
-          description: 房間（含已停用的房間與已結束代管物業的房間），附繳法、勾選的設備與備註
+          description: 房間（含已停用的房間與已結束代管物業的房間），附繳法、勾選的設備、備註與已作廢的租約
           content:
             application/json:
               schema:
@@ -716,13 +980,15 @@ paths:
       operationId: deleteRoom
       tags: [leasing]
       summary: 刪除房間、繳法與設備勾選
-      description: 僅管理員可刪除，其他角色回傳 403。房間不存在或已刪除時回傳 404（leasing.room_not_found）。物業與設施項目不受影響。
+      description: 僅管理員可刪除，其他角色回傳 403。房間不存在或已刪除時回傳 404（leasing.room_not_found）。房間有租約時回傳 409 leasing.room_in_use「此房間有租約，不能刪除」，已作廢的租約也算。物業與設施項目不受影響。
       responses:
         "204":
           description: 房間、繳法與設備勾選已刪除
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -788,9 +1054,12 @@ paths:
       operationId: deactivateRoom
       tags: [leasing]
       summary: 停用房間
+      description: 房間有未作廢的租約時回傳 409 leasing.room_leased「此房間有租約，不能停用」。
       responses:
         "200":
           $ref: "#/components/responses/ChangedRoom"
+        "409":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /rooms/{id}/restore:
@@ -1083,6 +1352,22 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
+    LeaseId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PreviewMonthlyRent:
+      name: monthlyRent
+      in: query
+      required: true
+      description: 新月租金，整數元
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
     Page:
       name: page
       in: query
@@ -1607,7 +1892,7 @@ components:
           description: 到期日減台北今天的天數，到期當天為零，已到期為負數
         hasNext:
           type: boolean
-          description: 同房間另有起租日更晚的租約
+          description: 同房間另有起租日更晚且未作廢的租約
     WorkbenchDue:
       type: object
       additionalProperties: false
@@ -1840,6 +2125,33 @@ components:
             $ref: "#/components/schemas/RentCharge"
         allowedActions:
           type: array
+          description: 可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。
+          items:
+            type: string
+        blockedActions:
+          type: array
+          maxItems: 0
+          items:
+            $ref: "#/components/schemas/BlockedAction"
+    LeaseVoid:
+      type: object
+      additionalProperties: false
+      required: [id, voidedByName, voidedAt, reason, allowedActions, blockedActions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        voidedByName:
+          type: string
+        voidedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+        allowedActions:
+          type: array
           maxItems: 0
           items:
             type: string
@@ -1850,8 +2162,8 @@ components:
             $ref: "#/components/schemas/BlockedAction"
     LeaseDetailsStatus:
       type: string
-      enum: [upcoming, active, expired]
-      description: 以台北日期判斷，起租日與到期日都算租用中
+      enum: [upcoming, active, expired, voided]
+      description: 已作廢一律為 voided。其餘以台北日期判斷，起租日與到期日都算租用中。
     OtherLease:
       type: object
       additionalProperties: false
@@ -1871,7 +2183,10 @@ components:
           type: string
           format: date
         status:
-          $ref: "#/components/schemas/LeaseDetailsStatus"
+          type: string
+          enum: [upcoming, active, expired]
+          description: 同房間的其他租約不含已作廢的租約
+          x-go-type: LeaseDetailsStatus
     LeaseDetails:
       type: object
       additionalProperties: false
@@ -1923,14 +2238,14 @@ components:
         amountDue:
           type: integer
           minimum: 1
-          description: 依成立時的月租金與計費月數計算的完整一期應繳
+          description: 依租約目前的月租金與計費月數計算的完整一期應繳
         rentTotalAmount:
           type: integer
           minimum: 0
           description: 各期租金應繳合計，不含押金
         otherLeases:
           type: array
-          description: 同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列
+          description: 同房間其他未作廢的租約，依起租日由早到晚排列，沒有時為空陣列
           items:
             $ref: "#/components/schemas/OtherLease"
         status:
@@ -1995,12 +2310,12 @@ components:
             $ref: "#/components/schemas/LeaseReceipt"
         allowedActions:
           type: array
-          maxItems: 0
+          description: 可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。已作廢時為空陣列。
           items:
             type: string
         blockedActions:
           type: array
-          maxItems: 0
+          description: 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。物業已結束代管時列出 leasing.lease.renew 與原因「此物業已結束代管，不能續約，請先恢復代管」。已作廢時為空陣列。
           items:
             $ref: "#/components/schemas/BlockedAction"
     LeaseCharge:
@@ -2032,7 +2347,7 @@ components:
           format: date
         originalAmount:
           type: integer
-          minimum: 1
+          minimum: 0
         amountDue:
           type: integer
           minimum: 0
@@ -2055,6 +2370,7 @@ components:
           format: date-time
         allowedActions:
           type: array
+          description: 租約未作廢且使用者有調租權限時，僅在租金項目沒有未作廢的收款、本身不是補足期別且同一期沒有續約補足時，列出 leasing.lease.adjust_rent，表示可選為調租起始期別。
           items:
             type: string
         blockedActions:
@@ -2198,7 +2514,7 @@ components:
           format: uuid
         originalAmount:
           type: integer
-          minimum: 1
+          minimum: 0
           description: 租約成立時的原本金額，整數元
         amountDue:
           type: integer
@@ -2251,6 +2567,71 @@ components:
           type: integer
           description: 本期目前應繳的租金，整數元
           minimum: 0
+    LeasePreview:
+      type: object
+      additionalProperties: false
+      required: [replacedChargeIds, newPeriods, keptAdjustedChargeIds, withReceipts, totalAmount, previewToken, allowedActions]
+      properties:
+        replacedChargeIds:
+          type: array
+          description: 被取代的租金期別，依起日排列
+          items:
+            type: string
+            format: uuid
+        newPeriods:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/LeasePreviewPeriod"
+        keptAdjustedChargeIds:
+          type: array
+          description: 因手動調整而保留的期別，依起日排列
+          items:
+            type: string
+            format: uuid
+        withReceipts:
+          type: integer
+          minimum: 0
+          description: 有收款而不變的期數，調租只計所選期別起的期數
+        totalAmount:
+          type: integer
+          minimum: 0
+          description: 變更後的全部租金應繳合計，不含押金
+        previewToken:
+          type: string
+          minLength: 1
+          description: 儲存時原樣帶回比對。相同輸入與資料產生相同識別值，收款、作廢收款、調整應繳或租約異動後會改變。
+        allowedActions:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+    LeasePreviewPeriod:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate, dueDate, monthlyRent, amountDue, supplement, merged]
+      properties:
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        monthlyRent:
+          type: integer
+          minimum: 1
+        amountDue:
+          type: integer
+          minimum: 0
+        supplement:
+          type: boolean
+          description: 是否為續約補足，金額可為零
+        merged:
+          type: boolean
+          description: 是否併為完整一期
     RentPreview:
       type: object
       additionalProperties: false
@@ -2335,10 +2716,34 @@ components:
           type: integer
           description: 每期應繳，整數元，等於月租金乘計費月數，由後端計算
           minimum: 1
+    VoidedLease:
+      type: object
+      additionalProperties: false
+      required: [tenantName, startDate, endDate, voidedByName, voidedAt, reason]
+      properties:
+        tenantName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        voidedByName:
+          type: string
+        voidedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
     Room:
       type: object
       additionalProperties: false
-      required: [id, propertyId, propertyDisplayName, number, type, floor, status, rents, facilities, note, allowedActions, blockedActions]
+      required: [id, propertyId, propertyDisplayName, number, type, floor, status, rents, facilities, note, voidedLeases, allowedActions, blockedActions]
       properties:
         id:
           type: string
@@ -2379,6 +2784,11 @@ components:
           description: 勾選的房間設備，格式與排序和物業的 facilities 相同，包含已停用的項目
           items:
             $ref: "#/components/schemas/PropertyFacility"
+        voidedLeases:
+          type: array
+          description: 已作廢的租約，依作廢時間由新到舊排列，沒有時為空陣列
+          items:
+            $ref: "#/components/schemas/VoidedLease"
         note:
           type: string
           description: |

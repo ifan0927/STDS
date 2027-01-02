@@ -8,6 +8,8 @@ import (
 
 var (
 	ErrLeaseNotFound               = platform.Define("leasing.lease_not_found", platform.KindNotFound, "找不到此租約")
+	ErrLeaseAlreadyVoided          = platform.Define("leasing.lease_already_voided", platform.KindConflict, "此租約已作廢")
+	ErrLeaseHasRentReceipts        = platform.Define("leasing.lease_has_rent_receipts", platform.KindConflict, "此租約已有租金收款，請先作廢收款紀錄，再作廢租約")
 	ErrLeaseRoomUnknown            = platform.Define("leasing.lease_room_unknown", platform.KindInvalid, "找不到此房間，請重新選擇")
 	ErrLeasePropertyEnded          = platform.Define("leasing.lease_property_ended", platform.KindConflict, "此物業已結束代管，不能新增租約")
 	ErrLeaseRoomInactive           = platform.Define("leasing.lease_room_inactive", platform.KindConflict, "此房間已停用，不能新增租約")
@@ -18,6 +20,13 @@ var (
 	ErrLeasePeriodOverlap          = platform.Define("leasing.lease_period_overlap", platform.KindConflict, "此房間在這段期間已有租約")
 	ErrLeaseDueZero                = platform.Define("leasing.lease_due_zero", platform.KindInvalid, "月租金太低，有一期的應繳是 0 元，請調整月租金")
 )
+
+func ValidateLeaseVoid(hasRentReceipts bool, reason string) (string, *platform.Error) {
+	if hasRentReceipts {
+		return "", platform.New(ErrLeaseHasRentReceipts)
+	}
+	return ValidateVoidReason(reason)
+}
 
 func ValidateLeaseRoom(property PropertyStatus, room RoomStatus) *platform.Error {
 	if property == Ended {

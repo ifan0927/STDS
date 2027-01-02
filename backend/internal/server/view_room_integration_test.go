@@ -60,7 +60,8 @@ func TestLEASE_021_ViewRoom(t *testing.T) {
 
 	got := roomView(t, s, asStaff, id)
 	want := map[string]any{
-		"id": id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "102", "type": "parking",
+		"voidedLeases": []any{},
+		"id":           id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "102", "type": "parking",
 		"floor": "B1", "areaHundredths": float64(1250), "status": "inactive",
 		"rents": []any{roomRent("annual", 8000, 23, 92000), roomRent("quarterly", 8500, 1, 4250), roomRent("monthly", 8001, 2, 8001)},
 		"facilities": []any{
@@ -106,7 +107,8 @@ func TestViewRoomDefaults(t *testing.T) {
 	id := addRoom(t, tx, inactiveID, "1")
 	// No note is an empty string, as on a property.
 	want := map[string]any{
-		"id": id, "propertyId": inactiveID, "propertyDisplayName": "大明", "number": "1", "type": "suite",
+		"voidedLeases": []any{},
+		"id":           id, "propertyId": inactiveID, "propertyDisplayName": "大明", "number": "1", "type": "suite",
 		"floor": "", "status": "rentable", "rents": []any{}, "facilities": []any{}, "note": "",
 		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate", "leasing.room.delete"}, "blockedActions": []any{},
 	}

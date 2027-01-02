@@ -64,7 +64,7 @@ export function leaseData(key: string) {
         ]
       : [{ room, allowedActions: [] }];
   return {
-    room: { ...room, rents: options[key] ?? prices },
+    room: { ...room, voidedLeases: [], rents: options[key] ?? prices },
     property: { status: key === '5' ? 'ended' : 'managed' },
     rows: { items, page: 1, pageSize: 100, total: items.length },
   };

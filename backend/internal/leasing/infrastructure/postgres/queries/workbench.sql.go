@@ -17,6 +17,7 @@ WITH leases AS (
            row_number() OVER (PARTITION BY l.room_id ORDER BY l.start_date) AS seq,
            lead(l.start_date) OVER (PARTITION BY l.room_id ORDER BY l.start_date) IS NOT NULL AS has_next
     FROM leasing_lease l
+    WHERE l.voided_at IS NULL
 ), due AS (
     SELECT c.lease_id, min(c.due_date)::date AS earliest_due_date,
            sum(b.amount_outstanding) FILTER (WHERE c.kind = 'rent') AS rent,

@@ -4,7 +4,7 @@
  */
 
 /**
- * 以台北日期判斷，起租日與到期日都算租用中
+ * 已作廢一律為 voided。其餘以台北日期判斷，起租日與到期日都算租用中。
  */
 export type LeaseDetailsStatus = (typeof LeaseDetailsStatus)[keyof typeof LeaseDetailsStatus];
 
@@ -12,4 +12,5 @@ export const LeaseDetailsStatus = {
   upcoming: 'upcoming',
   active: 'active',
   expired: 'expired',
+  voided: 'voided',
 } as const;

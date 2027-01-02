@@ -18,7 +18,7 @@ export interface LeaseDetails {
   room: LeaseDetailsRoom;
   tenant: LeaseDetailsTenant;
   /**
-   * 依成立時的月租金與計費月數計算的完整一期應繳
+   * 依租約目前的月租金與計費月數計算的完整一期應繳
    * @minimum 1
    */
   amountDue: number;
@@ -27,7 +27,7 @@ export interface LeaseDetails {
    * @minimum 0
    */
   rentTotalAmount: number;
-  /** 同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列 */
+  /** 同房間其他未作廢的租約，依起租日由早到晚排列，沒有時為空陣列 */
   otherLeases: OtherLease[];
   status: LeaseDetailsStatus;
   /** 到期日減台北今天的天數，到期當天為零，已到期為負數 */
@@ -53,8 +53,8 @@ export interface LeaseDetails {
   charges: LeaseCharge[];
   /** 含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。 */
   receipts: LeaseReceipt[];
-  /** @maxItems 0 */
+  /** 可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。已作廢時為空陣列。 */
   allowedActions: string[];
-  /** @maxItems 0 */
+  /** 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。物業已結束代管時列出 leasing.lease.renew 與原因「此物業已結束代管，不能續約，請先恢復代管」。已作廢時為空陣列。 */
   blockedActions: BlockedAction[];
 }

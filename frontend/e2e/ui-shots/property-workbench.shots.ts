@@ -149,7 +149,9 @@ function details(rooms: ApiReply, room?: ApiReply): ApiMap {
   return Object.fromEntries(
     items.map((item) => [
       `GET /api/v1/rooms/${item.id}`,
-      room ?? { json: { ...item, ...(extras[item.number] ?? none) } satisfies Room },
+      room ?? {
+        json: { ...item, voidedLeases: [], ...(extras[item.number] ?? none) } satisfies Room,
+      },
     ]),
   );
 }

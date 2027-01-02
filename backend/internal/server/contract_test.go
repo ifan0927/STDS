@@ -108,7 +108,15 @@ func renameFacility(id, name string) contractRequest {
 	return changeFacility(id, "rename", `{"name":`+string(value)+`}`)
 }
 
-func contractCases() []contractCase {
+func contractCases(t *testing.T) []contractCase {
+	token := sampleRentToken(t)
+	saveRent := adjustRent(asStaff, activeID, pendingID, 6000, token)
+	withoutKey := saveRent
+	withoutKey.idempotencyKey = ""
+	renewToken := sampleRenewalToken(t)
+	renew := renewLease(asStaff, activeID, "2026-12-31", 6000, renewToken)
+	renewWithoutKey := renew
+	renewWithoutKey.idempotencyKey = ""
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
 	room := func(name string) contractRequest {
@@ -269,6 +277,33 @@ func contractCases() []contractCase {
 		{name: "LEASE-042 adjust charge", req: adjustCharge(asStaff, activeID, pendingID, 5500), status: 200},
 		{name: "LEASE-042 missing charge", req: adjustCharge(asAdmin, activeID, unknownID, 5500),
 			status: 404, code: "leasing.charge_not_found"},
+
+		// Rent adjustment and renewal previews
+		{name: "LEASE-047 adjust rent preview", req: adjustmentPreview(asStaff, activeID, pendingID, 6000), status: 200},
+		{name: "LEASE-047 adjust missing lease", req: adjustmentPreview(asAdmin, unknownID, pendingID, 6000),
+			status: 404, code: "leasing.lease_not_found"},
+		{name: "LEASE-048 renewal preview", req: renewalPreview(asAdmin, activeID, "2026-12-31", 6000), status: 200},
+		{name: "LEASE-048 renew missing lease", req: renewalPreview(asStaff, unknownID, "2026-12-31", 6000),
+			status: 404, code: "leasing.lease_not_found"},
+
+		// adjustRent
+		{name: "LEASE-047 save rent", req: saveRent, status: 200},
+		{name: "LEASE-047 different rent from preview", req: adjustRent(asStaff, activeID, pendingID, 6100, token),
+			status: 409, code: "leasing.lease_change_outdated"},
+		{name: "LEASE-047 save without key", req: withoutKey,
+			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+
+		// renewLease
+		{name: "LEASE-048 save renewal", req: renew, status: 200},
+		{name: "LEASE-048 different end from preview", req: renewLease(asStaff, activeID, "2027-01-31", 6000, renewToken),
+			status: 409, code: "leasing.lease_change_outdated"},
+		{name: "LEASE-048 renew without key", req: renewWithoutKey,
+			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+
+		// voidLease
+		{name: "LEASE-049 void lease", req: voidLease(asAdmin, activeID, "誤建"), status: 200},
+		{name: "LEASE-049 void missing lease", req: voidLease(asStaff, unknownID, "誤建"),
+			status: 404, code: "leasing.lease_not_found"},
 
 		// voidReceipt
 		{name: "LEASE-041 void receipt", req: voidReceipt(asAdmin, activeID, sampleReceiptID, "重複"), status: 200},
@@ -786,7 +821,7 @@ func TestContract(t *testing.T) {
 	// exercised[operationID] records whether a success (true) and an error
 	// (false) of the operation were seen.
 	exercised := map[string]map[bool]bool{}
-	for _, tc := range contractCases() {
+	for _, tc := range contractCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newContractServer(t)
 			req, rec := s.send(tc.req)
@@ -909,6 +944,91 @@ func TestLEASE_034_PartyWithoutLeaseContract(t *testing.T) {
 			}
 			if rec.Code != want {
 				t.Fatalf("unreferenced party = %d %s, want %d", rec.Code, rec.Body, want)
+			}
+		})
+	}
+}
+
+func TestLEASE_049_RoomHistoryContract(t *testing.T) {
+	s := newContractServer(t)
+	c := loadContract(t)
+	t.Run("room without voided leases", func(t *testing.T) {
+		req, rec := s.send(viewRoom(asStaff, leasedRoomID))
+		c.validate(t, req, rec)
+		var room struct{ VoidedLeases []json.RawMessage }
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &room) != nil || room.VoidedLeases == nil || len(room.VoidedLeases) != 0 {
+			t.Errorf("want 200 with an empty voidedLeases array, got %d %s", rec.Code, rec.Body)
+		}
+	})
+	t.Run("room history forbidden", func(t *testing.T) {
+		req, rec := s.send(viewRoom(pendingID+":", leasedRoomID))
+		c.validate(t, req, rec)
+		if rec.Code != 403 || decodeProblem(t, rec).Code != "platform.forbidden" {
+			t.Errorf("want 403 platform.forbidden, got %d %s", rec.Code, rec.Body)
+		}
+	})
+}
+
+type voidedLeaseCase struct {
+	name   string
+	req    contractRequest
+	status int
+	code   string
+	check  func(*testing.T, []byte)
+}
+
+// Exercise the same operations against missing and persisted voided leases.
+func voidedLeaseContractCases(id, charge, receipt string) []voidedLeaseCase {
+	const code = "leasing.lease_already_voided"
+	return []voidedLeaseCase{
+		{name: "LEASE-049 read voided lease", req: getLease(asAdmin, id), status: 200, check: func(t *testing.T, body []byte) {
+			var got apigen.LeaseDetails
+			if json.Unmarshal(body, &got) != nil || got.Id.String() != id || got.Status != "voided" ||
+				len(got.Charges) != 3 || len(got.Receipts) != 1 || got.Receipts[0].Id.String() != receipt {
+				t.Fatalf("unexpected voided lease: %s", body)
+			}
+			empty := func(actions []string) {
+				t.Helper()
+				if actions == nil || len(actions) != 0 {
+					t.Errorf("want empty allowedActions, got %s", body)
+				}
+			}
+			empty(got.AllowedActions)
+			for _, c := range got.Charges {
+				empty(c.AllowedActions)
+			}
+			empty(got.Receipts[0].AllowedActions)
+		}},
+		{name: "LEASE-049 collect", req: createReceipts(id, "collect", "cash", "2026-01-01", receiptItem{charge, 100, false}), status: 409, code: code},
+		{name: "LEASE-049 void receipt", req: voidReceipt(asAdmin, id, receipt, "重複"), status: 409, code: code},
+		{name: "LEASE-049 adjust", req: adjustCharge(asStaff, id, charge, 5500), status: 409, code: code},
+		{name: "LEASE-049 before unknown item and future date", req: createReceipts(id, "future", "cash", "2099-01-01", receiptItem{unknownID, 1, false}), status: 409, code: code},
+		{name: "LEASE-049 before missing receipt", req: voidReceipt(asStaff, id, unknownID, "重複"), status: 409, code: code},
+		{name: "LEASE-049 before missing charge", req: adjustCharge(asAdmin, id, unknownID, 100), status: 409, code: code},
+	}
+}
+
+func TestLEASE_049_MissingLeaseContract(t *testing.T) {
+	checkMissingLease(t, newContractServer(t))
+}
+
+func checkMissingLease(t *testing.T, s *contractServer) {
+	t.Helper()
+	c := loadContract(t)
+	for _, tc := range voidedLeaseContractCases(unknownID, pendingID, sampleReceiptID) {
+		t.Run(tc.req.method+" "+tc.req.path, func(t *testing.T) {
+			r := tc.req
+			if r.idempotencyKey != "" {
+				r.idempotencyKey = "missing-" + r.idempotencyKey
+			}
+			req, rec := s.send(r)
+			op := c.validate(t, req, rec)
+			want := map[string]string{
+				"getLease": "leasing.lease_not_found", "createReceipts": "leasing.lease_not_found",
+				"voidReceipt": "leasing.receipt_not_found", "adjustCharge": "leasing.charge_not_found",
+			}[op]
+			if want == "" || rec.Code != 404 || decodeProblem(t, rec).Code != want {
+				t.Errorf("%s = %d %s, want 404 %s", op, rec.Code, rec.Body, want)
 			}
 		})
 	}

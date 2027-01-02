@@ -7,7 +7,7 @@ export interface AdjustedCharge {
   chargeId: string;
   /**
    * 租約成立時的原本金額，整數元
-   * @minimum 1
+   * @minimum 0
    */
   originalAmount: number;
   /**

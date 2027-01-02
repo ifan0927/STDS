@@ -51,15 +51,12 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 		return "", fmt.Errorf("postgres: insert lease: %w", err)
 	}
 
-	charges := queries.InsertRentChargesParams{LeaseID: id}
-	for _, charge := range lease.RentCharges {
-		charges.Starts = append(charges.Starts, leaseDate(charge.StartDate))
-		charges.Ends = append(charges.Ends, leaseDate(charge.EndDate))
-		charges.DueDates = append(charges.DueDates, leaseDate(charge.DueDate))
-		charges.Amounts = append(charges.Amounts, int64(charge.AmountDue))
+	charges := make([]application.PreviewPeriod, len(lease.RentCharges))
+	for i, period := range lease.RentCharges {
+		charges[i] = application.PreviewPeriod{RentPeriod: period, MonthlyRent: lease.MonthlyRent, FullPeriodStartDate: period.StartDate}
 	}
-	if err := q.InsertRentCharges(ctx, charges); err != nil {
-		return "", fmt.Errorf("postgres: insert rent charges: %w", err)
+	if err := insertRentCharges(ctx, q, id, charges); err != nil {
+		return "", err
 	}
 	if lease.ChargeDeposit {
 		if err := q.InsertDepositCharge(ctx, queries.InsertDepositChargeParams{
@@ -69,6 +66,26 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 		}
 	}
 	return id, nil
+}
+
+func insertRentCharges(ctx context.Context, q *queries.Queries, id string, periods []application.PreviewPeriod) error {
+	charges := queries.InsertRentChargesParams{LeaseID: id}
+	for _, charge := range periods {
+		charges.MonthlyRents = append(charges.MonthlyRents, int64(charge.MonthlyRent))
+		charges.FullStarts = append(charges.FullStarts, leaseDate(charge.FullPeriodStartDate))
+		charges.Starts = append(charges.Starts, leaseDate(charge.StartDate))
+		charges.Ends = append(charges.Ends, leaseDate(charge.EndDate))
+		charges.DueDates = append(charges.DueDates, leaseDate(charge.DueDate))
+		charges.Amounts = append(charges.Amounts, int64(charge.AmountDue))
+	}
+	count, err := q.InsertRentCharges(ctx, charges)
+	if err != nil {
+		return fmt.Errorf("postgres: insert rent charges: %w", err)
+	}
+	if count != int64(len(periods)) {
+		return fmt.Errorf("postgres: inserted %d of %d rent charges", count, len(periods))
+	}
+	return nil
 }
 
 func (s LeaseStore) InsertDepositReceipt(ctx context.Context, lease application.Lease, handlerID string, recordedAt time.Time) (string, string, error) {
@@ -98,6 +115,7 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	}
 	r := rows[0]
 	lease := application.LeaseDetails{
+		Voided: r.LeaseVoided, PropertyEnded: r.PropertyEnded,
 		Lease: application.Lease{
 			ID: r.ID, DepositDueDate: r.StartDate.Time,
 			NewLease: application.NewLease{
@@ -146,7 +164,7 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 			DueDate: row.DueDate.Time, AmountDue: int(row.Amount),
 		}
 		lease.Charges = append(lease.Charges, application.LeaseCharge{
-			Cycle: row.ChargeCycle.String, MonthlyRent: int(row.ChargeMonthlyRent.Int32),
+			Cycle: row.ChargeCycle.String, MonthlyRent: int(row.ChargeMonthlyRent.Int32), Supplement: row.Supplement,
 			ID: row.ChargeID, Kind: row.Kind, RentPeriod: period, OriginalAmount: int(row.OriginalAmount),
 			ReceivedAmount: int(row.Paid), OutstandingAmount: int(row.Outstanding), Settled: row.Settled,
 			AdjustedAt: row.AdjustedAt.Time, AdjustedByName: row.AdjustedByName,
@@ -172,17 +190,61 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	return lease, nil
 }
 
+// Check the locked row before looking up a charge or receipt. Each operation
+// retains its own not-found response when the lease does not exist.
+func lockLeaseForCollection(ctx context.Context, q *queries.Queries, id string, missing platform.Code) error {
+	voided, err := q.LockLease(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return platform.New(missing)
+	}
+	if err != nil {
+		return fmt.Errorf("postgres: lock lease: %w", err)
+	}
+	if voided {
+		return platform.New(domain.ErrLeaseAlreadyVoided)
+	}
+	return nil
+}
+
+func (s LeaseStore) LockLeaseForVoid(ctx context.Context, leaseID string) (bool, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return false, errors.New("postgres: lease lock outside a transaction")
+	}
+	q := queries.New(tx)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrLeaseNotFound); err != nil {
+		return false, err
+	}
+	hasRentReceipts, err := q.HasRentReceipts(ctx, leaseID)
+	if err != nil {
+		return false, fmt.Errorf("postgres: check rent receipts: %w", err)
+	}
+	return hasRentReceipts, nil
+}
+
+func (s LeaseStore) VoidLeaseAndDepositReceipts(ctx context.Context, void application.LeaseVoid, actorID string) (string, error) {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return "", errors.New("postgres: lease void outside a transaction")
+	}
+	name, err := queries.New(tx).VoidLeaseAndDepositReceipts(ctx, queries.VoidLeaseAndDepositReceiptsParams{
+		LeaseID: void.LeaseID, ActorID: actorID, Reason: void.Reason,
+		VoidTime: pgtype.Timestamptz{Time: void.VoidedAt, Valid: true},
+	})
+	if err != nil {
+		return "", fmt.Errorf("postgres: void lease and deposit receipts: %w", err)
+	}
+	return name, nil
+}
+
 func (s LeaseStore) LockLeaseAndReadReceipt(ctx context.Context, leaseID, receiptID string) (application.Receipt, bool, error) {
 	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
 	if !ok {
 		return application.Receipt{}, false, errors.New("postgres: lease lock outside a transaction")
 	}
 	q := queries.New(tx)
-	if _, err := q.LockLease(ctx, leaseID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return application.Receipt{}, false, platform.New(domain.ErrReceiptNotFound)
-		}
-		return application.Receipt{}, false, fmt.Errorf("postgres: lock lease: %w", err)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrReceiptNotFound); err != nil {
+		return application.Receipt{}, false, err
 	}
 	r, err := q.ReceiptForVoid(ctx, queries.ReceiptForVoidParams{LeaseID: leaseID, ReceiptID: receiptID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -222,11 +284,8 @@ func (s LeaseStore) LockLeaseAndReadCharge(ctx context.Context, leaseID, chargeI
 		return 0, 0, false, errors.New("postgres: lease lock outside a transaction")
 	}
 	q := queries.New(tx)
-	if _, err := q.LockLease(ctx, leaseID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, 0, false, platform.New(domain.ErrChargeNotFound)
-		}
-		return 0, 0, false, fmt.Errorf("postgres: lock lease: %w", err)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrChargeNotFound); err != nil {
+		return 0, 0, false, err
 	}
 	row, err := q.ChargeForAdjustment(ctx, queries.ChargeForAdjustmentParams{LeaseID: leaseID, ChargeID: chargeID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -259,11 +318,8 @@ func (s LeaseStore) LockLeaseAndReadOutstanding(ctx context.Context, leaseID str
 		return nil, errors.New("postgres: lease lock outside a transaction")
 	}
 	q := queries.New(tx)
-	if _, err := q.LockLease(ctx, leaseID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, platform.New(domain.ErrLeaseNotFound)
-		}
-		return nil, fmt.Errorf("postgres: lock lease: %w", err)
+	if err := lockLeaseForCollection(ctx, q, leaseID, domain.ErrLeaseNotFound); err != nil {
+		return nil, err
 	}
 	rows, err := q.OutstandingForReceipts(ctx, leaseID)
 	if err != nil {
@@ -309,4 +365,131 @@ func (s LeaseStore) InsertReceipt(ctx context.Context, receipt application.Recei
 		return "", fmt.Errorf("postgres: insert receipt: %w", err)
 	}
 	return id, nil
+}
+
+func rentDate(date pgtype.Date) domain.Date {
+	y, m, d := date.Time.Date()
+	return domain.Date{Year: y, Month: m, Day: d}
+}
+
+func (s LeaseStore) LeaseRentSchedule(ctx context.Context, id string) (application.RentSchedule, error) {
+	rows, err := queries.New(postgres.Conn(ctx, s.Pool)).LeaseRentSchedule(ctx, id)
+	if err != nil {
+		return application.RentSchedule{}, fmt.Errorf("postgres: read rent schedule: %w", err)
+	}
+	if len(rows) == 0 {
+		return application.RentSchedule{}, platform.New(domain.ErrLeaseNotFound)
+	}
+	r := rows[0]
+	schedule := application.RentSchedule{
+		Terms:  domain.RoomRent{Cycle: domain.RentCycle(r.Cycle), MonthlyRent: int(r.MonthlyRent), BillingHalfMonths: int(r.BillingHalfMonths)},
+		Voided: r.Voided, PropertyEnded: r.PropertyEnded, NextStart: r.NextStart.Time, Changes: r.Changes,
+	}
+	for _, row := range rows {
+		// The token covers the entire lease, including deposits and past charges.
+		schedule.Receipts += row.Receipts
+		schedule.Voids += row.Voids
+		schedule.Adjustments += row.Adjustments
+		if !row.ActiveRent {
+			continue
+		}
+		period := domain.RentPeriod{
+			StartDate: rentDate(row.PeriodStartDate), EndDate: rentDate(row.PeriodEndDate),
+			DueDate: rentDate(row.DueDate), AmountDue: int(row.AmountDue),
+		}
+		charge := domain.RentCharge{
+			RentPeriod: period, ChargeID: row.ChargeID, MonthlyRent: int(row.ChargeRent.Int32),
+			OriginalAmount: int(row.OriginalAmount.Int64), Adjusted: row.Adjustments > 0, Supplement: row.Supplement,
+			ReceiptCount: int(row.Receipts), VoidedCount: int(row.Voids),
+		}
+		charge.DerivePartial(rentDate(r.StartDate), schedule.Terms.Cycle)
+		schedule.Charges = append(schedule.Charges, charge)
+	}
+	return schedule, nil
+}
+
+func (s LeaseStore) LockLeaseForRentAdjustment(ctx context.Context, id string) error {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: lease lock outside a transaction")
+	}
+	return lockLeaseForCollection(ctx, queries.New(tx), id, domain.ErrLeaseNotFound)
+}
+
+func (s LeaseStore) SaveRentAdjustment(ctx context.Context, in application.RentAdjustmentInput, preview application.LeasePreview, actorID string, at time.Time) error {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: rent adjustment outside a transaction")
+	}
+	q := queries.New(tx)
+	changeID, err := q.InsertRentChange(ctx, queries.InsertRentChangeParams{
+		LeaseID: in.LeaseID, FromChargeID: in.FromChargeID, MonthlyRent: int64(in.MonthlyRent),
+		ActorID: actorID, ChangedAt: pgtype.Timestamptz{Time: at, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: record rent change: %w", err)
+	}
+	return applyLeaseChange(ctx, q, in.LeaseID, changeID, preview)
+}
+
+func (s LeaseStore) LockLeaseForRenewal(ctx context.Context, id string) error {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: renewal lock outside a transaction")
+	}
+	q := queries.New(tx)
+	// Only read immutable parent IDs before taking the same locks as lease creation.
+	parents, err := q.LeaseParents(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return platform.New(domain.ErrLeaseNotFound)
+	}
+	if err != nil {
+		return fmt.Errorf("postgres: find lease parents: %w", err)
+	}
+	if _, err := q.LockProperty(ctx, parents.PropertyID); err != nil {
+		return fmt.Errorf("postgres: lock renewal property: %w", err)
+	}
+	if _, err := q.LockRoom(ctx, parents.RoomID); err != nil {
+		return fmt.Errorf("postgres: lock renewal room: %w", err)
+	}
+	// At READ COMMITTED the subsequent schedule query sees receipts committed while waiting.
+	return lockLeaseForCollection(ctx, q, id, domain.ErrLeaseNotFound)
+}
+
+func (s LeaseStore) SaveRenewal(ctx context.Context, in application.RenewalInput, preview application.LeasePreview, actorID string, at time.Time) error {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: renewal outside a transaction")
+	}
+	q := queries.New(tx)
+	changeID, err := q.InsertRenewalChange(ctx, queries.InsertRenewalChangeParams{
+		LeaseID: in.LeaseID, EffectiveStart: leaseDate(preview.NewPeriods[0].StartDate),
+		EndDate: leaseDate(in.EndDate), MonthlyRent: int64(in.MonthlyRent),
+		ActorID: actorID, ChangedAt: pgtype.Timestamptz{Time: at, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: record renewal: %w", err)
+	}
+	return applyLeaseChange(ctx, q, in.LeaseID, changeID, preview)
+}
+
+func applyLeaseChange(ctx context.Context, q *queries.Queries, leaseID, changeID string, preview application.LeasePreview) error {
+	marked, err := q.SupersedeRentCharges(ctx, queries.SupersedeRentChargesParams{
+		LeaseID: leaseID, ChangeID: changeID, ChargeIds: preview.ReplacedIDs,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: supersede rent charges: %w", err)
+	}
+	if marked != int64(len(preview.ReplacedIDs)) {
+		return fmt.Errorf("postgres: superseded %d of %d charges", marked, len(preview.ReplacedIDs))
+	}
+
+	updated, err := q.ApplyLeaseChange(ctx, queries.ApplyLeaseChangeParams{LeaseID: leaseID, ChangeID: changeID})
+	if err != nil {
+		return fmt.Errorf("postgres: apply lease change: %w", err)
+	}
+	if updated != 1 {
+		return fmt.Errorf("postgres: updated %d leases for change", updated)
+	}
+	return insertRentCharges(ctx, q, leaseID, preview.NewPeriods)
 }

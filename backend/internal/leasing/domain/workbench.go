@@ -8,6 +8,7 @@ const (
 	LeaseUpcoming LeaseStatus = "upcoming"
 	LeaseActive   LeaseStatus = "active"
 	LeaseExpired  LeaseStatus = "expired"
+	LeaseVoided   LeaseStatus = "voided"
 )
 
 func TaipeiDate(now time.Time) Date {

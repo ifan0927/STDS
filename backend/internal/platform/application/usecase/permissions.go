@@ -47,10 +47,16 @@ const (
 	ActionWorkbenchList           Action = "leasing.workbench.list"
 	ActionLeaseView               Action = "leasing.lease.view"
 	ActionLeaseCreate             Action = "leasing.lease.create"
+	ActionLeaseVoid               Action = "leasing.lease.void"
+	ActionLeaseAdjustRent         Action = "leasing.lease.adjust_rent"
+	ActionLeaseRenew              Action = "leasing.lease.renew"
 	ActionChargeAdjust            Action = "leasing.charge.adjust"
 	ActionReceiptCreate           Action = "leasing.receipt.create"
 	ActionReceiptVoid             Action = "leasing.receipt.void"
 	ActionLeasePreviewRentPeriods Action = "leasing.lease.preview_rent_periods"
+
+	ActionLeasePreviewRentAdjustment Action = "leasing.lease.preview_rent_adjustment"
+	ActionLeasePreviewRenewal        Action = "leasing.lease.preview_renewal"
 
 	ActionPartyList           Action = "leasing.party.list"
 	ActionPartyCreate         Action = "leasing.party.create"
@@ -132,10 +138,16 @@ var matrix = map[Action]Permission{
 	ActionWorkbenchList:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionLeaseView:               {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionLeaseCreate:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionLeaseVoid:               {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionLeaseAdjustRent:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
+	ActionLeaseRenew:              {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionChargeAdjust:            {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionReceiptCreate:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionReceiptVoid:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionLeasePreviewRentPeriods: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+
+	ActionLeasePreviewRentAdjustment: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+	ActionLeasePreviewRenewal:        {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 
 	ActionPartyList:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionPartyCreate:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},

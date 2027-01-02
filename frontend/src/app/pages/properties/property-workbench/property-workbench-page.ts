@@ -1,3 +1,9 @@
+import { DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { LeasingService } from '../../../api/generated/client';
+import type { LeaseDetails } from '../../../api/generated/client/model';
 import { NzSegmentedModule } from 'ng-zorro-antd/segmented';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -29,6 +35,10 @@ import { SelectableList } from '../../../templates/selectable-list/selectable-li
 import { RoomPanel } from './room-panel';
 import { remainingOrder, type NextDue } from './next-due';
 import { WorkbenchList } from './workbench-list';
+
+const voided = '已作廢租約';
+const voidRefreshFailed = '已作廢，但畫面更新失敗，請重新整理';
+const refreshFailed = '畫面更新失敗，請重新整理';
 
 @Component({
   selector: 'app-property-workbench-page',
@@ -145,6 +155,82 @@ export class PropertyWorkbenchPage extends WorkbenchList {
     if (sameSelection) lease?.apply?.();
     return true;
   }
+
+  private readonly api = inject(LeasingService);
+  private readonly destroy = inject(DestroyRef);
+  private readonly messages = inject(NzMessageService);
+
+  protected readonly refreshVoid = async (
+    lease: LeaseDetails,
+    result: 'saved' | 'cancelled' | 'rejected',
+  ) => {
+    if (this.destroy.destroyed) return;
+    const version = ++this.refreshVersion;
+    const target = this.refreshTarget();
+    const id = lease.room.id;
+    const [scope, filtered, search, room, rows] = await Promise.all([
+      this.scopeRooms.prepare(),
+      this.filteredRooms.prepare(),
+      this.searchRooms.prepare(),
+      firstValueFrom(this.api.getRoom(id).pipe(takeUntilDestroyed(this.destroy))).catch(() => null),
+      // Search can lose the room entirely. Its own rows also include later leases.
+      firstValueFrom(this.selection.loadRoom(id).pipe(takeUntilDestroyed(this.destroy))).catch(
+        () => null,
+      ),
+    ]);
+    if (this.destroy.destroyed || version !== this.refreshVersion) return;
+    const remaining = rows?.filter((row) => row.room.id === id);
+    const current = remaining?.find((row) => row.lease?.id === lease.id);
+    const removed = result === 'saved' || (!!remaining?.length && !current);
+    const next = removed ? remaining?.[0].lease : undefined;
+    const replacement =
+      next && next.id !== lease.id && this.selected()?.lease?.id === lease.id
+        ? await firstValueFrom(
+            this.api.getLease(next.id).pipe(takeUntilDestroyed(this.destroy)),
+          ).catch(() => null)
+        : undefined;
+    if (this.destroy.destroyed || version !== this.refreshVersion) return;
+    const selected = this.selected()?.lease?.id === lease.id;
+    let updated = false;
+    if (
+      scope &&
+      filtered &&
+      search &&
+      room &&
+      remaining?.length &&
+      target.list === this.listTarget()
+    ) {
+      scope.apply?.();
+      filtered.apply?.();
+      search.apply?.();
+      updated = replacement !== null && !(removed && current);
+      if (selected) {
+        const panel = this.roomPanel();
+        if (panel && replacement) panel.replacement = replacement;
+        this.selection.picked.set(current ?? remaining[0]);
+        this.roomPanel()?.details.accept(room);
+        if (!removed) {
+          const detail = await this.roomPanel()?.refreshLease();
+          if (version !== this.refreshVersion || this.destroy.destroyed) return;
+          updated = !!detail;
+          detail?.apply?.();
+        }
+      }
+    }
+    const showHistory = result === 'saved' && !this.tab();
+    if (selected && removed && (this.lease() || showHistory)) {
+      await this.router.navigate([], {
+        queryParamsHandling: 'merge',
+        queryParams: { lease: null, ...(showHistory ? { tab: 'lease' } : {}) },
+        replaceUrl: true,
+      });
+    }
+    if (this.destroy.destroyed) return;
+    if (result === 'saved') {
+      if (updated) this.messages.success(voided);
+      else this.messages.warning(voidRefreshFailed);
+    } else if (!updated && result === 'cancelled') this.messages.warning(refreshFailed);
+  };
 
   protected acceptRoom(room: RoomListItem): void {
     this.refreshVersion++;

@@ -54,7 +54,7 @@ func leaseResponse(lease application.Lease, receipts []application.DepositReceip
 		StartDate: types.Date{Time: lease.StartDate}, EndDate: types.Date{Time: lease.EndDate},
 		Cycle: apigen.RentCycle(lease.Cycle), MonthlyRent: lease.MonthlyRent, BillingHalfMonths: lease.BillingHalfMonths,
 		RentCharges:    make([]apigen.RentCharge, len(lease.RentCharges)),
-		AllowedActions: []string{}, BlockedActions: []apigen.BlockedAction{},
+		AllowedActions: append([]string{}, lease.AllowedActions...), BlockedActions: toBlockedActions(lease.BlockedActions),
 	}
 	out.Deposit.Amount = lease.DepositAmount
 	out.Deposit.DueDate = types.Date{Time: lease.DepositDueDate}
@@ -178,6 +178,22 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 	return out, nil
 }
 
+func (h LeasingHandlers) VoidLease(ctx context.Context, req apigen.VoidLeaseRequestObject) (apigen.VoidLeaseResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.VoidLeaseInput{LeaseID: req.Id.String(), Reason: req.Body.Reason}
+	void, err := h.App.VoidLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.VoidLease200JSONResponse{
+		Id: req.Id, VoidedByName: void.VoidedByName, VoidedAt: void.VoidedAt, Reason: void.Reason,
+		AllowedActions: []string{}, BlockedActions: []apigen.BlockedAction{},
+	}, nil
+}
+
 func (h LeasingHandlers) VoidReceipt(ctx context.Context, req apigen.VoidReceiptRequestObject) (apigen.VoidReceiptResponseObject, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {
@@ -252,6 +268,100 @@ func (h LeasingHandlers) CreateReceipts(ctx context.Context, req apigen.CreateRe
 			return nil, fmt.Errorf("api: invalid receipt charge ID: %w", err)
 		}
 		item.Amount = receipt.Amount
+	}
+	return out, nil
+}
+
+func (h LeasingHandlers) PreviewRentAdjustment(ctx context.Context, req apigen.PreviewRentAdjustmentRequestObject) (apigen.PreviewRentAdjustmentResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := h.App.PreviewRentAdjustment.Execute(ctx, actor, application.RentAdjustmentInput{
+		LeaseID: req.Id.String(), FromChargeID: req.Params.FromChargeId.String(), MonthlyRent: req.Params.MonthlyRent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(preview)
+	return apigen.PreviewRentAdjustment200JSONResponse(out), err
+}
+
+func (h LeasingHandlers) AdjustRent(ctx context.Context, req apigen.AdjustRentRequestObject) (apigen.AdjustRentResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.AdjustRentInput{
+		RentAdjustmentInput: application.RentAdjustmentInput{
+			LeaseID: req.Id.String(), FromChargeID: req.Body.FromChargeId.String(), MonthlyRent: req.Body.MonthlyRent,
+		},
+		PreviewToken: req.Body.PreviewToken,
+	}
+	saved, err := h.App.AdjustRent.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(saved)
+	return apigen.AdjustRent200JSONResponse(out), err
+}
+
+func (h LeasingHandlers) PreviewRenewal(ctx context.Context, req apigen.PreviewRenewalRequestObject) (apigen.PreviewRenewalResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := h.App.PreviewRenewal.Execute(ctx, actor, application.RenewalInput{
+		LeaseID: req.Id.String(), EndDate: req.Params.EndDate.Time, MonthlyRent: req.Params.MonthlyRent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(preview)
+	return apigen.PreviewRenewal200JSONResponse(out), err
+}
+
+func (h LeasingHandlers) RenewLease(ctx context.Context, req apigen.RenewLeaseRequestObject) (apigen.RenewLeaseResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.RenewLeaseInput{
+		RenewalInput: application.RenewalInput{
+			LeaseID: req.Id.String(), EndDate: req.Body.EndDate.Time, MonthlyRent: req.Body.MonthlyRent,
+		},
+		PreviewToken: req.Body.PreviewToken,
+	}
+	saved, err := h.App.RenewLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(saved)
+	return apigen.RenewLease200JSONResponse(out), err
+}
+
+func leasePreviewResponse(preview application.LeasePreview) (apigen.LeasePreview, error) {
+	out := apigen.LeasePreview{
+		AllowedActions: []string{}, PreviewToken: preview.PreviewToken,
+		WithReceipts: preview.WithReceipts, TotalAmount: preview.TotalAmount,
+		ReplacedChargeIds:     make([]types.UUID, len(preview.ReplacedIDs)),
+		KeptAdjustedChargeIds: make([]types.UUID, len(preview.KeptAdjustedIDs)),
+	}
+	for i, id := range preview.ReplacedIDs {
+		if err := out.ReplacedChargeIds[i].UnmarshalText([]byte(id)); err != nil {
+			return out, fmt.Errorf("api: invalid replaced charge ID: %w", err)
+		}
+	}
+	for i, id := range preview.KeptAdjustedIDs {
+		if err := out.KeptAdjustedChargeIds[i].UnmarshalText([]byte(id)); err != nil {
+			return out, fmt.Errorf("api: invalid adjusted charge ID: %w", err)
+		}
+	}
+	for _, p := range preview.NewPeriods {
+		out.NewPeriods = append(out.NewPeriods, apigen.LeasePreviewPeriod{
+			StartDate: types.Date{Time: p.StartDate}, EndDate: types.Date{Time: p.EndDate}, DueDate: types.Date{Time: p.DueDate},
+			MonthlyRent: p.MonthlyRent, AmountDue: p.AmountDue, Supplement: p.Supplement, Merged: p.Merged,
+		})
 	}
 	return out, nil
 }

@@ -467,7 +467,7 @@ export const WorkbenchLease = zod.object({
     .enum(['upcoming', 'active', 'expired'])
     .describe('以台北日期判斷，起租日與到期日都算租用中'),
   daysToEnd: zod.int().describe('到期日減台北今天的天數，到期當天為零，已到期為負數'),
-  hasNext: zod.boolean().describe('同房間另有起租日更晚的租約'),
+  hasNext: zod.boolean().describe('同房間另有起租日更晚且未作廢的租約'),
 });
 
 export type WorkbenchLease = zod.input<typeof WorkbenchLease>;
@@ -746,8 +746,6 @@ export const leaseDepositReceivedAmountMax = 2147483647;
 
 export const leaseRentChargesMin = 1;
 
-export const leaseAllowedActionsMax = 0;
-
 export const leaseBlockedActionsMax = 0;
 
 export const Lease = zod.object({
@@ -774,16 +772,39 @@ export const Lease = zod.object({
     receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
   }),
   rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
-  allowedActions: zod.array(zod.string()).max(leaseAllowedActionsMax),
+  allowedActions: zod
+    .array(zod.string())
+    .describe(
+      '可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。',
+    ),
   blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),
 });
 
 export type Lease = zod.input<typeof Lease>;
 export type LeaseOutput = zod.output<typeof Lease>;
 
+export const leaseVoidReasonMin = 1;
+export const leaseVoidReasonMax = 200;
+
+export const leaseVoidAllowedActionsMax = 0;
+
+export const leaseVoidBlockedActionsMax = 0;
+
+export const LeaseVoid = zod.object({
+  id: zod.uuid(),
+  voidedByName: zod.string(),
+  voidedAt: zod.iso.datetime({ offset: true }),
+  reason: zod.string().min(leaseVoidReasonMin).max(leaseVoidReasonMax),
+  allowedActions: zod.array(zod.string()).max(leaseVoidAllowedActionsMax),
+  blockedActions: zod.array(BlockedAction).max(leaseVoidBlockedActionsMax),
+});
+
+export type LeaseVoid = zod.input<typeof LeaseVoid>;
+export type LeaseVoidOutput = zod.output<typeof LeaseVoid>;
+
 export const LeaseDetailsStatus = zod
-  .enum(['upcoming', 'active', 'expired'])
-  .describe('以台北日期判斷，起租日與到期日都算租用中');
+  .enum(['upcoming', 'active', 'expired', 'voided'])
+  .describe('已作廢一律為 voided。其餘以台北日期判斷，起租日與到期日都算租用中。');
 
 export type LeaseDetailsStatus = zod.input<typeof LeaseDetailsStatus>;
 export type LeaseDetailsStatusOutput = zod.output<typeof LeaseDetailsStatus>;
@@ -796,7 +817,7 @@ export const OtherLease = zod.object({
   tenantName: zod.string().min(otherLeaseTenantNameMin).max(otherLeaseTenantNameMax),
   startDate: zod.iso.date(),
   endDate: zod.iso.date(),
-  status: LeaseDetailsStatus,
+  status: zod.enum(['upcoming', 'active', 'expired']).describe('同房間的其他租約不含已作廢的租約'),
 });
 
 export type OtherLease = zod.input<typeof OtherLease>;
@@ -817,7 +838,7 @@ export type CurrentRentChargeOutput = zod.output<typeof CurrentRentCharge>;
 export const leaseChargeMonthlyRentMin = 1;
 export const leaseChargeMonthlyRentMax = 2147483647;
 
-export const leaseChargeOriginalAmountMin = 1;
+export const leaseChargeOriginalAmountMin = 0;
 
 export const leaseChargeAmountDueMin = 0;
 
@@ -844,7 +865,11 @@ export const LeaseCharge = zod
     overdueDays: zod.int().min(leaseChargeOverdueDaysMin),
     adjustedByName: zod.string().optional(),
     adjustedAt: zod.iso.datetime({ offset: true }).optional(),
-    allowedActions: zod.array(zod.string()),
+    allowedActions: zod
+      .array(zod.string())
+      .describe(
+        '租約未作廢且使用者有調租權限時，僅在租金項目沒有未作廢的收款、本身不是補足期別且同一期沒有續約補足時，列出 leasing.lease.adjust_rent，表示可選為調租起始期別。',
+      ),
     blockedActions: zod.array(BlockedAction),
   })
   .describe('租金項目提供本期的 cycle、monthlyRent、startDate 和 endDate，押金省略這四個欄位。');
@@ -910,10 +935,6 @@ export const leaseDetailsDepositReceivedAmountMax = 2147483647;
 
 export const leaseDetailsRentChargesMin = 1;
 
-export const leaseDetailsAllowedActionsMax = 0;
-
-export const leaseDetailsBlockedActionsMax = 0;
-
 export const LeaseDetails = zod.object({
   id: zod.uuid(),
   room: zod.object({
@@ -937,14 +958,14 @@ export const LeaseDetails = zod.object({
   amountDue: zod
     .int()
     .min(leaseDetailsAmountDueMin)
-    .describe('依成立時的月租金與計費月數計算的完整一期應繳'),
+    .describe('依租約目前的月租金與計費月數計算的完整一期應繳'),
   rentTotalAmount: zod
     .int()
     .min(leaseDetailsRentTotalAmountMin)
     .describe('各期租金應繳合計，不含押金'),
   otherLeases: zod
     .array(OtherLease)
-    .describe('同房間的其他租約，依起租日由早到晚排列，沒有時為空陣列'),
+    .describe('同房間其他未作廢的租約，依起租日由早到晚排列，沒有時為空陣列'),
   status: LeaseDetailsStatus,
   daysToEnd: zod.int().describe('到期日減台北今天的天數，到期當天為零，已到期為負數'),
   startDate: zod.iso.date(),
@@ -973,8 +994,16 @@ export const LeaseDetails = zod.object({
   receipts: zod
     .array(LeaseReceipt)
     .describe('含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。'),
-  allowedActions: zod.array(zod.string()).max(leaseDetailsAllowedActionsMax),
-  blockedActions: zod.array(BlockedAction).max(leaseDetailsBlockedActionsMax),
+  allowedActions: zod
+    .array(zod.string())
+    .describe(
+      '可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。已作廢時為空陣列。',
+    ),
+  blockedActions: zod
+    .array(BlockedAction)
+    .describe(
+      '有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。物業已結束代管時列出 leasing.lease.renew 與原因「此物業已結束代管，不能續約，請先恢復代管」。已作廢時為空陣列。',
+    ),
 });
 
 export type LeaseDetails = zod.input<typeof LeaseDetails>;
@@ -1014,7 +1043,7 @@ export const VoidedReceipt = zod.object({
 export type VoidedReceipt = zod.input<typeof VoidedReceipt>;
 export type VoidedReceiptOutput = zod.output<typeof VoidedReceipt>;
 
-export const adjustedChargeOriginalAmountMin = 1;
+export const adjustedChargeOriginalAmountMin = 0;
 
 export const adjustedChargeAmountDueMin = 0;
 export const adjustedChargeAmountDueMax = 2147483647;
@@ -1039,6 +1068,57 @@ export const AdjustedCharge = zod.object({
 
 export type AdjustedCharge = zod.input<typeof AdjustedCharge>;
 export type AdjustedChargeOutput = zod.output<typeof AdjustedCharge>;
+
+export const leasePreviewPeriodMonthlyRentMin = 1;
+
+export const leasePreviewPeriodAmountDueMin = 0;
+
+export const LeasePreviewPeriod = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date(),
+  monthlyRent: zod.int().min(leasePreviewPeriodMonthlyRentMin),
+  amountDue: zod.int().min(leasePreviewPeriodAmountDueMin),
+  supplement: zod.boolean().describe('是否為續約補足，金額可為零'),
+  merged: zod.boolean().describe('是否併為完整一期'),
+});
+
+export type LeasePreviewPeriod = zod.input<typeof LeasePreviewPeriod>;
+export type LeasePreviewPeriodOutput = zod.output<typeof LeasePreviewPeriod>;
+
+export const leasePreviewNewPeriodsMin = 1;
+
+export const leasePreviewWithReceiptsMin = 0;
+
+export const leasePreviewTotalAmountMin = 0;
+
+export const leasePreviewPreviewTokenMin = 1;
+
+export const leasePreviewAllowedActionsMax = 0;
+
+export const LeasePreview = zod.object({
+  replacedChargeIds: zod.array(zod.uuid()).describe('被取代的租金期別，依起日排列'),
+  newPeriods: zod.array(LeasePreviewPeriod).min(leasePreviewNewPeriodsMin),
+  keptAdjustedChargeIds: zod.array(zod.uuid()).describe('因手動調整而保留的期別，依起日排列'),
+  withReceipts: zod
+    .int()
+    .min(leasePreviewWithReceiptsMin)
+    .describe('有收款而不變的期數，調租只計所選期別起的期數'),
+  totalAmount: zod
+    .int()
+    .min(leasePreviewTotalAmountMin)
+    .describe('變更後的全部租金應繳合計，不含押金'),
+  previewToken: zod
+    .string()
+    .min(leasePreviewPreviewTokenMin)
+    .describe(
+      '儲存時原樣帶回比對。相同輸入與資料產生相同識別值，收款、作廢收款、調整應繳或租約異動後會改變。',
+    ),
+  allowedActions: zod.array(zod.string()).max(leasePreviewAllowedActionsMax),
+});
+
+export type LeasePreview = zod.input<typeof LeasePreview>;
+export type LeasePreviewOutput = zod.output<typeof LeasePreview>;
 
 export const rentPeriodAmountDueMin = 0;
 
@@ -1103,6 +1183,24 @@ export const RoomRent = zod.object({
 export type RoomRent = zod.input<typeof RoomRent>;
 export type RoomRentOutput = zod.output<typeof RoomRent>;
 
+export const voidedLeaseTenantNameMin = 1;
+export const voidedLeaseTenantNameMax = 50;
+
+export const voidedLeaseReasonMin = 1;
+export const voidedLeaseReasonMax = 200;
+
+export const VoidedLease = zod.object({
+  tenantName: zod.string().min(voidedLeaseTenantNameMin).max(voidedLeaseTenantNameMax),
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  voidedByName: zod.string(),
+  voidedAt: zod.iso.datetime({ offset: true }),
+  reason: zod.string().min(voidedLeaseReasonMin).max(voidedLeaseReasonMax),
+});
+
+export type VoidedLease = zod.input<typeof VoidedLease>;
+export type VoidedLeaseOutput = zod.output<typeof VoidedLease>;
+
 export const roomPropertyDisplayNameMin = 1;
 export const roomPropertyDisplayNameMax = 50;
 
@@ -1141,6 +1239,9 @@ export const Room = zod.object({
   facilities: zod
     .array(PropertyFacility)
     .describe('勾選的房間設備，格式與排序和物業的 facilities 相同，包含已停用的項目'),
+  voidedLeases: zod
+    .array(VoidedLease)
+    .describe('已作廢的租約，依作廢時間由新到舊排列，沒有時為空陣列'),
   note: zod
     .string()
     .max(roomNoteMax)

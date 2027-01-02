@@ -35,6 +35,8 @@ type Lease struct {
 	ChargeDeposit                        bool
 	DepositReceiptID, DepositHandlerName string
 	DepositReceivedAmount                int
+	AllowedActions                       []string
+	BlockedActions                       []BlockedAction
 }
 
 // The room and its property can disappear between the initial lookup and the locks.
@@ -167,6 +169,14 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 		}
 		lease.DepositReceivedAmount = deposit.Amount
 	}
+	lease.describeActions(c.Actor, false, nil)
+	// New rent charges have no receipts or supplements. Only the deposit can be paid at creation.
+	charges := make([]LeaseCharge, len(lease.RentCharges))
+	for i, period := range lease.RentCharges {
+		charges[i] = LeaseCharge{Kind: "rent", RentPeriod: period}
+	}
+	lease.describeRentAdjustment(c.Actor, false, charges)
+	lease.describeRenewal(c.Actor, false, false)
 	return lease, nil
 }
 
@@ -184,6 +194,7 @@ type OtherLease struct {
 
 type LeaseCharge struct {
 	RentPeriod
+	Supplement                                        bool
 	Cycle                                             string
 	MonthlyRent                                       int
 	ID, Kind, AdjustedByName                          string
@@ -205,10 +216,11 @@ type LeaseReceipt struct {
 }
 
 type LeaseDetails struct {
-	Charges         []LeaseCharge
-	Receipts        []LeaseReceipt
-	OtherLeases     []OtherLease
-	DepositReceipts []DepositReceipt
+	Voided, PropertyEnded bool
+	Charges               []LeaseCharge
+	Receipts              []LeaseReceipt
+	OtherLeases           []OtherLease
+	DepositReceipts       []DepositReceipt
 	Lease
 	RoomNumber, PropertyID, PropertyDisplayName string
 	Tenant                                      Party
@@ -227,6 +239,9 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	}
 	today := domain.TaipeiDate(c.Now)
 	lease.Status, lease.DaysToEnd = domain.LeaseState(today, calendarDate(lease.StartDate), calendarDate(lease.EndDate))
+	if lease.Voided {
+		lease.Status = domain.LeaseVoided
+	}
 	for i := range lease.OtherLeases {
 		other := &lease.OtherLeases[i]
 		other.Status, _ = domain.LeaseState(today, calendarDate(other.StartDate), calendarDate(other.EndDate))
@@ -235,11 +250,56 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	if err != nil {
 		return LeaseDetails{}, err
 	}
+	lease.describeActions(c.Actor, lease.Voided, lease.Receipts)
 	lease.describeCollections(c.Actor, today)
+	lease.describeRentAdjustment(c.Actor, lease.Voided, lease.Charges)
+	lease.describeRenewal(c.Actor, lease.Voided, lease.PropertyEnded)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}
 	return lease, nil
+}
+
+func (lease *Lease) describeActions(actor usecase.Actor, voided bool, receipts []LeaseReceipt) {
+	lease.AllowedActions = []string{}
+	lease.BlockedActions = []BlockedAction{}
+	if voided || !usecase.Allowed(actor, usecase.ActionLeaseVoid) {
+		return
+	}
+	action := string(usecase.ActionLeaseVoid)
+	if slices.ContainsFunc(receipts, func(r LeaseReceipt) bool {
+		return r.Kind == "rent" && r.VoidedAt.IsZero()
+	}) {
+		lease.BlockedActions = []BlockedAction{{Action: action, Reason: domain.ErrLeaseHasRentReceipts.Message()}}
+		return
+	}
+	lease.AllowedActions = []string{action}
+}
+
+type VoidLeaseInput struct {
+	LeaseID, Reason string
+}
+
+type LeaseVoid struct {
+	LeaseID, Reason, VoidedByName string
+	VoidedAt                      time.Time
+}
+
+func (l leaseCases) voidLease(ctx context.Context, c usecase.Call, in VoidLeaseInput) (LeaseVoid, error) {
+	hasRentReceipts, err := l.store.LockLeaseForVoid(ctx, in.LeaseID)
+	if err != nil {
+		return LeaseVoid{}, err
+	}
+	reason, invalid := domain.ValidateLeaseVoid(hasRentReceipts, in.Reason)
+	if invalid != nil {
+		return LeaseVoid{}, invalid
+	}
+	out := LeaseVoid{LeaseID: in.LeaseID, Reason: reason, VoidedAt: c.Now.Truncate(time.Microsecond)}
+	out.VoidedByName, err = l.store.VoidLeaseAndDepositReceipts(ctx, out, c.Actor.UserID)
+	if err != nil {
+		return LeaseVoid{}, err
+	}
+	return out, nil
 }
 
 type VoidReceiptInput struct {
@@ -313,6 +373,9 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 			charge.AmountDue, charge.ReceivedAmount, charge.OutstandingAmount, charge.Settled)
 		charge.AllowedActions = []string{}
 		charge.BlockedActions = nil
+		if lease.Voided {
+			continue
+		}
 		if usecase.Allowed(actor, usecase.ActionChargeAdjust) {
 			action := string(usecase.ActionChargeAdjust)
 			if charge.ReceivedAmount > 0 {
@@ -328,7 +391,7 @@ func (lease *LeaseDetails) describeCollections(actor usecase.Actor, today domain
 	for i := range lease.Receipts {
 		receipt := &lease.Receipts[i]
 		receipt.AllowedActions = []string{}
-		if receipt.VoidedAt.IsZero() && usecase.Allowed(actor, usecase.ActionReceiptVoid) {
+		if !lease.Voided && receipt.VoidedAt.IsZero() && usecase.Allowed(actor, usecase.ActionReceiptVoid) {
 			receipt.AllowedActions = append(receipt.AllowedActions, string(usecase.ActionReceiptVoid))
 		}
 	}

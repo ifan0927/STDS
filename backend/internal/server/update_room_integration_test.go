@@ -36,7 +36,8 @@ func TestLEASE_016_ReplaceRoomAndAudit(t *testing.T) {
 		"type": "apartment", "floor": " 　2F　 ", "areaHundredths": 1250, "note": " 朝南\n近電梯 ",
 	})
 	want := map[string]any{
-		"id": id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "Ab2", "type": "apartment",
+		"voidedLeases": []any{},
+		"id":           id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "Ab2", "type": "apartment",
 		"floor": "2F", "areaHundredths": float64(1250), "note": " 朝南\n近電梯 ", "status": "rentable",
 		"rents": []any{roomRent("monthly", 8000, 2, 8000)}, "facilities": []any{},
 		"allowedActions": []any{"leasing.room.update", "leasing.room.deactivate"}, "blockedActions": []any{},

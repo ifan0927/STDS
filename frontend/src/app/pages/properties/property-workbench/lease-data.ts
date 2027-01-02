@@ -46,7 +46,7 @@ function adjustmentTitle(charge: LeaseCharge) {
 const adjusted = (amount: number) => `已調整應繳金額為 ${formatMoney(amount)}`;
 const refreshFailed = '已調整，但畫面更新失敗，請重新整理';
 
-const labels = { active: '租用中', upcoming: '未開始', expired: '已到期' };
+const labels = { active: '租用中', upcoming: '未開始', expired: '已到期', voided: '已作廢' };
 
 const chargeLabels = {
   overdue: '逾期',
@@ -158,7 +158,8 @@ export class LeaseData {
     });
   }
 
-  protected color(lease: LeaseDetails) {
-    return leaseStatus(lease)?.color ?? 'default';
+  protected color({ status, startDate, daysToEnd }: LeaseDetails) {
+    if (status === 'voided') return 'default';
+    return leaseStatus({ status, startDate, daysToEnd })?.color ?? 'default';
   }
 }

@@ -18,6 +18,7 @@ const room: Room = {
     { cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23, amountDue: 92000 },
     { cycle: 'monthly', monthlyRent: 8500, billingHalfMonths: 2, amountDue: 8500 },
   ],
+  voidedLeases: [],
   facilities: [items[0]],
   note: '窗戶朝東。\n交屋前請確認冷氣遙控器。',
   allowedActions: ['leasing.room.update'],

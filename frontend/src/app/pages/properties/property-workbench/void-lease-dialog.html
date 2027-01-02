@@ -1,0 +1,24 @@
+<app-dialog-form
+  [submission]="feedback"
+  [canSave]="true"
+  saveLabel="作廢"
+  [danger]="true"
+  (save)="save()"
+>
+  <div>
+    @if (data.hasOthers) {
+      租約與押金收款會一起作廢，不能復原。
+    } @else {
+      租約與押金收款會一起作廢，房間恢復為空房，不能復原。
+    }
+  </div>
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="save()">
+    <nz-form-item>
+      <nz-form-label nzRequired nzFor="void-reason">作廢原因</nz-form-label>
+      <nz-form-control nzExtra="最多 200 字" [nzErrorTip]="errors">
+        <input nz-input id="void-reason" formControlName="reason" />
+        <ng-template #errors><app-field-errors [control]="reason" /></ng-template>
+      </nz-form-control>
+    </nz-form-item>
+  </form>
+</app-dialog-form>

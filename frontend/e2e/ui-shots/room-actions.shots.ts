@@ -46,6 +46,7 @@ function session(staff = false) {
   const rooms = items.map((item): Room => ({
     ...item,
     note: '',
+    voidedLeases: [],
     facilities: [],
     rents: [{ cycle: 'monthly', monthlyRent: 8500, billingHalfMonths: 2, amountDue: 8500 }],
   }));

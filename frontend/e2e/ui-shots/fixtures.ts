@@ -320,6 +320,7 @@ const rooms = Array.from({ length: 180 }, (_, index): Room => {
     floor: '2 樓',
     areaHundredths: 825,
     rents: [{ cycle: 'monthly', monthlyRent: 12800, billingHalfMonths: 2, amountDue: 12800 }],
+    voidedLeases: [],
     facilities: [],
     note: '',
     allowedActions: [],
