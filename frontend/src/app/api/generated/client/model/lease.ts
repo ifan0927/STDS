@@ -28,7 +28,7 @@ export interface Lease {
   deposit: LeaseDeposit;
   /** @minItems 1 */
   rentCharges: RentCharge[];
-  /** 可作廢時包含 leasing.lease.void。 */
+  /** 可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent。 */
   allowedActions: string[];
   /** @maxItems 0 */
   blockedActions: BlockedAction[];

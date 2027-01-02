@@ -406,6 +406,64 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /leases/{id}/adjust-rent:
+    post:
+      operationId: adjustRent
+      tags: [leasing]
+      summary: 儲存調整租金
+      description: |
+        管理員與租賃員工可調整月租金，已到期或已結束代管也可用。帶入試算時的起始期別、月租金及 previewToken。
+        鎖定租約後重新試算，結果一致才儲存。房間定價、押金、已收款、手動調整及包含續約補足的期別不變。
+        以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+        - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
+        - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+        422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - $ref: "#/components/parameters/LeaseId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fromChargeId, monthlyRent, previewToken]
+              properties:
+                fromChargeId:
+                  type: string
+                  format: uuid
+                monthlyRent:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                previewToken:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: 本次儲存採用的試算結果，含原試算的 previewToken。下次調整須重新試算。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeasePreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /leases/{id}/renewal-preview:
     get:
       operationId: previewRenewal
@@ -2007,7 +2065,7 @@ components:
             $ref: "#/components/schemas/RentCharge"
         allowedActions:
           type: array
-          description: 可作廢時包含 leasing.lease.void。
+          description: 可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent。
           items:
             type: string
         blockedActions:
@@ -2120,7 +2178,7 @@ components:
         amountDue:
           type: integer
           minimum: 1
-          description: 依成立時的月租金與計費月數計算的完整一期應繳
+          description: 依租約目前的月租金與計費月數計算的完整一期應繳
         rentTotalAmount:
           type: integer
           minimum: 0
@@ -2192,12 +2250,12 @@ components:
             $ref: "#/components/schemas/LeaseReceipt"
         allowedActions:
           type: array
-          description: 可作廢時包含 leasing.lease.void，已作廢時為空陣列。
+          description: 可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent。已作廢時為空陣列。
           items:
             type: string
         blockedActions:
           type: array
-          description: 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因，已作廢時為空陣列。
+          description: 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。已作廢時為空陣列。
           items:
             $ref: "#/components/schemas/BlockedAction"
     LeaseCharge:
@@ -2252,6 +2310,7 @@ components:
           format: date-time
         allowedActions:
           type: array
+          description: 未作廢租約中，沒有未作廢收款且同一期沒有續約補足的租金項目包含 leasing.lease.adjust_rent，可選為調租起始期別。
           items:
             type: string
         blockedActions:

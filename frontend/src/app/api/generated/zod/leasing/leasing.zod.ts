@@ -252,6 +252,57 @@ export const PreviewRentAdjustmentQueryParams = zod.object({
 export const PreviewRentAdjustmentResponse = LeasePreview;
 
 /**
+ * 管理員與租賃員工可調整月租金，已到期或已結束代管也可用。帶入試算時的起始期別、月租金及 previewToken。
+ * 鎖定租約後重新試算，結果一致才儲存。房間定價、押金、已收款、手動調整及包含續約補足的期別不變。
+ * 以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+ *
+ * - 404 leasing.lease_not_found「找不到此租約」
+ * - 409 leasing.lease_already_voided「此租約已作廢」
+ * - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+ * - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
+ * - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+ *
+ * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+ * 409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+ * 422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+ * @summary 儲存調整租金
+ */
+export const AdjustRentParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const adjustRentHeaderIdempotencyKeyMin = 1;
+export const adjustRentHeaderIdempotencyKeyMax = 200;
+
+export const adjustRentHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const AdjustRentHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(adjustRentHeaderIdempotencyKeyMin)
+    .max(adjustRentHeaderIdempotencyKeyMax)
+    .regex(adjustRentHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const adjustRentBodyMonthlyRentMin = 1;
+export const adjustRentBodyMonthlyRentMax = 2147483647;
+
+export const adjustRentBodyPreviewTokenMin = 1;
+
+export const AdjustRentBody = zod.object({
+  fromChargeId: zod.uuid(),
+  monthlyRent: zod.int().min(adjustRentBodyMonthlyRentMin).max(adjustRentBodyMonthlyRentMax),
+  previewToken: zod.string().min(adjustRentBodyPreviewTokenMin),
+});
+
+export const AdjustRentResponse = LeasePreview;
+
+/**
  * 管理員與租賃員工可試算延長租期，已到期也可用。不滿一期時按當期原月租併期或補足。試算不寫入資料。
  * 業務檢查依以下順序只回傳第一個錯誤。
  *

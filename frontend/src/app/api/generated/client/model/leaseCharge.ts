@@ -35,6 +35,7 @@ export interface LeaseCharge {
   overdueDays: number;
   adjustedByName?: string;
   adjustedAt?: string;
+  /** 未作廢租約中，沒有未作廢收款且同一期沒有續約補足的租金項目包含 leasing.lease.adjust_rent，可選為調租起始期別。 */
   allowedActions: string[];
   blockedActions: BlockedAction[];
 }

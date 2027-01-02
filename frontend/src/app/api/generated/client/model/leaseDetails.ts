@@ -18,7 +18,7 @@ export interface LeaseDetails {
   room: LeaseDetailsRoom;
   tenant: LeaseDetailsTenant;
   /**
-   * 依成立時的月租金與計費月數計算的完整一期應繳
+   * 依租約目前的月租金與計費月數計算的完整一期應繳
    * @minimum 1
    */
   amountDue: number;
@@ -53,8 +53,8 @@ export interface LeaseDetails {
   charges: LeaseCharge[];
   /** 含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。 */
   receipts: LeaseReceipt[];
-  /** 可作廢時包含 leasing.lease.void，已作廢時為空陣列。 */
+  /** 可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent。已作廢時為空陣列。 */
   allowedActions: string[];
-  /** 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因，已作廢時為空陣列。 */
+  /** 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。已作廢時為空陣列。 */
   blockedActions: BlockedAction[];
 }

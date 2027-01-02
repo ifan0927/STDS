@@ -56,6 +56,10 @@ func (l leaseCases) previewSchedule(ctx context.Context, id string) (RentSchedul
 }
 
 func (l leaseCases) previewRentAdjustment(ctx context.Context, _ usecase.Call, in RentAdjustmentInput) (LeasePreview, error) {
+	return l.calculateRentAdjustment(ctx, in)
+}
+
+func (l leaseCases) calculateRentAdjustment(ctx context.Context, in RentAdjustmentInput) (LeasePreview, error) {
 	s, err := l.previewSchedule(ctx, in.LeaseID)
 	if err != nil {
 		return LeasePreview{}, err

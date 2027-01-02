@@ -772,7 +772,9 @@ export const Lease = zod.object({
     receipts: zod.array(DepositReceipt).describe('押金收款紀錄，未收或押金為 0 時為空陣列。'),
   }),
   rentCharges: zod.array(RentCharge).min(leaseRentChargesMin),
-  allowedActions: zod.array(zod.string()).describe('可作廢時包含 leasing.lease.void。'),
+  allowedActions: zod
+    .array(zod.string())
+    .describe('可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent。'),
   blockedActions: zod.array(BlockedAction).max(leaseBlockedActionsMax),
 });
 
@@ -861,7 +863,11 @@ export const LeaseCharge = zod
     overdueDays: zod.int().min(leaseChargeOverdueDaysMin),
     adjustedByName: zod.string().optional(),
     adjustedAt: zod.iso.datetime({ offset: true }).optional(),
-    allowedActions: zod.array(zod.string()),
+    allowedActions: zod
+      .array(zod.string())
+      .describe(
+        '未作廢租約中，沒有未作廢收款且同一期沒有續約補足的租金項目包含 leasing.lease.adjust_rent，可選為調租起始期別。',
+      ),
     blockedActions: zod.array(BlockedAction),
   })
   .describe('租金項目提供本期的 cycle、monthlyRent、startDate 和 endDate，押金省略這四個欄位。');
@@ -950,7 +956,7 @@ export const LeaseDetails = zod.object({
   amountDue: zod
     .int()
     .min(leaseDetailsAmountDueMin)
-    .describe('依成立時的月租金與計費月數計算的完整一期應繳'),
+    .describe('依租約目前的月租金與計費月數計算的完整一期應繳'),
   rentTotalAmount: zod
     .int()
     .min(leaseDetailsRentTotalAmountMin)
@@ -988,10 +994,14 @@ export const LeaseDetails = zod.object({
     .describe('含已作廢及所屬期別已被取代的收款，依收款日期、登記時間由新到舊。'),
   allowedActions: zod
     .array(zod.string())
-    .describe('可作廢時包含 leasing.lease.void，已作廢時為空陣列。'),
+    .describe(
+      '可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent。已作廢時為空陣列。',
+    ),
   blockedActions: zod
     .array(BlockedAction)
-    .describe('有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因，已作廢時為空陣列。'),
+    .describe(
+      '有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。已作廢時為空陣列。',
+    ),
 });
 
 export type LeaseDetails = zod.input<typeof LeaseDetails>;

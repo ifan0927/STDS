@@ -170,6 +170,9 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 		lease.DepositReceivedAmount = deposit.Amount
 	}
 	lease.describeActions(c.Actor, false, nil)
+	if usecase.Allowed(c.Actor, usecase.ActionLeaseAdjustRent) {
+		lease.AllowedActions = append(lease.AllowedActions, string(usecase.ActionLeaseAdjustRent))
+	}
 	return lease, nil
 }
 
@@ -187,6 +190,7 @@ type OtherLease struct {
 
 type LeaseCharge struct {
 	RentPeriod
+	Supplement                                        bool
 	Cycle                                             string
 	MonthlyRent                                       int
 	ID, Kind, AdjustedByName                          string
@@ -244,6 +248,7 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	}
 	lease.describeActions(c.Actor, lease.Voided, lease.Receipts)
 	lease.describeCollections(c.Actor, today)
+	lease.describeRentAdjustment(c.Actor)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}

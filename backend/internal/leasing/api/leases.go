@@ -287,6 +287,25 @@ func (h LeasingHandlers) PreviewRentAdjustment(ctx context.Context, req apigen.P
 	return apigen.PreviewRentAdjustment200JSONResponse(out), err
 }
 
+func (h LeasingHandlers) AdjustRent(ctx context.Context, req apigen.AdjustRentRequestObject) (apigen.AdjustRentResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.AdjustRentInput{
+		RentAdjustmentInput: application.RentAdjustmentInput{
+			LeaseID: req.Id.String(), FromChargeID: req.Body.FromChargeId.String(), MonthlyRent: req.Body.MonthlyRent,
+		},
+		PreviewToken: req.Body.PreviewToken,
+	}
+	saved, err := h.App.AdjustRent.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(saved)
+	return apigen.AdjustRent200JSONResponse(out), err
+}
+
 func (h LeasingHandlers) PreviewRenewal(ctx context.Context, req apigen.PreviewRenewalRequestObject) (apigen.PreviewRenewalResponseObject, error) {
 	actor, err := api.ActorFrom(ctx)
 	if err != nil {

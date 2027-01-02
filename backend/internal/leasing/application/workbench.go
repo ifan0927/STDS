@@ -12,6 +12,8 @@ import (
 
 type LeaseStore interface {
 	LeaseRentSchedule(context.Context, string) (RentSchedule, error)
+	LockLeaseForRentAdjustment(ctx context.Context, leaseID string) error
+	SaveRentAdjustment(ctx context.Context, in RentAdjustmentInput, preview LeasePreview, actorID string, at time.Time) error
 	LeaseByID(context.Context, string) (LeaseDetails, error)
 	LeasePeriodOverlaps(context.Context, string, time.Time, time.Time) (bool, error)
 	InsertLease(context.Context, Lease) (string, error)
