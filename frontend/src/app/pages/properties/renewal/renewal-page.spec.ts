@@ -125,6 +125,9 @@ describe('RenewalPage', () => {
     ['2026-01-31', '2027-01-30', '2028-01-30'],
     ['2026-01-31', '2027-02-27', '2028-02-28'],
     ['2026-01-01', '2026-03-11', '2027-03-11'],
+    ['2026-01-29', '2026-03-11', '2027-03-11'],
+    ['2026-01-31', '2026-04-15', '2027-04-15'],
+    ['2026-01-29', '2026-03-29', '2027-03-29'],
   ])('renews %s through %s to %s by default', (startDate, endDate, expected) => {
     const data = renewalData('normal');
     Object.assign(data.lease, { startDate, endDate });
@@ -166,8 +169,14 @@ describe('RenewalPage', () => {
   });
 
   it('warns on refresh or close while the renewal outcome is unknown', () => {
-    const { button, settle } = open('unknown');
+    const { page, button, settle } = open('unknown');
     settle();
+    expect(page.form.pristine).toBe(true);
+    expect(page.submission.outcomeUnknown()).toBe(false);
+    const beforeSave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(beforeSave);
+    expect(beforeSave.defaultPrevented).toBe(false);
+
     button().click();
     settle();
     const event = new Event('beforeunload', { cancelable: true });
