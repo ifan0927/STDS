@@ -126,7 +126,7 @@ func (h LeasingHandlers) GetLease(ctx context.Context, req apigen.GetLeaseReques
 		}
 		changes[i] = item
 	}
-	out.Changes = &changes
+	out.Changes = changes
 	for i, charge := range base.RentCharges {
 		out.RentCharges[i] = apigen.CurrentRentCharge(charge)
 	}

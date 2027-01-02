@@ -42,19 +42,18 @@
         data.tenant.phones.join('、') || '—'
       }}</nz-descriptions-item>
       <nz-descriptions-item nzTitle="證號">{{ data.tenant.identityDisplay }}</nz-descriptions-item>
-      @if (data.changes; as changes) {
-        @if (changes.length) {
-          <nz-descriptions-item nzTitle="異動紀錄" [nzSpan]="3">
-            <div>
-              @for (change of showAll() ? changes : changes.slice(0, 3); track $index) {
-                <div>{{ changeText(change) }}</div>
-              }
-              @if (changes.length > 3 && !showAll()) {
-                <button nz-button nzType="link" (click)="showAll.set(true)">顯示全部</button>
-              }
-            </div>
-          </nz-descriptions-item>
-        }
+      @let changes = data.changes;
+      @if (changes.length) {
+        <nz-descriptions-item nzTitle="異動紀錄" [nzSpan]="3">
+          <div>
+            @for (change of showAll() ? changes : changes.slice(0, 3); track $index) {
+              <div>{{ changeText(change) }}</div>
+            }
+            @if (changes.length > 3 && !showAll()) {
+              <button nz-button nzType="link" (click)="showAll.set(true)">顯示全部</button>
+            }
+          </div>
+        </nz-descriptions-item>
       }
     </nz-descriptions>
     <div>

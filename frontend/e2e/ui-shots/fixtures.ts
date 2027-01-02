@@ -300,6 +300,7 @@ export function leaseDetails(item: Lease, room: WorkbenchRoom): LeaseDetails {
     },
     charges,
     receipts: [],
+    changes: [],
     rentCharges,
     allowedActions: [],
     blockedActions: [],

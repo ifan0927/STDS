@@ -2233,7 +2233,7 @@ components:
     LeaseDetails:
       type: object
       additionalProperties: false
-      required: [id, room, tenant, otherLeases, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, charges, receipts, allowedActions, blockedActions]
+      required: [id, room, tenant, otherLeases, status, daysToEnd, amountDue, rentTotalAmount, startDate, endDate, cycle, monthlyRent, billingHalfMonths, deposit, rentCharges, charges, receipts, changes, allowedActions, blockedActions]
       properties:
         id:
           type: string

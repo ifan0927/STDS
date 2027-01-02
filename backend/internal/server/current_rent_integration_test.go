@@ -13,7 +13,7 @@ func TestLEASE_047_PrepaidPeriodRetainsRent(t *testing.T) {
 	in.StartDate, in.EndDate = "2026-01-01", "2026-04-30"
 	id := createForDetails(t, s, in, receiptDeposit(9300, "", "")).Id.String()
 	before, _ := readDetails(t, s, id)
-	if before.Changes == nil || len(*before.Changes) != 0 || before.NextRent != nil {
+	if before.Changes == nil || len(before.Changes) != 0 || before.NextRent != nil {
 		t.Fatal("unexpected initial history or next rent")
 	}
 	insertLeaseRow(t, tx, insertPayment, before.Charges[2].Id.String(), 5800, activeID, false)
@@ -51,10 +51,10 @@ func TestLEASE_048_RenewalAndAdjustmentHistory(t *testing.T) {
 	adjustment := readPreview(t, s, adjustmentPreview(asAdmin, id, july, 6000))
 	saveRent(t, s, adjustRent(asAdmin, id, july, 6000, adjustment.PreviewToken))
 	got, body := readDetails(t, s, id)
-	if got.Changes == nil || len(*got.Changes) != 2 || got.NextRent == nil || got.NextRent.StartDate.String() != "2027-07-01" || got.NextRent.MonthlyRent != 6000 {
+	if got.Changes == nil || len(got.Changes) != 2 || got.NextRent == nil || got.NextRent.StartDate.String() != "2027-07-01" || got.NextRent.MonthlyRent != 6000 {
 		t.Fatalf("wrong changes or future rent: %s", body)
 	}
-	a, r := (*got.Changes)[0], (*got.Changes)[1]
+	a, r := got.Changes[0], got.Changes[1]
 	if a.Kind != "rent" || a.ChangedByName != "管理員" || !a.ChangedAt.Equal(now) ||
 		a.EffectiveStart == nil || a.EffectiveStart.String() != "2027-07-01" || a.PreviousEndDate != nil || a.NewEndDate != nil ||
 		a.PreviousMonthlyRent != 5800 || a.NewMonthlyRent != 6000 {

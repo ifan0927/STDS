@@ -38,7 +38,7 @@ export interface LeaseDetails {
   endDate: string;
   cycle: RentCycle;
   /** 續約與調租紀錄，最新在前，無異動時為空陣列 */
-  changes?: LeaseChange[];
+  changes: LeaseChange[];
   nextRent?: NextRent;
   /**
    * 台北今天所在期別的月租金，未開始取第一期，已到期取最後一期

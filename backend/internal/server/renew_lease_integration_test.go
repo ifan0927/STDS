@@ -27,6 +27,13 @@ func checkRenewal(t *testing.T, tx pgx.Tx, s contractServer, id, end string, pre
 	}
 	audit := leaseAuditStart(t, tx)
 	saveRent(t, s, renewLease(asStaff, id, end, 6000, preview.PreviewToken))
+	var renewedRent int
+	if err := tx.QueryRow(t.Context(), "SELECT monthly_rent FROM leasing_lease WHERE id=$1", id).Scan(&renewedRent); err != nil {
+		t.Fatal(err)
+	}
+	if renewedRent != 6000 {
+		t.Errorf("stored monthly rent after renewal = %d, want 6000", renewedRent)
+	}
 	got, body := readDetails(t, s, id)
 	kept := len(before.RentCharges) - len(preview.ReplacedChargeIDs)
 	if got.EndDate.String() != end || got.MonthlyRent != wantRent || got.RentTotalAmount != preview.TotalAmount ||

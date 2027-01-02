@@ -1001,7 +1001,7 @@ export const LeaseDetails = zod.object({
   startDate: zod.iso.date(),
   endDate: zod.iso.date(),
   cycle: RentCycle,
-  changes: zod.array(LeaseChange).optional().describe('續約與調租紀錄，最新在前，無異動時為空陣列'),
+  changes: zod.array(LeaseChange).describe('續約與調租紀錄，最新在前，無異動時為空陣列'),
   nextRent: NextRent.optional(),
   monthlyRent: zod
     .int()
