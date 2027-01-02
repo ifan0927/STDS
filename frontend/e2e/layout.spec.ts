@@ -57,6 +57,7 @@ test.describe('property workbench', () => {
     }));
     const selected: Room = {
       ...rooms[1],
+      hasMeter: true,
       voidedLeases: [],
       facilities: [],
       note: '窗戶朝東。',

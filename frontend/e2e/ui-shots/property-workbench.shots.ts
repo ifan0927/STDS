@@ -150,7 +150,12 @@ function details(rooms: ApiReply, room?: ApiReply): ApiMap {
     items.map((item) => [
       `GET /api/v1/rooms/${item.id}`,
       room ?? {
-        json: { ...item, voidedLeases: [], ...(extras[item.number] ?? none) } satisfies Room,
+        json: {
+          ...item,
+          hasMeter: true,
+          voidedLeases: [],
+          ...(extras[item.number] ?? none),
+        } satisfies Room,
       },
     ]),
   );

@@ -80,6 +80,7 @@ func TestLEASE_016_ConcurrentRoomUpdates(t *testing.T) {
 	// Commit the first PUT only after PostgreSQL reports the second is blocked.
 	rec := runBlockedPropertyRequest(t, ctx, pool, first, second, 200, "")
 	want := map[string]any{
+		"hasMeter":     true,
 		"voidedLeases": []any{},
 		"id":           id, "propertyId": property, "propertyDisplayName": "河岸", "number": "B3", "type": "house",
 		"floor": "3F", "note": "乙", "status": "rentable", "facilities": []any{},

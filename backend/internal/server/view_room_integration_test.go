@@ -39,8 +39,8 @@ func TestLEASE_021_ViewRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id string
-	if err := tx.QueryRow(ctx, `INSERT INTO leasing_room(property_id, number, type, floor, area_hundredths, status, notes)
-		VALUES ($1, '102', 'parking', 'B1', 1250, 'inactive', $2) RETURNING id`, pendingID, "朝南\n近電梯").Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO leasing_room(property_id, number, type, floor, area_hundredths, status, notes, has_meter)
+		VALUES ($1, '102', 'parking', 'B1', 1250, 'inactive', $2, false) RETURNING id`, pendingID, "朝南\n近電梯").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	// Stored out of the fixed order annual, semiannual, quarterly, monthly.
@@ -60,6 +60,7 @@ func TestLEASE_021_ViewRoom(t *testing.T) {
 
 	got := roomView(t, s, asStaff, id)
 	want := map[string]any{
+		"hasMeter":     false,
 		"voidedLeases": []any{},
 		"id":           id, "propertyId": pendingID, "propertyDisplayName": "大明", "number": "102", "type": "parking",
 		"floor": "B1", "areaHundredths": float64(1250), "status": "inactive",
@@ -107,6 +108,7 @@ func TestViewRoomDefaults(t *testing.T) {
 	id := addRoom(t, tx, inactiveID, "1")
 	// No note is an empty string, as on a property.
 	want := map[string]any{
+		"hasMeter":     true,
 		"voidedLeases": []any{},
 		"id":           id, "propertyId": inactiveID, "propertyDisplayName": "大明", "number": "1", "type": "suite",
 		"floor": "", "status": "rentable", "rents": []any{}, "facilities": []any{}, "note": "",

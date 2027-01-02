@@ -16,7 +16,7 @@ func roomWithRents(t *testing.T, number string, rents ...map[string]any) contrac
 	t.Helper()
 	if rents == nil {
 		return contractRequest{method: "POST", path: "/rooms", actor: asStaff, idempotencyKey: t.Name(),
-			body: `{"propertyId":"` + pendingID + `","number":"` + number + `","type":"suite"}`}
+			body: `{"propertyId":"` + pendingID + `","number":"` + number + `","type":"suite","hasMeter":true}`}
 	}
 	return roomWithDetails(t, pendingID, number, map[string]any{"rents": rents})
 }

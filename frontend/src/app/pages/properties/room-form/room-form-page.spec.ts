@@ -18,6 +18,7 @@ const valid = {
   propertyId: hill,
   number: '601',
   type: 'suite',
+  hasMeter: true,
   rents: [{ cycle: 'annual', monthlyRent: 8000, billingHalfMonths: 23 }],
   facilityIds: [] as string[],
 } as const;
@@ -175,6 +176,66 @@ describe('RoomFormPage', () => {
       }
     });
   }
+
+  function noMeter(root: HTMLElement) {
+    const label = Array.from(root.querySelectorAll('label')).find(
+      (item) => item.textContent.trim() === '未設電表',
+    );
+    const checkbox = label?.querySelector<HTMLInputElement>('input[type=checkbox]');
+    expect(checkbox).toBeTruthy();
+    return checkbox!;
+  }
+
+  for (const type of ['suite', 'shared', 'apartment', 'house', 'parking'] as const) {
+    it(`LEASE-051 defaults the meter for ${type} on create`, async () => {
+      const { form, root, save, create, stable } = await open('?property=' + hill);
+      form.patchValue({ number: valid.number, type, rents: [...valid.rents] });
+      await stable();
+      expect(noMeter(root).checked).toBe(type === 'parking');
+      save();
+      expect(create().request.body.hasMeter).toBe(type !== 'parking');
+    });
+  }
+
+  it('LEASE-051 follows type changes until the user checks no meter', async () => {
+    const { form, root, save, create, stable } = await open('?property=' + hill);
+    form.patchValue({ number: valid.number, type: 'suite', rents: [...valid.rents] });
+    await stable();
+    const checkbox = noMeter(root);
+    expect(checkbox.checked).toBe(false);
+    form.controls.type.setValue('parking');
+    await stable();
+    expect(checkbox.checked).toBe(true);
+    form.controls.type.setValue('suite');
+    await stable();
+    expect(checkbox.checked).toBe(false);
+    checkbox.click();
+    await stable();
+    expect(checkbox.checked).toBe(true);
+    form.controls.type.setValue('house');
+    await stable();
+    expect(checkbox.checked).toBe(true);
+    save();
+    expect(create().request.body).toMatchObject({ type: 'house', hasMeter: false });
+  });
+
+  it('LEASE-051 keeps a manually enabled meter when returning to parking', async () => {
+    const { form, root, save, create, stable } = await open('?property=' + hill);
+    form.patchValue({ number: valid.number, type: 'parking', rents: [...valid.rents] });
+    await stable();
+    const checkbox = noMeter(root);
+    expect(checkbox.checked).toBe(true);
+    checkbox.click();
+    await stable();
+    expect(checkbox.checked).toBe(false);
+    form.controls.type.setValue('suite');
+    await stable();
+    form.controls.type.setValue('parking');
+    await stable();
+    expect(checkbox.checked).toBe(false);
+    save();
+    expect(create().request.body).toMatchObject({ type: 'parking', hasMeter: true });
+  });
 
   it('LEASE-003 offers active room facilities unchecked and sends an empty list on create', async () => {
     const { form, root, save, create } = await open('?property=' + hill);
