@@ -24,7 +24,10 @@ func TestLEASE_048_RenewalMergedOnlyForFullPeriod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unpaid := domain.RentCharge{ChargeID: "march", RentPeriod: periods[0], MonthlyRent: terms.MonthlyRent, OriginalAmount: periods[0].AmountDue}
+	unpaid := domain.RentCharge{
+		ChargeID: "march", RentPeriod: periods[0], MonthlyRent: terms.MonthlyRent, OriginalAmount: periods[0].AmountDue,
+		Cycle: domain.Monthly, BillingHalfMonths: 2, FullPeriodStartDate: periods[0].StartDate,
+	}
 	cases := leaseCases{store: renewalScheduleStore{schedule: RentSchedule{Terms: terms, Charges: []domain.RentCharge{unpaid}}}}
 	for _, tc := range []struct {
 		day    int

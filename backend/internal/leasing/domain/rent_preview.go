@@ -21,6 +21,22 @@ type RentPreview struct {
 // PreviewRentPeriods applies the lease's monthly rent to the room's billing
 // months without changing the room price (LEASE-032).
 func PreviewRentPeriods(start, end Date, cycle RentCycle, monthlyRent int, prices []RoomRent) (RentPreview, error) {
+	rent, err := previewRentTerms(start, end, cycle, monthlyRent, prices)
+	if err != nil {
+		return RentPreview{}, err
+	}
+	periods, err := CalculateRentPeriods(start, end, rent)
+	if err != nil {
+		return RentPreview{}, err
+	}
+	out := RentPreview{BillingHalfMonths: rent.BillingHalfMonths, Periods: periods}
+	for _, p := range periods {
+		out.TotalAmount += p.AmountDue
+	}
+	return out, nil
+}
+
+func previewRentTerms(start, end Date, cycle RentCycle, monthlyRent int, prices []RoomRent) (RoomRent, error) {
 	errs := validateRentDates(start, end)
 	// The lease includes its last day, so the 20-year boundary is exclusive.
 	if len(errs) == 0 && !end.midnightUTC().Before(start.monthBoundary(20*12)) {
@@ -41,18 +57,10 @@ func PreviewRentPeriods(start, end Date, cycle RentCycle, monthlyRent int, price
 		}
 	}
 	if len(errs) > 0 {
-		return RentPreview{}, errs
+		return RoomRent{}, errs
 	}
 
 	rent := prices[i]
 	rent.MonthlyRent = monthlyRent
-	periods, err := CalculateRentPeriods(start, end, rent)
-	if err != nil {
-		return RentPreview{}, err
-	}
-	out := RentPreview{BillingHalfMonths: rent.BillingHalfMonths, Periods: periods}
-	for _, p := range periods {
-		out.TotalAmount += p.AmountDue
-	}
-	return out, nil
+	return rent, nil
 }
