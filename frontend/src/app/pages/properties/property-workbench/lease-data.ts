@@ -26,6 +26,7 @@ import type {
 } from '../../../api/generated/client/model';
 import { formatDate, formatDateTime, formatMoney } from '../../../core/format';
 import { cycles } from '../../../core/room-rent';
+import { pageNames as actionNames } from '../../../core/shared-text';
 import { ViewState } from '../../../core/view-state';
 import { ViewStateDisplay } from '../../../templates/view-state/view-state';
 import { dueStatus } from '../../../lease-fields/collection';
@@ -79,7 +80,8 @@ function changeText(change: LeaseChange) {
     parts.push(`${label}${formatMoney(previousMonthlyRent)} 改為 ${formatMoney(newMonthlyRent)}`);
   }
   parts.push(changedByName);
-  return `${date} ${kind === 'renewal' ? '續約' : '調整租金'}：${parts.join('，')}`;
+  const action = kind === 'renewal' ? actionNames.renewLease : actionNames.adjustRent;
+  return `${date} ${action}：${parts.join('，')}`;
 }
 
 function summary(charges: LeaseCharge[]) {
