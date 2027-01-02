@@ -11,6 +11,7 @@ import (
 )
 
 type LeaseStore interface {
+	LeaseRentSchedule(context.Context, string) (RentSchedule, error)
 	LeaseByID(context.Context, string) (LeaseDetails, error)
 	LeasePeriodOverlaps(context.Context, string, time.Time, time.Time) (bool, error)
 	InsertLease(context.Context, Lease) (string, error)

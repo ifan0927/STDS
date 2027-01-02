@@ -53,6 +53,9 @@ const (
 	ActionReceiptVoid             Action = "leasing.receipt.void"
 	ActionLeasePreviewRentPeriods Action = "leasing.lease.preview_rent_periods"
 
+	ActionLeasePreviewRentAdjustment Action = "leasing.lease.preview_rent_adjustment"
+	ActionLeasePreviewRenewal        Action = "leasing.lease.preview_renewal"
+
 	ActionPartyList           Action = "leasing.party.list"
 	ActionPartyCreate         Action = "leasing.party.create"
 	ActionPartyFindByIdentity Action = "leasing.party.find_by_identity"
@@ -138,6 +141,9 @@ var matrix = map[Action]Permission{
 	ActionReceiptCreate:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionReceiptVoid:             {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},
 	ActionLeasePreviewRentPeriods: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+
+	ActionLeasePreviewRentAdjustment: {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
+	ActionLeasePreviewRenewal:        {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 
 	ActionPartyList:           {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: NotAudited},
 	ActionPartyCreate:         {Roles: []Role{RoleAdmin, RoleLeasingStaff}, Audit: Audited},

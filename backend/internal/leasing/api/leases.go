@@ -271,3 +271,59 @@ func (h LeasingHandlers) CreateReceipts(ctx context.Context, req apigen.CreateRe
 	}
 	return out, nil
 }
+
+func (h LeasingHandlers) PreviewRentAdjustment(ctx context.Context, req apigen.PreviewRentAdjustmentRequestObject) (apigen.PreviewRentAdjustmentResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := h.App.PreviewRentAdjustment.Execute(ctx, actor, application.RentAdjustmentInput{
+		LeaseID: req.Id.String(), FromChargeID: req.Params.FromChargeId.String(), MonthlyRent: req.Params.MonthlyRent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(preview)
+	return apigen.PreviewRentAdjustment200JSONResponse(out), err
+}
+
+func (h LeasingHandlers) PreviewRenewal(ctx context.Context, req apigen.PreviewRenewalRequestObject) (apigen.PreviewRenewalResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := h.App.PreviewRenewal.Execute(ctx, actor, application.RenewalInput{
+		LeaseID: req.Id.String(), EndDate: req.Params.EndDate.Time, MonthlyRent: req.Params.MonthlyRent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(preview)
+	return apigen.PreviewRenewal200JSONResponse(out), err
+}
+
+func leasePreviewResponse(preview application.LeasePreview) (apigen.LeasePreview, error) {
+	out := apigen.LeasePreview{
+		AllowedActions: []string{}, PreviewToken: preview.PreviewToken,
+		WithReceipts: preview.WithReceipts, TotalAmount: preview.TotalAmount,
+		ReplacedChargeIds:     make([]types.UUID, len(preview.ReplacedIDs)),
+		KeptAdjustedChargeIds: make([]types.UUID, len(preview.KeptAdjustedIDs)),
+	}
+	for i, id := range preview.ReplacedIDs {
+		if err := out.ReplacedChargeIds[i].UnmarshalText([]byte(id)); err != nil {
+			return out, fmt.Errorf("api: invalid replaced charge ID: %w", err)
+		}
+	}
+	for i, id := range preview.KeptAdjustedIDs {
+		if err := out.KeptAdjustedChargeIds[i].UnmarshalText([]byte(id)); err != nil {
+			return out, fmt.Errorf("api: invalid adjusted charge ID: %w", err)
+		}
+	}
+	for _, p := range preview.NewPeriods {
+		out.NewPeriods = append(out.NewPeriods, apigen.LeasePreviewPeriod{
+			StartDate: types.Date{Time: p.StartDate}, EndDate: types.Date{Time: p.EndDate}, DueDate: types.Date{Time: p.DueDate},
+			MonthlyRent: p.MonthlyRent, AmountDue: p.AmountDue, Supplement: p.Supplement, Merged: p.Merged,
+		})
+	}
+	return out, nil
+}

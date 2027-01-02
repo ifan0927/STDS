@@ -69,6 +69,9 @@ type Service struct {
 	CreateReceipts     usecase.UseCase[CreateReceiptsInput, []CreatedReceipt]
 	VoidReceipt        usecase.UseCase[VoidReceiptInput, VoidedReceipt]
 
+	PreviewRentAdjustment usecase.UseCase[RentAdjustmentInput, LeasePreview]
+	PreviewRenewal        usecase.UseCase[RenewalInput, LeasePreview]
+
 	ListParties         usecase.UseCase[PartyFilter, PartyPage]
 	CreateParty         usecase.UseCase[NewParty, Party]
 	FindPartyByIdentity usecase.UseCase[PartyIdentityQuery, Party]
@@ -255,6 +258,11 @@ func NewService(deps *usecase.Deps, store FacilityStore, parties PartyStore, pro
 		AdjustCharge:   usecase.New(deps, usecase.ActionChargeAdjust, auditAdjustment, lease.adjustCharge),
 		CreateReceipts: usecase.New(deps, usecase.ActionReceiptCreate, auditReceipts, lease.createReceipts),
 		VoidReceipt:    usecase.New(deps, usecase.ActionReceiptVoid, auditVoid, lease.voidReceipt),
+
+		PreviewRentAdjustment: usecase.New(deps, usecase.ActionLeasePreviewRentAdjustment,
+			usecase.NoAudit[RentAdjustmentInput, LeasePreview](), lease.previewRentAdjustment),
+		PreviewRenewal: usecase.New(deps, usecase.ActionLeasePreviewRenewal,
+			usecase.NoAudit[RenewalInput, LeasePreview](), lease.previewRenewal),
 
 		ListParties:         usecase.New(deps, usecase.ActionPartyList, usecase.NoAudit[PartyFilter, PartyPage](), p.listParties),
 		CreateParty:         usecase.New(deps, usecase.ActionPartyCreate, auditParty, p.createParty, p.preparePartyIdentity),

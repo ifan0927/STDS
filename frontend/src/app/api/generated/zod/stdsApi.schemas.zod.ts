@@ -1057,6 +1057,57 @@ export const AdjustedCharge = zod.object({
 export type AdjustedCharge = zod.input<typeof AdjustedCharge>;
 export type AdjustedChargeOutput = zod.output<typeof AdjustedCharge>;
 
+export const leasePreviewPeriodMonthlyRentMin = 1;
+
+export const leasePreviewPeriodAmountDueMin = 0;
+
+export const LeasePreviewPeriod = zod.object({
+  startDate: zod.iso.date(),
+  endDate: zod.iso.date(),
+  dueDate: zod.iso.date(),
+  monthlyRent: zod.int().min(leasePreviewPeriodMonthlyRentMin),
+  amountDue: zod.int().min(leasePreviewPeriodAmountDueMin),
+  supplement: zod.boolean().describe('是否為續約補足，金額可為零'),
+  merged: zod.boolean().describe('是否併為完整一期'),
+});
+
+export type LeasePreviewPeriod = zod.input<typeof LeasePreviewPeriod>;
+export type LeasePreviewPeriodOutput = zod.output<typeof LeasePreviewPeriod>;
+
+export const leasePreviewNewPeriodsMin = 1;
+
+export const leasePreviewWithReceiptsMin = 0;
+
+export const leasePreviewTotalAmountMin = 0;
+
+export const leasePreviewPreviewTokenMin = 1;
+
+export const leasePreviewAllowedActionsMax = 0;
+
+export const LeasePreview = zod.object({
+  replacedChargeIds: zod.array(zod.uuid()).describe('被取代的租金期別，依起日排列'),
+  newPeriods: zod.array(LeasePreviewPeriod).min(leasePreviewNewPeriodsMin),
+  keptAdjustedChargeIds: zod.array(zod.uuid()).describe('因手動調整而保留的期別，依起日排列'),
+  withReceipts: zod
+    .int()
+    .min(leasePreviewWithReceiptsMin)
+    .describe('有收款而不變的期數，調租只計所選期別起的期數'),
+  totalAmount: zod
+    .int()
+    .min(leasePreviewTotalAmountMin)
+    .describe('變更後的全部租金應繳合計，不含押金'),
+  previewToken: zod
+    .string()
+    .min(leasePreviewPreviewTokenMin)
+    .describe(
+      '儲存時原樣帶回比對。相同輸入與資料產生相同識別值，收款、作廢收款、調整應繳或租約異動後會改變。',
+    ),
+  allowedActions: zod.array(zod.string()).max(leasePreviewAllowedActionsMax),
+});
+
+export type LeasePreview = zod.input<typeof LeasePreview>;
+export type LeasePreviewOutput = zod.output<typeof LeasePreview>;
+
 export const rentPeriodAmountDueMin = 0;
 
 export const RentPeriod = zod.object({

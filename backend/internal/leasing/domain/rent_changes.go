@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	ErrRenewalPropertyEnded  = platform.Define("leasing.renewal_property_ended", platform.KindConflict, "此物業已結束代管，不能續約，請先恢復代管")
 	ErrRentPeriodUnavailable = platform.Define("leasing.rent_period_unavailable", platform.KindConflict, "此期別已有收款或已變更，請重新選擇")
 	ErrLeaseRentUnchanged    = platform.Define("leasing.lease_rent_unchanged", platform.KindInvalid, "月租金沒有變更")
 	ErrRenewalEndNotLater    = platform.Define("leasing.renewal_end_not_later", platform.KindInvalid, "新到期日須晚於目前的到期日")
@@ -23,6 +24,13 @@ type RentCharge struct {
 	Adjusted, Supplement      bool
 }
 
+// A stored period may start on a clamped day. Its next boundary still uses
+// the original lease day, even if the amount has reached the full-period cap.
+func (p RentPeriod) EndsEarly(start Date, cycle RentCycle) bool {
+	offset := (p.StartDate.Year-start.Year)*12 + int(p.StartDate.Month-start.Month)
+	return p.EndDate.midnightUTC().AddDate(0, 0, 1).Before(start.monthBoundary(offset + cycle.maxHalfMonths()/2))
+}
+
 func (c RentCharge) hasReceipts() bool {
 	return c.ReceiptCount > c.VoidedCount
 }
@@ -32,6 +40,19 @@ type RentChange struct {
 	New             []RentCharge
 	KeptAdjustedIDs []string
 	WithReceipts    int
+}
+
+func (change RentChange) TotalAmount(charges []RentCharge) int {
+	total := 0
+	for _, c := range charges {
+		if !slices.Contains(change.ReplacedIDs, c.ChargeID) {
+			total += c.AmountDue
+		}
+	}
+	for _, c := range change.New {
+		total += c.AmountDue
+	}
+	return total
 }
 
 func (change *RentChange) add(period RentPeriod, monthlyRent int, supplement bool) error {

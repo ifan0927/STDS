@@ -164,3 +164,31 @@ WITH adjustment AS (
     RETURNING adjusted_by
 )
 SELECT u.display_name FROM adjustment JOIN platform_user u ON u.id = adjustment.adjusted_by;
+
+-- name: LeaseRentSchedule :many
+-- One snapshot for the schedule, the next lease and all append-only event counts.
+SELECT l.start_date, l.cycle, l.monthly_rent, l.billing_half_months,
+       (l.voided_at IS NOT NULL)::boolean AS voided, (p.status = 'ended')::boolean AS property_ended,
+       (SELECT min(n.start_date) FROM leasing_lease n
+        WHERE n.room_id = l.room_id AND n.start_date > l.end_date AND n.voided_at IS NULL)::date AS next_start,
+       (SELECT count(*) FROM leasing_lease_change ch WHERE ch.lease_id = @id)::bigint AS changes,
+       coalesce(c.id::text, '')::text AS charge_id, c.period_start_date, c.period_end_date, c.due_date,
+       coalesce(c.kind = 'rent' AND c.superseded_by_change_id IS NULL, false)::boolean AS active_rent,
+       coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
+       c.monthly_rent AS charge_rent, c.amount AS original_amount, coalesce(a.new_amount, c.amount, 0)::bigint AS amount_due,
+       coalesce(a.adjustments, 0)::bigint AS adjustments, payments.receipts, payments.voids
+FROM leasing_lease l
+JOIN leasing_room r ON r.id = l.room_id
+JOIN leasing_property p ON p.id = r.property_id
+LEFT JOIN leasing_charge c ON c.lease_id = l.id
+LEFT JOIN LATERAL (
+    SELECT new_amount, count(*) OVER () AS adjustments
+    FROM leasing_charge_adjustment adj WHERE adj.charge_id = c.id ORDER BY adj.id DESC LIMIT 1
+) a ON true
+CROSS JOIN LATERAL (
+    SELECT count(*) AS receipts, count(v.receipt_id) AS voids
+    FROM leasing_receipt d LEFT JOIN leasing_receipt_void v ON v.receipt_id = d.id
+    WHERE d.charge_id = c.id
+) payments
+WHERE l.id = @id
+ORDER BY c.period_start_date, c.id;
