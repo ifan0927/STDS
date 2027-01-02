@@ -10,7 +10,12 @@ import type {
   LeaseDetails,
   PreviewRentAdjustmentParams,
 } from '../../../api/generated/client/model';
-import { adjustmentData, today, outdated } from '../../../../../e2e/ui-shots/adjust-rent-data';
+import {
+  adjustmentData,
+  today,
+  outdated,
+  withoutPeriods,
+} from '../../../../../e2e/ui-shots/adjust-rent-data';
 import { id } from '../../../../../e2e/ui-shots/renewal-data';
 import { AdjustRentPage } from './adjust-rent-page';
 
@@ -26,8 +31,16 @@ describe('AdjustRentPage', () => {
 
   function open(key = 'normal') {
     const data = adjustmentData(key === 'mixed');
-    if (key === 'none') data.lease.charges.forEach((c) => (c.allowedActions = []));
-    function reject(status: number, title: string, field?: string) {
+    if (key === 'none') data.lease = withoutPeriods();
+    if (key === 'blocked') data.lease = withoutPeriods('沒有未收款的期別可供調整');
+    function reject(
+      status: number,
+      title: string,
+      field?: string,
+      code = 'leasing.lease_change_outdated',
+    ) {
+      if (field === 'fromChargeId') code = 'leasing.rent_period_unavailable';
+      if (field === 'monthlyRent') code = 'leasing.lease_rent_unchanged';
       return throwError(
         () =>
           new HttpErrorResponse({
@@ -37,11 +50,9 @@ describe('AdjustRentPage', () => {
               type: 'about:blank',
               status,
               title,
-              code: 'leasing.lease_change_outdated',
+              code,
               operationRefused: true,
-              errors: field
-                ? [{ field, message: title, code: 'leasing.lease_rent_unchanged' }]
-                : undefined,
+              errors: field ? [{ field, message: title, code }] : undefined,
             },
           }),
       );
@@ -107,6 +118,25 @@ describe('AdjustRentPage', () => {
     expect(page.form.getRawValue()).toEqual({ fromChargeId: charges[6].id, monthlyRent: 5800 });
     expect(root.textContent).toContain('2026-07-01 至 2026-07-31');
   });
+
+  it('skips July when it is already July in Taiwan but still June in UTC', () => {
+    vi.setSystemTime(new Date('2026-06-30T17:00:00Z'));
+    const { page, data } = open();
+    expect(page.fields.fromChargeId.value).toBe(data.lease.charges[7].id);
+    expect(data.lease.charges[7].startDate).toBe('2026-08-01');
+  });
+
+  for (const [key, reason] of [
+    ['blocked', '沒有未收款的期別可供調整'],
+    ['none', '沒有可選擇的起始期別'],
+  ]) {
+    it('explains why there are no available periods: ' + key, () => {
+      const { root, button, settle } = open(key);
+      settle();
+      expect(root.querySelector('form nz-alert')?.textContent).toContain(reason);
+      expect(button().disabled).toBe(true);
+    });
+  }
 
   it('falls back to the first selectable period', () => {
     vi.setSystemTime(new Date('2027-01-01'));
@@ -247,8 +277,42 @@ describe('AdjustRentPage', () => {
     expect(button().disabled).toBe(false);
   });
 
+  it('keeps the inputs and shows the lease rejection even when no periods remain', () => {
+    const { api, page, root, raise, button, settle, reject } = open();
+    raise();
+    const input = page.form.getRawValue();
+    api.previewRentAdjustment.mockReturnValueOnce(
+      reject(409, '此租約已作廢', undefined, 'leasing.lease_already_voided'),
+    );
+    api.getLease.mockReturnValueOnce(of({ ...withoutPeriods(), status: 'voided' }));
+    settle();
+    expect(api.getLease).toHaveBeenCalledTimes(2);
+    expect(page.form.getRawValue()).toEqual(input);
+    expect(page.fields.fromChargeId.hasError('server')).toBe(false);
+    expect(root.querySelector('app-rent-comparison-panel')?.textContent).toContain('此租約已作廢');
+    expect(root.textContent).not.toContain('此期別已有收款或已變更，請重新選擇');
+    expect(button().disabled).toBe(true);
+  });
+
+  it('shows a pristine rent rejection only in the comparison panel', () => {
+    const { api, page, root, button, settle, reject } = open();
+    api.previewRentAdjustment.mockReturnValueOnce(reject(422, '月租金沒有變更', 'monthlyRent'));
+    settle();
+    expect(page.fields.monthlyRent.pristine).toBe(true);
+    expect(page.fields.monthlyRent.touched).toBe(false);
+    expect(page.fields.monthlyRent.hasError('server')).toBe(false);
+    expect(root.querySelector('form')?.textContent).not.toContain('月租金沒有變更');
+    expect(root.querySelector('app-rent-comparison-panel')?.textContent).toContain(
+      '月租金沒有變更',
+    );
+    expect(button().disabled).toBe(true);
+  });
+
   it('shows backend rent errors and retries on edit', () => {
-    const { api, page, button, raise, settle, reject } = open();
+    const { api, page, button, raise, settle, reject, rent } = open();
+    raise();
+    rent().value = '5800';
+    rent().dispatchEvent(new Event('input'));
     api.previewRentAdjustment.mockReturnValueOnce(reject(422, '月租金沒有變更', 'monthlyRent'));
     settle();
     expect(page.fields.monthlyRent.getError('server')).toEqual(['月租金沒有變更']);

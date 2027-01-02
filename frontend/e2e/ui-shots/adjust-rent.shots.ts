@@ -1,6 +1,6 @@
 import { adminMe, loggedIn, problem, tabReplies } from './fixtures';
 import { expect, test, type ApiMap } from './harness';
-import { action, adjustmentData, outdated, today } from './adjust-rent-data';
+import { action, adjustmentData, outdated, today, withoutPeriods } from './adjust-rent-data';
 import { id, action as renew } from './renewal-data';
 import type { LeaseDetails } from '../../src/app/api/generated/client/model';
 
@@ -21,6 +21,7 @@ function answers(state: string): ApiMap {
   return {
     ...session,
     ['GET ' + url]: () => {
+      if (state === 'none') return { json: withoutPeriods('沒有未收款的期別可供調整') };
       if (state === 'missing') return problem(404, '找不到此租約', 'leasing.lease_not_found');
       if (state === 'error') return problem(500, '無法讀取租約', 'platform.internal');
       if (state === 'loading') return 'pending';
@@ -101,7 +102,8 @@ for (const [state, selector] of [
   ['failure', 'text=無法讀取對照'],
   ['pending', 'app-rent-comparison-panel [role=status]'],
   ['empty', 'text=填妥後顯示'],
-  ['unchanged', 'text=月租金沒有變更'],
+  ['unchanged', 'app-rent-comparison-panel nz-alert:has-text("月租金沒有變更")'],
+  ['none', 'form nz-alert:has-text("沒有未收款的期別可供調整")'],
   ['blocked', 'text=此期別已有收款或已變更，請重新選擇'],
   ['unknown', 'text=租約可能已變更'],
 ]) {

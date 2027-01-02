@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { comparison, selectable, unavailable } from './adjust-rent-comparison';
+import { blockedReason, comparison, selectable } from './adjust-rent-comparison';
 import { readProblem, showProblemOnForm } from '../../../core/problem';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -49,6 +50,7 @@ const adjusted = (rent: number, start: string) =>
   selector: 'app-adjust-rent-page',
   imports: [
     ReactiveFormsModule,
+    NzAlertModule,
     NzFormModule,
     NzInputModule,
     NzSelectModule,
@@ -74,6 +76,9 @@ export class AdjustRentPage {
   readonly state = signal<ViewState>({ kind: 'loading' });
   readonly lease = signal<LeaseDetails | undefined>(undefined);
   readonly periods = computed(() => selectable(this.lease()!));
+  readonly blocked = computed(() =>
+    this.periods().length ? undefined : blockedReason(this.lease()!),
+  );
   readonly subtitle = computed(() => {
     const data = this.lease();
     return data
@@ -198,23 +203,26 @@ export class AdjustRentPage {
           tap((current) => {
             this.lease.set(current);
             this.loading.set(false);
-            const field = this.fields.fromChargeId;
-            if (!this.periods().some((c) => c.id === field.value)) {
-              field.setValue('', { emitEvent: false });
-              showProblemOnForm(this.form, {
-                message: unavailable,
-                fieldErrors: [{ field: 'fromChargeId', message: unavailable }],
-              });
-            } else if (error) throw error;
-            else this.preview.set(result);
+            if (error) throw error;
+            if (this.periods().some((c) => c.id === this.fields.fromChargeId.value)) {
+              this.preview.set(result);
+            }
           }),
         ),
       ),
       catchError((error) => {
         this.expired = error instanceof HttpErrorResponse && error.status === 401;
         const problem = readProblem(error);
-        showProblemOnForm(this.form, problem);
-        if (!problem.fieldErrors.length) this.failure.set(problem.message);
+        if (
+          error instanceof HttpErrorResponse &&
+          error.error?.code === 'leasing.rent_period_unavailable'
+        ) {
+          this.fields.fromChargeId.setValue('', { emitEvent: false });
+        }
+        const rentError = problem.fieldErrors.find((item) => item.field === 'monthlyRent');
+        if (rentError && this.fields.monthlyRent.pristine) this.failure.set(rentError.message);
+        else if (problem.fieldErrors.length) showProblemOnForm(this.form, problem);
+        else this.failure.set(problem.message);
         this.loading.set(false);
         return EMPTY;
       }),

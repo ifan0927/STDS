@@ -5,6 +5,14 @@ export const action = 'leasing.lease.adjust_rent';
 export const outdated = '租約資料已變更，請重新確認變更前後對照';
 export const today = '2026-06-01T00:00:00+08:00';
 
+export function withoutPeriods(reason?: string) {
+  const { lease } = adjustmentData();
+  lease.allowedActions = [];
+  lease.blockedActions = reason ? [{ action, reason }] : [];
+  lease.charges.forEach((c) => (c.allowedActions = []));
+  return lease;
+}
+
 export function adjustmentData(mixed = false) {
   const { lease } = renewalData('normal');
   lease.allowedActions = [action];

@@ -1,10 +1,16 @@
 import type { LeaseDetails, LeasePreview } from '../../../api/generated/client/model';
 import type { RentComparison } from '../rent-comparison/rent-comparison-panel';
 
-export const unavailable = '此期別已有收款或已變更，請重新選擇';
+const action = 'leasing.lease.adjust_rent';
+
+export function blockedReason(lease: LeaseDetails) {
+  return (
+    lease.blockedActions.find((item) => item.action === action)?.reason || '沒有可選擇的起始期別'
+  );
+}
 
 export function selectable(lease: LeaseDetails) {
-  return lease.charges.filter((c) => c.allowedActions.includes('leasing.lease.adjust_rent'));
+  return lease.charges.filter((c) => c.allowedActions.includes(action));
 }
 
 export function comparison(lease: LeaseDetails, preview: LeasePreview): RentComparison {

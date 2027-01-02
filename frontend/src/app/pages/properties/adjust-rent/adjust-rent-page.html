@@ -13,6 +13,11 @@
           [returnTo]="returnTo()"
         >
           <ng-container *appFormFields>
+            @if (blocked(); as reason) {
+              <nz-form-item>
+                <nz-alert nzType="warning" nzShowIcon [nzMessage]="reason" />
+              </nz-form-item>
+            }
             <ng-template #tip let-control><app-field-errors [control]="control" /></ng-template>
             <nz-form-item>
               <nz-form-label nzRequired nzFor="fromChargeId">起始期別</nz-form-label>
