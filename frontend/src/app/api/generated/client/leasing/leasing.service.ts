@@ -632,15 +632,16 @@ export class LeasingService {
   /**
    * 管理員與租賃員工可從指定期別試算新月租，已到期或已結束代管也可用。試算不寫入資料。
    * 各期按自己的計費月數重算，繳法不變。從所選期別起，已收款、手動調整過或含續約補足的期別都不調整。
+   * 只對要調整的期別檢查應繳是否為整數元、是否為 0 元。
    * 只有仍有可調整的期別，且這些期別的月租金與應繳都不變時，才回傳「月租金沒有變更」。
    * 業務檢查依以下順序只回傳第一個錯誤。
    *
    * - 404 leasing.lease_not_found「找不到此租約」
    * - 409 leasing.lease_already_voided「此租約已作廢」
    * - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+   * - 422 fromChargeId 錯誤 leasing.no_adjustable_rent_period「所選期別之後都已收款或手動調整過，沒有可以調整的期別」
    * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
    * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
-   * - 422 fromChargeId 錯誤 leasing.no_adjustable_rent_period「所選期別之後都已收款或手動調整過，沒有可以調整的期別」
    * - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
    *
    * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
@@ -698,15 +699,16 @@ export class LeasingService {
    * 管理員與租賃員工可調整月租金，已到期或已結束代管也可用。帶入試算時的起始期別、月租金及 previewToken。
    * 鎖定租約後重新試算，結果一致才儲存。房間定價與押金不變。
    * 各期按自己的計費月數重算，繳法不變。從所選期別起，已收款、手動調整過或含續約補足的期別都不調整。
+   * 只對要調整的期別檢查應繳是否為整數元、是否為 0 元。
    * 只有仍有可調整的期別，且這些期別的月租金與應繳都不變時，才回傳「月租金沒有變更」。
    * 以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
    *
    * - 404 leasing.lease_not_found「找不到此租約」
    * - 409 leasing.lease_already_voided「此租約已作廢」
    * - 409 fromChargeId 錯誤 leasing.rent_period_unavailable「此期別已有收款或已變更，請重新選擇」
+   * - 422 fromChargeId 錯誤 leasing.no_adjustable_rent_period「所選期別之後都已收款或手動調整過，沒有可以調整的期別」
    * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
    * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
-   * - 422 fromChargeId 錯誤 leasing.no_adjustable_rent_period「所選期別之後都已收款或手動調整過，沒有可以調整的期別」
    * - 422 monthlyRent 錯誤 leasing.lease_rent_unchanged「月租金沒有變更」
    * - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
    *
