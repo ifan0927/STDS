@@ -338,6 +338,59 @@ export const PreviewRenewalQueryParams = zod.object({
 export const PreviewRenewalResponse = LeasePreview;
 
 /**
+ * 管理員與租賃員工可延長租期，已到期也可續約。帶入試算時的新到期日、月租金及 previewToken。
+ * 鎖定物業、房間與租約後重新試算，結果一致才儲存。併期或補足依當期原月租計算，之後各期依新月租計算。
+ * 以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+ *
+ * - 404 leasing.lease_not_found「找不到此租約」
+ * - 409 leasing.lease_already_voided「此租約已作廢」
+ * - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+ * - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+ * - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+ * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+ * - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+ * - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+ *
+ * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+ * 409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+ * 422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+ * @summary 儲存續約
+ */
+export const RenewLeaseParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const renewLeaseHeaderIdempotencyKeyMin = 1;
+export const renewLeaseHeaderIdempotencyKeyMax = 200;
+
+export const renewLeaseHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+export const RenewLeaseHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(renewLeaseHeaderIdempotencyKeyMin)
+    .max(renewLeaseHeaderIdempotencyKeyMax)
+    .regex(renewLeaseHeaderIdempotencyKeyRegExp)
+    .describe(
+      '冪等鍵。以相同的鍵重送同一個請求時不會重複執行。成功時回傳第一次的結果，業務拒絕後鍵作廢。限 1–200 個可見的 ASCII 字元（! 到 ~，不含空白），字元數因此等於位元組數',
+    ),
+});
+
+export const renewLeaseBodyMonthlyRentMin = 1;
+export const renewLeaseBodyMonthlyRentMax = 2147483647;
+
+export const renewLeaseBodyPreviewTokenMin = 1;
+
+export const RenewLeaseBody = zod.object({
+  endDate: zod.iso.date(),
+  monthlyRent: zod.int().min(renewLeaseBodyMonthlyRentMin).max(renewLeaseBodyMonthlyRentMax),
+  previewToken: zod.string().min(renewLeaseBodyPreviewTokenMin),
+});
+
+export const RenewLeaseResponse = LeasePreview;
+
+/**
  * 管理員與租賃員工可作廢租約。原因去掉首尾空白後須為 1 至 200 字。
  * 租約與所有尚未作廢的押金收款一起作廢，作廢人、時間與原因相同。先前的作廢紀錄保持原樣。
  * 作廢不能復原。租約仍可查詢，不再占用房間。以相同冪等鍵與內容重送會回傳原結果。

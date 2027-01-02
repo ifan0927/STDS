@@ -508,6 +508,66 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /leases/{id}/renew:
+    post:
+      operationId: renewLease
+      tags: [leasing]
+      summary: 儲存續約
+      description: |
+        管理員與租賃員工可延長租期，已到期也可續約。帶入試算時的新到期日、月租金及 previewToken。
+        鎖定物業、房間與租約後重新試算，結果一致才儲存。併期或補足依當期原月租計算，之後各期依新月租計算。
+        以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+
+        - 404 leasing.lease_not_found「找不到此租約」
+        - 409 leasing.lease_already_voided「此租約已作廢」
+        - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+        - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+        - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+        - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+        - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+        - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+        - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+
+        共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+        409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+        422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+      parameters:
+        - $ref: "#/components/parameters/LeaseId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [endDate, monthlyRent, previewToken]
+              properties:
+                endDate:
+                  type: string
+                  format: date
+                monthlyRent:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                previewToken:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: 本次儲存採用的試算結果，含原試算的 previewToken。下次續約須重新試算。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeasePreview"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /leases/{id}/void:
     post:
       operationId: voidLease
@@ -2065,7 +2125,7 @@ components:
             $ref: "#/components/schemas/RentCharge"
         allowedActions:
           type: array
-          description: 可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent。
+          description: 可作廢時包含 leasing.lease.void，可調租時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。
           items:
             type: string
         blockedActions:
@@ -2250,12 +2310,12 @@ components:
             $ref: "#/components/schemas/LeaseReceipt"
         allowedActions:
           type: array
-          description: 可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent。已作廢時為空陣列。
+          description: 可作廢時包含 leasing.lease.void，有可選起始期別時包含 leasing.lease.adjust_rent，可續約時包含 leasing.lease.renew。已作廢時為空陣列。
           items:
             type: string
         blockedActions:
           type: array
-          description: 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。已作廢時為空陣列。
+          description: 有未作廢的租金收款時列出 leasing.lease.void 與阻擋原因。無可選起始期別時列出 leasing.lease.adjust_rent 與原因「沒有未收款的期別可供調整」。物業已結束代管時列出 leasing.lease.renew 與原因「此物業已結束代管，不能續約，請先恢復代管」。已作廢時為空陣列。
           items:
             $ref: "#/components/schemas/BlockedAction"
     LeaseCharge:
@@ -2287,7 +2347,7 @@ components:
           format: date
         originalAmount:
           type: integer
-          minimum: 1
+          minimum: 0
         amountDue:
           type: integer
           minimum: 0
@@ -2454,7 +2514,7 @@ components:
           format: uuid
         originalAmount:
           type: integer
-          minimum: 1
+          minimum: 0
           description: 租約成立時的原本金額，整數元
         amountDue:
           type: integer

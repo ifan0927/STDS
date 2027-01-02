@@ -120,8 +120,9 @@ func postLeaseWithDeposit(t *testing.T, s contractServer, in leaseTerms, actor, 
 	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.ID == "" || got.leaseTerms != in ||
 		got.Deposit != (leaseDeposit{Amount: amount, DueDate: in.StartDate}) ||
 		len(got.RentCharges) == 0 || got.AllowedActions == nil || got.BlockedActions == nil ||
-		len(got.AllowedActions) != 2 || got.AllowedActions[0] != voidLeaseAction || got.AllowedActions[1] != adjustRentAction || len(got.BlockedActions) != 0 {
-		t.Fatalf("got %d %s, want 201 with %+v, charges and only the lease void and adjust rent actions", rec.Code, rec.Body, in)
+		len(got.AllowedActions) != 3 || got.AllowedActions[0] != voidLeaseAction || got.AllowedActions[1] != adjustRentAction ||
+		got.AllowedActions[2] != renewAction || len(got.BlockedActions) != 0 {
+		t.Fatalf("got %d %s, want 201 with %+v, charges and only the lease void, adjust rent and renew actions", rec.Code, rec.Body, in)
 	}
 	return got
 }

@@ -17,6 +17,7 @@
 | `leasing.lease.preview_renewal` | `admin`、`leasing_staff` | 否 |
 | `leasing.lease.preview_rent_adjustment` | `admin`、`leasing_staff` | 否 |
 | `leasing.lease.preview_rent_periods` | `admin`、`leasing_staff` | 否 |
+| `leasing.lease.renew` | `admin`、`leasing_staff` | 是 |
 | `leasing.lease.view` | `admin`、`leasing_staff` | 否 |
 | `leasing.lease.void` | `admin`、`leasing_staff` | 是 |
 | `leasing.party.create` | `admin`、`leasing_staff` | 是 |

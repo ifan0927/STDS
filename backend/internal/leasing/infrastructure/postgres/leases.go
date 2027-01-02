@@ -51,7 +51,11 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 		return "", fmt.Errorf("postgres: insert lease: %w", err)
 	}
 
-	if err := insertRentCharges(ctx, q, id, lease.RentCharges); err != nil {
+	charges := make([]application.PreviewPeriod, len(lease.RentCharges))
+	for i, period := range lease.RentCharges {
+		charges[i] = application.PreviewPeriod{RentPeriod: period, MonthlyRent: lease.MonthlyRent, FullPeriodStartDate: period.StartDate}
+	}
+	if err := insertRentCharges(ctx, q, id, charges); err != nil {
 		return "", err
 	}
 	if lease.ChargeDeposit {
@@ -64,9 +68,11 @@ func (s LeaseStore) InsertLease(ctx context.Context, lease application.Lease) (s
 	return id, nil
 }
 
-func insertRentCharges(ctx context.Context, q *queries.Queries, id string, periods []application.RentPeriod) error {
+func insertRentCharges(ctx context.Context, q *queries.Queries, id string, periods []application.PreviewPeriod) error {
 	charges := queries.InsertRentChargesParams{LeaseID: id}
 	for _, charge := range periods {
+		charges.MonthlyRents = append(charges.MonthlyRents, int64(charge.MonthlyRent))
+		charges.FullStarts = append(charges.FullStarts, leaseDate(charge.FullPeriodStartDate))
 		charges.Starts = append(charges.Starts, leaseDate(charge.StartDate))
 		charges.Ends = append(charges.Ends, leaseDate(charge.EndDate))
 		charges.DueDates = append(charges.DueDates, leaseDate(charge.DueDate))
@@ -109,7 +115,7 @@ func (s LeaseStore) LeaseByID(ctx context.Context, id string) (application.Lease
 	}
 	r := rows[0]
 	lease := application.LeaseDetails{
-		Voided: r.LeaseVoided,
+		Voided: r.LeaseVoided, PropertyEnded: r.PropertyEnded,
 		Lease: application.Lease{
 			ID: r.ID, DepositDueDate: r.StartDate.Time,
 			NewLease: application.NewLease{
@@ -423,8 +429,53 @@ func (s LeaseStore) SaveRentAdjustment(ctx context.Context, in application.RentA
 	if err != nil {
 		return fmt.Errorf("postgres: record rent change: %w", err)
 	}
+	return applyLeaseChange(ctx, q, in.LeaseID, changeID, preview)
+}
+
+func (s LeaseStore) LockLeaseForRenewal(ctx context.Context, id string) error {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: renewal lock outside a transaction")
+	}
+	q := queries.New(tx)
+	// Only read immutable parent IDs before taking the same locks as lease creation.
+	parents, err := q.LeaseParents(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return platform.New(domain.ErrLeaseNotFound)
+	}
+	if err != nil {
+		return fmt.Errorf("postgres: find lease parents: %w", err)
+	}
+	if _, err := q.LockProperty(ctx, parents.PropertyID); err != nil {
+		return fmt.Errorf("postgres: lock renewal property: %w", err)
+	}
+	if _, err := q.LockRoom(ctx, parents.RoomID); err != nil {
+		return fmt.Errorf("postgres: lock renewal room: %w", err)
+	}
+	// At READ COMMITTED the subsequent schedule query sees receipts committed while waiting.
+	return lockLeaseForCollection(ctx, q, id, domain.ErrLeaseNotFound)
+}
+
+func (s LeaseStore) SaveRenewal(ctx context.Context, in application.RenewalInput, preview application.LeasePreview, actorID string, at time.Time) error {
+	tx, ok := postgres.Conn(ctx, s.Pool).(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: renewal outside a transaction")
+	}
+	q := queries.New(tx)
+	changeID, err := q.InsertRenewalChange(ctx, queries.InsertRenewalChangeParams{
+		LeaseID: in.LeaseID, EffectiveStart: leaseDate(preview.NewPeriods[0].StartDate),
+		EndDate: leaseDate(in.EndDate), MonthlyRent: int64(in.MonthlyRent),
+		ActorID: actorID, ChangedAt: pgtype.Timestamptz{Time: at, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: record renewal: %w", err)
+	}
+	return applyLeaseChange(ctx, q, in.LeaseID, changeID, preview)
+}
+
+func applyLeaseChange(ctx context.Context, q *queries.Queries, leaseID, changeID string, preview application.LeasePreview) error {
 	marked, err := q.SupersedeRentCharges(ctx, queries.SupersedeRentChargesParams{
-		LeaseID: in.LeaseID, ChangeID: changeID, ChargeIds: preview.ReplacedIDs,
+		LeaseID: leaseID, ChangeID: changeID, ChargeIds: preview.ReplacedIDs,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: supersede rent charges: %w", err)
@@ -433,17 +484,12 @@ func (s LeaseStore) SaveRentAdjustment(ctx context.Context, in application.RentA
 		return fmt.Errorf("postgres: superseded %d of %d charges", marked, len(preview.ReplacedIDs))
 	}
 
-	// InsertRentCharges snapshots the lease terms, including the new monthly rent.
-	updated, err := q.UpdateLeaseRent(ctx, queries.UpdateLeaseRentParams{LeaseID: in.LeaseID, MonthlyRent: int64(in.MonthlyRent)})
+	updated, err := q.ApplyLeaseChange(ctx, queries.ApplyLeaseChangeParams{LeaseID: leaseID, ChangeID: changeID})
 	if err != nil {
-		return fmt.Errorf("postgres: update lease rent: %w", err)
+		return fmt.Errorf("postgres: apply lease change: %w", err)
 	}
 	if updated != 1 {
-		return fmt.Errorf("postgres: updated %d leases for rent adjustment", updated)
+		return fmt.Errorf("postgres: updated %d leases for change", updated)
 	}
-	periods := make([]application.RentPeriod, len(preview.NewPeriods))
-	for i, p := range preview.NewPeriods {
-		periods[i] = p.RentPeriod
-	}
-	return insertRentCharges(ctx, q, in.LeaseID, periods)
+	return insertRentCharges(ctx, q, leaseID, preview.NewPeriods)
 }

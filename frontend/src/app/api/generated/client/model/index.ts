@@ -93,6 +93,8 @@ export * from './propertyParty';
 export * from './propertyStatus';
 export * from './queryParameter';
 export * from './receiptMethod';
+export * from './renewLeaseBody';
+export * from './renewLeaseHeaders';
 export * from './rentCharge';
 export * from './rentCycle';
 export * from './rentPeriod';

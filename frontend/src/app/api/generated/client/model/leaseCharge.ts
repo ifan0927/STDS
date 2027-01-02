@@ -22,7 +22,7 @@ export interface LeaseCharge {
   startDate?: string;
   endDate?: string;
   dueDate: string;
-  /** @minimum 1 */
+  /** @minimum 0 */
   originalAmount: number;
   /** @minimum 0 */
   amountDue: number;

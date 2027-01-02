@@ -52,6 +52,8 @@ import type {
   PreviewRentPeriodsParams,
   Property,
   PropertyList,
+  RenewLeaseBody,
+  RenewLeaseHeaders,
   RentPreview,
   Room,
   RoomList,
@@ -890,6 +892,147 @@ export class LeasingService {
       ...(options as Omit<NonNullable<typeof options>, 'observe'>),
       observe: 'body',
       params: filteredParams,
+    });
+  }
+  /**
+   * 管理員與租賃員工可延長租期，已到期也可續約。帶入試算時的新到期日、月租金及 previewToken。
+   * 鎖定物業、房間與租約後重新試算，結果一致才儲存。併期或補足依當期原月租計算，之後各期依新月租計算。
+   * 以相同冪等鍵與內容重送會回傳原結果。業務檢查依以下順序只回傳第一個錯誤。
+   *
+   * - 404 leasing.lease_not_found「找不到此租約」
+   * - 409 leasing.lease_already_voided「此租約已作廢」
+   * - 409 leasing.renewal_property_ended「此物業已結束代管，不能續約，請先恢復代管」
+   * - 422 endDate 錯誤 leasing.renewal_end_not_later「新到期日須晚於目前的到期日」
+   * - 422 endDate 錯誤 leasing.lease_too_long「租期最長 20 年」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_not_whole「每期應繳必須是整數元，請調整月租金」
+   * - 422 monthlyRent 錯誤 leasing.lease_due_zero「月租金太低，有一期的應繳是 0 元，請調整月租金」
+   * - 409 endDate 錯誤 leasing.lease_period_overlap「此房間在這段期間已有租約」
+   * - 409 leasing.lease_change_outdated「租約資料已變更，請重新確認變更前後對照」
+   *
+   * 共用錯誤包括 401 platform.unauthenticated、403 platform.forbidden、409 platform.user_changed、
+   * 409 platform.idempotency_in_progress、409 platform.idempotency_key_refused、
+   * 422 platform.idempotency_key_reused、422 platform.invalid_request 和 500 platform.internal。
+   * @summary 儲存續約
+   */
+  renewLease<TData = LeasePreview>(
+    id: string,
+    renewLeaseBody: RenewLeaseBody,
+    headers: RenewLeaseHeaders,
+    options?: HttpClientBodyOptions,
+  ): Observable<TData>;
+  renewLease<TData = LeasePreview>(
+    id: string,
+    renewLeaseBody: RenewLeaseBody,
+    headers: RenewLeaseHeaders,
+    options?: HttpClientEventOptions,
+  ): Observable<HttpEvent<TData>>;
+  renewLease<TData = LeasePreview>(
+    id: string,
+    renewLeaseBody: RenewLeaseBody,
+    headers: RenewLeaseHeaders,
+    options?: HttpClientResponseOptions,
+  ): Observable<AngularHttpResponse<TData>>;
+  renewLease<TData = LeasePreview>(
+    id: string,
+    renewLeaseBody: RenewLeaseBody,
+    headers: RenewLeaseHeaders,
+    options?: HttpClientObserveOptions,
+  ): Observable<TData | HttpEvent<TData> | AngularHttpResponse<TData>> {
+    if (options?.observe === 'events') {
+      return this.http.post<TData>(`/api/v1/leases/${id}/renew`, renewLeaseBody, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'events',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    if (options?.observe === 'response') {
+      return this.http.post<TData>(`/api/v1/leases/${id}/renew`, renewLeaseBody, {
+        ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+        observe: 'response',
+        headers:
+          options?.headers instanceof HttpHeaders
+            ? Object.entries(
+                Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+              ).reduce(
+                (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+                options.headers,
+              )
+            : {
+                ...Object.fromEntries(
+                  Object.entries(headers ?? {})
+                    .filter(([, value]) => value !== undefined)
+                    .map(([key, value]) => [
+                      key,
+                      Array.isArray(value) ? value.map(String) : String(value),
+                    ]),
+                ),
+                ...options?.headers,
+              },
+      });
+    }
+
+    return this.http.post<TData>(`/api/v1/leases/${id}/renew`, renewLeaseBody, {
+      ...(options as Omit<NonNullable<typeof options>, 'observe'>),
+      observe: 'body',
+      headers:
+        options?.headers instanceof HttpHeaders
+          ? Object.entries(
+              Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+            ).reduce(
+              (merged, [key, value]) => (merged.has(key) ? merged : merged.set(key, value)),
+              options.headers,
+            )
+          : {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {})
+                  .filter(([, value]) => value !== undefined)
+                  .map(([key, value]) => [
+                    key,
+                    Array.isArray(value) ? value.map(String) : String(value),
+                  ]),
+              ),
+              ...options?.headers,
+            },
     });
   }
   /**
@@ -2698,6 +2841,7 @@ export type GetLeaseClientResult = NonNullable<LeaseDetails>;
 export type PreviewRentAdjustmentClientResult = NonNullable<LeasePreview>;
 export type AdjustRentClientResult = NonNullable<LeasePreview>;
 export type PreviewRenewalClientResult = NonNullable<LeasePreview>;
+export type RenewLeaseClientResult = NonNullable<LeasePreview>;
 export type VoidLeaseClientResult = NonNullable<LeaseVoid>;
 export type AdjustChargeClientResult = NonNullable<AdjustedCharge>;
 export type CreateReceiptsClientResult = NonNullable<CreateReceipts201>;

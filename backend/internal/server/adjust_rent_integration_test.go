@@ -187,3 +187,28 @@ func TestLEASE_047_KeepSupplementedPeriod(t *testing.T) {
 	}
 	checkRentActions(t, after, after.Charges[0].Id.String())
 }
+
+func TestLEASE_047_AdjustToCurrentRentFromEarlierPeriod(t *testing.T) {
+	tx, s, id, ids := adjustmentFixture(t)
+	feb := readPreview(t, s, adjustmentPreview(asStaff, id, ids[1], 6000))
+	saveRent(t, s, adjustRent(asStaff, id, ids[1], 6000, feb.PreviewToken))
+	before, _ := readDetails(t, s, id)
+	if before.MonthlyRent != 6000 || before.Charges[0].AmountDue != 5800 || before.Charges[1].AmountDue != 6000 {
+		t.Fatalf("expected different January and February rents: %+v", before.Charges)
+	}
+	jan := readPreview(t, s, adjustmentPreview(asAdmin, id, ids[0], 6000))
+	checkPreview(t, jan, []string{ids[0]}, nil, 0, 12000, fullMonth(2026, 1, 6000))
+	saveRent(t, s, adjustRent(asAdmin, id, ids[0], 6000, jan.PreviewToken))
+	after, _ := readDetails(t, s, id)
+	if after.MonthlyRent != 6000 || after.RentTotalAmount != 12000 || after.Charges[0].AmountDue != 6000 ||
+		after.Charges[0].Id.String() == ids[0] || !reflect.DeepEqual(after.Charges[1:], before.Charges[1:]) {
+		t.Errorf("expected only January to change: %+v", after.Charges)
+	}
+	var previous, current int
+	err := tx.QueryRow(t.Context(), `SELECT ch.previous_monthly_rent, ch.new_monthly_rent
+		FROM leasing_charge c JOIN leasing_lease_change ch ON ch.id=c.superseded_by_change_id
+		WHERE c.id=$1 AND ch.kind='rent' AND ch.effective_period_start_date='2026-01-01'`, ids[0]).Scan(&previous, &current)
+	if err != nil || previous != 5800 || current != 6000 {
+		t.Errorf("January change = %d to %d, %v, want 5800 to 6000", previous, current, err)
+	}
+}

@@ -113,6 +113,10 @@ func contractCases(t *testing.T) []contractCase {
 	saveRent := adjustRent(asStaff, activeID, pendingID, 6000, token)
 	withoutKey := saveRent
 	withoutKey.idempotencyKey = ""
+	renewToken := sampleRenewalToken(t)
+	renew := renewLease(asStaff, activeID, "2026-12-31", 6000, renewToken)
+	renewWithoutKey := renew
+	renewWithoutKey.idempotencyKey = ""
 	user := "/users/"
 	newUser := `{"email":"new@estate.tw","displayName":"新同事"}`
 	room := func(name string) contractRequest {
@@ -287,6 +291,13 @@ func contractCases(t *testing.T) []contractCase {
 		{name: "LEASE-047 different rent from preview", req: adjustRent(asStaff, activeID, pendingID, 6100, token),
 			status: 409, code: "leasing.lease_change_outdated"},
 		{name: "LEASE-047 save without key", req: withoutKey,
+			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
+
+		// renewLease
+		{name: "LEASE-048 save renewal", req: renew, status: 200},
+		{name: "LEASE-048 different end from preview", req: renewLease(asStaff, activeID, "2027-01-31", 6000, renewToken),
+			status: 409, code: "leasing.lease_change_outdated"},
+		{name: "LEASE-048 renew without key", req: renewWithoutKey,
 			status: 422, code: "platform.invalid_request", field: "Idempotency-Key"},
 
 		// voidLease

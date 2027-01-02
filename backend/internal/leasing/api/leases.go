@@ -321,6 +321,25 @@ func (h LeasingHandlers) PreviewRenewal(ctx context.Context, req apigen.PreviewR
 	return apigen.PreviewRenewal200JSONResponse(out), err
 }
 
+func (h LeasingHandlers) RenewLease(ctx context.Context, req apigen.RenewLeaseRequestObject) (apigen.RenewLeaseResponseObject, error) {
+	actor, err := api.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := application.RenewLeaseInput{
+		RenewalInput: application.RenewalInput{
+			LeaseID: req.Id.String(), EndDate: req.Body.EndDate.Time, MonthlyRent: req.Body.MonthlyRent,
+		},
+		PreviewToken: req.Body.PreviewToken,
+	}
+	saved, err := h.App.RenewLease.ExecuteIdempotent(ctx, actor, req.Params.IdempotencyKey, in)
+	if err != nil {
+		return nil, err
+	}
+	out, err := leasePreviewResponse(saved)
+	return apigen.RenewLease200JSONResponse(out), err
+}
+
 func leasePreviewResponse(preview application.LeasePreview) (apigen.LeasePreview, error) {
 	out := apigen.LeasePreview{
 		AllowedActions: []string{}, PreviewToken: preview.PreviewToken,

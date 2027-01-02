@@ -176,6 +176,7 @@ func (l leaseCases) createLease(ctx context.Context, c usecase.Call, in NewLease
 		charges[i] = LeaseCharge{Kind: "rent", RentPeriod: period}
 	}
 	lease.describeRentAdjustment(c.Actor, false, charges)
+	lease.describeRenewal(c.Actor, false, false)
 	return lease, nil
 }
 
@@ -215,11 +216,11 @@ type LeaseReceipt struct {
 }
 
 type LeaseDetails struct {
-	Voided          bool
-	Charges         []LeaseCharge
-	Receipts        []LeaseReceipt
-	OtherLeases     []OtherLease
-	DepositReceipts []DepositReceipt
+	Voided, PropertyEnded bool
+	Charges               []LeaseCharge
+	Receipts              []LeaseReceipt
+	OtherLeases           []OtherLease
+	DepositReceipts       []DepositReceipt
 	Lease
 	RoomNumber, PropertyID, PropertyDisplayName string
 	Tenant                                      Party
@@ -252,6 +253,7 @@ func (l leaseCases) viewLease(ctx context.Context, c usecase.Call, id string) (L
 	lease.describeActions(c.Actor, lease.Voided, lease.Receipts)
 	lease.describeCollections(c.Actor, today)
 	lease.describeRentAdjustment(c.Actor, lease.Voided, lease.Charges)
+	lease.describeRenewal(c.Actor, lease.Voided, lease.PropertyEnded)
 	for _, charge := range lease.RentCharges {
 		lease.RentTotalAmount += charge.AmountDue
 	}
