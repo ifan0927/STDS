@@ -32,6 +32,10 @@ func (d Date) monthBoundary(offset int) time.Time {
 	return time.Date(d.Year, month, min(d.Day, last.Day()), 0, 0, 0, 0, time.UTC)
 }
 
+func (d Date) monthsSince(start Date) int {
+	return (d.Year-start.Year)*12 + int(d.Month-start.Month)
+}
+
 type RentPeriod struct {
 	StartDate Date
 	EndDate   Date
@@ -59,6 +63,11 @@ func validateRentDates(startDate, endDate Date) platform.Errors {
 // CalculateRentPeriods returns the rent due for each period of an inclusive
 // lease, in chronological order (LEASE-029, LEASE-030).
 func CalculateRentPeriods(startDate, endDate Date, rent RoomRent) ([]RentPeriod, error) {
+	return rentPeriodsFrom(startDate, endDate, rent, 0)
+}
+
+// Start at a later billing boundary without losing the day of the original lease.
+func rentPeriodsFrom(startDate, endDate Date, rent RoomRent, offset int) ([]RentPeriod, error) {
 	if err := validateRentDates(startDate, endDate).OrNil(); err != nil {
 		return nil, err
 	}
@@ -72,10 +81,10 @@ func CalculateRentPeriods(startDate, endDate Date, rent RoomRent) ([]RentPeriod,
 
 	months := rent.Cycle.maxHalfMonths() / 2
 	// Use exclusive boundaries internally, including for the last day of the lease.
-	start := startDate.midnightUTC()
+	start := startDate.monthBoundary(offset)
 	until := endDate.midnightUTC().AddDate(0, 0, 1)
 	var periods []RentPeriod
-	for offset := 0; start.Before(until); offset += months {
+	for ; start.Before(until); offset += months {
 		next := startDate.monthBoundary(offset + months)
 		amount := full
 		partial := next.After(until)

@@ -16,7 +16,8 @@ INSERT INTO leasing_charge (lease_id, kind, period_start_date, period_end_date, 
                             cycle, monthly_rent, billing_half_months, full_period_start_date)
 SELECT l.id, 'rent', unnest(@starts::date[]), unnest(@ends::date[]),
        unnest(@due_dates::date[]), unnest(@amounts::bigint[]),
-       l.cycle, unnest(@monthly_rents::bigint[]), l.billing_half_months, unnest(@full_starts::date[])
+       unnest(@cycles::text[]), unnest(@monthly_rents::bigint[]), unnest(@billing_half_months::bigint[]),
+       unnest(@full_starts::date[])
 FROM leasing_lease l
 WHERE l.id = @lease_id::uuid;
 
@@ -182,6 +183,7 @@ SELECT l.start_date, l.cycle, l.monthly_rent, l.billing_half_months,
        coalesce(c.id::text, '')::text AS charge_id, c.period_start_date, c.period_end_date, c.due_date,
        coalesce(c.kind = 'rent' AND c.superseded_by_change_id IS NULL, false)::boolean AS active_rent,
        coalesce(c.full_period_start_date < c.period_start_date, false)::boolean AS supplement,
+       c.cycle AS charge_cycle, c.billing_half_months AS charge_half_months, c.full_period_start_date,
        c.monthly_rent AS charge_rent, c.amount AS original_amount, coalesce(a.new_amount, c.amount, 0)::bigint AS amount_due,
        coalesce(a.adjustments, 0)::bigint AS adjustments, payments.receipts, payments.voids
 FROM leasing_lease l
